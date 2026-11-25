@@ -1383,7 +1383,8 @@ html[data-mode="night"] .tv-card { background: rgb(36, 29, 22); }
 .md-logo img, .md-logo h2 { grid-area: 1 / 1; }
 .md-logo img { display: block; max-width: 440px; max-height: 150px; margin: 0 auto; object-fit: contain; object-position: center bottom; opacity: 0; transition: opacity 0.25s ease; }
 .md-logo img.in { opacity: 1; }
-.md-logo h2 { margin: 0; font-size: 46px; font-weight: 800; letter-spacing: -0.8px; line-height: 1.08; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.5); transition: opacity 0.2s ease; }
+.md-logo h2 { margin: 0; font-size: 46px; font-weight: 800; letter-spacing: -0.8px; line-height: 1.08; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.5); opacity: 0; transition: opacity 0.2s ease; }
+.md-logo.show-title h2 { opacity: 1; }
 .md-logo.has-logo h2 { opacity: 0; }
 .md-bd-poster { z-index: 0; }
 .md-bd-art { z-index: 1; }

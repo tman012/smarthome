@@ -108,10 +108,30 @@ function loadDetail(kind, rk) {
   if (MEM.det.size > 120) MEM.det.delete(MEM.det.keys().next().value);
   return p;
 }
-// resolves once the image has decoded (or failed, or the wait is up)
+// resolves once the image has decoded (or failed). Successful decodes are cached for re-entry.
+const DEC = new Map();
 function decoded(src, max = 1500) {
   if (!ok(src)) return Promise.resolve(false);
-  return Promise.race([new Promise((r) => { const i = new Image(); i.decoding = 'async'; i.onload = () => (i.decode ? i.decode().then(() => r(true), () => r(true)) : r(true)); i.onerror = () => r(false); i.src = src; }), wait(max).then(() => false)]);
+  let p = DEC.get(src);
+  if (!p) {
+    p = new Promise((r) => {
+      const i = new Image();
+      i.decoding = 'async';
+      i.onload = () => (i.decode ? i.decode().then(() => r(true), () => r(true)) : r(true));
+      i.onerror = () => r(false);
+      i.src = src;
+    }).then((good) => {
+      if (!good && DEC.get(src) === p) DEC.delete(src);
+      return good;
+    });
+    DEC.set(src, p);
+    if (DEC.size > 80) {
+      const first = DEC.keys().next().value;
+      if (first !== src) DEC.delete(first);
+    }
+  }
+  if (max == null) return p;
+  return Promise.race([p, wait(max).then(() => false)]);
 }
 
 export function openMedia(opts = {}) {
@@ -142,7 +162,7 @@ export function openMedia(opts = {}) {
   function onClose() { S.closed = true; document.removeEventListener('sh:settings', onSettings); clearTimeout(S.toastT); clearTimeout(S.searchT); clearTimeout(S.idleT); clearTimeout(S.azT); clearTimeout(S.preT); unfit(); }
 
   // pictures fade in once loaded; one that fails leaves the tile or initials behind it
-  el.addEventListener('load', (e) => { if (e.target && e.target.tagName === 'IMG') e.target.classList.add('in'); }, true);
+  el.addEventListener('load', (e) => { if (e.target && e.target.tagName === 'IMG' && !e.target.hasAttribute('data-bd-art') && !e.target.hasAttribute('data-logo')) e.target.classList.add('in'); }, true);
   el.addEventListener('error', (e) => { if (e.target && e.target.tagName === 'IMG') e.target.remove(); }, true);
   const settle = (root) => { for (const i of root.querySelectorAll('img.md-fade')) if (i.complete && i.naturalWidth) i.classList.add('in'); };
 
@@ -251,6 +271,7 @@ export function openMedia(opts = {}) {
     }
     host.innerHTML = html.join('');
     settle(host);
+    prefetchLib((L.items || []).slice(from, to));
   }
   let virtRaf = 0;
   function onLibScroll() {
@@ -370,14 +391,24 @@ export function openMedia(opts = {}) {
     S.azGo = letter;
     return renderLib(S.lib.name, { letter, reset: true, genre: S.lib.genre });
   }
+  function prefetchArts(d) {
+    if (!d) return;
+    if (ok(d.backdrop)) decoded(d.backdrop, 8000);
+    if (ok(d.logo)) decoded(d.logo, 8000);
+  }
+  function prefetchDetail(kind, rk) {
+    if (!kind || !rk) return;
+    loadDetail(kind, rk).then(prefetchArts).catch(() => {});
+  }
   function prefetchLib(items) {
     clearTimeout(S.preT);
     S.preT = setTimeout(() => {
-      for (const x of (items || []).slice(0, 16)) {
+      const list = (items || []).slice(0, 24);
+      for (const x of list) {
         if (S.closed) return;
-        loadDetail(x.kind, x.rk).then((d) => { if (d) { decoded(d.backdrop, 3000); decoded(d.logo, 3000); } }).catch(() => {});
+        prefetchDetail(x.kind, x.rk);
       }
-    }, 200);
+    }, 160);
   }
   function openSort() {
     if (!S.lib) return;
@@ -511,11 +542,9 @@ export function openMedia(opts = {}) {
       (d.cast || []).length ? `<button type="button" class="md-pill" data-act="cast">${I.cast}<span>Cast</span></button>` : '',
       d.kind === 'movie' ? `<button type="button" class="md-pill" data-act="reviews">${I.reviews}<span>Reviews</span></button>` : '',
     ].join('');
-    const posterSrc = ok(d.poster) || (d.seed && ok(d.backdrop)) || '';
-    const artSrc = ok(d.backdrop) && d.backdrop !== posterSrc ? d.backdrop : '';
-    const logoSrc = ok(d.logo) ? d.logo : '';
+    // Backdrop stays empty (the dark .md-x) until the final art has decoded. Never seed the poster or list art into it.
     return `<div class="md-ex" data-detail-rk="${esc(d.rk)}" data-detail-kind="${esc(d.kind)}">
-      <div class="md-bd">${posterSrc ? img(posterSrc, 'md-bdi md-bd-poster in') : ''}${artSrc ? `<img class="md-fade md-bdi md-bd-art" src="${esc(artSrc)}" alt="" decoding="async" data-bd-art>` : ''}</div><i class="md-scr"></i>
+      <div class="md-bd"></div><i class="md-scr"></i>
       ${backRow('', 'data-act="back"')}
       <div class="md-info">
         <div class="md-logo">${logoSrc ? `<img src="${esc(logoSrc)}" alt="${esc(d.title)}" data-logo>` : ''}<h2>${esc(d.title)}</h2></div>
@@ -538,25 +567,49 @@ export function openMedia(opts = {}) {
     const known = kind === 'movie' || kind === 'show';
     return {
       kind, rk, title: ((pc.querySelector('.md-pt') || {}).textContent || '').trim(), year, poster,
-      backdrop: poster, summary: '', inLibrary: known, seed: true,
+      backdrop: '', summary: '', inLibrary: known, seed: true,
     };
   }
-  function showLogo(root, src, seq) {
+  function showTitle(root, seq) {
     const box = root.querySelector('.md-logo'); if (!box) return;
-    const im = box.querySelector('[data-logo]');
+    if (seq !== S.dseq || S.closed) return;
+    if (!box.classList.contains('has-logo')) box.classList.add('show-title');
+  }
+  async function showLogo(root, src, seq, allowTitle = true) {
+    const box = root.querySelector('.md-logo'); if (!box) return;
+    if (!ok(src)) { if (allowTitle) showTitle(root, seq); return; }
+    const ready = await decoded(src, 2500);
+    if (seq !== S.dseq || S.closed) return;
+    if (!ready) { showTitle(root, seq); return; }
+    let im = box.querySelector('[data-logo]');
+    if (!im) {
+      im = document.createElement('img');
+      im.alt = '';
+      im.setAttribute('data-logo', '');
+      box.prepend(im);
+    }
+    if (im.getAttribute('src') !== src) im.src = src;
     const apply = () => {
       if (seq !== S.dseq || S.closed) return;
-      if (im && im.naturalWidth) { im.classList.add('in'); box.classList.add('has-logo'); }
+      if (im.naturalWidth) {
+        box.classList.remove('show-title');
+        im.classList.add('in');
+        box.classList.add('has-logo');
+      } else showTitle(root, seq);
     };
-    if (!src || !im) { box.classList.remove('has-logo'); return; }
-    im.addEventListener('error', () => { if (seq !== S.dseq) return; im.remove(); box.classList.remove('has-logo'); }, { once: true });
-    if (im.complete && im.naturalWidth) apply();
-    else im.addEventListener('load', apply, { once: true });
+    im.addEventListener('error', () => { if (seq !== S.dseq) return; im.remove(); box.classList.remove('has-logo'); showTitle(root, seq); }, { once: true });
+    if (im.complete && im.naturalWidth) {
+      if (im.decode) im.decode().then(apply, apply);
+      else apply();
+    } else im.addEventListener('load', () => (im.decode ? im.decode().then(apply, apply) : apply()), { once: true });
   }
-  function showArt(root, src, seq) {
+  async function showArt(root, src, seq) {
     if (!ok(src)) return;
+    const ready = await decoded(src, 8000);
+    if (seq !== S.dseq || S.closed || !ready) return;
     const bd = root.querySelector('.md-bd'); if (!bd) return;
     let im = root.querySelector('[data-bd-art]');
+    if (im && im.getAttribute('src') === src && im.classList.contains('in')) return;
     if (!im) {
       im = document.createElement('img');
       im.className = 'md-fade md-bdi md-bd-art';
@@ -567,8 +620,10 @@ export function openMedia(opts = {}) {
     }
     if (im.getAttribute('src') !== src) im.src = src;
     const go = () => { if (seq === S.dseq && !S.closed && im.naturalWidth) im.classList.add('in'); };
-    if (im.complete && im.naturalWidth) go();
-    else im.addEventListener('load', go, { once: true });
+    if (im.complete && im.naturalWidth) {
+      if (im.decode) im.decode().then(go, go);
+      else go();
+    } else im.addEventListener('load', () => (im.decode ? im.decode().then(go, go) : go()), { once: true });
   }
 function upgradeDetail(d, seq) {
     const root = xv.querySelector('.md-ex'); if (!root) return;
@@ -593,17 +648,8 @@ function upgradeDetail(d, seq) {
       ].join('');
       acts.innerHTML = bits;
     }
-    const box = root.querySelector('.md-logo');
-    if (ok(d.logo) && box && !box.querySelector('[data-logo]')) {
-      const im = document.createElement('img');
-      im.alt = d.title || '';
-      im.setAttribute('data-logo', '');
-      im.src = d.logo;
-      box.prepend(im);
-    }
     showLogo(root, d.logo, seq);
-    const posterSrc = ok(d.poster) || '';
-    if (ok(d.backdrop) && d.backdrop !== posterSrc) showArt(root, d.backdrop, seq);
+    if (ok(d.backdrop)) showArt(root, d.backdrop, seq);
     settle(root);
   }
   function paintDetail(d, { fade = false, seq } = {}) {
@@ -611,11 +657,8 @@ function upgradeDetail(d, seq) {
     const same = xv.querySelector('[data-detail-rk]') && xv.querySelector('[data-detail-rk]').getAttribute('data-detail-rk') === String(d.rk);
     if (same && !d.seed) { upgradeDetail(d, rec); return; }
     xv.innerHTML = detailHtml(d);
-    const poster = xv.querySelector('.md-bd-poster');
-    if (poster && poster.complete && poster.naturalWidth) poster.classList.add('in');
-    showLogo(xv, d.logo, rec);
-    const posterSrc = ok(d.poster) || (d.seed && ok(d.backdrop)) || '';
-    if (!d.seed && ok(d.backdrop) && d.backdrop !== posterSrc) showArt(xv, d.backdrop, rec);
+    showLogo(xv, d.logo, rec, !d.seed);
+    if (!d.seed && ok(d.backdrop)) showArt(xv, d.backdrop, rec);
     settle(xv);
     if (fade) requestAnimationFrame(() => xv.classList.add('in'));
   }
@@ -639,15 +682,17 @@ function upgradeDetail(d, seq) {
     if (!d || String(d.rk) !== String(rk)) return;
     S.cur = d;
     paintDetail(d, { fade: !xv.classList.contains('in'), seq });
-    if (ok(d.backdrop) && d.backdrop !== (seed && seed.poster)) showArt(xv, d.backdrop, seq);
-    decoded(d.backdrop, 2000); decoded(d.logo, 2000);
+    if (ok(d.backdrop)) showArt(xv, d.backdrop, seq);
+    prefetchArts(d);
     if (d.kind === 'movie' && d.tmdb) refreshWl();
   }
-  // a touch on a poster starts reading its details and art before the finger lifts
-  el.addEventListener('pointerdown', (e) => {
+  // hover or press starts the final backdrop and logo decode so open is usually instant
+  const preTile = (e) => {
     const pc = e.target.closest && e.target.closest('.md-pc'); if (!pc) return;
-    loadDetail(pc.dataset.k, pc.dataset.rk).then((d) => { if (d) { decoded(d.backdrop, 3000); decoded(d.logo, 3000); } }).catch(() => {});
-  }, { passive: true });
+    prefetchDetail(pc.dataset.k, pc.dataset.rk);
+  };
+  el.addEventListener('pointerdown', preTile, { passive: true });
+  el.addEventListener('pointerenter', preTile, { passive: true, capture: true });
 
   // ---------- Watchlist (Luma's own) ----------
   const inWl = (d) => !!(MEM.wl && MEM.wl.has(d.tmdb));

@@ -2002,6 +2002,48 @@ html[data-mode="night"] .md-lay .tv-card { background: rgb(36, 29, 22); }
 .hub-tile:active, .hub-tile[data-pr] { transform: scale(0.96); }
 .hub-tile:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.85); outline-offset: 4px; border-radius: calc(8 * var(--u)); }
 
+/* Video Home tiles: denser Option C glass (hairline, large centered Ember label).
+   No backdrop-filter — a translucent fill only, so the Home wallpaper blob cannot appear. */
+.sheet.hub.video .hub-tiles {
+  top: calc(430 * var(--u));
+  gap: calc(20 * var(--u));
+}
+.sheet.hub.video .hub-tile {
+  position: relative;
+  width: calc(230 * var(--u));
+}
+.sheet.hub.video .hub-tile .hub-ic,
+.sheet.hub.video .hub-ic-movies,
+.sheet.hub.video .hub-ic-tv,
+.sheet.hub.video .hub-ic-sports,
+.sheet.hub.video .hub-ic-livetv {
+  width: 100%;
+  height: calc(120 * var(--u));
+  border-radius: calc(10 * var(--u));
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.04) 36%, rgba(255, 255, 255, 0) 100%),
+    rgba(30, 32, 38, 0.72);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  overflow: hidden;
+  color: #fff;
+}
+.sheet.hub.video .hub-mark { display: none; }
+.sheet.hub.video .hub-tile b {
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: calc(120 * var(--u));
+  margin: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: calc(32 * var(--u));
+  font-style: normal;
+  letter-spacing: 0.02em;
+  text-align: center;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
+}
+
 .hub-genres {
   position: absolute; z-index: 2;
   left: 0; right: 0; top: calc(690 * var(--u));

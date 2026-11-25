@@ -128,7 +128,7 @@ test('the menu is Home, Music, Video and Rooms; Video Home has tiles, genre pill
     await page.waitForSelector('.sheet.hub.video .hub-pill');
     const pills = await page.$$eval('.sheet.hub.video .hub-pill', (b) => b.map((x) => x.textContent));
     assert.deepEqual(pills, ['Sci-Fi', 'Drama', 'Kids', 'Comedy']);
-    assert.equal(await page.$eval('.sheet.hub.video .hub-pill', (e) => getComputedStyle(e).fontStyle), 'normal');
+    assert.equal(await page.$eval('.sheet.hub.video .hub-pill', (e) => getComputedStyle(e).fontStyle), 'italic');
     await page.waitForFunction(() => document.querySelector('.hub-brand .hub-tt, .hub-brand .hub-logo'));
     await page.waitForSelector('.scrim.in .sheet.hub.video');
     await new Promise((r) => setTimeout(r, 200));
@@ -159,14 +159,18 @@ test('the menu is Home, Music, Video and Rooms; Video Home has tiles, genre pill
     const det = await page.$eval('.sheet.media .md-x.in .hub-back', (e) => {
       const s = getComputedStyle(e);
       const r = e.getBoundingClientRect();
-      return { text: e.textContent.trim(), style: s.fontStyle, weight: s.fontWeight, size: s.fontSize, x: Math.round(r.x), y: Math.round(r.y), z: s.zIndex };
+      const chev = e.querySelector('svg, .ic');
+      const cr = chev ? chev.getBoundingClientRect() : {};
+      const span = e.querySelector('span');
+      return { text: e.textContent.trim(), hasSpan: !!span, style: s.fontStyle, weight: s.fontWeight, size: s.fontSize, x: Math.round(r.x), y: Math.round(r.y), z: s.zIndex, chev: Math.round(cr.height || 0) };
     });
-    assert.ok(det.text.length > 0);
+    assert.equal(det.text, '');
     assert.equal(det.style, 'normal');
     assert.equal(det.weight, '700');
     assert.equal(det.size, '32px');
     assert.equal(det.x, 48);
     assert.equal(det.y, 48);
+    assert.equal(det.chev, 42);
     await page.click('.sheet.media .md-x.in [data-act="back"]');
     await page.waitForFunction(() => !document.querySelector('.sheet.media .md-x.in'));
     await page.click('.sheet.media [data-hub-back]');

@@ -44,17 +44,32 @@ export function paintToggle(btn, on, disabled = false) {
 
 export const closeButton = () => `<button type="button" class="sx" data-close aria-label="Close">${svg('close', 18)}</button>`;
 
-// The same back control on Video Home, the Home hub, and every full-screen card: large chevron, wide gap, Ember italic caps.
+// The same back control on Video Home, the Home hub, and every full-screen card: large chevron, wide gap, Ember Bold caps.
+// Pass an empty label for movie/show detail (chevron only, same size and position).
 export function backRow(label, attrs = 'data-hub-back') {
-  return `<button type="button" class="hub-back" ${attrs}>${svg('back', 42, 2.9)}<span>${esc(label)}</span></button>`;
+  const text = label ? `<span>${esc(label)}</span>` : '';
+  const aria = (!label && !/\baria-label=/.test(attrs)) ? ' aria-label="Back"' : '';
+  return `<button type="button" class="hub-back" ${attrs}${aria}>${svg('back', 42, 2.9)}${text}</button>`;
 }
 
 export function setBackLabel(root, label) {
   const btn = root && (root.querySelector(':scope > [data-hub-back]') || root.querySelector('[data-hub-back]'));
-  const span = btn && btn.querySelector('span');
-  if (span) span.textContent = label;
+  if (btn) {
+    let span = btn.querySelector('span');
+    if (label) {
+      if (!span) {
+        span = document.createElement('span');
+        btn.appendChild(span);
+      }
+      span.textContent = label;
+      if (btn.getAttribute('aria-label') === 'Back') btn.removeAttribute('aria-label');
+    } else if (span) {
+      span.remove();
+      if (!btn.getAttribute('aria-label')) btn.setAttribute('aria-label', 'Back');
+    }
+  }
   const sheet = root && (root.closest ? root.closest('.sheet') : root);
-  if (sheet && sheet.setAttribute) sheet.setAttribute('aria-label', label);
+  if (sheet && sheet.setAttribute && label) sheet.setAttribute('aria-label', label);
 }
 
 export function bindBack(sheet, onBack) {

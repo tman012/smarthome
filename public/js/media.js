@@ -516,7 +516,7 @@ export function openMedia(opts = {}) {
     const logoSrc = ok(d.logo) ? d.logo : '';
     return `<div class="md-ex" data-detail-rk="${esc(d.rk)}" data-detail-kind="${esc(d.kind)}">
       <div class="md-bd">${posterSrc ? img(posterSrc, 'md-bdi md-bd-poster in') : ''}${artSrc ? `<img class="md-fade md-bdi md-bd-art" src="${esc(artSrc)}" alt="" decoding="async" data-bd-art>` : ''}</div><i class="md-scr"></i>
-      ${backRow(d.title || 'Details', 'data-act="back"')}
+      ${backRow('', 'data-act="back"')}
       <div class="md-info">
         <div class="md-logo">${logoSrc ? `<img src="${esc(logoSrc)}" alt="${esc(d.title)}" data-logo>` : ''}<h2>${esc(d.title)}</h2></div>
         <div class="md-meta">${meta.filter(Boolean).map((m) => `<span>${esc(m)}</span>`).join('<i>·</i>')}</div>
@@ -631,7 +631,7 @@ function upgradeDetail(d, seq) {
     let d;
     try { d = await loadDetail(kind, rk); } catch {
       if (seq !== S.dseq || S.closed) return;
-      xv.innerHTML = `<div class="md-ex md-err">${backRow('Details', 'data-act="back"')}<div class="md-errb"><div class="md-empty sm">Couldn't load details</div><button type="button" class="md-pill" data-act="retry" data-k="${esc(kind)}" data-rk="${esc(rk)}"><span>Try Again</span></button></div></div>`;
+      xv.innerHTML = `<div class="md-ex md-err">${backRow('', 'data-act="back"')}<div class="md-errb"><div class="md-empty sm">Couldn't load details</div><button type="button" class="md-pill" data-act="retry" data-k="${esc(kind)}" data-rk="${esc(rk)}"><span>Try Again</span></button></div></div>`;
       requestAnimationFrame(() => xv.classList.add('in'));
       return;
     }

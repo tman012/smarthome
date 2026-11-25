@@ -182,6 +182,39 @@ function panelOn(key, el, want) {
   return key === want && (key === 'temp' ? !el.hidden : (key === 'avail' ? availReady() : (key === 'game1' || key === 'game2' ? gameReady(key) : !!el.innerHTML)));
 }
 
+let gameSpotHold = 0;
+let gameSpotUnlisten = null;
+
+function clearGameSpotHold() {
+  clearTimeout(gameSpotHold);
+  gameSpotHold = 0;
+  if (gameSpotUnlisten) {
+    gameSpotUnlisten();
+    gameSpotUnlisten = null;
+  }
+}
+
+function dropGameSpot() {
+  clearGameSpotHold();
+  document.body.classList.remove('game-spot');
+}
+
+function holdGameSpotUntilFade() {
+  clearGameSpotHold();
+  document.body.classList.add('game-spot');
+  const wraps = [els && els.game1, els && els.game2].filter(Boolean);
+  const done = (e) => {
+    if (e && e.propertyName && e.propertyName !== 'opacity') return;
+    if (e && e.target && wraps.length && !wraps.includes(e.target)) return;
+    const still = (shown === 'game1' || shown === 'game2') && gameReady(shown) && document.body.dataset.view === 'home';
+    if (!still) dropGameSpot();
+  };
+  const onEnd = (e) => done(e);
+  for (const el of wraps) el.addEventListener('transitionend', onEnd);
+  gameSpotUnlisten = () => { for (const el of wraps) el.removeEventListener('transitionend', onEnd); };
+  gameSpotHold = setTimeout(() => done({ propertyName: 'opacity' }), 1100);
+}
+
 function paintShown(want) {
   const map = { temp: els.tp, hourly: els.hourly, daily: els.daily, avail: els.avail, game1: els.game1, game2: els.game2 };
   for (const [key, el] of Object.entries(map)) {
@@ -194,7 +227,14 @@ function paintShown(want) {
   const full = want === 'avail' && availReady() && document.body.dataset.view === 'home';
   document.body.classList.toggle('avail-full', full);
   const gameSpot = (want === 'game1' || want === 'game2') && gameReady(want) && document.body.dataset.view === 'home';
-  document.body.classList.toggle('game-spot', gameSpot);
+  if (gameSpot) {
+    clearGameSpotHold();
+    document.body.classList.add('game-spot');
+  } else if (document.body.classList.contains('game-spot')) {
+    holdGameSpotUntilFade();
+  } else {
+    document.body.classList.remove('game-spot');
+  }
 }
 
 function apply(name, force) {
@@ -237,6 +277,7 @@ function onView() {
     arm();
   } else {
     document.body.classList.remove('avail-full', 'game-spot');
+    clearGameSpotHold();
     shown = '';
     fadeToken += 1;
     clearTimeout(timer);

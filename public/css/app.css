@@ -3,6 +3,9 @@
 @font-face { font-family: 'Amazon Ember'; font-weight: 500; font-style: normal; font-display: swap; src: url(/fonts/AmazonEmber-Medium.woff2) format('woff2'); }
 @font-face { font-family: 'Amazon Ember'; font-weight: 600; font-style: normal; font-display: swap; src: url(/fonts/AmazonEmber-SemiBold.woff2) format('woff2'); }
 @font-face { font-family: 'Amazon Ember'; font-weight: 700; font-style: normal; font-display: swap; src: url(/fonts/AmazonEmber-Bold.woff2) format('woff2'); }
+@font-face { font-family: 'Amazon Ember'; font-weight: 400; font-style: italic; font-display: swap; src: url(/fonts/AmazonEmber-Italic.woff2) format('woff2'); }
+@font-face { font-family: 'Amazon Ember'; font-weight: 600; font-style: italic; font-display: swap; src: url(/fonts/AmazonEmber-SemiBoldItalic.woff2) format('woff2'); }
+@font-face { font-family: 'Amazon Ember'; font-weight: 700; font-style: italic; font-display: swap; src: url(/fonts/AmazonEmber-BoldItalic.woff2) format('woff2'); }
 em, i { font-style: normal; }
 
 @font-face { font-family: 'Amazon Ember Display'; font-weight: 300; font-style: normal; font-display: swap; src: url(/fonts/AmazonEmberDisplay-Light.woff2) format('woff2'); }
@@ -770,8 +773,18 @@ body[data-view="home"] .hc, body[data-view="room"] .hc, body[data-view="room"] .
 }
 .dte { position: absolute; left: 0; right: 0; bottom: calc(34 * var(--u) + var(--safe-b)); text-align: center; font-size: calc(40 * var(--u)); font-weight: 600; letter-spacing: -0.2px; line-height: 1; white-space: nowrap; color: rgba(255, 255, 255, 0.82); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.22); pointer-events: none; transition: opacity 900ms cubic-bezier(0.45, 0, 0.55, 1); }
 body.avail-full .clk, body.avail-full .dte, body.avail-full .hc,
-body.game-full .clk, body.game-full .dte, body.game-full .hc,
-body.game-spot .clk, body.game-spot .dte, body.game-spot .hc { opacity: 0; pointer-events: none; }
+body.game-full .clk, body.game-full .dte, body.game-full .hc { opacity: 0; pointer-events: none; }
+/* Hide Home chrome immediately while a Game Day card is up, including the wrap's fade-out.
+   A 900ms opacity fade on the clock, date, or indoor temp is what ghosted through the card. */
+body.game-spot .clk,
+body.game-spot .dte,
+body.game-spot .tp,
+body.game-spot .hc {
+  opacity: 0 !important;
+  visibility: hidden;
+  pointer-events: none;
+  transition: none;
+}
 
 /* Game Day cards fill the 1280×800 panel, like Now Available. Type scales with --g (1.23 = 1280/1040).
    Full-bleed lives on .game-wrap (always on the panel), not only body.game-spot, so a fade back to
@@ -781,6 +794,7 @@ body.game-spot .clk, body.game-spot .dte, body.game-spot .hc { opacity: 0; point
   left: 0; top: 0; right: 0; bottom: 0; width: 100%; height: 100%; max-width: none;
   transform: none; display: flex; align-items: stretch; justify-content: stretch;
   z-index: 15;
+  background: #111318;
 }
 .wxp.game-wrap.on { pointer-events: auto; }
 .game-wrap .gc {
@@ -2003,7 +2017,7 @@ html[data-mode="night"] .md-lay .tv-card { background: rgb(36, 29, 22); }
   border-radius: calc(23 * var(--u));
   background: rgba(70, 70, 70, 0.85); box-shadow: none;
   font-family: 'Amazon Ember', sans-serif;
-  font-size: calc(20 * var(--u)); font-weight: 700; font-style: normal; color: #fff; white-space: nowrap;
+  font-size: calc(20 * var(--u)); font-weight: 700; font-style: italic; color: #fff; white-space: nowrap;
   transition: transform 0.12s ease, background 0.12s ease;
 }
 .sheet.hub button.hub-pill:active, .sheet.hub button.hub-pill[data-pr] { transform: scale(0.96); background: rgba(90, 90, 90, 0.9); }

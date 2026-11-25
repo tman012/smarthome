@@ -1,0 +1,20 @@
+{
+  "name": "smarthome",
+  "version": "2.9.52",
+  "private": true,
+  "description": "Self-hosted Home Assistant kiosk dashboard (PWA), Apple Home on iPad style",
+  "main": "server.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "mock": "HA_MOCK=1 PORT=8080 node server.js",
+    "test": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test test/*.test.js",
+    "check:kitchen": "node tools/kitchen-check.js",
+    "check:ui": "node tools/ui-check.js",
+    "check:cameras": "node tools/camera-check.js",
+    "shots": "node tools/screenshots.js"
+  },
+  "license": "UNLICENSED"
+}

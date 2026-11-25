@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SmartHome">
+<meta name="theme-color" content="#3a2a18">
+<meta name="robots" content="noindex, nofollow">
+<title>SmartHome</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="preload" href="/fonts/MSR.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/AmazonEmber-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/AmazonEmber-Light.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/AmazonEmberDisplay-Light.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/Cinzel-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/img/wallpaper-blur.jpg" as="image">
+<link rel="stylesheet" href="/css/app.css">
+<script src="/js/standalone.js"></script>
+</head>
+<body>
+<div class="wp"></div>
+<div class="page" id="page">
+  <div class="inner" id="inner">
+    <header class="head">
+      <div class="clk" id="clk">
+        <div class="tm" id="clkTime"></div>
+        <div class="wx" id="clkWx" hidden></div>
+      </div>
+    </header>
+    <main id="content"></main>
+    <div class="dte" id="clkDate"></div>
+  </div>
+</div>
+<button type="button" class="hc" id="homeBtn" aria-label="Menu" aria-expanded="false"></button>
+<script type="module" src="/js/app.js"></script>
+</body>
+</html>

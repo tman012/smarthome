@@ -1,0 +1,114 @@
+'use strict';
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
+
+function load() {
+  const handlers = {};
+  const cached = [];
+  const fetched = [];
+  const store = new Map();
+  const ctx = {
+    URL, Promise, Map,
+    self: { location: { origin: 'https://smarthome.tflixapp.com' }, addEventListener: (t, fn) => { handlers[t] = fn; }, skipWaiting: async () => {}, clients: { claim: async () => {} } },
+    caches: {
+      open: async () => ({ put: async (k, v) => { cached.push(typeof k === 'string' ? k : k.url); store.set(k, v); } }),
+      match: async (k) => store.get(k),
+      keys: async () => [], delete: async () => true,
+    },
+    fetch: async (req) => { fetched.push(typeof req === 'string' ? req : req.url); return { ok: true, redirected: false, clone() { return this; } }; },
+  };
+  ctx.self.caches = ctx.caches;
+  vm.createContext(ctx);
+  vm.runInContext(src, ctx);
+  return { handlers, cached, fetched };
+}
+
+function dispatch(h, url, { method = 'GET', mode = 'cors' } = {}) {
+  let responded = false;
+  h.fetch({ request: { url, method, mode }, respondWith: (p) => { responded = true; h.last = p; } });
+  return responded;
+}
+
+test('the service worker never intercepts or caches API, SSE, camera or media requests', async () => {
+  const { handlers, cached, fetched } = load();
+  const origin = 'https://smarthome.tflixapp.com';
+  for (const p of ['/api/state', '/api/events', '/api/health', '/api/camera/camera.garage?t=1', '/api/media/media_player.x?v=1', '/api/me', '/api/service']) {
+    assert.equal(dispatch(handlers, origin + p), false, p);
+    assert.equal(dispatch(handlers, origin + p, { mode: 'navigate' }), false, `${p} (navigate)`);
+  }
+  assert.equal(dispatch(handlers, origin + '/api/service', { method: 'POST' }), false);
+  assert.deepEqual(cached, []);
+  assert.deepEqual(fetched, []);
+});
+
+test('the service worker does not intercept the desktop Settings page', async () => {
+  const { handlers, cached, fetched } = load();
+  const origin = 'https://smarthome.tflixapp.com';
+  for (const p of ['/settings', '/settings.html']) {
+    assert.equal(dispatch(handlers, origin + p), false, p);
+    assert.equal(dispatch(handlers, origin + p, { mode: 'navigate' }), false, `${p} (navigate)`);
+  }
+  assert.deepEqual(cached, []);
+  assert.deepEqual(fetched, []);
+});
+
+test('the shell is cached; cross-origin requests are ignored', async () => {
+  const { handlers, cached } = load();
+  assert.equal(dispatch(handlers, 'https://smarthome.tflixapp.com/js/app.js'), true);
+  await handlers.last;
+  await new Promise((r) => setImmediate(r));
+  assert.ok(cached.includes('/js/app.js'));
+  assert.equal(dispatch(handlers, 'https://example.com/js/app.js'), false);
+  assert.equal(dispatch(handlers, 'https://smarthome.tflixapp.com/js/unknown.js'), false);
+});
+
+test('every module the app imports is in the precache list', () => {
+  const dir = path.join(__dirname, '..', 'public');
+  const listed = JSON.parse(src.match(/const SHELL = (\[[\s\S]*?\]);/)[1].replace(/'/g, '"').replace(/,\s*\]/, ']'));
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+  for (const f of walk(path.join(dir, 'js'))) {
+    const rel = '/' + path.relative(dir, f).split(path.sep).join('/');
+    if (rel === '/js/pin.js' || rel === '/js/settings.js') continue;
+    assert.ok(listed.includes(rel), `${rel} missing from SHELL`);
+  }
+  for (const rel of listed) assert.ok(fs.existsSync(path.join(dir, rel === '/' ? 'index.html' : rel)), `${rel} does not exist`);
+});
+
+test('manifest is installable: icons exist, standalone display', () => {
+  const dir = path.join(__dirname, '..', 'public');
+  const m = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.webmanifest'), 'utf8'));
+  assert.equal(m.display, 'standalone');
+  assert.equal(m.start_url, '/');
+  const sizes = m.icons.map((i) => i.sizes);
+  assert.ok(sizes.includes('192x192') && sizes.includes('512x512'));
+  assert.ok(m.icons.some((i) => i.purpose === 'maskable'));
+  for (const i of m.icons) assert.ok(fs.existsSync(path.join(dir, i.src)), i.src);
+});
+
+test('the cache version moved past v1 so installed clients refresh', () => {
+  const v = src.match(/const VERSION = '([^']+)'/)[1];
+  assert.notEqual(v, 'smarthome-shell-v1');
+  assert.match(v, /^smarthome-shell-v\d+$/);
+  assert.ok(Number(v.split('-v')[1]) >= 2);
+});
+
+test('the service worker has no code path that stores API responses', () => {
+  assert.ok(/pathname\.startsWith\('\/api\/'\)\) return/.test(src));
+  assert.ok(!/\/api\//.test(src.replace(/pathname\.startsWith\('\/api\/'\)/, '')), 'no other /api/ reference');
+});
+
+test('the design assets ship, and the mock camera images do not', () => {
+  const dir = path.join(__dirname, '..', 'public');
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+  const files = walk(dir).map((f) => path.relative(dir, f).split(path.sep).join('/'));
+  assert.ok(files.includes('img/wallpaper-blur.jpg'));
+  assert.ok(files.includes('fonts/MSR.woff2'));
+  assert.ok(fs.statSync(path.join(dir, 'fonts', 'MSR.woff2')).size < 200 * 1024, 'icon font is subset');
+  assert.deepEqual(files.filter((f) => /mock-cam|wallpaper-raw/i.test(f)), []);
+  assert.deepEqual(files.filter((f) => /\.(jpe?g)$/i.test(f)), ['img/wallpaper-blur.jpg']);
+});

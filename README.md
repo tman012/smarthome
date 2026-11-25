@@ -1,0 +1,369 @@
+# SmartHome
+
+Self-hosted dashboard PWA for Home Assistant, styled after Apple Home on iPad (tablet-first, 1280x800 landscape). Node 22 on Alpine, no runtime dependencies, runs next to Game Day (`sports-hub`, 5090) and Live TV (`tv-guide`, 5095) on the docker-server.
+
+## Deploy (Ops)
+
+```bash
+cd /home/tbosley02
+git clone <repo-url> smarthome        # first time; afterwards `git pull`
+cd smarthome
+cp .env.example .env && chmod 600 .env && $EDITOR .env
+docker compose up -d --build
+curl -s localhost:5091/api/health
+```
+
+Path on the server: `/home/tbosley02/smarthome`. Container `smarthome`, image `smarthome:latest`, host port `5091` to container `8080`, `TZ=America/New_York`.
+
+### `.env`
+
+| Key | Value |
+| --- | --- |
+| `HA_URL` | Home Assistant base URL, default `http://192.168.1.162:8123` |
+| `HA_TOKEN` | Long-lived access token (HA profile page). Stays on the server: never sent to browsers, never logged. |
+| `REMOTE_PIN` | 4 digits, required for tunnel access. If missing or invalid, remote access is disabled (fail closed). LAN is unaffected. |
+| `REMOTE_SECRET` | 16+ random characters that sign session cookies. Changing it or the PIN signs every device out. |
+
+`.env` is gitignored. Only `.env.example` (placeholders) is committed.
+
+### Cloudflare tunnel
+
+Add a public hostname route: `smarthome.tflixapp.com` -> `http://localhost:5091`.
+
+Requests that arrive through the tunnel (Host `smarthome.tflixapp.com`, or `CF-Connecting-IP` / `CF-Ray` headers) need the owner PIN. LAN requests do not. If lockouts need clearing from the LAN: `curl -X POST localhost:5091/api/pin/unlock`.
+
+### Operations
+
+- Health: `GET /api/health` returns 200 even when Home Assistant is unreachable; the server keeps retrying with backoff (1 s up to 30 s). `ha.connected` shows the link state.
+- Logs: `docker logs smarthome` (json-file, 5 MB x 3).
+- Update: `git pull && docker compose up -d --build`.
+
+## Home screen
+
+Fixed 164x68 tiles on a wallpaper; wider screens add columns. At 1280x800 the page fits the viewport exactly and does not scroll: header with live date, time and weather (`weather.forecast_home`), status pills, Cameras, Scenes and Kitchen, ending at Kitchen. Kitchen has an All Off button in its header. The other rooms found in Home Assistant stay out of Home (`public/js/rooms.js` still discovers them for the side panel, which is still the skeleton). The Kitchen layout, the camera list and the sidebar items live in `public/js/layout.js`. Scenes and sidebar items are placeholders and call nothing.
+
+Tapping a tile opens a popup for that device; no device tile quick-toggles. Every popup uses one shared header (`sheetHeader` in `public/js/sheet.js`, styled by `.sh-head.ctr`): the device name centered, with no X, no power button and no status line. A new device popup calls `sheetHeader(name)` and inherits it. Where on/off applies, the popup adds the same iOS-style switch (`toggleSwitch`, `paintToggle`) above its controls.
+
+- **Light**: header, the switch, then a big vertical brightness slider (changes apply at once and are sent at most every 150 ms while dragging; moving it also turns the light on), color temperature swatches when `supported_color_modes` has `color_temp`, and color swatches when it has `hs`, `xy`, `rgb`, `rgbw` or `rgbww`. A light with no brightness gets the switch only. The popup follows the live state.
+- **Fan**: header, the switch, and only what the entity advertises: a speed slider that snaps to `percentage_step` (`SUPPORT_SET_SPEED`), an oscillate button (`SUPPORT_OSCILLATE`), a direction button (`SUPPORT_DIRECTION`) and preset chips from `preset_modes` (`SUPPORT_PRESET_MODE`). A fan with only on/off shows the switch alone.
+- **Thermostat**: see the v2.9.0 section (the Nest-style dial replaced this popup).
+- **Switches, Do Not Disturb**: header and the switch. **Echo Show 10**: header only.
+- **Camera**: opens the large view, which keeps its own X.
+
+A tap outside any popup closes it and is swallowed, so the tile underneath is not activated: this covers the device popups, the camera view and the side panel (at any width). Escape also closes them. There is no swipe-to-close. Services used: `light.turn_on` and `turn_off`; `fan.turn_on`, `turn_off`, `set_percentage`, `set_preset_mode`, `oscillate` and `set_direction`; `climate.set_temperature` and `set_hvac_mode`; `switch` and other domains' existing on/off.
+
+Assets: `public/img/wallpaper-blur.jpg`; `public/fonts/MSR.woff2` is the Material Symbols Rounded font subset to the icons in `public/js/icons.js` (`tools/subset-font.py` regenerates both); Inter is subset by `tools/subset-inter.sh`.
+
+## Night mode
+
+The app switches between day and night by itself from `sun.sun` in Home Assistant: `below_horizon` is night; `above_horizon`, `unavailable`, `unknown` or a missing entity is day. The server reads it from the Home Assistant websocket it already holds (the token never leaves the server) and keeps the mode in memory. `/` and `/index.html` are served with `data-mode="day|night"` on `<html>` and `Cache-Control: no-store`, so the first frame is already right; a change is sent to open pages as a `mode` event on `/api/events` (the snapshot also carries `mode`) and `public/js/mode.js` crossfades for about one second (instantly under `prefers-reduced-motion`). All night styling sits under `html[data-mode="night"]` in `public/css/app.css`; the day look is untouched. The service worker caches the page without `data-mode`.
+
+
+Each camera tile picks its own path, using what Home Assistant reports for that camera (`camera/capabilities`, with the `frontend_stream_type` attribute as a fallback on older versions):
+
+1. **WebRTC**, when the stream types include `web_rtc` (Google Nest cameras). The browser talks to this server over one websocket (`/api/webrtc`); the server runs `camera/webrtc/get_client_config`, `camera/webrtc/offer` and `camera/webrtc/candidate` against HA with its own token. Media goes straight from the camera's servers to the browser. Nest streams expire after about 5 minutes, so a tile opens a replacement session after 4 minutes and swaps it in once it plays; a failed or expired stream reconnects on its own.
+2. **HLS**, when the stream types include `hls`. The server asks HA for the stream (`camera/stream`) and proxies the playlist and segments at `/api/hls/<camera>/...`, so HA's stream URL never reaches the browser. Plays natively in Safari.
+3. **Still snapshot**, polled every 4 seconds, only when `camera_proxy` returns a real image. HA's generic placeholder (a small grayscale PNG), tiny images, and images identical across cameras are detected and never shown; such a tile shows the dark placeholder and no Live label.
+
+Streams run only while the tile is on screen and the page is visible. `GET /api/camera/<id>/info` returns the chosen order for a camera. Every camera route is behind the same PIN gate as the rest of `/api`, the signaling websocket included, and only existing camera entities are accepted. `/api/health` reports `streams`, the number of open WebRTC sessions.
+
+### Which cameras Home shows
+
+`CAMERAS` in `public/js/layout.js` is a list of slots, each a list of camera ids in order of preference. A slot shows the first id that exists in Home Assistant (disabled entities do not exist); a slot with none is left out.
+
+```js
+export const CAMERAS = [
+  ['camera.emmas_room_camera'],
+  ['camera.mikey_cam'],
+  ['camera.front_door_fluent'],
+  ['camera.driveway_fluent'],
+];
+```
+
+Home uses the `_fluent` cameras (v2.8.1; the 4K `_clear` streams flash and go black on the Fire). The Security popup has its own list, `SECURITY_CAMERAS`, which still prefers `_clear`.
+
+Tile labels drop a trailing "Clear" or "Fluent" (`Front Door Clear` shows as `Front Door`). Cameras in the registry that are not listed (the telephoto and Living Room `_fluent` cameras) are not shown on Home.
+
+### Large view
+
+Tapping a camera tile opens a near full-screen sheet. It takes over the tile's own `<video>` and `<img>`, so it shows the same WebRTC, HLS or still session: no second stream is opened (Nest limits concurrent streams per camera), the tile keeps renewing and reconnecting as before, and closing the sheet hands the elements back to the tile.
+
+### Rendering and streams
+
+Home never rebuilds its grid. Each tile is created once and patched in place from its own entity (`public/js/tiles.js`), the pills and the camera strip are keyed and persistent, and a Home Assistant update for another entity touches nothing. Each camera keeps one `<video>`; its last frame is kept on a canvas layer underneath (`canvas.hold`), so a Nest session renewal (every 4 minutes, prepared off the page and swapped in only after its first frame), a reconnect or a new still crossfades instead of blanking.
+
+### Startup log
+
+Once per camera, the first time it is seen, one line:
+
+```
+[cam] camera.front_door_clear state=idle brand="" model="" supported_features=2 (stream) frontend_stream_type=absent capabilities=hls (ha) still=jpeg 1280x720 48211B sha=1a2b3c4d placeholder=no modes=hls,still
+```
+
+`capabilities=` is the stream type HA reports (`web_rtc`, `hls`, both, or `none`); `(ha)` means it came from `camera/capabilities`, `(attribute)` from the entity attribute. `modes=` is the order the tile tries. Only capability fields are logged, never the token or a camera `access_token`.
+
+Cameras that appear after the server started (a new integration, a re-enabled entity) are handled without a restart: a `state_changed` event for an unknown entity or an `entity_registry_updated` event rebuilds the model, pushes a new snapshot to open pages, probes the camera and logs its line. A camera that was `unavailable` when first probed is probed and logged again when it comes back. To see which ids Home uses, look for the `[cam] camera.front_door_clear` and `[cam] camera.driveway_clear` lines (or their `_fluent` stand-ins), and check which tiles `GET /api/state` lists.
+
+## Develop
+
+```bash
+npm test                 # server and client logic tests (Node built-in runner); browser tests run too when playwright-core and Chrome are available
+npm run mock             # UI on http://localhost:8080 with the saved home snapshot (HA_MOCK=1, never contacts a real HA)
+```
+
+`HA_MOCK=1` serves `lib/fixtures/state.json`, a scrubbed `/api/state` snapshot of a real home, through the normal server pipeline, plus the other cameras of the real home: `front_door` and `driveway` in `_clear` and `_fluent` variants, the two telephoto cameras and `mikey_fluent`. Cameras serve real stills so the screen is useful. `HA_MOCK_CLEAR=both|front|driveway|none` picks which `_clear` entities exist (the missing ones make Home fall back to `_fluent`). `HA_MOCK_STREAMS=1` gives the new cameras the stream types the real ones report (`hls` for `_clear`, `hls` and `web_rtc` for `_fluent`). `HA_MOCK_CAMERAS=nest` gives the two Nest cameras the live shape instead (Google Nest, WebRTC only, placeholder still). `HA_MOCK_FAN=live|full|speed|minimal` sets what the Kitchen Table Fan advertises (default `live`: speed in 12 steps and the Normal, Natural, Sleep, Reverse presets; `full` adds oscillate and direction; `minimal` is on/off only). `HA_MOCK_COLOR_LIGHT=1` gives the Island Lights color temperature and color. The default fixture mirrors the live entity ids: `climate.main_floor` and `climate.upstairs`, three fans, a light group, and 278 media players of which 254 are `media_player.plex_*`. `HA_MOCK_ONOFF_LIGHT=1` makes the Island Lights an on/off-only light. `HA_MOCK_SUN=day|night|missing` sets `sun.sun` at start (without it the snapshot's own value, below the horizon, applies), and `kill -USR2 <pid>` flips it while the mock server runs. In tests the mock exposes `setSun('day'|'night'|'missing'|<state>)`. `node tools/import-state.js <state.json>` refreshes the snapshot.
+
+Browser checks and screenshots need `npm i --no-save playwright-core` and a Chrome binary (`CHROME_PATH`):
+
+```bash
+npm run check:kitchen    # the Island Lights sheet toggles power optimistically and reverts on failure
+npm run check:cameras    # camera tiles on the live Nest shape: WebRTC video, off-screen and hidden-page stops, no token in the browser
+npm run check:ui         # full Home screen check: sizes, sheets, toggles, sidebar, cameras, clock, phone
+node tools/day-diff.js <older-tree>   # renders the day Home and sheets from two source trees at 1280x800 and compares every pixel
+npm run shots            # tablet and phone screenshots into shots/ (FRAMES=<dir> adds side-by-side comparisons); also the night shots and the crossfade strip
+```
+
+## Header pills, lists and All Off (v2.5)
+
+Header pills (v2.8 shows only Main Floor, Second Floor, Lights, Music, Security; see the v2.8 section), each hidden when nothing real is behind it: Main Floor (`climate.main_floor`) and Second Floor (`climate.upstairs`, otherwise discovered by name: second floor, 2nd floor, upstairs), each showing only the current temperature (rounded, for example `71°`; no text when `current_temperature` is missing) and opening that thermostat's popup, where the setpoint lives; Lights (count of `light.*` on, groups and unavailable excluded) and Fans (same for `fan.*`), each opening a list of what is on with a switch per row and an All Off for that domain; Speakers & TVs (non-Plex `media_player` entities playing; every `media_player.plex_*` and unavailable player is excluded) opening a list with play/pause and volume per player; Security (the Home cameras) opening the camera view. Entity ids and match words are constants in `public/js/layout.js`; the counting rules are in `public/js/summary.js`. Pills are built once and patched in place.
+
+`POST /api/off` takes `{scope: 'lights' | 'fans'}` and turns off every non-group light or fan that is on. There is no Kitchen scope (a `kitchen` scope is a 400) and no Kitchen All Off button. Repeated taps within a short window are coalesced into one run. The same-origin check and the remote gate apply as for `/api/service`.
+
+### Kitchen pill and group popup
+
+The Kitchen pill reads `<n> On` while any Kitchen light is on, else `Off`, and opens the standard light popup for the Kitchen lights as a group (centered `Kitchen`, brightness slider with the percent inside, color balls, toggle). The source (`lib/kitchen.js`, mirrored in `public/js/summary.js` and checked for drift by a test) is, in order: a Home Assistant `light.*` whose `entity_id` attribute lists members, whose id or name contains `kitchen` and whose members are all Kitchen lights, used directly (one call to the group entity); else a virtual group of exactly `KITCHEN_LIGHTS` (`light.kitchen_table_light`, `light.kitchen_island_lights`, a constant in `lib/kitchen.js` and `public/js/layout.js`). Virtual group: power goes to every available member, brightness only to members that support it, color temperature and color only to members that support them (the row shows when any member does), and the slider is the average brightness of the members that are on (0 when all are off). `POST /api/kitchen` takes `{action: 'power', on}`, `{action: 'brightness', pct}`, `{action: 'color_temp', kelvin}` or `{action: 'color', hs}` and nothing else (no entity ids), sends only `light.turn_on` and `light.turn_off` to the group or members, and answers 409 when no member supports the requested control. `fan.kitchen_table` is never touched. `HA_MOCK_KITCHEN_GROUP=none` removes the mock's `light.kitchen_lights` group so the virtual path can be seen.
+
+### Popup layout
+
+Every device popup (lights, the Kitchen group, fans, generic, future) shares one order: centered name, the main slider, the secondary row (color balls, or fan function buttons and presets), then the on/off toggle centered below everything (option a: slider, secondary row, toggle). On/off-only devices show the name and the toggle. The thermostat is unchanged: dial, stepper and its mode buttons including Off, no toggle.
+
+Color temperature is a row of round swatch balls, tinted from warm amber to cool white across the entity's kelvin range, with no text (each has an `aria-label` only) and a subtle ring on the nearest to the current value; lights with hs, xy or rgb support get five hue balls in the same style (`light.turn_on` with `hs_color`). Night mode dims the swatches slightly.
+
+## Whole Home Audio (v2.6)
+
+The Music pill opens a popup for the Echos (official `alexa_devices` integration). Rooms and entity ids are constants in `public/js/layout.js` (`AUDIO_ROOMS`) and `lib/audio.js` (`ROOMS`, kept equal by a test): Living Room `media_player.family_room_echo`, Kitchen `media_player.kitchen_kitchen_echo_show_10`, Office `media_player.office_show_2`, Basement `media_player.study`, and Family Room · Denon `media_player.family_room_echo_dot` (the Echo Dot that feeds the receiver `media_player.denon_avr_s760h`). Unavailable devices are hidden.
+
+- Room picker: single-select, Everywhere or exactly one room, nothing preselected, Play disabled until a choice; the last choice is kept in `localStorage` (`sh.audio.room`).
+- `POST /api/audio` takes an action and ids only: `{action: 'play', room}`, `{action: 'stop', room?}`, `{action: 'volume', entity, level}`, `{action: 'transport', entity, command}`. Any other key or value is a 400. The server builds the text from three fixed templates: `play music on Everywhere`, `play music on <allowlisted device name>`, `stop`, and sends them with `alexa_devices.send_text_command`. The `device_id` is resolved from the entity registry (`config/entity_registry/list` already held, else `config/entity_registry/get`) and is never hard-coded. Everywhere is issued through the first live device of `ISSUERS`; a single room is issued to that same device.
+- The Denon is switched on and put on `CBL/SAT` (after the text command; `turn_on`, a bounded wait, then `select_source`) only for Everywhere or the receiver room. The source it came from is remembered in server memory when it was not `CBL/SAT`. Stop sends `stop` to the device that was started (Everywhere: its issuing device; `media_stop` is used only if the text command fails) and restores the remembered source only while the Denon is still on, still on `CBL/SAT`, and a source was remembered from this app's Play.
+- Play and Stop run one at a time; the same request while one runs joins it. The button shows a pending state and returns to Play, with no success shown, if the request fails.
+- Volume (`volume_set`) is allowed on the five Echos and the Denon; transport (`media_play`, `media_pause`, `media_play_pause`, `media_next_track`) on the Echos only and only while `supported_features` advertises the bit (PAUSE 1, NEXT_TRACK 32, PLAY 16384), read on every update.
+- Pill rule: `Playing` when any live Echo's state is `playing`, or the Denon's state is `playing` or `on` with source `CBL/SAT`; otherwise `Idle`. Hidden when no Echo is live.
+- Now-playing card (centered below Play/Stop): artwork, title, artist, optional album, and play/pause and next only when the advertised bits allow. It follows the chosen room when that room has media, else the first live Echo that is playing. Hidden when nothing has a `media_title`. Artwork goes through `/api/media/<entity_id>?v=<hash of entity_picture>` (server-side fetch with the HA token, behind the PIN gate, `private` 5 minute cache) and crossfades on two stacked images without replacing elements.
+- The Speakers & TVs pill shows `title · artist` (truncated) when exactly one player is playing, else the count; its list rows show title and artist.
+- Mock: `alexa_devices.send_text_command` plays on the named Echo (Everywhere starts every live Echo), `stop` stops it, and a playing Echo advertises PLAY, PAUSE and NEXT on top of the idle 5644.
+
+### Starting audio (v2.6.2)
+
+Play (and a playlist or recent on a room) opens a transfer window on the server (`lib/audio.js`). It closes when the target Echo's own `media_player` reports `playing` (Everywhere: any Echo), or after 30 seconds. While it is open nothing may pause: `stop`, `transport` with `pause` or `play_pause`, and the generic `media_pause` and `media_play_pause` on the Spotify entity or an Echo (`/api/service`) answer 409 `Starting` without calling Home Assistant. Spotify reports `playing` as soon as `media_play` is acknowledged, before the Echo does; that state is stale for this purpose.
+
+For a single Echo on the Spotify path the server sends `select_source` and the Alexa text command in parallel (`play Spotify`, or `play <title> on Spotify` for a selection, the title only from the server's own browse result, sanitized), then `media_play` (or `play_media` for a selection) once. If the Echo has not reported playing 6 seconds later the same text command is sent once more; there are no other retries. The Alexa-only path (no Connect device) is retried the same way. Everywhere sends no per-Echo kick.
+
+The popup shows `Starting…` on the Play control (and a pulse on the chosen room) immediately, until the chosen Echo reports playing; the card's pause is disabled meanwhile. After 30 seconds without it the control returns with a short error state. The state is kept across closing and reopening the popup.
+
+Every action logs one `[audio]` line: `play room=<id> target=<entity> calls=<service names> ack_ms=<ms to HA ack> playing_ms=pending`, then `play room=<id> target=<entity> playing_ms=<ms>` (or `timeout after <ms>ms`, `retry=text after <ms>ms`, `superseded`, `failed`), `stop ...`, `transport ...`, and `... blocked: a start is in progress`. Lines carry entity ids, call names and milliseconds only, pass through the token redaction, and never include device ids or command text. Volume changes are not logged (a slider drag would flood the log). `HA_MOCK_ECHO_START_MS` delays (or, negative, prevents) the mock Echo from starting.
+
+### Spotify (v2.6.1)
+
+The official `spotify` integration exposes one player, `media_player.family_room_bosley_spotify` (`lib/spotify.js`, `lib/audio.js`). Everything about it is read from the entity on every update and nothing is assumed: with no Connect session it advertises only SELECT_SOURCE (2048), has no `source_list`, no media and no volume, and the popup shows nothing of Spotify and Play uses the Alexa path.
+
+- Transfer: with a non-empty `source_list` and SELECT_SOURCE, the picked room maps to a Connect device by this explicit table (`CONNECT` in `lib/audio.js`): `Family room Echo Dot` for the Family Room Echo Dot (`media_player.family_room_echo_dot`, the receiver room), `Living Room Echo` for `media_player.family_room_echo`, `Kitchen Echo Show 10` for `media_player.kitchen_kitchen_echo_show_10`, `Office Echo Show 8` for `media_player.office_show_2`, `Basement Echo Dot` for `media_player.study`. A normalized-name match (case and punctuation ignored, names under 5 characters never match by containing) is only the fallback when the exact name is not in the list. Play for one room is `select_source` to the mapped name (with the Alexa kick, see Starting audio), then `play_media` for a selected playlist or recent (id from the server's browse cache) or `media_play` (only if PLAY is advertised and it is not already playing). Everywhere is not a Connect source today: if an `Everywhere` source appears in `source_list` it is used with `select_source`; otherwise the server sends `alexa_devices.send_text_command` with `play <selection title> on Spotify on Everywhere` (or `play music on Everywhere` with nothing selected). The title is only ever a title the server itself returned from `browse_media`, looked up by item id, stripped to letters, digits, spaces and basic punctuation and capped at 60 characters; the browser never sends text. No list or no match falls back to the Alexa text path. The Denon `CBL/SAT` step still applies for Everywhere and the Family Room Echo Dot on every path. Stop pauses Spotify (PAUSE bit) after a Spotify Play, and restores the Denon source as before.
+- Playlists and recents: only while BROWSE_MEDIA (131072) is advertised. The server calls the websocket `media_player/browse_media` on the Spotify entity (top level, then a "recently played" or "playlists" child; at most 8 playable items) and caches the result for 20 seconds. The browser gets opaque keys, titles and `/api/spotify/thumb/<key>` URLs, never media ids or source URLs. Selecting a chip posts `{action: 'spotify_play', item, room?}`; the server maps the key back to the id and type it tracked from its own browse result (an unknown key is a 400 before Home Assistant), transfers to the picked room when it maps, then calls `play_media` (PLAY_MEDIA 512 required, else 409). Without a picked room, or when the room has no Connect device, it plays where Spotify already is.
+- Now-playing: the card prefers Spotify while its state is `playing` or `paused` with a title; previous, play/pause and next each appear only if PREVIOUS (16), PAUSE/PLAY and NEXT (32) are advertised, re-read on every update. There is no Spotify volume slider anywhere in the popup (Spotify Connect volume is separate from the Echos); the per-room sliders use the Alexa entities. `/api/audio` accepts Spotify for `transport` (including `previous`), `spotify_play`; Echos keep their four transport commands. A generic `select_source` on the Spotify entity must name a source in its current `source_list`. `play_media` is not in the generic `/api/service` allowlist.
+- Art: `/api/media/<spotify entity>` and the thumbnails fetch only `https://i.scdn.co/...` (no redirects, no port, no credentials) or Home Assistant's own `/api/` and `/local/` paths, with the token added server-side. Other players keep the existing public-https rule.
+- The Music pill reads `Playing` while Spotify is playing too. Speakers & TVs counts Spotify as a player unless another listed player shows the same title (it then mirrors that device).
+- Mock: `HA_MOCK_SPOTIFY=playing|paused|idle` starts an active session (Living Room Echo, Family room Echo Dot, Everywhere, Denon AVR-S760H as Connect devices, all bits, a browse tree with ten recents and three playlists); unset is the idle shell.
+
+## Library, search and Now Playing (v2.7)
+
+The Whole Home Audio popup is rebuilt around artwork. Top row: the rooms as pills (single-select, same remembered choice) with Play, Stop or Starting… beside them. Below: the now-playing card, a search field, the library tabs (Playlists, Recently Played, Artists, Albums, Podcasts, Volume) and a grid of artwork tiles. Tapping a tile opens Play To (v2.7.1, below); Play there starts it through the v2.6.2 start path (`{action: 'spotify_play', item, room}`; nothing else leaves the page). The Volume tab holds the per-speaker sliders; without a Spotify library the sliders are simply shown.
+
+- Server (`lib/spotify.js`, `lib/app.js`): `GET /api/spotify/library` lists the sections that exist, `GET /api/spotify/library/<section>` returns one section's tiles (at most 48), `GET /api/spotify/search?q=` searches. Sections are matched to the top-level folders of `media_player/browse_media` by title (the user's own `Playlists`, not `Featured`, `Top` or `New Releases`). Every item is an opaque 12-hex key plus a sanitized title (control characters and `<>` removed, 60 characters), a kind, and `/api/spotify/thumb/<key>`; media ids, URLs and the token never reach the browser. All library calls need BROWSE_MEDIA (131072) and are no-store.
+- Search: when the entity advertises SEARCH_MEDIA (1048576) the query (cleaned, 2 to 60 characters) goes to `media_player/search_media`; otherwise, or if that call fails, the server filters the browsable library by every word of the query. The live Spotify entity does not advertise SEARCH_MEDIA, so live search filters the library (playlists, recents, artists, albums, podcasts the integration lists).
+- Now Playing (`public/js/nowplaying.js`, `public/js/playing.js`): when any room's Echo or Spotify is playing, a mostly full-screen overlay covers Home: large artwork over a blurred copy of itself, title, artist, the rooms that are playing (tap to open Whole Home Audio), previous, play/pause, next, and a volume slider when exactly one room plays. It goes away with the close control, a tap outside the panel, a swipe down, or Escape, and then stays away for the whole playback session: track changes, pause and resume do not raise it. A session ends 8 seconds after nothing is playing or paused; a new playback start, or starting something from Whole Home Audio, raises the overlay again. While it is away, a mini-player (artwork, title, play/pause, next) sits at the bottom of Home; tapping it reopens the overlay. Audio that is only paused at load shows the mini-player, not the overlay.
+- Nothing blinks: the overlay, the mini-player and the popup are built once and patched in place; artwork crossfades on two stacked images; the play/pause button holds both icons and swaps by attribute.
+- Mock: `HA_MOCK_SPOTIFY_SEARCH=1` also advertises SEARCH_MEDIA; the browse tree has Featured Playlists, Playlists (6), Recently played (10), Artists (8), Albums (10) and Podcasts (3).
+
+## Catalog search, Play To and receiver prep (v2.7.1)
+
+### Spotify Web API (catalog search)
+
+The backend can search all of Spotify (tracks, albums, artists, playlists, podcasts) with your own Spotify developer app. Authorization Code with PKCE: only the client ID, no client secret.
+
+1. Create an app at https://developer.spotify.com/dashboard and add the redirect URI `https://smarthome.tflixapp.com/api/spotify/callback` to it.
+2. Put the Client ID in `.env` as `SPOTIFY_CLIENT_ID` and restart. Without it nothing changes: search stays on the v2.7 library search.
+3. Open `https://smarthome.tflixapp.com/settings` from a phone or browser (behind the PIN), open Media, and tap Reconnect Spotify. The same control also appears in Music when edit scopes are missing. Start the sign-in on that public host, the same one the redirect returns to.
+
+- Scopes (as of v2.9.29): `playlist-read-private`, `playlist-read-collaborative`, `user-read-currently-playing`, `user-read-playback-state`, `user-modify-playback-state`, `playlist-modify-public`, `playlist-modify-private`, `user-library-read`, `user-library-modify`, `user-follow-read`, `user-follow-modify`. Catalog search itself needs none. A token issued before the library-edit scopes needs Reconnect Spotify once. `SPOTIFY_MARKET` (default `US`) is the market used for results.
+- Routes (all behind the PIN gate): `GET /api/spotify/web` (configured and connected, nothing else), `POST /api/spotify/connect` (same-origin only; returns the Spotify sign-in URL and the page navigates to it), `GET /api/spotify/callback`. State and the code verifier stay on the server, single-use, 10 minutes. The access token is held in memory only; the refresh token lives in `SPOTIFY_TOKEN_FILE` (default `data/spotify.json`, `/app/data/spotify.json` in the container) with mode 0600, written through a temp file and renamed. Tokens are never sent to the browser, logged or committed.
+- Persistence: the container has no volume, so without the `./data:/app/data` volume in `docker-compose.yml` (its own commit, `OPS-APPLIES`; also shipped as `docker-compose.volume.patch`) the token file lives in the container's writable layer and survives a restart but not a recreate (`docker compose up --build`); Connect once again after that.
+- Search results are grouped (Songs, Albums, Artists, Playlists, Podcasts) with artwork; artwork comes through the existing server image proxy, which only fetches Spotify image hosts. A 429 waits out a short Retry-After once, otherwise a cooldown stops further calls until it passes; a 401 refreshes the token once. If the catalog call fails for any reason, or there is no token, search is the v2.7 library search.
+
+### Play To
+
+Tapping any tile or catalog result opens a centered Play To picker over the popup: Everywhere or one Echo, single-select, opened on the last speaker a start was sent to (remembered on the device). Nothing plays until Play is tapped in it; tapping outside it or Escape closes it. Routing is unchanged: Spotify `select_source` then `play_media` for a Connect speaker, the Alexa text command for Everywhere.
+
+### Receiver prep
+
+For the Family Room Dot and Everywhere, before anything starts: if `media_player.denon_avr_s760h` is off it is turned on, its source is set to `CBL/SAT`, and the server waits (polling HA, about 10 seconds) until it reports on and `CBL/SAT`. If it never does, playback continues anyway, with no error shown. The receiver is never turned off by the dashboard, and the old restore of the receiver's source on Stop is gone (there was never an auto-off). Optional Harmony path: set both `HARMONY_REMOTE_ENTITY` and `HARMONY_AUDIO_ACTIVITY`; the remote is skipped if it is already in that activity, otherwise `remote.turn_on` is called with it, and the Denon is still verified on `CBL/SAT` afterward. Unset is the direct path. The `[audio]` log line says which path ran (`direct` or `harmony`).
+
+## v2.7.1.1 and v2.7.2
+
+### Connect Spotify and the search shell (v2.7.1.1)
+
+Connect Spotify, the search field, the chips and the results area show whenever `/api/spotify/web` says the Web API is configured, whatever state the Spotify entity is in (idle with only SELECT_SOURCE, unavailable, missing). Sign-in and catalog search are pure Web API. Library browse still needs BROWSE_MEDIA, so without it the chips show only Volume.
+
+### A start must actually play (v2.7.2)
+
+Playback of a catalog or library item to a room that has a Spotify Connect device is now verified before the server answers (`lib/audio.js`, `spotifyPlay`):
+
+1. `select_source` to the room's Connect device, then `play_media` for the item. **No Alexa text command is sent on this path.** The earlier sequence sent `play Spotify` to the Echo in parallel; that command can take the Echo's own Spotify session over and pause what the transfer started, which fits the live pause seconds after a start with no app call behind it.
+2. The start counts as playing only when the target Echo's own `media_player` reports `playing`, or the Spotify entity reports `playing` with `source` equal to that room's Connect device **and** that state arrived after the start began (a different state object than the one captured when the start opened). Spotify's state from a prior session (still playing, or paused on another device) is never evidence.
+3. If neither shows within `verifyMs` (4 seconds), `media_play` is sent once on the Spotify entity (only if PLAY is advertised), then the same check runs again for 4 seconds.
+4. Still not playing: the request answers 502 `Not playing`, the window closes, and the browser shows a plain `Failed` state (the Play control in the popup and in Play To, about 3.5 seconds) instead of Playing.
+
+Every step logs its timing: `[audio] spotify_play room=<id> target=<entity> step=<select_source|play_media|verify|media_play|verify_after_media_play> ms=<step ms> at_ms=<ms since the start> [result=playing via=echo|spotify | result=not_playing spotify=<state> source=<set|none>]`, then `... playing_ms=<ms> via=<echo|spotify> calls=<names>` or `... failed: not playing on the target after <ms>ms`. A success answers `{"ok":true,"playing":true}` and the popup clears Starting… at once.
+
+Plain Play (no item) and Everywhere keep the v2.6.2 path and window (the target Echo's own report closes it).
+
+### Album, playlist and artist views (v2.7.2)
+
+Tapping an album, playlist or artist (in results or in the library) opens its view inside the popup instead of Play To: Back, the cover, the title, and **Play All** stay above a scrolling list. Albums and playlists list their tracks; an artist lists its albums (top songs were removed from Spotify's API in Feb 2026; an album opens its own view; Back climbs one level at a time and restores the results' scroll position and query). Songs and podcasts still go straight to Play To. Both Play All and a track tap go through the Play To picker on the last-used speaker and play only on Play.
+
+- Server: `GET /api/spotify/detail/<key>` (behind the PIN gate, key of an item the server returned). With a Web API sign-in it calls `albums/{id}/tracks`, `playlists/{id}/items` and `artists/{id}/albums` (v2.8.2) (market from `SPOTIFY_MARKET`, 60 second cache); the token stays on the server and the browser gets keys, titles and `/api/spotify/thumb/<key>` only. Without one, or if the call fails, it browses the integration's tree (`media_player/browse_media` on the item). Null, local-file and episode entries in playlists are skipped.
+- Playing a track from an album or playlist sends `play_media` with the track URI and, as `extra`, `{context_uri: <album or playlist>, offset: {uri: <track>}}`. The Home Assistant Spotify integration plays the track URI it is given and does not read `extra`, so today the track plays on its own; starting the album or playlist queue at that track needs the Web API playback scope (`user-modify-playback-state`), which the sign-in does not request. Play All plays the album, playlist or artist itself.
+- Mock: the mock Spotify serves the four detail endpoints (with nulls and a local file inside the playlist), and the mock Home Assistant browses inside albums, playlists and artists. `spotifyPlays: false` makes the mock Spotify take play_media and media_play without ever playing.
+
+### On-screen keyboard (v2.7.2)
+
+The search field keeps `enterkeyhint="search"` and never takes focus when the popup opens. The keyboard is dismissed (the field is blurred) by Enter or the Search key; a result opening its album, playlist or artist view; Play To opening (and closing it does not return focus to the field); any touch or press outside the field and its Clear button; and scrolling the results (results replacing each other while typing do not count). With the keyboard up, the `visualViewport` API fits the popup to the visible area above it (iPad and phones, including iOS moving the visual viewport): the now-playing card steps aside, the search field and the results area stay on screen while typing, and the popup grows back about 0.3 seconds after the keyboard goes so the tap that dismissed it still lands.
+
+## v2.7.3: the Music redesign
+
+The popup follows the approved mockup (`audio-C`): a search-first shell with no title bar and nothing else above the search field. The header pill and the popup (its accessible name) are called Music, no longer Whole Home Audio.
+
+- **Shell**: a 60px search field with a 56px close control (and Back while a query or a view is open), then six 56px chips (All, Songs, Playlists, Artists, Albums, Podcasts), the results area, and a docked 88px mini player. The shell is the same whether or not anything is typed, and whether or not Spotify is connected; without a library the results area is simply empty. Connect Spotify sits beside the search field when the Web API is configured and not signed in.
+- **Nothing typed**: his playlists first, then Recently Played, as 64px rows in two columns (one column on a phone). The chips filter library browse: Playlists, Artists, Albums, Podcasts, and Songs (the songs among Recently Played).
+- **Typed**: a Top Result card (the best title match, with a 64px play button) and mixed rows below it, each row labeled `Song · Artist`, `Album · Artist`, `Playlist`, `Artist`. A chip narrows the results to that kind. One character is not a search.
+- **Play To**: the ⋯ on a row (or the Top Result's play button) opens a speaker popover beside it: one 56px option per speaker, single-select, the last-used speaker checked, nothing checked on first use, Everywhere never preselected. A tap on a speaker is the one explicit action and starts the item there through the v2.7.2 start path (`{action: 'spotify_play', item, room}`; ids only). The popover closes on a tap outside it, on Escape, and once the start is accepted. Opening it plays nothing. An album, playlist or artist row opens its view (v2.7.2) instead; Play All there opens the same popover.
+- **Mini player**: art (a note tile when there is none), title, artist and room, previous, play/pause and next only where the player advertises them, one volume slider, and Stop. Starting… and Failed show here with the speaker named. The slider moves every Echo that is playing (the one Echo the player follows when none is). Stop sends `{action: 'stop'}`. Tapping the art and title opens the full-screen Now Playing and closes the popup. Idle, it reads Not Playing and is inert. While the on-screen keyboard is up it makes room for the results.
+- **Artwork**: real art from Home Assistant or Spotify through the v2.7.1 art proxy (`/api/spotify/thumb/<key>`, `/api/media/<entity>`); a missing or failing image becomes a clean placeholder tile, never a broken image.
+- **Removed**: the room pills, the plain Play button, the per-room and Denon volume sliders and the in-popup now-playing card. The server keeps the `play` and `volume` actions; the popup no longer sends them.
+- **Icons**: the icon font does not carry the mockup's glyphs, so the new ones are inline SVG (`public/js/aicons.js`).
+
+## v2.7.4: one list of C rows when nothing is typed
+
+With no query, the results area lists his playlists (and Recently Played) as a single column of the same 64px C result rows used for search results, under the same section heading. The two-column arrangement of v2.7.3 is gone. Service worker cache `smarthome-shell-v15`.
+
+## v2.7.5: Family Room volume, the room pill, album from the art
+
+- Volume: with the Family Room as the only target the slider drives the Denon (`media_player.denon_avr_s760h`, `AUDIO_DENON` in `public/js/layout.js`, `DENON` in `lib/audio.js`) with `volume_set`, its position is the Denon's `volume_level`, and the Echo Dot's own volume is never touched. Other rooms and Everywhere keep Echo volume. The slider never switches the Denon on or off; with the Denon off or unavailable it is disabled and nothing is called (`volumeRoute` in `public/js/playing.js`).
+- The current room name and icon sit centered above the volume bar in the mini player and Now Playing, as a pill. It opens a centered room picker (the Play To list component with `center: true`): Everywhere, every room, then groups that already exist (names the Spotify entity lists in `source_list` that contain "group", and `media_player`s that declare `group_members`). Single select, the active room carries an accent ring and a check, a tap outside closes it, and it closes only on verified success.
+- A pick is `{action: 'spotify_play', item: 'current', room}`: the same server path as Play To. A Connect device is a `select_source` transfer; anything else (Everywhere without a Connect source) is re-issued through Alexa by the playing playlist, album or track name, with the Denon prepared and the old device paused first. `item: 'current'` never sends `play_media`.
+- Everywhere is only success when it is real: after the old device is stopped, more than the Echo that was asked must newly play, or `media_player.everywhere_2` must reach playing. A device that was already playing before the request never counts. Otherwise the server answers 502 `Not playing`, the picker shows Failed and the label stays on the room that really plays. Everywhere is disabled while `media_player.everywhere_2` is unavailable.
+- `GET /api/spotify/now` returns the playing track, album and playlist as keys (the Web API `currently-playing`, needing `user-read-currently-playing`; without it the album comes from the playing track's catalog entry). The art in Music and the mini player opens that album through `/api/spotify/detail/<key>`, else its playlist; with neither known nothing happens. The title area still opens Now Playing.
+
+## v2.7.6: low-end performance pass (Fire HD 10)
+
+Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and compose unchanged.
+
+- Pressed state: `public/js/press.js` marks the element under a finger with `data-pr` on `pointerdown` (tiles, pills, buttons, rows, chips), so the press shows within a frame instead of waiting for the browser's `:active` delay. It is cleared on release, cancel or a move past 8 px, so scrolling never leaves a press behind. The viewport meta and `touch-action: manipulation` already remove the 300 ms click delay.
+- No `backdrop-filter`, no CSS `filter`, no large shadows anywhere. Sheets, scrims and the sidebar are flat fills tuned to the old blurred look; night mode darkens the wallpaper with an overlay instead of a filter; the Now Playing backdrop is the album art shrunk onto a 48 px canvas once per track (`blurredBackdrop` in `nowplaying.js`).
+- Motion: only `transform` and `opacity` animate, popups take about 100 ms, `will-change` is gone, the day/night switch is instant, and idle animations and timers stop (the clock only ticks while the page is visible).
+- Popup code loads on demand (`public/js/lazy.js`): the first screen needs 86 KB of script instead of 177 KB; the popup modules are prefetched in idle time 3 s after load. The art decoder (`art.js`) limits concurrent decodes.
+- Cameras (`cameras.js`): a stream is open only while its tile is on screen, no popup, sheet or Now Playing view covers it, and the tab is visible; the large camera view keeps its own stream. A covered or scrolled-off tile waits 2 s before it stops (so a popup that opens and closes does not reconnect) and keeps its last picture; a hidden tab stops at once.
+- State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
+- Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
+
+## v2.9.8: Recently Released
+
+The Media popup also shows a Recently Released movies row, above Recently Added Movies and Recently Added TV, from Luma's existing `/api/home` rail of the same name (the Plex Recently Released library). No new Luma route, and still no automations, settings, Sources, downloads or watchlist. Service worker cache `smarthome-shell-v36`.
+
+## v2.9.7: Home screen
+
+Home is no longer a room. A large indoor temperature sits in the center, the clock is at the top right with the outdoor temperature beside it, and the date is at the bottom center. The top-left button opens a menu: Climate, Music, Cameras, Live TV, Media, Rooms. Leave Home is gone; rooms live under Rooms. Service worker cache `smarthome-shell-v35`.
+
+## v2.9.6: Media
+
+A Media row in the side panel (after Live TV) opens a large popup with Luma (the luma-test instance, port 5002): a search field, then Recently Added Movies and Recently Added TV (Luma's Movies and TV Shows library rows, one card per show). Tapping a poster or a result opens Luma's expanded view: the backdrop, the clear logo (or the title), year, runtime or seasons, network, rating and genres, In Library, the Rotten Tomatoes, IMDb and Metacritic scores, the plot, and Play (Watch for a show), Seasons (episodes per season, each playable), Trailer (YouTube, in the popup), Cast and Reviews. Play is Luma's own playback on a room's TV (`/api/player/play` with the room picked here; the resume point is offered when there is one; a movie in more than one library asks which version first). None of Luma's home screen, automations, settings, Sources, downloads or watchlist is here.
+
+The server builds each route at `/api/luma/*` (`lib/luma.js`) from a fixed set of Luma reads: `home`, `search`, `movie/<rk>`, `show/<rk>`, `show/<rk>/season/<n>`, `reviews`, `rooms` (ids and names only; no hosts, ports or passwords), `resume/<rk>`, `img/plex` and `img/tmdb` (Luma's image proxies, strict paths), and POST `play` (a configured room id; the address is never taken from the browser). Luma's service key (`LUMA_API_KEY`, its companion-app auth) stays on the server; nothing else is reachable. `LUMA_URL` overrides the upstream (default `http://192.168.1.62:5002`). Without a key the routes answer 503. The CSP gains `frame-src https://www.youtube-nocookie.com` for the trailer.
+
+## v2.9.5: Live TV
+
+A Live TV row in the side panel (after Security) opens a large popup with the Live TV app (`tv-guide`, port 5095): Home (featured, Favorites, Sports, News, Movies, then the group's channels), Guide (a 6-hour grid), search, a channel's detail, Watch (plays in the popup, hls.js from `public/js/vendor/hls.min.js`) and Watch on TV (the Live TV app's room API, which hands off to Game Day over ADB). Favorites are kept on this panel (`localStorage sh.tv.favs`).
+
+The server proxies an allowlist of the Live TV app's routes at `/api/tv/*` (`lib/livetv.js`): JSON (`groups`, `now`, `guide`, `search`, `home`, `program/<n>`, `alts/<id>`, `play/<id>`, `rooms`, POST `prewarm/<id>`, `keep/<id>`, `rooms/<room>/watch`) and media (`stream/<id>/index.m3u8|seg_N.ts`, `logo/<id>`, `art/...`). The Live TV app treats LAN requests as its owner, so this app's own PIN gate protects the proxy; no cookies or forwarded headers go upstream. `LIVE_TV_URL` overrides the upstream (default `http://192.168.1.62:5095`). The CSP gains `media-src 'self' blob:` for hls.js.
+
+## v2.9.0: the new Home screen
+
+Home shows one thing: the room's light switch plate. Top left is the side-panel button; top right the date, weather and clock; the room name sits centered above a smoky-glass plate of Decora paddles (1 to 4 gangs, sized to fit) with a label under each; the first-floor temperature (`climate.main_floor` `current_temperature`, number only) is at bottom left and a blue, icon-only Leave Home button at bottom right. The old pills, camera strip, scene shelf, room tiles and Echo card are gone from Home.
+
+- **Paddles**: a tap anywhere on a paddle toggles it. Turning on always goes to full, never the last level: a light gets `light.turn_on` with `brightness_pct: 100` and a fan goes to High (`fan.set_percentage` 100, or its last preset; a light or fan that cannot dim or step just turns on). Turning off is `turn_off`. The slider is how to set a lower level. The LED is green when on and dim blue when off; an unavailable device has no LED and a faded paddle. A thin slider beside each paddle dims a light (`brightness_pct`, throttled to 150 ms) or sets a fan to Off, Low, Med or High (`set_percentage`, or `set_preset_mode` for a fan that only has presets). Dragging up from zero turns the device on and dragging to zero turns it off (a pending dim is cancelled so it can never turn the device back on). A press and hold on a paddle opens the existing light or fan popup. Calls go through the same `POST /api/service` route as before; the Home Assistant token stays on the server.
+- **Names**: a paddle's label is the entity's live `friendly_name` from Home Assistant, and the room name is its Home Assistant area name. When the entity name starts with the room name as a whole word ("Kitchen Island Lights" on the Kitchen panel) that leading word is dropped; any other name is shown exactly. A rename in Home Assistant shows on the plate live.
+- **Room**: `?room=<key>` first, then the choice saved on this panel (hold a room in the side panel for half a second), then `HOME_ROOM`, then Kitchen. A key that matches nothing falls through to the next one.
+- **`lib/rooms.json`** lists the rooms and their switches by hand (`entity`, `dimmer` for lights, `speeds` for fans, and an optional `scene`; `label` and a room `name` are optional overrides and are set only when you want to replace what Home Assistant says); it is how the Table Light, which has no Home Assistant area, lands in the Kitchen. Rooms with a light or fan in Home Assistant that are not listed there still appear in the side panel's Rooms list.
+- **Leave Home** calls `scene.leave_home` only when that scene exists. No such scene exists in Home Assistant today and none is created, so the button is a placeholder that does nothing until it does.
+- **Side panel** (top-left button; tap outside or Escape closes it): Climate, Lights, Music, Cameras and Security rows, each opening the popup it always opened, then the Rooms list. The Climate row shows both floors; tapping a number opens that floor's popup. Cameras is now a popup (a 2x2 grid of live tiles); a tile opens the large view and closing it returns to the popup. Camera streams run only while the Cameras popup or a large view is open.
+- **Thermostat** (`climate.main_floor` and `climate.upstairs`): one Climate popup with both floors side by side, Main Floor on the left and Second Floor on the right, each its own Nest with its name above it, its own ring, its own setpoint timer and its own mode menu. It opens from the side panel's Climate row (either floor's number) and from the temperature at the bottom left of Home; a tap outside closes it. The names are the explicit labels in `CLIMATE_PILLS` ('Main Floor', 'Second Floor'), not HA's friendly names (`climate.upstairs` is named Upstairs in HA); the entities are found the same way the side panel finds them. The dials are 540 design px each at 1280x800 and scale down with the viewport (405 px at 960x600). Each dial is a Nest: a metal ring around a black glass face. Turn the ring (12 degrees is one detent, one step of `target_temp_step`, held at `min_temp` and `max_temp`) and the setpoint follows the finger; the orange (heating) or blue (cooling) arc runs from the current temperature to the setpoint. Nothing is sent while the finger is down. The setpoint goes out as one `climate.set_temperature` 800 ms after it lifts (a new touch cancels the wait, and closing the popup sends it at once). When Home Assistant refuses it, or its state does not match within the overlay window, the dial goes back to what Home Assistant has and shakes. Tapping the face opens the in-face menu (closes on a tap, or after 6 seconds): Heat, Cool, Heat·Cool and Off from the entity's own `hvac_modes`, plus **Eco** and **Fan** only when Home Assistant returns `preset_modes` with `eco` and `fan_modes` (`climateView()` now passes `preset_modes`, `fan_modes` and `fan_mode` through). Heat·Cool shows two setpoints (`target_temp_low` and `target_temp_high`, kept 3 degrees apart); the ring moves whichever end the touch started nearer to. Off shows Off and a still ring; an unavailable thermostat shows a dash. Each dial has a round grab knob on its track at the setpoint (one per setpoint in Heat·Cool, none while Off or unavailable). It moves with the setpoint, grows about 25% while it is dragged, and its touch target is at least 56 px (84 design px, never under 56 CSS px); dragging the knob follows the finger along the track, while the ring still turns in detents. A tap anywhere outside the dial closes the popup. The glow is stacked strokes in the face SVG and the ring is a conic gradient turned with a transform, so there is no `filter` and no live blur. `climate.set_preset_mode` and `climate.set_fan_mode` were added to the service allowlist (`lib/services.js`, one short string each); the mock handles both. The popup code is `public/js/nest.js` (UI) and `public/js/dial.js` (the numbers, tested in Node).
+- **v2.9.2, paddles and sliders**: every paddle is white whatever its state; only the LED shows it (green on, red off, gray when unavailable, which is also non-interactive). A slider drag moves the knob and fill by transform alone, once per animation frame; it re-renders nothing and touches no app state while the finger is down, sends at most one call per 300 ms (never zero mid-drag, a fan only when its step changes) plus one exact call on release, and ignores state echoes for that device until the call has settled plus 1.5 s, after which the real state wins. `pointercancel` and `lostpointercapture` end the drag the same way as a release.
+- **v2.9.3, white-plate dimmers**: each switch is a Lutron-style dimmer on a matte white plate: off-white sub-frame, white paddle with the green/red/gray LED at its foot, and a recessed slot on the right edge with a white 10 x 28 tab. The blue glow sits in the slot directly above the tab and fades upward; there is no fill below it and no glow when the light is off. A fan tab snaps to Off, Low, Medium and High. The slider touch area is at least 64 x 218 at 1280x800 (reaching up from the bottom of the slot), though the slot is thin. Only the foot of the paddle toggles (at least 70 px tall, full paddle width, around the LED, behind a dead band below the slider); a tap there must be quick and nearly still, taps shortly after a slider touch are ignored, and a drag never toggles. Toggling on still goes to 100% or High. The v2.9.2 fast drag is unchanged.
+- **v2.9.4, slot fill**: the blue in each slot is now a fill that follows the tab, replacing the glow above it: blue from the bottom of the slot up to the tab, dark above, empty at off or zero, unclipped at 100%. It is scaled with `scaleY` from its bottom edge in the same animation frame as the tab (no transition while dragging, no re-render). Fan steps work the same way, ending at the snapped tab. Nothing else changed.
+- **v2.9.1, bigger plate**: the 3-gang plate is 1.35x larger (paddles 1.35x taller and wider, sliders and knobs scaled to match, knob round and at least 56 px) so it fills over half the screen height at 1280x800; it stays centered, clear of the room name, clock, menu button, temperature and Leave Home. A 4-gang plate steps down to 1.15x so it still fits; 1 and 2 gangs use the large size.
+- **v2.9.1, thermostat color**: Heat is orange `#FF7A1A` and Cool is blue `#2E9BFF` on the dial arc, halo, rim light and status label even when idle. Idle shows the same color at 45% with the mode as the label (Heat, Cool, Heat·Cool); full brightness while `hvac_action` is heating or cooling, or when the new setpoint calls for it. Heat·Cool is orange at the heat end and blue at the cool end. Off and Unavailable stay gray.
+- **Slider knobs**: each paddle's side slider has a clear round knob (44 design px, wider than the track) with a touch target of at least 56 px (80 design px, never under 56 CSS px), and the knob grows a little while it is dragged.
+- **Fast on the Fire HD 10**: no `backdrop-filter`, `filter` or `will-change` anywhere; the glass is the pre-blurred wallpaper and static gradients. All Home lengths scale from the viewport (`--u`, 1 px at 1280x800).
+
+## v2.8: Home screen, Lights and Security popups, panel sizes, Echo Show Now Playing
+
+- Header pills, in this order: Main Floor, Second Floor, Lights, Music, Security. The Kitchen, Fans, Speakers & TVs and room pills are gone; the whole-home audio pill reads Music. Climate pills stay temperature-only.
+- Lights pill: opens the light popup (toggle under the slider, color balls) for a whole-house light group. The group is `LIGHTS_GROUP_ENTITY` when set and present, else a `light.*` entity whose `entity_id` attribute lists several lights and whose name says all, house, home or whole, else the Kitchen virtual group. Room groups are never picked automatically. Calls go to `POST /api/lights` (replaces `POST /api/kitchen`).
+- Security pill: a popup with the two clear cameras (`front_door_clear`, `driveway_clear`) plus every `lock.*` (Lock and Unlock) and `alarm_control_panel.*` (Arm and Disarm). A tap asks for a confirming second tap; an alarm that needs a code shows a keypad, and the code goes only to Home Assistant (`POST /api/security`), never stored or logged. With no locks or alarms it shows the cameras alone.
+- Scene shelf: Arrive Home, Wake Up and Leave Home are large pills centered at the bottom of Home. They are placeholders until matching Home Assistant scenes exist; nothing is created.
+- Size pass for a wall panel: touch targets of 56 to 64 px or more, larger type and icons, Home does not scroll at 1280x800 (the camera strip gives up height when the mini player is docked). Phones keep the compact sizes.
+- Now Playing is the Echo Show layout: square album art left, large title and artist, Spotify mark, a full-width progress bar with elapsed/total time and seek, one centered row of round buttons (shuffle, previous, play/pause, next, repeat), and a room pill at the bottom left that opens the room picker with a volume slider on each row (Family Room drives the Denon and is disabled while it is off). The background is a dark blur of the album art, drawn once per album. The volume slider is no longer on the full-screen view; the mini player keeps its own. `POST /api/audio` gains `seek`, `shuffle` and `repeat` actions.
+
+## v2.8.1: Now Playing without a mini player, search detail pages, context fix, tile names, Fire camera swap
+
+- No docked mini player on Home. While music plays, the full-screen Now Playing is up; a tap outside it or the close control dismisses it, and after 60 seconds with no pointer or key event while music still plays it returns (never over a popup, a sheet or the PIN gate). Paused or stopped: Home only. The Music header pill opens the Music popup as before.
+- Room picker volume sliders are a thin line with a round ball, no fill.
+- Search: an album, playlist, artist or show opens its detail page (`/api/spotify/detail`, now also for artists' top tracks and albums and for shows' episodes); a track keeps the current play behavior. Play To opens from the detail page's Play button.
+- Now Playing's album line and art tap follow the playback context (`context.uri`), falling back to the track's own album only with no context. The context the app started is remembered as a fallback and cleared when the track leaves it. `GET /api/spotify/now` adds `context`.
+- Home header pills: fill `rgba(255,255,255,.12)` (day: a darker rgba, no `brightness()`), `backdrop-filter: blur(20px) saturate(1.3)` on the five pills only, 20px labels, 16.5px values, a faint text shadow.
+- Tiles show the live Home Assistant name (area prefix already stripped by the model); the design names in `layout.js` are only a fallback.
+- Home's camera slots use `camera.front_door_fluent` and `camera.driveway_fluent`.
+
+## v2.8.5: a stale Spotify state no longer sends the wake, Now Playing needs a live position
+
+- The Spotify entity's feature bits no longer gate a start: only its `source_list` does, and any state but unavailable/unknown counts. When the room is not in the tracked list, the start asks Home Assistant to update the entity (`homeassistant.update_entity`), reads it over REST (`GET /api/states/<id>`, kept as the tracked state) and looks again before anything is said to Alexa. The `play Spotify` wake therefore never fires when the entity lists the room's source.
+- The start logs `step=spotify_state` (and `step=spotify_refresh`): state, feature bits, whether select and play_media are set, `source_list` length, current source and the chosen source.
+- Waiting after the wake also refreshes the entity about every 1.5 s. If an Echo plays anything after the wake it is taken as the session: the entity is read once more, the room's source is selected when listed, and the exact item is played at once (`step=echo_session`) instead of waiting for the device and stopping. Only an item that never plays is stopped.
+- Now Playing believes an Echo's `playing` only while its position is live: written within the last minute (`upd`/`age`, now sent with playing media players), or its state, position or title changed within the last minute as seen by the page. An Echo with a two-hour-old title stays out. The Spotify entity playing is trusted as before.
+
+## v2.8.4: room starts without the Web API device list, Now Playing only while playing
+
+Spotify's `GET /me/player/devices` lists only Web Player for this app, never the Echos, so v2.8.3's device wait could not succeed. The home server's Connect source (Home Assistant `select_source`) does work, so it is now the main path.
+
+- Start order for a room: the receiver first (Family Room and Everywhere: on, and exactly `CBL/SAT`, selected, polled and rechecked); then, if the Web API lists the room's device, `PUT /me/player/play` there; otherwise, if the Spotify entity's `source_list` has the Connect name, `select_source`, wait up to about 5 s until the entity's `source` is that name, then `play_media` on the Spotify entity with the exact `media_content_id` (the context URI, or the track with the context and offset, as before). Only when the source is not in `source_list` is the fixed `play Spotify` sent, after which the device list and `source_list` are watched (about 8 s) and the same start runs on whichever appears first.
+- Verification: the Spotify entity playing with that Echo as its source (or the Echo playing), then the item is confirmed (currently-playing, else the entity's `media_content_id` or title, else the Echo's title). It waits up to 12 s, with one `media_play` after the first 4 s. If it fails, the Echo is stopped, unless the requested item is in fact already playing, which is never stopped.
+- Now Playing: the pop-up is up only while something plays. A pause by hand keeps it for 60 seconds on the same player; a stop, or a different paused player (an old Spotify title), closes it at once and never opens it.
+- A followed playlist whose contents Spotify will not list (403 on `/items`) opens its header and Play All, and Play All uses the same start path.
+- Routes: none added or changed. No new scopes.
+
+## v2.8.3: playback hotfix (wake, then the exact item), live Now Playing from the Echo, Spotify-owned playlists only
+
+- Starts: an Echo listed in `GET /me/player/devices` is played directly with `PUT /me/player/play?device_id=` and the exact URI (`context_uri` plus `offset` for a track inside an album or playlist, else `uris`); Alexa is not involved. An Echo that is not listed is woken with the fixed Alexa text `play Spotify` and nothing else (no song, album, playlist or artist name is ever put in a command; the title-based commands are gone), Home Assistant `select_source` on the Spotify entity is tried with the Connect name, `/me/player/devices` is polled about every 300 ms for up to about 8 s, and the exact item is played the moment the device appears. Everywhere and groups use the same approach. The log lists the device names Spotify returned (names only).
+- A start counts only when `currently-playing` matches the requested item (the Echo's `media_title` is the fallback for a song); otherwise it fails fast with Not playing and the room's Echo is sent `stop`. Moving what is already playing to a Connect device the entity lists is still its `select_source` transfer.
+- Now Playing: an Echo that is playing is the truth for its room. Its own `media_title`, `media_artist` and proxied picture are shown; the Spotify entity stands in only while it plays on that Echo. `GET /api/spotify/now` returns nothing when currently-playing is not playing, so no stale album, playlist or track is shown.
+- Playlists: only playlists whose owner is Spotify (`owner.id === 'spotify'`) are hidden, in search and in the idle list. Playlists he owns, collaborates on, or follows from other users stay. `GET /me` is no longer read.
+- Routes: none added or changed. No new scopes (v2.8.2's playback scopes are used); no reconnect needed. Remaining Alexa text: the fixed `stop`, the generic Play (`play Spotify` / `play music on <room>`), the stop of the old device before moving, and `play Spotify` as the wake.
+
+## v2.8.2: Spotify Feb 2026 API fixes, reliable room starts, own playlists only
+
+Spotify's February 2026 Development Mode changes broke detail pages and the Alexa-text start path.
+
+- Detail: playlists use `GET /playlists/{id}/items` (entries are `item`; contents only for playlists he owns or collaborates on, a 403/404 gives an empty list). `artists/{id}/top-tracks` is gone, so an artist lists albums and singles only. Search asks for at most 10 per type. A tap on an album, playlist, artist or show always opens its detail page (header with art, title, subtitle, and Play All); when Spotify gives no contents the page is just the header and Play, never the room picker. `api_failed` log lines now carry the HTTP status.
+- Starts: with a Web API sign-in the server lists `GET /me/player/devices`, matches the room by its Connect name, and sends `PUT /me/player/play?device_id=` with the album or playlist as `context_uri` (or the track `uris`), transferring first when Spotify answers 404. New scopes `user-read-playback-state` and `user-modify-playback-state`: Spotify must be reconnected once. When the device is not listed the Home Assistant Connect source path runs, then the Alexa text command as the last fallback, with a short verification window (8 s for the Web API, 12 s for text) so a start that does nothing fails in seconds with a clear message instead of hanging for 30 s. Spoken titles go through `cleanTitle` (parentheticals and punctuation removed).
+- Receiver: ready only when the Denon source equals `DENON_SOURCE` (`CBL/SAT`); any other source, `Game` included, is selected and rechecked once before the play. The input is logged as `receiver_input=`.
+- Playlists: only playlists he owns or collaborates on appear, in the search Playlists group and in the idle playlist list (`GET /me` once, cached; `owner.id === me.id || collaborative`). With none left, the group is omitted entirely. Without a Web API sign-in the integration's own browse tree is used and cannot be filtered by owner.
+- Routes: none added or changed. The mock Spotify server mirrors the new endpoints and the restricted behavior.

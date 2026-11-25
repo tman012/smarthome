@@ -1,0 +1,18 @@
+services:
+  smarthome:
+    build: .
+    image: smarthome:latest
+    container_name: smarthome
+    restart: unless-stopped
+    ports:
+      - "5091:8080"
+    env_file:
+      - .env            # HA_URL / HA_TOKEN / REMOTE_PIN / REMOTE_SECRET (chmod 600, never committed)
+    environment:
+      - TZ=America/New_York
+      - PORT=8080
+    volumes:
+      - ./data:/app/data   # Spotify refresh token (spotify.json, 0600); host dir must be owned by uid 1000: mkdir -p data && chown 1000:1000 data
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "3" }

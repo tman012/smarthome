@@ -1,0 +1,90 @@
+import { store, subscribe, start } from './store.js';
+import { updateCameras, initCameras } from './cameras.js';
+import { initHeader, paintWeather } from './header.js';
+import { setForecastMs, setForecastCards, reloadForecast } from './forecast.js';
+import { initHome, renderHome } from './home.js';
+import { initSidebar } from './sidebar.js';
+import { initPress } from './press.js';
+import { load, prefetchPopups } from './lazy.js';
+import { initIdle, setIdleMs, setIdleMusic, setIdleLive } from './idle.js';
+import { applyMode } from './mode.js';
+import { CAMERAS, pickCameras, AUDIO_ROOMS, AUDIO_SPOTIFY } from './layout.js';
+
+// Back from the Spotify sign-in: the result is in the query string; take it off the address.
+if (/[?&]spotify=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
+
+// The Now Playing overlay and mini-player are built the first time a media player has something loaded.
+const MEDIA_IDS = new Set([...AUDIO_ROOMS.map((r) => r.entity), AUDIO_SPOTIFY]);
+let nowPlaying = false;
+function watchMedia() {
+  if (nowPlaying) return;
+  for (const id of MEDIA_IDS) {
+    const v = store.entities[id];
+    if (v && (v.state === 'playing' || v.state === 'paused')) {
+      nowPlaying = true;
+      load('nowplaying').then((m) => m.initNowPlaying()).catch((err) => { nowPlaying = false; console.error(err); });
+      return;
+    }
+  }
+}
+
+const cameras = () => updateCameras(pickCameras(CAMERAS, store.entities));
+
+let lastWx = null;
+function applySettings(s) {
+  if (!s) return;
+  if (s.idle) {
+    setIdleMs((Number(s.idle.timeout) || 60) * 1000);
+    setIdleMusic(s.idle.music !== false);
+    setIdleLive(s.idle.liveGames !== false);
+  }
+  if (s.home) {
+    setForecastMs((Number(s.home.interval) || 12) * 1000);
+    setForecastCards(s.home.cards);
+  }
+  paintWeather();
+  renderHome();
+  const wx = (s.weather && s.weather.entity) || '';
+  if (lastWx !== null && wx !== lastWx) reloadForecast();
+  lastWx = wx;
+  document.dispatchEvent(new Event('sh:settings'));
+}
+
+subscribe((type, id) => {
+  if (type === 'mode') applyMode(store.mode);
+  else if (type === 'snapshot') { cameras(); paintWeather(); watchMedia(); applySettings(store.settings); }
+  else if (type === 'settings') applySettings(store.settings);
+  else if (type === 'entity') {
+    if (MEDIA_IDS.has(id)) watchMedia();
+    if (id.startsWith('weather.') || id === 'sun.sun') paintWeather();
+  }
+});
+
+initCameras();
+initPress();
+initHome(document.getElementById('content'));
+initSidebar();
+initHeader();
+cameras();
+start();
+if (document.readyState === 'complete') prefetchPopups(); else window.addEventListener('load', () => prefetchPopups(), { once: true });
+initIdle();
+
+const BUILD = document.documentElement.dataset.build || '';
+if ('serviceWorker' in navigator) navigator.serviceWorker.register(BUILD ? `/sw.js?b=${encodeURIComponent(BUILD)}` : '/sw.js').catch(() => {});
+
+// v2.9.11: a wall panel never reloads on its own. When the server runs a newer build, the page reloads itself the
+// next time nothing is open, so a new module never runs against the stylesheet the page started with.
+let newer = false;
+const reloadWhenIdle = () => { if (newer && !document.querySelector('.scrim') && document.visibilityState === 'visible') location.reload(); };
+async function checkBuild() {
+  if (!BUILD || newer) { reloadWhenIdle(); return; }
+  try {
+    const r = await fetch('/api/health', { cache: 'no-store', credentials: 'same-origin' });
+    const j = r.ok ? await r.json() : null;
+    if (j && j.build && j.build !== BUILD) { newer = true; reloadWhenIdle(); }
+  } catch { /* offline: try later */ }
+}
+setInterval(checkBuild, 120000);
+setInterval(reloadWhenIdle, 5000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkBuild(); });

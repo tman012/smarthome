@@ -1,0 +1,18 @@
+Amazon Ember and Amazon Ember Display
+
+Source (no sign-in required):
+https://developer.amazon.com/en-US/alexa/branding/echo-guidelines/identity-guidelines/typography
+
+Official complete font set (March 2020):
+https://m.media-amazon.com/images/G/01/mobile-apps/dex/alexa/branding/Amazon_Typefaces_Complete_Font_Set_Mar2020.zip
+
+Amazon Ember Light, Regular, SemiBold, Bold, and Amazon Ember Display Light
+WOFF2 files in this folder are Amazon's official webfonts from that zip
+(amazon_typography_webfonts.zip).
+
+Amazon Ember Medium has no official WOFF2 in the set. AmazonEmber-Medium.woff2
+was converted from the official Amazon-Ember-Medium.ttf in the same zip using
+fontTools and brotli. Glyphs were not altered.
+
+See "Amazon Ember Licensing Guidelines.pdf" in this folder for Amazon's official
+licensing terms.

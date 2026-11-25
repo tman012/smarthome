@@ -1,0 +1,67 @@
+'use strict';
+// Caches the app shell only. API, SSE, camera and media responses are never touched.
+const VERSION = 'smarthome-shell-v80';
+const SHELL = [
+  '/', '/index.html', '/manifest.webmanifest', '/css/app.css',
+  '/js/app.js', '/js/idle.js', '/js/store.js', '/js/actions.js', '/js/layout.js', '/js/wx.js', '/js/forecast.js', '/js/avail.js', '/js/games.js', '/js/header.js', '/js/cameras.js', '/js/camstream.js', '/js/sidebar.js', '/js/sheet.js', '/js/sheets.js', '/js/nest.js', '/js/dial.js', '/js/controls.js', '/js/levels.js', '/js/rooms.js', '/js/home.js', '/js/paddle.js', '/js/mode.js', '/js/summary.js', '/js/lists.js', '/js/security.js', '/js/audio.js', '/js/art.js', '/js/playing.js', '/js/nowplaying.js', '/js/nowkit.js', '/js/aumenu.js', '/js/library.js', '/js/playto.js', '/js/aicons.js', '/js/livetv.js', '/js/vendor/hls.min.js', '/js/media.js', '/js/video.js',
+  '/js/icons.js', '/js/util.js', '/js/press.js', '/js/lazy.js', '/js/standalone.js',
+  '/icons/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png',
+  '/fonts/MSR.woff2', '/fonts/AmazonEmber-Light.woff2', '/fonts/AmazonEmber-Regular.woff2', '/fonts/AmazonEmber-Medium.woff2', '/fonts/AmazonEmber-SemiBold.woff2', '/fonts/AmazonEmber-Bold.woff2', '/fonts/AmazonEmberDisplay-Light.woff2', '/fonts/Cinzel-Regular.woff2',
+  '/img/wallpaper-blur.jpg',
+];
+// v2.9.11: the page loads its CSS and modules from /v/<build>/ (the build comes in on the registration URL, ?b=).
+const BUILD = (() => { try { return new URL(self.location.href).searchParams.get('b') || ''; } catch { return ''; } })();
+const VER = (u) => BUILD && /^\/(css\/app\.css|js\/(?!vendor\/|standalone\.js)[^/]+\.js)$/.test(u) ? `/v/${BUILD}${u}` : u;
+for (let i = 0; i < SHELL.length; i++) SHELL[i] = VER(SHELL[i]);
+const isShell = (url) => SHELL.includes(url.pathname);
+const isIndex = (pathname) => pathname === '/' || pathname === '/index.html';
+
+// The server writes the current day or night mode into the page it serves. The cached copy must not keep it.
+async function forCache(res, pathname) {
+  if (!isIndex(pathname)) return res;
+  const html = (await res.clone().text()).replace(/ data-mode="[a-z]*"/, '');
+  const headers = new Headers(res.headers);
+  headers.delete('content-length');
+  headers.delete('etag');
+  return new Response(html, { status: res.status, statusText: res.statusText, headers });
+}
+
+self.addEventListener('install', (event) => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(VERSION);
+    await Promise.all(SHELL.map(async (u) => {
+      try { const res = await fetch(u, { cache: 'reload' }); if (res.ok && !res.redirected) await cache.put(u, await forCache(res, u)); } catch { /* offline install: skip */ }
+    }));
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    for (const k of await caches.keys()) if (k !== VERSION) await caches.delete(k);
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/')) return;
+  // /settings is a desktop page, not the kiosk shell. Never intercept it (and never fall back to cached Home).
+  if (url.pathname === '/settings' || url.pathname === '/settings.html') return;
+  const nav = req.mode === 'navigate';
+  if (!nav && !isShell(url)) return;
+  event.respondWith((async () => {
+    try {
+      const res = await fetch(req);
+      if (res.ok && !res.redirected && isShell(url)) { const copy = res.clone(); forCache(copy, url.pathname).then((c) => caches.open(VERSION).then((cache) => cache.put(url.pathname, c))).catch(() => {}); }
+      return res;
+    } catch (e) {
+      const hit = await caches.match(nav ? '/' : url.pathname);
+      if (hit) return hit;
+      throw e;
+    }
+  })());
+});

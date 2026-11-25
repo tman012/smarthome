@@ -1,0 +1,312 @@
+// On Home, the indoor temperature, forecasts, Now Available, and next-game cards take turns in the
+// center of the screen, fading every ROTATE_MS. Rotation is not input, so the idle timer is left alone.
+import { sheetOpen } from './sheet.js';
+import { esc } from './util.js';
+import { weatherSvg, deg } from './wx.js';
+import { initAvail, availReady } from './avail.js';
+import { initGames, gameReady } from './games.js';
+
+export const ROTATE_MS = 12000;
+export const HOURLY_HOURS = 5;
+export const HOURLY_STEP = 3;
+export const DAILY_DAYS = 5;
+
+const HOUR = new Intl.DateTimeFormat('en-US', { hour: 'numeric' });
+const WEEKDAY = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
+
+let els = null;
+let payload = null;
+let panels = ['temp'];
+let index = 0;
+let msRotate = ROTATE_MS;
+let timer = 0;
+let due = 0;
+let started = false;
+let fetchTimer = 0;
+let cardPref = null;
+
+const pinOpen = () => !!document.getElementById('dots');
+const npoOpen = () => {
+  const n = document.getElementById('npo');
+  return !!n && !n.hidden;
+};
+const gloOpen = () => {
+  const n = document.getElementById('glo');
+  return !!n && !n.hidden;
+};
+
+function parseWhen(s) {
+  const d = new Date(s);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function sameHour(a, b) {
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate() && a.getHours() === b.getHours();
+}
+
+function sameDay(a, b) {
+  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+}
+
+function hourLabel(d, now) {
+  if (sameHour(d, now)) return 'Now';
+  return HOUR.format(d).replace(/\s+/g, ' ');
+}
+
+function dayLabel(d, now) {
+  if (sameDay(d, now)) return 'Today';
+  return WEEKDAY.format(d);
+}
+
+function precip(p) {
+  if (p == null || Number(p) < 1) return '<i class="pc"></i>';
+  return `<i class="pc">${esc(String(Math.round(Number(p))))}%</i>`;
+}
+
+// Five entries, three hours apart, starting at the current (or next) hour from HA's hourly forecast.
+function pickHourly(list, now) {
+  const available = [];
+  for (const row of list || []) {
+    const d = parseWhen(row.datetime);
+    if (!d) continue;
+    if (d.getTime() + 45 * 60000 < now.getTime()) continue;
+    available.push({ ...row, date: d });
+  }
+  if (!available.length) return [];
+  const origin = available[0].date.getTime();
+  const rows = [];
+  for (let i = 0; i < HOURLY_HOURS; i++) {
+    const target = origin + i * HOURLY_STEP * 3600000;
+    const found = available.find((r) => Math.abs(r.date.getTime() - target) < 45 * 60000);
+    if (found) rows.push(found);
+  }
+  return rows;
+}
+
+function pickDaily(list, now) {
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  const rows = [];
+  for (const row of list || []) {
+    const d = parseWhen(row.datetime);
+    if (!d) continue;
+    const day = new Date(d);
+    day.setHours(0, 0, 0, 0);
+    if (day.getTime() < start.getTime()) continue;
+    rows.push({ ...row, date: d });
+    if (rows.length >= DAILY_DAYS) break;
+  }
+  return rows;
+}
+
+function colHour(row, now) {
+  const night = row.condition === 'clear-night' || row.date.getHours() < 6 || row.date.getHours() >= 19;
+  const ic = weatherSvg(row.condition, night);
+  const temp = row.temperature == null ? '<b></b>' : `<b>${esc(deg(row.temperature))}</b>`;
+  return `<div class="col" data-at="${esc(row.datetime)}"><span class="when">${esc(hourLabel(row.date, now))}</span>${ic}${temp}${precip(row.precipitation_probability)}</div>`;
+}
+
+function colDay(row, now) {
+  const ic = weatherSvg(row.condition, false);
+  const hi = row.temperature == null ? '' : esc(deg(row.temperature));
+  const lo = row.templow == null ? '' : esc(deg(row.templow));
+  return `<div class="col" data-at="${esc(row.datetime)}"><span class="when">${esc(dayLabel(row.date, now))}</span>${ic}<b>${hi}</b><em class="lo">${lo}</em>${precip(row.precipitation_probability)}</div>`;
+}
+
+const hasTemp = () => !!(els && els.tp && !els.tp.hidden && els.tp.textContent);
+
+function paintPanels() {
+  if (!els) return;
+  const now = new Date();
+  const hourly = pickHourly(payload && payload.hourly, now);
+  const daily = pickDaily(payload && payload.daily, now);
+  const hourHtml = hourly.length >= 4 ? `<div class="row">${hourly.map((r) => colHour(r, now)).join('')}</div>` : '';
+  const dayHtml = daily.length >= 3 ? `<div class="row">${daily.map((r) => colDay(r, now)).join('')}</div>` : '';
+  if (els.hourly.innerHTML !== hourHtml) els.hourly.innerHTML = hourHtml;
+  if (els.daily.innerHTML !== dayHtml) els.daily.innerHTML = dayHtml;
+  const cur = panels[index] || 'temp';
+  const on = (id) => {
+    if (!cardPref) return true;
+    const c = cardPref.find((x) => x.id === id);
+    return !c || c.on !== false;
+  };
+  const order = cardPref && cardPref.length ? cardPref.map((c) => c.id) : ['temp', 'hourly', 'daily', 'avail', 'game1', 'game2'];
+  const next = [];
+  for (const id of order) {
+    if (!on(id)) continue;
+    if (id === 'temp' && (hasTemp() || cur === 'temp')) next.push('temp');
+    else if (id === 'hourly' && hourHtml) next.push('hourly');
+    else if (id === 'daily' && dayHtml) next.push('daily');
+    else if (id === 'avail' && availReady()) next.push('avail');
+    else if ((id === 'game1' || id === 'game2') && gameReady(id)) next.push(id);
+  }
+  if (!next.length) next.push('temp');
+  panels = next;
+  const i = panels.indexOf(cur);
+  index = i >= 0 ? i : 0;
+  apply(panels[index]);
+}
+
+function decodeImgs(el) {
+  if (!el) return Promise.resolve();
+  const imgs = [...el.querySelectorAll('img')].filter((i) => i && i.src);
+  if (!imgs.length) return Promise.resolve();
+  for (const img of imgs) {
+    if (img.complete && img.naturalWidth) img.classList.add('in');
+  }
+  const wait = (img) => {
+    if (img.complete) return Promise.resolve();
+    const ready = img.decode ? img.decode().catch(() => {}) : new Promise((r) => {
+      img.addEventListener('load', r, { once: true });
+      img.addEventListener('error', r, { once: true });
+    });
+    return ready.then(() => { if (img.naturalWidth) img.classList.add('in'); });
+  };
+  return Promise.race([
+    Promise.all(imgs.map(wait)),
+    new Promise((r) => setTimeout(r, 400)),
+  ]);
+}
+
+let fadeToken = 0;
+let shown = '';
+
+function canRotate() {
+  if (!els || panels.length < 2) return false;
+  if (document.hidden || pinOpen() || npoOpen() || gloOpen() || sheetOpen()) return false;
+  if (document.body.dataset.view !== 'home') return false;
+  return true;
+}
+
+function panelOn(key, el, want) {
+  return key === want && (key === 'temp' ? !el.hidden : (key === 'avail' ? availReady() : (key === 'game1' || key === 'game2' ? gameReady(key) : !!el.innerHTML)));
+}
+
+function paintShown(want) {
+  const map = { temp: els.tp, hourly: els.hourly, daily: els.daily, avail: els.avail, game1: els.game1, game2: els.game2 };
+  for (const [key, el] of Object.entries(map)) {
+    if (!el) continue;
+    const on = panelOn(key, el, want);
+    el.classList.toggle('off', !on);
+    el.classList.toggle('on', on);
+    if (key !== 'temp') el.setAttribute('aria-hidden', on ? 'false' : 'true');
+  }
+  const full = want === 'avail' && availReady() && document.body.dataset.view === 'home';
+  document.body.classList.toggle('avail-full', full);
+  const gameSpot = (want === 'game1' || want === 'game2') && gameReady(want) && document.body.dataset.view === 'home';
+  document.body.classList.toggle('game-spot', gameSpot);
+}
+
+function apply(name, force) {
+  if (!els) return;
+  const want = panels.includes(name) ? name : (panels[0] || 'temp');
+  index = Math.max(0, panels.indexOf(want));
+  if (!force && shown === want) { paintShown(want); return; }
+  const map = { temp: els.tp, hourly: els.hourly, daily: els.daily, avail: els.avail, game1: els.game1, game2: els.game2 };
+  const token = ++fadeToken;
+  const incoming = map[want];
+  const go = () => {
+    if (token !== fadeToken || !els) return;
+    shown = want;
+    paintShown(want);
+  };
+  return decodeImgs(incoming).then(go, go);
+}
+
+function arm() {
+  clearTimeout(timer);
+  timer = 0;
+  if (!canRotate()) return;
+  const wait = Math.max(50, due - performance.now());
+  timer = setTimeout(step, wait);
+}
+
+function step() {
+  timer = 0;
+  if (!canRotate()) return;
+  index = (index + 1) % panels.length;
+  apply(panels[index]);
+  due = performance.now() + msRotate;
+  arm();
+}
+
+function onView() {
+  if (document.body.dataset.view === 'home') {
+    apply('temp');
+    due = performance.now() + msRotate;
+    arm();
+  } else {
+    document.body.classList.remove('avail-full', 'game-spot');
+    shown = '';
+    fadeToken += 1;
+    clearTimeout(timer);
+    timer = 0;
+  }
+}
+
+async function load() {
+  try {
+    const res = await fetch('/api/weather', { credentials: 'same-origin', cache: 'no-store' });
+    if (!res.ok) return;
+    const j = await res.json();
+    if (!j || j.ok === false) return;
+    payload = j;
+    paintPanels();
+    if (!timer) { due = due || (performance.now() + msRotate); arm(); }
+  } catch { /* the indoor temperature still shows */ }
+}
+
+function scheduleFetch() {
+  clearTimeout(fetchTimer);
+  fetchTimer = setTimeout(() => { load(); scheduleFetch(); }, 15 * 60 * 1000);
+}
+
+export function syncForecast() {
+  if (!started) return;
+  paintPanels();
+  if (!timer) { due = due || (performance.now() + msRotate); arm(); }
+}
+
+export function setForecastMs(n) {
+  const v = Number(n);
+  if (!Number.isFinite(v) || v < 1) return;
+  msRotate = v;
+  due = performance.now() + msRotate;
+  if (started) arm();
+}
+
+export function setForecastCards(cards) {
+  cardPref = Array.isArray(cards) ? cards : null;
+  if (started) { paintPanels(); if (!timer) { due = due || (performance.now() + msRotate); arm(); } }
+}
+
+export function reloadForecast() { if (started) load(); }
+
+export function initForecast(rootEls) {
+  if (started) return;
+  started = true;
+  els = rootEls;
+  apply('temp');
+  const onReady = () => { if (started) { paintPanels(); if (!timer) { due = due || (performance.now() + msRotate); arm(); } } };
+  initAvail(els.avail, { onChange: onReady });
+  initGames({ game1: els.game1, game2: els.game2 }, { onChange: onReady });
+  document.addEventListener('sh:room', onView);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      load();
+      if (!timer) { due = due || (performance.now() + msRotate); arm(); }
+    } else {
+      clearTimeout(timer);
+      timer = 0;
+    }
+  });
+  load();
+  scheduleFetch();
+  window.__shForecast = {
+    setMs: setForecastMs,
+    show: (name) => apply(name, true),
+    data: () => payload,
+    tick: () => { due = performance.now() - 1; step(); },
+    ms: () => msRotate,
+  };
+}

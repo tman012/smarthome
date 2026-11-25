@@ -1,0 +1,99 @@
+// After a minute with no input, the panel shows the large Now Playing view if music is playing, or Home with nothing
+// open if it is not. Input only stamps the time; one timer wakes, does the work if the view is not already right, and
+// waits another minute so a later change (music stopping while the player is up) is handled too.
+import { withOverlays } from './store.js';
+import { closeSheet, sheetOpen } from './sheet.js';
+import { showHome, homeView } from './home.js';
+import { load } from './lazy.js';
+
+export const IDLE_MS = 60000;
+
+let ms = IDLE_MS;
+let last = 0;
+let timer = 0;
+let started = false;
+let music = true;
+let liveGames = true;
+let liveFns = { isLive: () => false, show: async () => {}, open: () => false, hide: () => {} };
+
+const pinOpen = () => !!document.getElementById('dots');
+const npoOpen = () => {
+  const n = document.getElementById('npo');
+  return !!n && !n.hidden;
+};
+const gloOpen = () => {
+  if (typeof liveFns.open === 'function' && liveFns.open()) return true;
+  const n = document.getElementById('glo');
+  return !!n && !n.hidden;
+};
+
+// The same device Now Playing follows: playing, not paused, and not a stale Echo.
+async function musicPlaying() {
+  const { nowDevice } = await import('./playing.js');
+  const dev = nowDevice(withOverlays());
+  return !!dev && dev.state === 'playing';
+}
+
+async function showMusic() {
+  if (sheetOpen()) closeSheet(true);
+  if (npoOpen()) return;
+  const m = await load('nowplaying');
+  m.initNowPlaying();
+  m.showNowPlaying();
+}
+
+function goHome() {
+  if (sheetOpen()) closeSheet(true);
+  if (npoOpen() || gloOpen()) document.dispatchEvent(new Event('sh:idle-home'));
+  if (homeView() !== 'home') showHome();
+}
+
+const arm = (delay) => {
+  clearTimeout(timer);
+  timer = setTimeout(idleFire, delay);
+};
+
+async function idleFire() {
+  timer = 0;
+  const left = ms - (performance.now() - last);
+  if (left > 50) { arm(left); return; }
+  if (document.hidden || pinOpen()) { arm(Math.min(ms, 1000)); return; }
+  try {
+    if (liveGames && await Promise.resolve(liveFns.isLive && liveFns.isLive())) await liveFns.show();
+    else if (music && await musicPlaying()) await showMusic();
+    else if (homeView() !== 'home' || sheetOpen() || npoOpen() || gloOpen()) goHome();
+  } catch (err) { console.error(err); }
+  last = performance.now();
+  arm(ms);
+}
+
+const touched = () => { last = performance.now(); if (!timer) arm(ms); };
+
+export function setIdleMs(n) {
+  const v = Number(n);
+  if (!Number.isFinite(v) || v < 1) return;
+  ms = v;
+  last = performance.now();
+  if (started) arm(ms);
+}
+
+export function setIdleMusic(on) { music = on !== false; }
+
+export function setIdleLive(on) { liveGames = on !== false; }
+
+export function setIdleLiveHandlers(fns) { liveFns = { ...liveFns, ...(fns || {}) }; }
+
+export function initIdle() {
+  if (started) return;
+  started = true;
+  last = performance.now();
+  for (const type of ['pointerdown', 'touchstart', 'keydown']) {
+    document.addEventListener(type, touched, { capture: true, passive: true });
+  }
+  for (const type of ['scroll', 'wheel']) {
+    window.addEventListener(type, touched, { capture: true, passive: true });
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !timer) arm(Math.max(50, ms - (performance.now() - last))); });
+  arm(ms);
+  window.__shIdle = { setMs: setIdleMs, setMusic: setIdleMusic, setLive: setIdleLive, fire: () => { last = performance.now() - ms; return idleFire(); }, ms: () => ms, music: () => music, live: () => liveGames };
+}

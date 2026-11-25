@@ -1,0 +1,10 @@
+{
+  "kitchen": {
+    "switches": [
+      { "entity": "light.kitchen_island_lights", "dimmer": true },
+      { "entity": "light.kitchen_table_light", "dimmer": true },
+      { "entity": "fan.kitchen_table", "speeds": ["off", "low", "medium", "high"] }
+    ],
+    "scene": "scene.leave_home"
+  }
+}

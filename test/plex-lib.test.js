@@ -18,6 +18,11 @@ const movie = (rk, title, year, extra = {}) => ({
   type: 'movie', addedAt: extra.addedAt || 1000 + rk, originallyAvailableAt: extra.originallyAvailableAt || `${year}-01-01`,
   rating: extra.rating || 0, thumb: `/library/metadata/${rk}/thumb/5`, art: `/library/metadata/${rk}/art/5`,
   clearLogo: extra.logo ? `/library/metadata/${rk}/clearLogo/5` : undefined,
+  Image: [
+    { type: 'coverPoster', url: `/library/metadata/${rk}/thumb/5` },
+    { type: 'background', url: `/library/metadata/${rk}/art/5` },
+    { type: 'clearLogo', url: `/library/metadata/${rk}/clearLogo/5` },
+  ],
   Genre: extra.genres ? extra.genres.map((tag) => ({ tag })) : [{ tag: 'Comedy' }],
   summary: extra.summary || 'Plot', contentRating: 'R', duration: 5400000,
   Guid: [{ id: 'tmdb://77' }], librarySectionTitle: 'Movies',
@@ -134,6 +139,7 @@ test('Plex library index: sections, sorted pages, letter jump, genres, details a
     assert.equal(m.summary, 'Plot');
     assert.ok(decodeURIComponent(m.poster).includes('/thumb/'), m.poster);
     assert.ok(decodeURIComponent(m.backdrop).includes('/art/'), m.backdrop);
+    assert.ok(m.logo && decodeURIComponent(m.logo).includes('/clearLogo/'), m.logo);
     const sh = await plex.show('30');
     assert.equal(sh.title, 'A Show');
     assert.equal(sh.seasons[0].n, 1);
@@ -196,4 +202,17 @@ test('createLuma with Plex: library and images never reach Luma; play still woul
     await new Promise((r) => lumaUp.close(r));
     fs.rmSync(cacheDir, { recursive: true, force: true });
   }
+});
+
+
+const { logoOf, imgUrl } = require('../lib/plex-lib');
+test('logoOf reads clearLogo from the Image array when clearLogo is missing', () => {
+  const logo = logoOf({
+    Image: [
+      { type: 'coverPoster', url: '/library/metadata/11/thumb/5' },
+      { type: 'clearLogo', url: '/library/metadata/11/clearLogo/9' },
+    ],
+  });
+  assert.equal(logo, '/library/metadata/11/clearLogo/9');
+  assert.ok(decodeURIComponent(imgUrl(logo, 500)).includes('/clearLogo/9'));
 });

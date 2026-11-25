@@ -802,6 +802,10 @@ body.game-spot .hc {
   width: 100%; height: 100%; border-radius: 0; justify-content: center;
   box-shadow: none;
 }
+/* Drop the centered date/time/location/broadcast block a bit, closer to the team names and clear of the LIVE badge. */
+.game-wrap .gc-mid {
+  margin-top: calc(32 * var(--u));
+}
 
 .gc {
   position: relative; overflow: hidden;

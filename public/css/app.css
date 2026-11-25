@@ -1852,7 +1852,7 @@ html[data-mode="night"] .md-lay .tv-card { background: rgb(36, 29, 22); }
   background: linear-gradient(90deg, rgba(0, 0, 0, 0.42) 0%, rgba(0, 0, 0, 0.18) 55%, rgba(0, 0, 0, 0) 100%);
 }
 
-.hub-back {
+.sheet.hub button.hub-back {
   position: absolute; z-index: 3;
   top: calc(48 * var(--u) + var(--safe-t)); left: calc(48 * var(--u) + var(--safe-l));
   height: calc(40 * var(--u)); padding: 0; border: 0; margin: 0;
@@ -1863,9 +1863,9 @@ html[data-mode="night"] .md-lay .tv-card { background: rgb(36, 29, 22); }
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.65), 0 0 18px rgba(0, 0, 0, 0.35);
   transition: transform 0.12s ease;
 }
-.hub-back .ic { width: calc(30 * var(--u)); height: calc(30 * var(--u)); stroke-width: 2.4; }
-.hub-back:active, .hub-back[data-pr] { transform: scale(0.97); }
-.hub-back:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.85); outline-offset: 4px; }
+.sheet.hub button.hub-back .ic { width: calc(30 * var(--u)); height: calc(30 * var(--u)); stroke-width: 2.4; }
+.sheet.hub button.hub-back:active, .sheet.hub button.hub-back[data-pr] { transform: scale(0.97); }
+.sheet.hub button.hub-back:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.85); outline-offset: 4px; }
 
 .hub-brand {
   position: absolute; z-index: 2;
@@ -1954,7 +1954,7 @@ html[data-mode="night"] .md-lay .tv-card { background: rgb(36, 29, 22); }
 }
 .hub-genres::-webkit-scrollbar { display: none; }
 .hub-genres[hidden] { display: none !important; }
-.hub-pill {
+.sheet.hub button.hub-pill {
   flex: none; height: calc(46 * var(--u)); padding: 0 calc(24 * var(--u)); border: 0;
   border-radius: calc(23 * var(--u));
   background: rgba(70, 70, 70, 0.85); box-shadow: none;
@@ -1962,7 +1962,7 @@ html[data-mode="night"] .md-lay .tv-card { background: rgb(36, 29, 22); }
   font-size: calc(20 * var(--u)); font-weight: 700; color: #fff; white-space: nowrap;
   transition: transform 0.12s ease, background 0.12s ease;
 }
-.hub-pill:active, .hub-pill[data-pr] { transform: scale(0.96); background: rgba(90, 90, 90, 0.9); }
+.sheet.hub button.hub-pill:active, .sheet.hub button.hub-pill[data-pr] { transform: scale(0.96); background: rgba(90, 90, 90, 0.9); }
 .hub-pill:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.85); outline-offset: 2px; }
 
 .sp-list {

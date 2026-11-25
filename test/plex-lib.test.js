@@ -215,4 +215,7 @@ test('logoOf reads clearLogo from the Image array when clearLogo is missing', ()
   });
   assert.equal(logo, '/library/metadata/11/clearLogo/9');
   assert.ok(decodeURIComponent(imgUrl(logo, 500)).includes('/clearLogo/9'));
+  const { WIDTHS } = require('../lib/plex-lib');
+  assert.ok(WIDTHS.has('500'), 'logo width 500 must be allowed');
+
 });

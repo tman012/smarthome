@@ -597,11 +597,12 @@ export function openMedia(opts = {}) {
         box.classList.add('has-logo');
       } else showTitle(root, seq);
     };
+    const arm = () => {
+      if (im.naturalWidth) { if (im.decode) im.decode().then(apply, apply); else apply(); }
+    };
     im.addEventListener('error', () => { if (seq !== S.dseq) return; im.remove(); box.classList.remove('has-logo'); showTitle(root, seq); }, { once: true });
-    if (im.complete && im.naturalWidth) {
-      if (im.decode) im.decode().then(apply, apply);
-      else apply();
-    } else im.addEventListener('load', () => (im.decode ? im.decode().then(apply, apply) : apply()), { once: true });
+    im.addEventListener('load', arm, { once: true });
+    if (im.complete) arm();
   }
   async function showArt(root, src, seq) {
     if (!ok(src)) return;
@@ -620,10 +621,9 @@ export function openMedia(opts = {}) {
     }
     if (im.getAttribute('src') !== src) im.src = src;
     const go = () => { if (seq === S.dseq && !S.closed && im.naturalWidth) im.classList.add('in'); };
-    if (im.complete && im.naturalWidth) {
-      if (im.decode) im.decode().then(go, go);
-      else go();
-    } else im.addEventListener('load', () => (im.decode ? im.decode().then(go, go) : go()), { once: true });
+    const arm = () => { if (im.naturalWidth) { if (im.decode) im.decode().then(go, go); else go(); } };
+    im.addEventListener('load', arm, { once: true });
+    if (im.complete) arm();
   }
 function upgradeDetail(d, seq) {
     const root = xv.querySelector('.md-ex'); if (!root) return;

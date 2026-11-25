@@ -4,7 +4,7 @@ import { subscribe, audioPost, audioPostResult, withOverlays, spotifySections, s
 import { openSheet, svg, playPauseIcons, backRow, bindBack, setBackLabel } from './sheet.js';
 import * as C from './controls.js';
 import { mountVolume } from './lists.js';
-import { AUDIO_ROOMS, AUDIO_DENON, AUDIO_SPOTIFY, AUDIO_EVERYWHERE_ENTITY } from './layout.js';
+import { AUDIO_ROOMS, AUDIO_DENON, AUDIO_SPOTIFY, AUDIO_EVERYWHERE_ENTITIES } from './layout.js';
 import { liveRooms, audioPlaying } from './summary.js';
 import { mountArt } from './art.js';
 import { blurredBackdrop, mountProgress } from './nowkit.js';
@@ -21,7 +21,7 @@ const markUsed = (id) => { try { localStorage.setItem(LAST, id); } catch { /* st
 
 const setText = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 const setHidden = (node, hidden) => { if (node.hidden !== hidden) node.hidden = hidden; };
-const WATCH = new Set([...AUDIO_ROOMS.map((r) => r.entity), AUDIO_DENON, AUDIO_SPOTIFY, AUDIO_EVERYWHERE_ENTITY]);
+const WATCH = new Set([...AUDIO_ROOMS.map((r) => r.entity), AUDIO_DENON, AUDIO_SPOTIFY, ...AUDIO_EVERYWHERE_ENTITIES]);
 const dead = (v) => !v || v.state === 'unavailable' || v.state === 'unknown';
 const FAIL_MS = 900;
 const FAILED_MS = 3500;

@@ -47,8 +47,13 @@ export const AUDIO_ROOMS = [
   { id: 'family_room', label: 'Family Room · Denon', short: 'Family Room', entity: 'media_player.family_room_echo_dot', receiver: true },
 ];
 export const AUDIO_DENON = 'media_player.denon_avr_s760h';
-// The Alexa Everywhere group's media_player. Present and unavailable means Everywhere cannot be played to. Must match lib/audio.js.
-export const AUDIO_EVERYWHERE_ENTITY = 'media_player.everywhere_2';
+// The Alexa Everywhere group's media_player. Home Assistant has used both of these ids; the one present in state is
+// used. Present and unavailable means Everywhere cannot be played to. Must match lib/audio.js.
+export const AUDIO_EVERYWHERE_ENTITIES = ['media_player.everywhere', 'media_player.everywhere_2'];
+export const AUDIO_EVERYWHERE_ENTITY = AUDIO_EVERYWHERE_ENTITIES[0];
+export function audioEverywhereEntity(e) {
+  return AUDIO_EVERYWHERE_ENTITIES.find((id) => e && e[id]) || AUDIO_EVERYWHERE_ENTITY;
+}
 export const AUDIO_SOURCE = 'CBL/SAT';
 export const AUDIO_SPOTIFY = 'media_player.family_room_bosley_spotify';
 

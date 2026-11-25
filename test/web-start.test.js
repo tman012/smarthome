@@ -23,8 +23,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const idle = (r) => ({ state: 'idle', attributes: { supported_features: 5644, friendly_name: r.name } });
 
 // idleSpotify: the entity has no Connect session (no PLAY_MEDIA bit), like the live system before the Echo wakes.
-function make({ idleSpotify = true, devices = ROOMS.map((r) => ({ id: `dev${r.id.replace(/_/g, '')}ab`, name: CONNECT[r.entity], active: false })), playErr = null, transferErr = null, listErr = null, onPlay, denon = { state: 'on', source: DENON_SOURCE }, denonFollows = true, echoStarts = false, audioOptions = {}, ready = true, wakeShows = false, cur, webList = null, sourceList = null, haPlays = true, wakeAdds = null, spotifyAttrs = {}, spotifyState = null, fresh = null } = {}) {
+function make({ idleSpotify = true, devices = ROOMS.map((r) => ({ id: `dev${r.id.replace(/_/g, '')}ab`, name: CONNECT[r.entity], active: false })), playErr = null, transferErr = null, listErr = null, onPlay, denon = { state: 'on', source: DENON_SOURCE }, denonFollows = true, echoStarts = false, audioOptions = {}, ready = true, wakeShows = false, cur, webList = null, sourceList = null, haPlays = true, wakeAdds = null, spotifyAttrs = {}, spotifyState = null, fresh = null, selectAttaches = true, playMediaErr = null, wakeSession = null } = {}) {
   let woke = false;
+  let alexaWoke = false;
   const all = webList || devices;
   let last = null;
   const states = new Map();
@@ -44,10 +45,15 @@ function make({ idleSpotify = true, devices = ROOMS.map((r) => ({ id: `dev${r.id
     async callService(domain, service, payload) {
       calls.push({ domain, service, payload });
       if (payload.entity_id === DENON && service === 'select_source' && denonFollows) { const c = states.get(DENON); states.set(DENON, { state: c.state, attributes: { ...c.attributes, source: payload.source } }); }
-      if (domain === 'alexa_devices' || service === 'select_source') woke = true;
+      if (domain === 'alexa_devices') { woke = true; alexaWoke = true; }
+      if (service === 'select_source') woke = true;
       if (domain === 'alexa_devices' && wakeAdds) { const c = states.get(SPOTIFY); states.set(SPOTIFY, { state: c.state === 'idle' ? 'paused' : c.state, attributes: { ...c.attributes, supported_features: ALL, source_list: [...(c.attributes.source_list || []), wakeAdds] } }); }
-      if (payload.entity_id === SPOTIFY && service === 'select_source') { const c = states.get(SPOTIFY); states.set(SPOTIFY, { state: c.state === 'idle' ? 'paused' : c.state, attributes: { ...c.attributes, source: payload.source } }); }
-      if (payload.entity_id === SPOTIFY && service === 'play_media' && haPlays) { const c = states.get(SPOTIFY); states.set(SPOTIFY, { state: 'playing', attributes: { ...c.attributes, media_content_id: payload.media_content_id, media_title: 'Track One' } }); }
+      if (domain === 'alexa_devices' && wakeSession) { const c = states.get(SPOTIFY); states.set(SPOTIFY, { state: c.state === 'idle' ? 'paused' : c.state, attributes: { ...c.attributes, supported_features: ALL, source_list: c.attributes.source_list || sourceList || [], ...(wakeSession.source ? { source: wakeSession.source } : {}) } }); }
+      if (payload.entity_id === SPOTIFY && service === 'select_source') { const c = states.get(SPOTIFY); states.set(SPOTIFY, { state: c.state === 'idle' ? 'paused' : c.state, attributes: { ...c.attributes, ...(selectAttaches ? { source: payload.source } : {}) } }); }
+      if (payload.entity_id === SPOTIFY && service === 'play_media') {
+        if (playMediaErr && !alexaWoke) throw Object.assign(new Error('HA returned 400'), { status: playMediaErr });
+        if (haPlays) { const c = states.get(SPOTIFY); states.set(SPOTIFY, { state: 'playing', attributes: { ...c.attributes, media_content_id: payload.media_content_id, media_title: 'Track One' } }); }
+      }
       if (domain === 'alexa_devices' && echoStarts) { const r = ROOMS.find((x) => `dev-${x.id}` === payload.device_id); if (r) states.set(r.entity, { state: 'playing', attributes: { supported_features: 5644, friendly_name: r.name } }); }
     },
   };
@@ -259,6 +265,46 @@ test('a listed device never touches Alexa; the Everywhere start wakes and plays 
   assert.equal(r.ok, true);
   assert.deepEqual(ev.web.plays.map((p) => [p.id, p.what]), [['devall', { contextUri: ALBUM }]]);
   assert.deepEqual(alexa(ev), []);
+});
+
+// The 3:56 PM ET Nov 25 2026 incident: Spotify was idle with only SELECT_SOURCE, source_list still named Everywhere,
+// the Web API listed no devices, select_source never attached, and play_media was rejected with 400. A start now wakes
+// the issuer with 'play music on Everywhere', then plays the exact item once a session exists.
+const LIVE_EVERYWHERE_LIST = ['Basement Echo Dot', 'Everywhere', 'Family room Echo Dot', 'Kitchen Echo Show 10', 'Living Room Echo'];
+
+test('Everywhere listed on an idle Spotify entity, source never attaches, play_media is 400: wake with play music on Everywhere, then play the exact item', async () => {
+  const t = make({
+    idleSpotify: true,
+    webList: [],
+    sourceList: LIVE_EVERYWHERE_LIST,
+    spotifyAttrs: { supported_features: 2048, source_list: LIVE_EVERYWHERE_LIST },
+    selectAttaches: false,
+    playMediaErr: 400,
+    wakeSession: { source: 'Everywhere' },
+    denon: { state: 'on', source: DENON_SOURCE },
+    audioOptions: { sourceWaitMs: 40, deviceWaitMs: 400, retryMs: 5, refreshMs: 20, verifyMs: 80, textVerifyMs: 120 },
+  });
+  const r = await play(t, t.item('playlist', PLAYLIST), 'everywhere');
+  assert.deepEqual(r, { ok: true, playing: true });
+  assert.deepEqual(alexa(t), ['play music on Everywhere']);
+  const pm = t.calls.filter((c) => c.service === 'play_media');
+  assert.ok(pm.length >= 1, 'the exact playlist is started after the wake');
+  assert.deepEqual([pm[pm.length - 1].payload.media_content_id, pm[pm.length - 1].payload.media_content_type], [PLAYLIST, 'spotify://playlist']);
+  const j = t.lines.join('\n');
+  assert.match(j, /step=spotify_state [^\n]*chosen=Everywhere/);
+  assert.match(j, /step=web_devices [^\n]*listed=0 found=no/);
+  assert.match(j, /step=source_wait [^\n]*result=timeout/);
+  assert.match(j, /step=source_failed fallback=wake/);
+  assert.match(j, /step=wake_wait [^\n]*found=source/);
+  assert.match(j, /playing_ms=\d+ via=spotify/);
+});
+
+test('a single Echo still starts from a listed idle source when play_media works: no Alexa wake', async () => {
+  const t = make({ idleSpotify: false, webList: WEB_PLAYER_ONLY, spotifyState: 'idle', spotifyAttrs: { supported_features: 2048, source_list: LIVE_EVERYWHERE_LIST } });
+  assert.equal((await play(t, t.item('album', ALBUM), 'family_room')).ok, true);
+  assert.deepEqual(alexa(t), []);
+  assert.deepEqual(names(t).slice(-2), ['media_player.select_source', 'media_player.play_media']);
+  assert.doesNotMatch(t.lines.join('\n'), /source_failed fallback=wake/);
 });
 
 test('the device never appears (no list entry, no source): it fails fast, the Echo is told to stop, and no title was ever spoken', async () => {

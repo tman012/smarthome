@@ -127,17 +127,18 @@ test('Everywhere when the Spotify entity does list it as a device: the same Play
   } finally { await s.close(); }
 });
 
-test('Everywhere not in the device list: the fixed "play Spotify" wakes the issuer, nothing else is said, and it fails fast with a stop', async () => {
+test('Everywhere not in the device list: the fixed "play music on Everywhere" wakes the group, then the start succeeds; no title is spoken', async () => {
   const s = await stack();
   try {
     s.sp.behave.devices = [];
     s.sp.behave.playing = { track: ['Midnight Drive', 'Neon Harbor'], album: 'Midnight Atlas', context: { type: 'playlist', name: 'Night Focus' } };
     s.mock.calls.length = 0;
     const r = await s.post('/api/audio', { action: 'spotify_play', item: 'current', room: 'everywhere' });
-    assert.equal(r.status, 502);
-    assert.deepEqual(s.texts().filter((t) => t !== 'stop'), ['play Spotify']);
+    assert.equal(r.status, 200);
+    assert.deepEqual(s.texts().filter((t) => t !== 'stop'), ['play music on Everywhere']);
     assert.doesNotMatch(JSON.stringify(s.mock.calls), /Night Focus|Midnight Drive|Midnight Atlas/);
-    assert.ok(s.texts().includes('stop'));
+    const playing = [LIVING, DOT, KITCHEN, 'media_player.office_show_2', 'media_player.study'].filter((id) => s.mock.states.get(id) && s.mock.states.get(id).state === 'playing');
+    assert.ok(playing.length >= 2, playing.join());
   } finally { await s.close(); }
 });
 

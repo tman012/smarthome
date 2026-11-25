@@ -1,6 +1,6 @@
 // What is playing and the Now Playing session. Pure helpers over the entity map, plus one small state machine that decides
 // whether Now Playing should come up on its own: when audio starts playing, or when something is started from Music.
-import { AUDIO_ROOMS, AUDIO_SPOTIFY, AUDIO_DENON, AUDIO_EVERYWHERE, AUDIO_EVERYWHERE_ENTITY } from './layout.js';
+import { AUDIO_ROOMS, AUDIO_SPOTIFY, AUDIO_DENON, AUDIO_EVERYWHERE, audioEverywhereEntity } from './layout.js';
 import { liveRooms } from './summary.js';
 import { audioPostResult } from './store.js';
 
@@ -117,7 +117,8 @@ export function groupsOf(e) {
 export function roomList(e) {
   const live = liveRooms(e);
   if (!live.length) return [];
-  const down = dead(e[AUDIO_EVERYWHERE_ENTITY]) && !!e[AUDIO_EVERYWHERE_ENTITY];
+  const evId = audioEverywhereEntity(e);
+  const down = dead(e[evId]) && !!e[evId];
   return [[AUDIO_EVERYWHERE, 'Everywhere', ...(down ? [{ off: true }] : [])], ...live.map((r) => [r.id, r.short]), ...groupsOf(e).map((n) => [`group:${n}`, n])];
 }
 
@@ -147,7 +148,7 @@ export function watchStart(e, room, ms) {
   const until = Date.now() + ms;
   const many = room === AUDIO_EVERYWHERE;
   const rooms = many ? AUDIO_ROOMS : AUDIO_ROOMS.filter((r) => r.id === room);
-  const ev0 = e[AUDIO_EVERYWHERE_ENTITY];
+  const ev0 = e[audioEverywhereEntity(e)];
   let everyStale = !!ev0 && ev0.state === 'playing';
   return {
     until,
@@ -158,7 +159,7 @@ export function watchStart(e, room, ms) {
         if (!v || v.state !== 'playing') stale.delete(r.entity);
         else if (!stale.has(r.entity)) n++;
       }
-      const ev = now[AUDIO_EVERYWHERE_ENTITY];
+      const ev = now[audioEverywhereEntity(now)];
       if (!ev || ev.state !== 'playing') everyStale = false;
       const ok = many ? n >= 2 || (!!ev && ev.state === 'playing' && !everyStale) : n > 0;
       return ok ? 'playing' : Date.now() >= until ? 'failed' : 'waiting';

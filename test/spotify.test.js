@@ -162,7 +162,7 @@ test('Everywhere uses select_source when an Everywhere source appears, and Alexa
   assert.deepEqual(alexa(near.ha), ['play music on Everywhere'], 'Everywhere is an exact name, not a contains match');
 });
 
-test('a selection on Everywhere without an Everywhere source and without a Web API sign-in: only the fixed words are spoken, then a fast failure; no title is ever spoken to Alexa', async () => {
+test('a selection on Everywhere without an Everywhere source and without a Web API sign-in: play music on Everywhere wakes the group, then the exact item plays; no title is ever spoken to Alexa', async () => {
   const { ha, audio } = make({ denon: false, devices: ['Living Room Echo'], audioOptions: { windowMs: 300, deviceWaitMs: 100 } });
   ha.command = async (msg) => (msg.media_content_id === undefined
     ? { children: [item(1, { title: "Daily Mix 1 <script>alert('x')</script> & Co; rm -rf /" }), item(2, { title: '日本語 Mix' })] }
@@ -170,11 +170,13 @@ test('a selection on Everywhere without an Everywhere source and without a Web A
   const list = await audio.spotify.browse();
   ha.calls.length = 0;
   const r = await audio.handle({ action: 'spotify_play', item: list[0].key, room: 'everywhere' });
-  assert.deepEqual([r.ok, r.status], [false, 502]);
+  assert.deepEqual(r, { ok: true, playing: true });
   const said = ha.calls.filter((c) => c.service === 'send_text_command').map((c) => c.payload.text_command);
-  assert.ok(said.every((x) => x === 'play Spotify' || x === 'stop'), said.join('|'));
+  assert.deepEqual(said, ['play music on Everywhere']);
+  assert.ok(ha.calls.some((c) => c.service === 'play_media'), 'the exact item starts after the wake');
   const at = (svc) => ha.calls.findIndex((c) => c.service === svc);
-  assert.ok(at('play_media') === -1 || at('send_text_command') < at('play_media'), 'play_media only follows the wake, once an Echo plays');
+  assert.ok(at('send_text_command') < at('play_media'), 'play_media only follows the wake');
+  assert.doesNotMatch(JSON.stringify(ha.calls), /Daily Mix|script|alert|rm -rf/);
   assert.equal(cleanTitle('A'.repeat(200)).length, 60);
   assert.equal(cleanTitle('**'), '');
 });

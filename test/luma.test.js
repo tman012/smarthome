@@ -247,6 +247,50 @@ test('a stale home is served at once while a fresh one loads; a season answers f
   } finally { await f.close(); }
 });
 
+test('with Plex-direct, a season is the library episodes first, then TMDb fills in missing and upcoming ones', async () => {
+  const seen = [];
+  const plex = {
+    configured: true,
+    async show() { return { rk: '30', tmdb: 5, title: 'S', seasons: [{ n: 1, rk: '301', count: 1 }] }; },
+    async season() {
+      return { n: 1, title: 'Season 1', overview: '', episodes: [
+        { n: 1, title: 'Pilot', air: '2020-01-01', runtime: 42, overview: 'x', still: '/api/luma/img/plex?url=%2Flibrary%2Fmetadata%2F401%2Fthumb%2F1&w=300', rk: '401' },
+      ] };
+    },
+  };
+  const fetchImpl = async (url) => {
+    const path = new URL(url).pathname;
+    seen.push(path);
+    if (path === '/api/tv/seasons/5') {
+      return new Response(JSON.stringify({ seasons: [{ season_number: 1, name: 'Season 1', episodes: [
+        { episode_number: 1, name: 'One', air_date: '2020-01-01', runtime: 41, overview: 'tmdb-1', still_path: '/stillone1.jpg' },
+        { episode_number: 2, name: 'Two', air_date: '2020-01-08', runtime: 42, overview: 'tmdb-2', still_path: '/stilltwo2.jpg' },
+        { episode_number: 3, name: 'Three', air_date: '2099-12-31', runtime: 43, overview: 'tmdb-3' },
+      ] }] }), { status: 200 });
+    }
+    return new Response('{}', { status: 404 });
+  };
+  const l = createLuma({ base: 'http://luma', key: 'k', log: {}, fetchImpl, plex });
+  const f = await front(l);
+  try {
+    const fast = (await call(f.port, '/api/luma/show/30/season/1?fast=1')).json;
+    assert.equal(fast.pending, true);
+    assert.deepEqual(fast.episodes.map((e) => e.rk), ['401']);
+    assert.ok(!seen.includes('/api/tv/seasons/5'), 'fast does not wait on TMDb');
+    const full = (await call(f.port, '/api/luma/show/30/season/1')).json;
+    assert.equal(full.pending, undefined);
+    assert.deepEqual(full.episodes.map((e) => ({ n: e.n, rk: e.rk, title: e.title, air: e.air })), [
+      { n: 1, rk: '401', title: 'Pilot', air: '2020-01-01' },
+      { n: 2, rk: '', title: 'Two', air: '2020-01-08' },
+      { n: 3, rk: '', title: 'Three', air: '2099-12-31' },
+    ]);
+    assert.equal(full.episodes[0].still, '/api/luma/img/plex?url=%2Flibrary%2Fmetadata%2F401%2Fthumb%2F1&w=300');
+    assert.equal(full.episodes[1].still, '/api/luma/img/tmdb?path=%2Fstilltwo2.jpg&size=w300');
+    assert.equal(full.episodes[1].overview, 'tmdb-2');
+  } finally { await f.close(); }
+});
+
+
 test('search, then a title not in the library: TMDb detail, Luma watchlist add and remove, Sources with opaque ids, a grab by id only', async () => {
   const up = await upstream(); const f = await front(mk(up.base));
   const j = (p, m, b) => call(f.port, p, { method: m, headers: { 'Content-Type': 'application/json' }, body: b == null ? undefined : JSON.stringify(b) });

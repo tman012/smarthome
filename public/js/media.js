@@ -886,20 +886,32 @@ function upgradeDetail(d, seq) {
     if (seq !== S.sseq || S.closed || !lay.isConnected) return;
     if (!sd) { eps.innerHTML = '<div class="md-empty sm">Couldn\'t load episodes</div>'; eps.classList.add('md-fadein'); return; }
     paintEps(eps, sd);
-    // Luma is still matching this season to the library: the Play buttons come in when it answers
+    // The first read is Plex-owned episodes only; the full season (missing and upcoming too) follows.
     if (sd.pending) {
       let full = null; try { full = await api(`/show/${d.rk}/season/${pick}`); } catch { full = null; }
       if (seq !== S.sseq || S.closed || !lay.isConnected || !full) return;
       const y = eps.scrollTop; paintEps(eps, full, true); eps.scrollTop = y;
     }
   }
+  function epOrb(e) {
+    if (e.rk) return 'own';
+    const air = String(e.air || '').slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(air)) {
+      const t = new Date();
+      const today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+      if (air > today) return 'up';
+    }
+    return 'miss';
+  }
   function paintEps(eps, sd, again = false) {
     const sTitle = sd.n ? `Season ${sd.n}` : 'Specials';
-    eps.innerHTML = (sd.episodes || []).map((e) => `<div class="md-ep${e.rk || sd.pending ? '' : ' off'}">
-        <span class="md-est"><b>${e.n}</b>${img(e.still)}</span>
-        <div class="md-etx"><b>${e.n}. ${esc(e.title)}</b><span>${esc([fmtDate(e.air), hm(e.runtime)].filter(Boolean).join(' · '))}${e.rk ? `<em class="md-in sm">${I.check}In Library</em>` : ''}</span>${e.overview ? `<p>${esc(e.overview)}</p>` : ''}</div>
-        ${e.rk ? `<button type="button" class="md-epp" data-act="playep" data-rk="${esc(e.rk)}" data-label="${esc(`${sTitle}, Episode ${e.n}`)}" aria-label="Play">${I.play}</button>` : ''}
-      </div>`).join('') || '<div class="md-empty sm">No episodes</div>';
+    eps.innerHTML = (sd.episodes || []).map((e) => {
+      const label = `${sTitle}, Episode ${e.n}`;
+      const body = `<span class="md-est"><b>${e.n}</b>${img(e.still)}<i class="md-orb ${epOrb(e)}" aria-hidden="true"></i></span><div class="md-etx"><b>${e.n}. ${esc(e.title)}</b><span>${esc([fmtDate(e.air), hm(e.runtime)].filter(Boolean).join(' · '))}</span>${e.overview ? `<p>${esc(e.overview)}</p>` : ''}</div>`;
+      return e.rk
+        ? `<button type="button" class="md-ep" data-act="playep" data-rk="${esc(e.rk)}" data-label="${esc(label)}" aria-label="Play">${body}</button>`
+        : `<div class="md-ep">${body}</div>`;
+    }).join('') || '<div class="md-empty sm">No episodes</div>';
     settle(eps);
     if (!again) { eps.scrollTop = 0; requestAnimationFrame(() => eps.classList.add('md-fadein')); }
   }

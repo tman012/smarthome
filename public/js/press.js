@@ -3,7 +3,7 @@
 // when the finger moves past the tap slop, so a scroll or drag never looks like a press and never becomes a tap.
 const PRESSABLE = [
   '.tz', '.hb', '.hm-b', '.tp', '.hc', '.sx', '.ball', '.rb', '.pill-btn', '.pp', '.au-go', '.au-rb', '.sheet.audio .chip',
-  '.ptb', '.sr-main', '.mb', '.po', '.mn-room', '.tb', '.npo-room', '.nb', '.nr', '.rm', '.strip .cm', '.mi',
+  '.ptb', '.sr-main', '.mb', '.po', '.mn-room', '.tb', '.npo-room', '.nb', '.nr', '.rm', '.strip .cm', '.mi', 'button.md-ep',
 ].join(',');
 const SLOP = 8;
 

@@ -597,9 +597,8 @@ export function openMedia(opts = {}) {
         box.classList.add('has-logo');
       } else showTitle(root, seq);
     };
-    const arm = () => {
-      if (im.naturalWidth) { if (im.decode) im.decode().then(apply, apply); else apply(); }
-    };
+    // already decoded off-DOM; a second img.decode() on a large bitmap can hang and leave the logo at opacity 0
+    const arm = () => { if (im.naturalWidth) requestAnimationFrame(apply); };
     im.addEventListener('error', () => { if (seq !== S.dseq) return; im.remove(); box.classList.remove('has-logo'); showTitle(root, seq); }, { once: true });
     im.addEventListener('load', arm, { once: true });
     if (im.complete) arm();
@@ -621,7 +620,8 @@ export function openMedia(opts = {}) {
     }
     if (im.getAttribute('src') !== src) im.src = src;
     const go = () => { if (seq === S.dseq && !S.closed && im.naturalWidth) im.classList.add('in'); };
-    const arm = () => { if (im.naturalWidth) { if (im.decode) im.decode().then(go, go); else go(); } };
+    // already decoded off-DOM; don't call element.decode() again (a 3MB backdrop can hang there)
+    const arm = () => { if (im.naturalWidth) requestAnimationFrame(go); };
     im.addEventListener('load', arm, { once: true });
     if (im.complete) arm();
   }

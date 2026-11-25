@@ -4,7 +4,7 @@
 // v2.9.9: opens from memory (the last groups and Home show at once, then refresh quietly), groups and Home load together,
 // every read is retried, and the long channel list paints in steps so the first screen is up at once.
 import { esc, ms } from './util.js';
-import { openSheet, svg } from './sheet.js';
+import { openSheet, svg, backRow, bindBack, setBackLabel } from './sheet.js';
 
 const API = '/api/tv';
 const MIN = 60e3;
@@ -71,6 +71,7 @@ const getRooms = () => { if (Date.now() - roomsAt > 120e3) roomsP = null; return
 export function openLiveTv() {
   const S = { view: lsGet(LS.view, 'home') === 'guide' ? 'guide' : 'home', group: lsGet(LS.group, DEF_GROUP), groups: [], favs: loadFavs(), chans: new Map(), alts: new Map(), closed: false, q: '', hls: null, playing: null, preT: 0, toastT: 0, guide: null, seq: 0, dseq: 0 };
   const html = `
+    ${backRow('Live TV')}
     <div class="tv-top">
       <div class="tv-seg" role="tablist"><button type="button" class="chip" data-view="home" role="tab">${ms('home', 22)}Home</button><button type="button" class="chip" data-view="guide" role="tab">${ms('schedule', 22)}Guide</button></div>
       <label class="au-sbox glass tv-sbox"><span class="si">${svg('search', 22)}</span><input type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Search" aria-label="Search"><button type="button" class="au-clear" data-clear aria-label="Clear" hidden>${svg('close', 18)}</button></label>
@@ -87,8 +88,9 @@ export function openLiveTv() {
       </div>
     </div>
     <div class="tv-toast" data-toast hidden></div>`;
-  const sheet = openSheet({ cls: 'livetv', label: 'Live TV', html, onClose });
+  const sheet = openSheet({ cls: 'livetv', label: 'Live TV', html, onClose, page: true });
   const el = sheet.el;
+  bindBack(sheet);
   const $ = (s) => el.querySelector(s);
   const scroller = $('[data-scroll]'); const groupsEl = $('[data-groups]'); const detail = $('[data-detail]'); const player = $('[data-player]');
   const video = player.querySelector('video'); const input = $('input[type="search"]'); const clearBtn = $('[data-clear]');

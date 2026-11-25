@@ -23,22 +23,17 @@ const SVG = {
   quiet: '<path d="M6 9.5v5h3.5l5 4v-13l-5 4z" fill="currentColor" stroke="none" />',
 };
 
-export function svg(name, size = 22) {
-  return `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">${SVG[name]}</svg>`;
+export function svg(name, size = 22, sw = 2.4) {
+  return `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" aria-hidden="true">${SVG[name]}</svg>`;
 }
 
-// Both transport marks in one button; the button's data-m ('play' or 'pause') says which one shows, so a toggle never replaces a node.
 export const playPauseIcons = (size = 22) => svg('play', size).replace('class="ic"', 'class="ic i-play"') + svg('pause', size).replace('class="ic"', 'class="ic i-pause"');
 
-// The header every device popup shares: the device name, centered, and nothing else.
 export const sheetHeader = (name) => `<header class="sh-head ctr"><b>${esc(name)}</b></header>`;
 
-// The segmented row shared by the thermostat's modes and a fan's presets: one `.seg` of equal buttons, the selected one `.on`.
-// items: [[key, label], ...]; attr: the data attribute that carries the key.
 export const segButtons = (items, selected, attr) => items.map(([key, label]) => `<button type="button" ${attr}="${esc(key)}" class="${key === selected ? 'on' : ''}" aria-pressed="${key === selected}">${esc(label)}</button>`).join('');
 export const segmented = (items, selected, attr, label) => `<div class="seg" ${attr}s role="group" aria-label="${esc(label)}">${segButtons(items, selected, attr)}</div>`;
 
-// The on/off switch shared by device popups: unlabeled, centered below the slider and the secondary row.
 export const toggleSwitch = (name) => `<div class="lt-top"><button type="button" class="tgl" data-power role="switch" aria-checked="false" aria-label="${esc(name)}"><span class="kb"></span></button></div>`;
 
 export function paintToggle(btn, on, disabled = false) {
@@ -49,24 +44,111 @@ export function paintToggle(btn, on, disabled = false) {
 
 export const closeButton = () => `<button type="button" class="sx" data-close aria-label="Close">${svg('close', 18)}</button>`;
 
+// The same back control on Video Home, the Home hub, and every full-screen card: large chevron, wide gap, Ember italic caps.
+export function backRow(label) {
+  return `<button type="button" class="hub-back" data-hub-back>${svg('back', 42, 2.9)}<span>${esc(label)}</span></button>`;
+}
+
+export function setBackLabel(root, label) {
+  const span = root && root.querySelector('[data-hub-back] span');
+  if (span) span.textContent = label;
+  const sheet = root && (root.closest ? root.closest('.sheet') : root);
+  if (sheet && sheet.setAttribute) sheet.setAttribute('aria-label', label);
+}
+
+export function bindBack(sheet, onBack) {
+  const btn = sheet.el.querySelector('[data-hub-back]');
+  if (!btn) return;
+  btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (typeof onBack === 'function') onBack(e);
+    else sheet.close();
+  });
+}
+
 let active = null;
+const stack = [];
+let sleeping = [];
 let replacing = false;
 
 const FOCUSABLE = 'button:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+const PAGE_RE = /\b(hub|page|media|audio|cams|camview|climate|rooms|livetv|list)\b/;
+const isPageOpts = (opts) => !!(opts && (opts.page || (opts.cls && PAGE_RE.test(opts.cls))));
 
 export function sheetOpen() { return !!active; }
 
 export function closeSheet(immediate = false) { if (active) active.close(immediate); }
 
-// Opens one modal sheet. Closes on a tap outside, on any [data-close] control, and on Escape.
-// opts: { cls, label, html, onClose }  ->  { el, scrim, close }
+function dropHandle(h) {
+  try { if (h._onClose) h._onClose(); } catch { /* already gone */ }
+  try { h.scrim.remove(); } catch { /* already gone */ }
+  document.removeEventListener('keydown', h._onKey, true);
+}
+
+export function closeAllSheets(immediate = false) {
+  for (const h of [...sleeping, ...stack]) dropHandle(h);
+  sleeping = [];
+  stack.length = 0;
+  if (active) {
+    const h = active;
+    active = null;
+    h.close(immediate);
+  }
+}
+
+// Hide every open page without destroying it (the Game Day wrap sits on top, then Back wakes this stack).
+export function sleepSheets() {
+  const all = [];
+  if (active) all.push(active);
+  while (stack.length) all.unshift(stack.shift());
+  active = null;
+  for (const h of all) {
+    h.scrim.classList.remove('in');
+    h.scrim.classList.add('under');
+  }
+  sleeping = all.concat(sleeping);
+}
+
+export function wakeSheets() {
+  if (!sleeping.length) return false;
+  const all = sleeping.splice(0);
+  const top = all.pop();
+  stack.push(...all);
+  active = top;
+  if (top) {
+    top.scrim.classList.remove('under', 'out');
+    requestAnimationFrame(() => top.scrim.classList.add('in'));
+  }
+  if (document.querySelector('.scrim')) document.body.classList.add('sheet-open');
+  return true;
+}
+
 export function openSheet(opts) {
-  if (active) { replacing = true; try { active.close(true); } finally { replacing = false; } }
+  const page = isPageOpts(opts);
+  if (active && page && active.page) {
+    document.removeEventListener('keydown', active._onKey, true);
+    active.scrim.classList.add('under');
+    active.scrim.classList.remove('in');
+    stack.push(active);
+    active = null;
+  } else if (active) {
+    replacing = true;
+    try {
+      for (const h of [...sleeping, ...stack]) dropHandle(h);
+      sleeping = [];
+      stack.length = 0;
+      const cur = active;
+      active = null;
+      cur.close(true);
+    } finally { replacing = false; }
+  }
   const prev = document.activeElement;
   const scrim = document.createElement('div');
-  scrim.className = 'scrim';
+  scrim.className = page ? 'scrim page' : 'scrim';
   const el = document.createElement('div');
-  el.className = `sheet ${opts.cls || ''}`.trim();
+  el.className = `sheet ${opts.cls || ''}`.trim() + (page ? ' page' : '');
   el.setAttribute('role', 'dialog');
   el.setAttribute('aria-modal', 'true');
   el.setAttribute('aria-label', opts.label || '');
@@ -82,10 +164,23 @@ export function openSheet(opts) {
     if (opts.onClose) { try { opts.onClose(); } catch { /* sheet content already gone */ } }
     scrim.remove();
     document.removeEventListener('keydown', onKey, true);
+    if (active === handle) {
+      active = stack.length ? stack.pop() : null;
+      if (active) {
+        if (active.scrim && active.scrim.isConnected) {
+          document.addEventListener('keydown', active._onKey, true);
+          active.scrim.classList.remove('under', 'out');
+          requestAnimationFrame(() => active.scrim.classList.add('in'));
+        } else {
+          active = stack.length ? stack.pop() : null;
+        }
+      }
+    } else {
+      const i = stack.indexOf(handle);
+      if (i >= 0) stack.splice(i, 1);
+    }
     if (!document.querySelector('.scrim')) document.body.classList.remove('sheet-open');
-    if (active === handle) active = null;
-    document.dispatchEvent(new CustomEvent('sh:sheet-closed', { detail: { replaced: replacing } }));
-    // Focus goes back where it was, unless another popup has opened in the meantime (it keeps focus).
+    document.dispatchEvent(new CustomEvent('sh:sheet-closed', { detail: { replaced: replacing, remaining: !!active } }));
     if (!active && prev && prev !== document.body && prev.isConnected && prev.focus) { try { prev.focus({ preventScroll: true }); } catch { /* not focusable */ } }
   };
   const close = (immediate) => {
@@ -96,9 +191,8 @@ export function openSheet(opts) {
     const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (immediate || reduce) finish(); else setTimeout(finish, 110);
   };
-  // A layer opened over the sheet (the Play To picker) sets handle.onEscape, which closes it and returns true, and handle.layer,
-  // the element Tab is kept inside while it is open.
   function onKey(e) {
+    if (active !== handle) return;
     if (e.key === 'Escape') {
       e.preventDefault(); e.stopPropagation();
       if (!(handle.onEscape && handle.onEscape())) close();
@@ -116,11 +210,14 @@ export function openSheet(opts) {
   document.addEventListener('keydown', onKey, true);
   scrim.addEventListener('pointerdown', (e) => { scrim._inside = e.target !== scrim; });
   scrim.addEventListener('click', (e) => {
+    if (e.target.closest && e.target.closest('[data-close]')) { close(); return; }
+    // Full-screen pages have no "outside"; only small popups close on a scrim tap.
+    if (page) return;
     const hit = e.target === scrim && !scrim._inside;
     scrim._inside = false;
-    if (hit || (e.target.closest && e.target.closest('[data-close]'))) close();
+    if (hit) close();
   });
-  const handle = { el, scrim, close, layer: null, onEscape: null };
+  const handle = { el, scrim, close, layer: null, onEscape: null, page, _onClose: opts.onClose, _onKey: onKey };
   active = handle;
   el.focus({ preventScroll: true });
   return handle;

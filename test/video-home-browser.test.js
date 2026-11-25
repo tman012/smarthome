@@ -100,10 +100,10 @@ test('the menu is Home, Music, Video and Rooms; Video Home has tiles, genre pill
     await page.click('.sheet.menu [data-pill="video"]');
     await page.waitForSelector('.sheet.hub.video');
     assert.equal(await page.$eval('.sheet.hub.video .hub-back span', (e) => e.textContent), 'Video Home');
-    assert.deepEqual(await page.$$eval('.sheet.hub.video [data-hub]', (b) => b.map((x) => [x.dataset.hub, x.querySelector('b').textContent])), [['movies', 'Movies'], ['tv', 'TV'], ['sports', 'Sports'], ['livetv', 'Live TV']]);
+    assert.deepEqual(await page.$$eval('.sheet.hub.video [data-hub]', (b) => b.map((x) => [x.dataset.hub, x.querySelector('b').textContent])), [['movies', 'Movies'], ['tv', 'TV Shows'], ['sports', 'Sports'], ['livetv', 'Live TV']]);
     await page.waitForSelector('.sheet.hub.video .hub-pill');
     const pills = await page.$$eval('.sheet.hub.video .hub-pill', (b) => b.map((x) => x.textContent));
-    assert.deepEqual(pills, ['Action', 'Comedy', 'Drama', 'Kids', 'Science Fiction']);
+    assert.deepEqual(pills, ['Sci-Fi', 'Drama', 'Kids', 'Comedy']);
     await page.waitForFunction(() => document.querySelector('.hub-brand .hub-tt, .hub-brand .hub-logo'));
     await page.waitForSelector('.scrim.in .sheet.hub.video');
     await new Promise((r) => setTimeout(r, 200));
@@ -117,7 +117,9 @@ test('the menu is Home, Music, Video and Rooms; Video Home has tiles, genre pill
     await page.waitForSelector('.scrim.in .sheet.media');
     await new Promise((r) => setTimeout(r, 200));
     await shot(page, 'genre-grid.png');
-    await page.keyboard.press('Escape');
+    await page.click('.sheet.media [data-hub-back]');
+    await page.waitForSelector('.sheet.hub.video');
+    await page.click('.sheet.hub.video [data-hub-back]');
     await closed(page);
 
     await openPill(page, 'media');
@@ -125,7 +127,9 @@ test('the menu is Home, Music, Video and Rooms; Video Home has tiles, genre pill
     const rails = await page.$$eval('.sheet.media .md-rail h3', (hs) => hs.map((h) => h.textContent));
     assert.deepEqual(rails, ['Recently Released', 'Recently Added Movies', 'Recently Added TV']);
     assert.equal(await page.locator('.sheet.media [data-libs]').textContent(), 'Libraries');
-    await page.keyboard.press('Escape');
+    await page.click('.sheet.media [data-hub-back]');
+    await page.waitForSelector('.sheet.hub.video');
+    await page.click('.sheet.hub.video [data-hub-back]');
     await closed(page);
 
     await openHomeMenu(page);
@@ -134,7 +138,9 @@ test('the menu is Home, Music, Video and Rooms; Video Home has tiles, genre pill
     await page.click('.sheet.hub.video [data-hub="tv"]');
     await page.waitForSelector('.sheet.media .md-libh h3');
     assert.equal(await page.$eval('.sheet.media .md-libh h3', (e) => e.textContent), 'TV Shows');
-    await page.keyboard.press('Escape');
+    await page.click('.sheet.media [data-hub-back]');
+    await page.waitForSelector('.sheet.hub.video');
+    await page.click('.sheet.hub.video [data-hub-back]');
     await closed(page);
 
     await openHomeMenu(page);

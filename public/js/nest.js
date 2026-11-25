@@ -1,6 +1,6 @@
 import { get, subscribe, store, call, servicePost } from './store.js';
 import { esc, ms } from './util.js';
-import { openSheet, sheetHeader } from './sheet.js';
+import { openSheet, sheetHeader, backRow, bindBack } from './sheet.js';
 import { CLIMATE_PILLS } from './layout.js';
 import { findClimate } from './summary.js';
 import * as D from './dial.js';
@@ -48,9 +48,11 @@ export function openThermostats() {
   let parts = [];
   const sheet = openSheet({
     cls: `climate${floors.length > 1 ? ' two' : ''}`, label: 'Climate',
-    html: `<div class="nests">${floors.map((f) => nestHtml(f.id, f.label)).join('')}</div>`,
+    html: `${backRow('Climate')}<div class="nests">${floors.map((f) => nestHtml(f.id, f.label)).join('')}</div>`,
     onClose: () => parts.forEach((x) => x.destroy()),
+    page: true,
   });
+  bindBack(sheet);
   sheet.scrim.classList.add('nest-scrim');
   parts = floors.map((f, i) => mountNest(sheet.el.querySelectorAll('.nz')[i], f.id));
   return sheet;

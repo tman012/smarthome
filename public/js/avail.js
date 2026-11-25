@@ -63,14 +63,10 @@ async function get(path, timeout = 8000) {
 function htmlOf(m) {
   const art = ok(m.art) || ok(m.poster);
   const logo = ok(m.logo);
-  const year = yearOf(m.year);
-  const credit = creditOf(m);
   const artImg = art ? `<img class="na-art" src="${esc(art)}" alt="" decoding="async">` : '';
   const logoImg = logo ? `<img class="na-logo" src="${esc(logo)}" alt="" decoding="async">` : '';
   const title = `<span class="na-tt"${logo ? ' hidden' : ''}>${esc(m.title)}</span>`;
-  const yr = credit ? `<span class="na-yr"><span>${esc(credit)}</span></span>` : '';
-  const label = `${m.title}${year ? ` (${year})` : ''}`;
-  return `<button type="button" class="na" aria-label="${esc(`Now Available: ${label}`)}">${artImg}<span class="na-shade"></span><i class="na-lbl"><span>Now Available</span></i><span class="na-meta">${logoImg}${title}</span>${yr}</button>`;
+  return `<button type="button" class="na" aria-label="${esc(`Now Available: ${m.title}`)}">${artImg}<span class="na-shade"></span><i class="na-lbl"><span>Now Available</span></i><span class="na-meta">${logoImg}${title}</span></button>`;
 }
 
 function bindImgs(root) {
@@ -198,7 +194,6 @@ export function initAvail(root, opts = {}) {
   onChange = typeof opts.onChange === 'function' ? opts.onChange : () => {};
   el.addEventListener('click', (e) => {
     if (!e.target.closest || !e.target.closest('.na')) return;
-    if (document.body.dataset.view === 'home') return;
     e.preventDefault();
     openTitle();
   });
@@ -218,9 +213,7 @@ export function initAvail(root, opts = {}) {
       const art = m.art ? `<img class="na-art" src="${esc(m.art)}" alt="" decoding="async">` : '';
       const logoImg = m.logo ? `<img class="na-logo" src="${esc(m.logo)}" alt="" decoding="async">` : '';
       const title = `<span class="na-tt"${m.logo ? ' hidden' : ''}>${esc(m.title)}</span>`;
-      const credit = creditOf(current);
-      const yr = credit ? `<span class="na-yr"><span>${esc(credit)}</span></span>` : '';
-      el.innerHTML = `<button type="button" class="na" aria-label="${esc('Now Available: ' + m.title)}">${art}<span class="na-shade"></span><i class="na-lbl"><span>Now Available</span></i><span class="na-meta">${logoImg}${title}</span>${yr}</button>`;
+      el.innerHTML = `<button type="button" class="na" aria-label="${esc('Now Available: ' + m.title)}">${art}<span class="na-shade"></span><i class="na-lbl"><span>Now Available</span></i><span class="na-meta">${logoImg}${title}</span></button>`;
       bindImgs(el);
       onChange();
     },

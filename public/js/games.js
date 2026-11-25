@@ -1,7 +1,7 @@
 // Next-game cards on Home, and a full-screen live takeover after a minute idle.
 import { esc } from './util.js';
 import { store, subscribe } from './store.js';
-import { closeSheet, sheetOpen, openSheet, svg } from './sheet.js';
+import { closeSheet, sheetOpen, openSheet, svg, backRow, bindBack, closeAllSheets, sleepSheets, wakeSheets } from './sheet.js';
 
 const SLOTS = ['game1', 'game2'];
 const FINAL_HOLD_MS = 90 * 1000;
@@ -194,12 +194,17 @@ function ensureOverlay() {
   overlay.id = 'glo';
   overlay.className = 'glo';
   overlay.hidden = true;
-  overlay.innerHTML = `<div class="glo-panel" role="dialog" aria-label="Game"></div>`;
+  overlay.innerHTML = `${backRow('Game Day')}<div class="glo-panel" role="dialog" aria-label="Game Day"></div>`;
   document.body.append(overlay);
   overlay.addEventListener('pointerdown', (e) => {
-    if (e.target.closest && e.target.closest('.glo-swap')) return;
-    e.preventDefault();
-    hideLiveGame({ home: true });
+    if (e.target.closest && (e.target.closest('.glo-swap') || e.target.closest('[data-hub-back]'))) return;
+  });
+  overlay.addEventListener('click', (e) => {
+    if (e.target.closest && e.target.closest('[data-hub-back]')) {
+      e.preventDefault();
+      e.stopPropagation();
+      hideLiveGame({ home: !overlay._fromSheets });
+    }
   });
   overlay.addEventListener('click', (e) => {
     const btn = e.target.closest && e.target.closest('.glo-swap');
@@ -296,15 +301,18 @@ export function hideLiveGame({ home = false } = {}) {
   if (overlay && !overlay.hidden) overlay.hidden = true;
   setGameFull(false);
   if (home) {
-    if (sheetOpen()) closeSheet(true);
+    closeAllSheets(true);
     import('./home.js').then((m) => { if (m.homeView() !== 'home') m.showHome(); }).catch(() => {});
+  } else {
+    wakeSheets();
   }
 }
 
 function openOverlay() {
   ensureOverlay();
   import('./nowplaying.js').then((m) => m.hideNowPlaying(true)).catch(() => {});
-  if (sheetOpen()) closeSheet(true);
+  overlay._fromSheets = sheetOpen();
+  if (sheetOpen()) sleepSheets();
   overlay.hidden = false;
   setGameFull(true);
 }
@@ -402,8 +410,8 @@ export function openSports({ onBack } = {}) {
   const sheet = openSheet({
     cls: 'hub sports',
     label: 'Sports',
-    html: `<button type="button" class="hub-back" data-hub-back>${svg('back', 24)}<span>Sports</span></button><div class="sp-list">${cards}</div>`,
-    onClose: () => { if (sheet._toGame) return; if (onBack) onBack(); },
+    html: `${backRow('Sports')}<div class="sp-list">${cards}</div>`,
+    page: true,
   });
   for (const { id, g } of games) {
     const root = sheet.el.querySelector(`[data-game="${id}"]`);
@@ -414,7 +422,6 @@ export function openSports({ onBack } = {}) {
     const btn = e.target.closest('[data-game]');
     if (!btn) return;
     sheet._toGame = true;
-    sheet.close(true);
     showLiveGame(btn.dataset.game);
   });
   return sheet;

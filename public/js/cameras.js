@@ -2,7 +2,7 @@ import { store } from './store.js';
 import { ms } from './util.js';
 import { createPlayer } from './camstream.js';
 import { cameraLabel } from './layout.js';
-import { openSheet, closeButton, sheetHeader } from './sheet.js';
+import { openSheet, closeButton, sheetHeader, backRow, bindBack } from './sheet.js';
 
 const MIN_BYTES = 512;
 const STILL_MAX_W = 1280;
@@ -208,7 +208,9 @@ export function openCamera(id) {
     const p = cam.video.play && cam.video.play();
     if (p && p.catch) p.catch(() => {});
   };
-  const sheet = openSheet({ cls: 'camview', label: `${name} camera`, onClose: handBack });
+  const sheet = openSheet({ cls: 'camview', label: name, onClose: handBack, page: true });
+  sheet.el.insertAdjacentHTML('afterbegin', backRow(name));
+  bindBack(sheet);
   sheet.el.append(stage);
   large = { id, cam, stage, sheet };
   syncLarge();
@@ -260,8 +262,9 @@ export function updateCameras(ids) {
 
 export function openCameras() {
   if (!strip || !strip.children.length) return null;
-  const sheet = openSheet({ cls: 'cams', label: 'Cameras', onClose: () => strip.remove() });
-  sheet.el.insertAdjacentHTML('beforeend', sheetHeader('Cameras'));
+  const sheet = openSheet({ cls: 'cams', label: 'Cameras', onClose: () => strip.remove(), page: true });
+  sheet.el.insertAdjacentHTML('afterbegin', backRow('Cameras'));
+  bindBack(sheet);
   sheet.el.append(strip);
   return sheet;
 }
@@ -271,7 +274,7 @@ export function initCameras() {
   document.addEventListener('sh:sheet-closed', (e) => {
     const back = returnToPopup;
     returnToPopup = false;
-    if (back && !(e.detail && e.detail.replaced)) openCameras();
+    if (back && !(e.detail && (e.detail.replaced || e.detail.remaining))) openCameras();
   });
   const open = (e) => {
     const el = e.target.closest && e.target.closest('.strip .cm');

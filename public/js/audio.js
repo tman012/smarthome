@@ -1,7 +1,7 @@
 // Music: an art-first library beside an art-tinted Now Playing panel. The library uses horizontal art rails under All,
 // grids under the collection filters and grouped search results. Rows, artwork and controls are patched in place.
 import { subscribe, audioPost, audioPostResult, withOverlays, spotifySections, spotifySection, spotifySearch, spotifyDetail, spotifyWebStatus, spotifyConnect, spotifyNow, spotifySaved, spotifyEdit, spotifyAlbumOf } from './store.js';
-import { openSheet, svg, playPauseIcons } from './sheet.js';
+import { openSheet, svg, playPauseIcons, backRow, bindBack, setBackLabel } from './sheet.js';
 import * as C from './controls.js';
 import { mountVolume } from './lists.js';
 import { AUDIO_ROOMS, AUDIO_DENON, AUDIO_SPOTIFY, AUDIO_EVERYWHERE_ENTITY } from './layout.js';
@@ -42,6 +42,7 @@ const TOP_ROWS = 20;
 const EQ = '<em class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></em>';
 
 const HTML = `
+  ${''}
   <div class="au-np idle" data-np>
     <div class="np-bg" data-np-bg><canvas width="48" height="48"></canvas><canvas width="48" height="48"></canvas></div>
     <div class="np-shade"></div>
@@ -125,8 +126,9 @@ function topAndRest(all, q) {
 export function openAudio(opts = {}) {
   if (starting && Date.now() >= starting.until) starting = null;
   if (Date.now() - lib.at > LIB_TTL) { lib.sections = []; lib.items = new Map(); lib.connect = false; }
-  const sheet = openSheet({ cls: 'audio', label: 'Music', html: HTML, onClose: () => { closed = true; if (picker) picker.close(); off(); clearTimeout(settle); clearTimeout(failTimer); clearTimeout(startTimer); clearTimeout(searchTimer); clearTimeout(kbTimer); clearTimeout(errTimer); prog.stop(); if (searchCtl) searchCtl.abort(); if (detailCtl) detailCtl.abort(); unfit(); } });
+  const sheet = openSheet({ cls: 'audio', label: 'Music', html: backRow('Music') + HTML, page: true, onClose: () => { closed = true; if (picker) picker.close(); off(); clearTimeout(settle); clearTimeout(failTimer); clearTimeout(startTimer); clearTimeout(searchTimer); clearTimeout(kbTimer); clearTimeout(errTimer); prog.stop(); if (searchCtl) searchCtl.abort(); if (detailCtl) detailCtl.abort(); unfit(); } });
   const el = sheet.el;
+  bindBack(sheet);
   const $ = (s) => el.querySelector(s);
   const card = $('[data-np]');
   const bg = blurredBackdrop($('[data-np-bg]'));

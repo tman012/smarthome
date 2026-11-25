@@ -2,7 +2,7 @@
 // entity; a row stays until the popup closes even after its device turns off, so it can be turned back on.
 import { get, subscribe, store, bulkOff } from './store.js';
 import { esc, clamp } from './util.js';
-import { openSheet, sheetHeader, paintToggle, svg } from './sheet.js';
+import { openSheet, sheetHeader, paintToggle, svg, backRow, bindBack } from './sheet.js';
 import * as A from './actions.js';
 import * as C from './controls.js';
 import { onList, listablePlayers, nowText } from './summary.js';

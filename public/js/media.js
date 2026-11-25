@@ -5,7 +5,7 @@
 // every read is retried, pull down at the top reloads the rows, search is Luma's (library, then Find More from TMDb),
 // and a movie has Luma's Watchlist and Sources. v2.9.47: Libraries opens every Plex movie and TV library as a scrollable grid; the rails stay as they are. v2.9.49: a right-edge A-Z slider jumps the paged grid by title letter.
 import { esc, ms } from './util.js';
-import { openSheet, svg } from './sheet.js';
+import { openSheet, svg, backRow, bindBack, setBackLabel } from './sheet.js';
 import { store } from './store.js';
 
 const API = '/api/luma';
@@ -77,13 +77,14 @@ export function openMedia(opts = {}) {
   const S = { closed: false, q: '', seq: 0, dseq: 0, cur: null, toastT: 0, searchT: 0, home: null, more: false, sr: null, view: 'home', lib: null };
   const AZ = '#ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
   const html = `
+    ${backRow('Movies')}
     <div class="md-top"><label class="au-sbox glass md-sbox"><span class="si">${svg('search', 22)}</span><input type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Search Movies and TV" aria-label="Search"><button type="button" class="au-clear" data-clear aria-label="Clear" hidden>${svg('close', 18)}</button></label><button type="button" class="md-libs-btn glass" data-libs>Libraries</button></div>
     <div class="md-ptr" data-ptr aria-hidden="true"><i></i></div>
     <div class="md-scroll" data-scroll></div>
     <div class="md-az" data-az hidden><b class="md-az-bubble" data-az-bubble hidden></b>${AZ.map((l) => `<span data-az-l="${l}">${l}</span>`).join('')}</div>
     <div class="md-x" data-x hidden></div>
     <div class="tv-toast" data-toast hidden></div>`;
-  const sheet = openSheet({ cls: 'media', label: 'Media', html, onClose });
+  const sheet = openSheet({ cls: 'media', label: 'Movies', html, onClose, page: true });
   const el = sheet.el;
   const $ = (s) => el.querySelector(s);
   const scroller = $('[data-scroll]'); const xv = $('[data-x]'); const input = $('input[type="search"]'); const clearBtn = $('[data-clear]');
@@ -151,7 +152,8 @@ export function openMedia(opts = {}) {
     const az = $('[data-az]'); if (az) az.hidden = v !== 'lib' || !titleSortOn();
     if (v !== 'lib' || !titleSortOn()) { const bub = $('[data-az-bubble]'); if (bub) bub.hidden = true; S.azOn = false; }
   };
-  const libHead = (title, { sort = false } = {}) => `<div class="md-libh"><button type="button" class="md-libback" data-lib-back aria-label="Back">${svg('back', 24)}</button><h3>${esc(title)}</h3>${sort ? '<button type="button" class="md-sort-btn glass" data-sort-open>Sort</button>' : ''}</div>`;
+  const setMediaBack = (label) => setBackLabel(el, label);
+  const libHead = (title, { sort = false } = {}) => { setMediaBack(title); return `<div class="md-libh"><h3>${esc(title)}</h3>${sort ? '<button type="button" class="md-sort-btn glass" data-sort-open>Sort</button>' : ''}</div>`; }
   async function renderLibs({ fresh = false } = {}) {
     const seq = ++S.seq; setView('libs'); S.lib = null;
     if (!fresh && MEM.libs && Date.now() - MEM.libs.at < 60e3) {
@@ -800,10 +802,14 @@ export function openMedia(opts = {}) {
       if (S.view === 'libs') return renderHome();
       return renderLibs();
     }
-    if (t.closest('[data-lib-back]')) {
+    if (t.closest('[data-lib-back], [data-hub-back]')) {
       input.blur();
+      if (el.querySelector('.md-x.in [data-act="back"]')) { el.querySelector('.md-x.in [data-act="back"]').click(); return; }
       if (S.entry === 'genre' || ((S.entry === 'shows' || S.entry === 'library') && S.view === 'lib')) { sheet.close(); return; }
-      return S.view === 'lib' ? renderLibs() : renderHome();
+      if (S.view === 'lib') return renderLibs();
+      if (S.view === 'libs') return renderHome();
+      sheet.close();
+      return;
     }
     const lb = t.closest('[data-lib]'); if (lb) { input.blur(); return renderLib(lb.dataset.lib); }
     const pc = t.closest('.md-pc'); if (pc) { input.blur(); return openDetail(pc.dataset.k, pc.dataset.rk); }
@@ -872,6 +878,7 @@ export function openMedia(opts = {}) {
     return renderHome();
   }
   S.entry = opts.genre ? 'genre' : opts.library ? 'library' : opts.shows ? 'shows' : 'home';
+  setBackLabel(el, opts.shows ? 'TV Shows' : (opts.genre || opts.library || 'Movies'));
   S.showsOnly = !!opts.shows;
   if (opts.genre) renderLib(opts.library || 'Movies', { reset: true, genre: opts.genre });
   else if (opts.library) renderLib(opts.library);

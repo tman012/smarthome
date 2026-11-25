@@ -1,9 +1,9 @@
 // Video Home and the Home hub: full-screen panels from the menu. Video Home uses the latest Recently Released
-// backdrop at movie-card resolution, a clearLogo or serif title, four wordmark tiles, and genre pills from the
-// Plex movie library. The last good backdrop, logo and genres are cached so a slow or down Luma still paints.
-// The Home hub groups Climate and Cameras. Back on either hub returns to the Home screen.
+// backdrop at movie-card resolution, a clearLogo (no year), four professional tiles, and a fixed set of genre pills
+// from the Plex movie library. The last good backdrop, logo and genres are cached so a slow or down Luma still paints.
+// The Home hub groups Climate and Cameras. Back on either hub returns one level, to the Home screen.
 import { esc } from './util.js';
-import { openSheet, svg } from './sheet.js';
+import { openSheet, svg, backRow, bindBack } from './sheet.js';
 import { load } from './lazy.js';
 import { openCameras } from './cameras.js';
 import { panelStates } from './sidebar.js';
@@ -15,7 +15,6 @@ const IMG_CACHE = 'sh-video-home';
 const API = '/api/luma';
 const ok = (p) => (typeof p === 'string' && p.startsWith(`${API}/img/`) ? p : '');
 
-// Use the same art source the movie card uses: Plex (or TMDB) at w=1280.
 function fullArt(p) {
   const u = ok(p);
   if (!u) return '';
@@ -24,8 +23,8 @@ function fullArt(p) {
 }
 
 const TILES = [
-  { key: 'movies', cls: 'hub-ic-movies', mark: 'movies', name: 'Movies', smile: true },
-  { key: 'tv', cls: 'hub-ic-tv', mark: 'TV', name: 'TV' },
+  { key: 'movies', cls: 'hub-ic-movies', mark: 'movies', name: 'Movies' },
+  { key: 'tv', cls: 'hub-ic-tv', mark: 'tv', name: 'TV Shows' },
   { key: 'sports', cls: 'hub-ic-sports', mark: 'sports', name: 'Sports' },
   { key: 'livetv', cls: 'hub-ic-livetv', mark: 'live tv', name: 'Live TV' },
 ];
@@ -35,7 +34,27 @@ const HOME_TILES = [
   { key: 'cameras', cls: 'hub-ic-cameras', mark: 'cameras', name: 'Cameras' },
 ];
 
-const SMILE = `<svg class="hub-smile" viewBox="0 0 140 22" aria-hidden="true"><path d="M8 6c34 15 88 15 120 1.5" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/><path d="M118 3.8l13.5 3.4-6.2 10.2" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+// Fixed order and labels from the Echo Show photo. Each maps to a real Plex movie-library genre.
+const PILL_ORDER = [
+  { label: 'Sci-Fi', match: [/science fiction/i, /sci-?fi/i, /sci-fi\s*&\s*fantasy/i] },
+  { label: 'Drama', match: [/^drama$/i] },
+  { label: 'Kids', match: [/^children$/i, /^family$/i, /^kids$/i] },
+  { label: 'Comedy', match: [/^comedy$/i] },
+  { label: 'Documentaries', match: [/^documentary$/i, /^documentaries$/i] },
+];
+
+function pickGenre(list, rec) {
+  const names = Array.isArray(list) ? list : [];
+  for (const re of rec.match) {
+    const hit = names.find((n) => re.test(String(n)));
+    if (hit) return { label: rec.label, genre: hit };
+  }
+  return null;
+}
+
+function curatePills(list) {
+  return PILL_ORDER.map((rec) => pickGenre(list, rec)).filter(Boolean);
+}
 
 const lsHome = () => {
   try {
@@ -90,28 +109,31 @@ function pickFeature(d) {
   return list.find((x) => x && (ok(x.art) || x.rk)) || null;
 }
 
-function yearOf(feat, det) {
-  const y = det && det.year != null ? String(det.year) : '';
-  if (/^\d{4}$/.test(y)) return y;
-  const sub = feat && feat.sub ? String(feat.sub) : '';
-  return /^\d{4}$/.test(sub) ? sub : '';
-}
-
 function pickLib(libs) {
   const list = Array.isArray(libs) ? libs : [];
   return list.find((n) => /^movies$/i.test(n)) || list[0] || '';
 }
 
-function backRow(label) {
-  return `<button type="button" class="hub-back" data-hub-back>${svg('back', 30)}<span>${esc(label)}</span></button>`;
+function markSvg(text, cls) {
+  const twoline = text.includes(' ');
+  const lines = twoline ? text.split(' ') : [text];
+  const fs = text === 'tv' ? 64 : text === 'live tv' ? 36 : 40;
+  const start = twoline ? 80 : 98;
+  const step = 44;
+  const spans = lines.map((ln, i) => `<text x="100" y="${start + i * step}" text-anchor="middle">${esc(ln)}</text>`).join('');
+  return `<svg class="hub-mark ${cls || ''}" viewBox="0 0 200 180" aria-hidden="true"><rect class="hub-mark-shine" x="0" y="0" width="200" height="80" rx="16"></rect>${spans}</svg>`;
 }
 
 function tileHtml(t) {
-  return `<button type="button" class="hub-tile" data-hub="${t.key}"><span class="hub-ic ${t.cls}"><span class="hub-wm">${esc(t.mark)}</span>${t.smile ? SMILE : ''}</span><b>${esc(t.name)}</b></button>`;
+  return `<button type="button" class="hub-tile" data-hub="${t.key}"><span class="hub-ic ${t.cls}">${markSvg(t.mark, t.cls)}</span><b>${esc(t.name)}</b></button>`;
 }
 
 function pillsHtml(list, lib) {
-  return (list || []).slice(0, 8).map((name) => `<button type="button" class="hub-pill" data-genre="${esc(name)}" data-lib="${esc(lib || '')}">${esc(name)}</button>`).join('');
+  return (list || []).map((p) => {
+    const label = typeof p === 'string' ? p : p.label;
+    const genre = typeof p === 'string' ? p : p.genre;
+    return `<button type="button" class="hub-pill" data-genre="${esc(genre)}" data-lib="${esc(lib || '')}">${esc(label)}</button>`;
+  }).join('');
 }
 
 function paintPills(el, list, lib) {
@@ -121,9 +143,11 @@ function paintPills(el, list, lib) {
   el.innerHTML = pillsHtml(list, lib);
 }
 
-function bindBack(sheet) {
-  const btn = sheet.el.querySelector('[data-hub-back]');
-  if (btn) btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); sheet.close(); });
+function cachedPills(memorized) {
+  const raw = (memorized && memorized.genres) || [];
+  if (!raw.length) return [];
+  if (raw[0] && typeof raw[0] === 'object' && raw[0].label) return raw;
+  return curatePills(raw);
 }
 
 function showImg(img, { onFail, onLoad, net } = {}) {
@@ -161,17 +185,16 @@ async function setBackdrop(bg, src, { preferCache = false } = {}) {
   });
 }
 
-async function setBrand(brand, { logo, title, year, preferCache = false } = {}) {
-  const y = year ? `<span class="hub-year">${esc(year)}</span>` : '';
-  const fallback = () => { brand.innerHTML = title ? `<b class="hub-tt">${esc(title)}</b>${y}` : y; };
+async function setBrand(brand, { logo, title, preferCache = false } = {}) {
+  const fallback = () => { brand.innerHTML = title ? `<b class="hub-tt">${esc(title)}</b>` : ''; };
   if (!logo) { fallback(); return; }
   let href = logo;
   if (preferCache) href = (await blobSrc(logo)) || logo;
-  brand.innerHTML = `<img class="hub-logo" src="${esc(href)}" alt="${esc(title || '')}" data-hub-logo data-src="${esc(logo)}">${y}`;
+  brand.innerHTML = `<img class="hub-logo" src="${esc(href)}" alt="${esc(title || '')}" data-hub-logo data-src="${esc(logo)}">`;
   showImg(brand.querySelector('img'), {
     net: href === logo ? logo : '',
     onFail: () => {
-      if (preferCache && href !== logo) setBrand(brand, { logo, title, year, preferCache: false });
+      if (preferCache && href !== logo) setBrand(brand, { logo, title, preferCache: false });
       else fallback();
     },
   });
@@ -184,18 +207,17 @@ export function openVideoHome() {
   const art = (memorized && memorized.backdrop) || fullArt(feat && feat.art);
   const logo = (memorized && ok(memorized.logo) && memorized.logo) || '';
   const title = (memorized && memorized.title) || (feat && feat.title) || '';
-  const year = (memorized && memorized.year) || yearOf(feat, null);
-  const genres = (memorized && memorized.genres) || [];
+  const genres = cachedPills(memorized);
   const lib = (memorized && memorized.library) || '';
   const html = `
     <div class="hub-bg" data-hub-bg></div>
     <i class="hub-scr" aria-hidden="true"></i>
     <i class="hub-scr-side" aria-hidden="true"></i>
     ${backRow('Video Home')}
-    <div class="hub-brand" data-hub-brand>${title && !logo ? `<b class="hub-tt">${esc(title)}</b>` : ''}${!logo && year ? `<span class="hub-year">${esc(year)}</span>` : ''}</div>
+    <div class="hub-brand" data-hub-brand>${title && !logo ? `<b class="hub-tt">${esc(title)}</b>` : ''}</div>
     <div class="hub-tiles">${TILES.map(tileHtml).join('')}</div>
     <div class="hub-genres" data-hub-genres${genres.length ? '' : ' hidden'}>${pillsHtml(genres, lib)}</div>`;
-  const sheet = openSheet({ cls: 'hub video', label: 'Video Home', html });
+  const sheet = openSheet({ cls: 'hub video', label: 'Video Home', html, page: true });
   const el = sheet.el;
   bindBack(sheet);
   const brand = el.querySelector('[data-hub-brand]');
@@ -207,9 +229,8 @@ export function openVideoHome() {
     writeVideoCache(next);
   };
 
-  // Paint the last good payload at once, from cached image blobs when Luma is down.
   if (art) setBackdrop(bg, art, { preferCache: true });
-  if (logo || title) setBrand(brand, { logo, title, year, preferCache: !!logo });
+  if (logo || title) setBrand(brand, { logo, title, preferCache: !!logo });
 
   (async () => {
     let d = cached;
@@ -220,9 +241,8 @@ export function openVideoHome() {
       const backdrop = fullArt(f.art);
       if (backdrop) setBackdrop(bg, backdrop);
       const name = f.title || title;
-      const yr = yearOf(f, null) || year;
-      if (name && !el.querySelector('.hub-logo')) setBrand(brand, { title: name, year: yr });
-      save({ title: name, year: yr, backdrop: backdrop || art, rk: f.rk, kind: f.kind });
+      if (name && !el.querySelector('.hub-logo')) setBrand(brand, { title: name });
+      save({ title: name, backdrop: backdrop || art, rk: f.rk, kind: f.kind });
     }
     if (!f || !f.rk) return;
     const path = f.kind === 'show' ? `/show/${f.rk}` : `/movie/${f.rk}`;
@@ -232,21 +252,20 @@ export function openVideoHome() {
       const backdrop = fullArt((det && det.backdrop) || (f && f.art) || '');
       if (backdrop) setBackdrop(bg, backdrop);
       const name = (det && det.title) || (f && f.title) || '';
-      const yr = yearOf(f, det);
-      setBrand(brand, { logo: det && ok(det.logo) ? det.logo : '', title: name, year: yr });
-      save({ title: name, year: yr, backdrop, logo: det && ok(det.logo) ? det.logo : '', rk: f.rk, kind: f.kind });
+      setBrand(brand, { logo: det && ok(det.logo) ? det.logo : '', title: name });
+      save({ title: name, backdrop, logo: det && ok(det.logo) ? det.logo : '', rk: f.rk, kind: f.kind });
     } catch { /* logo and full backdrop stay on the cache if Luma is slow */ }
   })();
 
   (async () => {
     let g;
-    try { g = await luma('/genres', 8000); } catch { return; }
+    try { g = await luma('/genres', 8000); } catch { /* keep the cached pills */ }
     if (sheet.el !== document.querySelector('.sheet.hub.video')) return;
-    const list = (g && g.genres) || [];
+    const list = curatePills((g && g.genres) || []);
     const library = pickLib((g && g.libraries) || []);
     if (!list.length) return;
     paintPills(pills, list, library);
-    save({ genres: list.slice(0, 8), library });
+    save({ genres: list, library });
   })();
 
   el.addEventListener('click', (e) => {
@@ -263,7 +282,7 @@ export function openVideoHome() {
     if (key === 'movies') load('media').then((m) => m.openMedia()).catch((err) => console.error(err));
     else if (key === 'tv') load('media').then((m) => m.openMedia({ shows: true })).catch((err) => console.error(err));
     else if (key === 'livetv') load('livetv').then((m) => m.openLiveTv()).catch((err) => console.error(err));
-    else if (key === 'sports') import('./games.js').then((m) => m.openSports({ onBack: () => openVideoHome() })).catch((err) => console.error(err));
+    else if (key === 'sports') import('./games.js').then((m) => m.openSports()).catch((err) => console.error(err));
   });
   return sheet;
 }
@@ -277,7 +296,7 @@ export function openHomeHub() {
     <i class="hub-scr-side" aria-hidden="true"></i>
     ${backRow('Home')}
     <div class="hub-tiles">${tiles.map(tileHtml).join('')}</div>`;
-  const sheet = openSheet({ cls: 'hub homehub', label: 'Home', html });
+  const sheet = openSheet({ cls: 'hub homehub', label: 'Home', html, page: true });
   bindBack(sheet);
   const img = sheet.el.querySelector('[data-hub-bg] img');
   if (img) showImg(img);

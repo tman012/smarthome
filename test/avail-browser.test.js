@@ -109,13 +109,14 @@ test('Home shows a Now Available card for the latest Recently Released movie; a 
   try {
     const { ctx, page, errors } = await open(s);
     await page.waitForFunction(() => {
-      const y = document.querySelector('#wxAvail .na-yr');
-      return window.__shAvail && window.__shAvail.ready && window.__shAvail.ready() && y && y.textContent.includes('2026') && y.textContent.includes('1h 52m');
+      const t = document.querySelector('#wxAvail .na-tt');
+      return window.__shAvail && window.__shAvail.ready && window.__shAvail.ready() && t && t.textContent.trim() === 'A New Film';
     });
     let v = await card(page);
     assert.equal(v.has, true);
     assert.equal(v.title, 'A New Film');
-    assert.equal(v.year, '2026  ·  1h 52m');
+    assert.equal(v.year, '', 'the year line is gone');
+    assert.equal(await page.evaluate(() => !!document.querySelector('#wxAvail .na-yr')), false);
     assert.equal(v.label, 'Now Available');
     assert.equal(v.helper, false);
 
@@ -151,12 +152,11 @@ test('when a newer movie lands in Recently Released, the Now Available card swap
     await page.evaluate(() => window.__shAvail.refresh());
     await page.waitForFunction(() => {
       const t = document.querySelector('#wxAvail .na-tt');
-      const y = document.querySelector('#wxAvail .na-yr');
-      return t && t.textContent.trim() === 'The Later Picture' && y && y.textContent.includes('2026') && /\b2h\b/.test(y.textContent);
+      return t && t.textContent.trim() === 'The Later Picture' && !document.querySelector('#wxAvail .na-yr');
     });
     const v = await card(page);
     assert.equal(v.title, 'The Later Picture');
-    assert.equal(v.year, '2026  ·  2h');
+    assert.equal(v.year, '', 'the year line stays gone after a swap');
     assert.equal(v.label, 'Now Available');
     assert.equal(v.on, true, 'the card stays on Home while it swaps');
     assert.equal(await page.evaluate(() => location.pathname + location.search + location.hash), '/');
@@ -254,7 +254,7 @@ test('the credit line shares the Now Available label axis, even with an off-cent
     await page.waitForFunction(() => {
       const wrap = document.getElementById('wxAvail');
       const logoEl = wrap && wrap.querySelector('.na-logo');
-      return wrap && wrap.classList.contains('on') && logoEl && wrap.querySelector('.na-yr') && wrap.querySelector('.na-lbl') && getComputedStyle(logoEl).opacity !== '0';
+      return wrap && wrap.classList.contains('on') && logoEl && wrap.querySelector('.na-lbl') && getComputedStyle(logoEl).opacity !== '0';
     });
     const m = await page.evaluate(() => {
       const ink = (sel) => {
@@ -271,14 +271,13 @@ test('the credit line shares the Now Available label axis, even with an off-cent
         return { cx, w: Math.max(0, b.width - ls), text: (e.textContent || '').trim() };
       };
       const box = (sel) => { const e = document.querySelector(sel); if (!e || e.hidden) return null; const b = e.getBoundingClientRect(); return { cx: b.x + b.width / 2, w: b.width, text: (e.textContent || '').trim() }; };
-      return { lbl: ink('.na-lbl'), yr: ink('.na-yr'), logo: box('.na-logo'), title: ink('.na-tt') };
+      return { lbl: ink('.na-lbl'), yr: document.querySelector('.na-yr'), logo: box('.na-logo'), title: ink('.na-tt') };
     });
-    assert.ok(m.lbl && m.yr && m.logo, JSON.stringify(m));
+    assert.ok(m.lbl && m.logo, JSON.stringify(m));
+    assert.equal(m.yr, null, 'the year / credit line is gone');
     assert.ok(Math.abs(m.lbl.cx - 640) <= 2, `the label is on the viewport center (${m.lbl.cx})`);
-    assert.ok(Math.abs(m.yr.cx - 640) <= 2, `the credit is on the full page width center (${m.yr.cx})`);
     assert.ok(m.logo.w > 200, 'a wide clearlogo is showing');
     assert.equal(m.title, null, 'the text title is hidden when a logo is present');
-    assert.match(m.yr.text, /2022/);
 
     await page.evaluate(({ art }) => window.__shAvail.show({
       title: 'Everything Everywhere All at Once', year: 2022, runtime: 139,
@@ -302,10 +301,11 @@ test('the credit line shares the Now Available label axis, even with an off-cent
         const cx = b.x + Math.max(0, b.width - ls) / 2;
         return { cx, w: Math.max(0, b.width - ls), text: (e.textContent || '').trim() };
       };
-      return { lbl: ink('.na-lbl'), yr: ink('.na-yr'), title: ink('.na-tt') };
+      return { lbl: ink('.na-lbl'), yr: document.querySelector('.na-yr'), title: ink('.na-tt') };
     });
+    assert.equal(u.yr, null, 'the year line is still gone without a logo');
+    assert.ok(u.title && !/2022/.test(u.title.text), 'fallback title has no year');
     assert.ok(Math.abs(u.title.cx - 640) <= 2, `the fallback title is viewport-centered (${u.title.cx})`);
-    assert.ok(Math.abs(u.yr.cx - 640) <= 2, `the credit stays at the page center without a logo (${u.yr.cx})`);
     assert.ok(Math.abs(u.lbl.cx - 640) <= 2, `the label stays at 640 (${u.lbl.cx})`);
     assert.deepEqual(errors, []);
     await ctx.close();

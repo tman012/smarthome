@@ -4,7 +4,7 @@ import { CAMERAS, SECURITY_CAMERAS, pickCameras } from './layout.js';
 import { pillStates } from './summary.js';
 import { load } from './lazy.js';
 import { roomList, currentRoom, showRoom, justLeftRoom } from './home.js';
-import { openSheet, sheetHeader, closeSheet, sheetOpen } from './sheet.js';
+import { openSheet, sheetHeader, closeSheet, sheetOpen, backRow, bindBack } from './sheet.js';
 
 // The menu's buttons, in order. Video opens Video Home (Movies, TV, Sports, Live TV). Home opens the
 // Climate and Cameras hub. The menu button itself is labeled Menu, not Home, so this Home label is unique
@@ -43,8 +43,9 @@ export function panelStates(ents, lights) {
 // The rooms: Kitchen and the others from rooms.json and Home Assistant's areas. Picking one shows its wall plate.
 export function openRooms() {
   const list = roomList(); const cur = currentRoom();
-  const html = `${sheetHeader('Rooms')}<div class="rms" role="listbox" aria-label="Rooms">${list.map((r) => `<button type="button" class="rm${cur && cur.key === r.key ? ' sel' : ''}" role="option" aria-selected="${!!cur && cur.key === r.key}" data-room="${esc(r.key)}">${ms('door_front', 26, 0)}<span>${esc(r.name)}</span></button>`).join('')}</div>`;
-  const sheet = openSheet({ cls: 'rooms', label: 'Rooms', html });
+  const html = `${backRow('Rooms')}<div class="rms" role="listbox" aria-label="Rooms">${list.map((r) => `<button type="button" class="rm${cur && cur.key === r.key ? ' sel' : ''}" role="option" aria-selected="${!!cur && cur.key === r.key}" data-room="${esc(r.key)}">${ms('door_front', 26, 0)}<span>${esc(r.name)}</span></button>`).join('')}</div>`;
+  const sheet = openSheet({ cls: 'rooms', label: 'Rooms', html, page: true });
+  bindBack(sheet);
   sheet.el.addEventListener('click', (e) => {
     const el = e.target.closest('.rm[data-room]');
     if (!el) return;

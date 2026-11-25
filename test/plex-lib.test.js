@@ -219,19 +219,18 @@ test('createLuma with Plex: library and images never reach Luma; play still woul
 
 
 
-test('Recently Released is originallyAvailableAt desc, capped at today, skips missing and future, across movie libraries', async () => {
+test('Recently Released mirrors the Plex Recently Released library sorted by addedAt desc', async () => {
   const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'plex-rr-'));
   const movies = [
-    movie(92199, 'Tenzing', 2026, { originallyAvailableAt: '2026-10-16' }),
-    movie(78778, 'Americana', 2025, { originallyAvailableAt: '2025-08-22' }),
-    movie(1, 'Future Film', 2026, { originallyAvailableAt: '2026-12-01' }),
-    movie(2, 'No Date', 2026, { more: { originallyAvailableAt: '' } }),
-    movie(3, 'Carry-On', 2024, { originallyAvailableAt: '2024-12-13' }),
+    movie(92199, 'Tenzing', 2026, { originallyAvailableAt: '2026-10-16', addedAt: 9000 }),
   ];
   const rr = [
-    movie(91691, 'The Cycle', 2026, { originallyAvailableAt: '2026-10-21' }),
-    movie(91212, 'Clean Hands', 2026, { originallyAvailableAt: '2026-10-16' }),
-    movie(91216, 'Tenzing', 2026, { originallyAvailableAt: '2026-10-16' }),
+    movie(91691, 'The Cycle', 2026, { originallyAvailableAt: '2026-10-21', addedAt: 100 }),
+    movie(94792, 'The Social Reckoning', 2026, { originallyAvailableAt: '2026-10-07', addedAt: 600 }),
+    movie(94781, 'Street Fighter', 2026, { originallyAvailableAt: '2026-10-14', addedAt: 500 }),
+    movie(93039, 'The Odyssey', 2026, { originallyAvailableAt: '2026-07-15', addedAt: 400 }),
+    movie(92682, 'Heart of the Beast', 2026, { originallyAvailableAt: '2026-09-23', addedAt: 300 }),
+    movie(2, 'Future Film', 2026, { originallyAvailableAt: '2026-12-01', addedAt: 200 }),
   ];
   const up = await plexServer({
     movies,
@@ -239,12 +238,13 @@ test('Recently Released is originallyAvailableAt desc, capped at today, skips mi
     extraDirs: [{ key: '9', title: 'Recently Released', type: 'movie' }],
     extraAll: { '/library/sections/9/all': rr },
   });
-  const plex = createPlexLib({ url: up.base, token: 'tok-test', cacheDir, log: { log() {}, warn() {} }, warm: false, today: '2026-11-25' });
+  const plex = createPlexLib({ url: up.base, token: 'tok-test', cacheDir, log: { log() {}, warn() {} }, warm: false });
   try {
     const home = await plex.home();
-    assert.deepEqual(home.released.map((x) => x.title), ['The Cycle', 'Tenzing', 'Clean Hands', 'Americana', 'Carry-On']);
-    assert.equal(home.released[1].rk, '92199', 'deduped Tenzing prefers the Movies library copy');
-    assert.ok(!home.released.some((x) => x.title === 'Future Film' || x.title === 'No Date'));
+    assert.deepEqual(home.released.map((x) => x.title), [
+      'The Social Reckoning', 'Street Fighter', 'The Odyssey', 'Heart of the Beast', 'Future Film', 'The Cycle',
+    ]);
+    assert.ok(!home.released.some((x) => x.title === 'Tenzing'), 'Movies-only titles stay off this rail');
     const found = await plex.search('Zebra');
     assert.deepEqual(found.results, []);
     const tenz = await plex.search('Tenzing');

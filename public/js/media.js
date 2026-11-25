@@ -547,7 +547,7 @@ export function openMedia(opts = {}) {
       <div class="md-bd"></div><i class="md-scr"></i>
       ${backRow('', 'data-act="back"')}
       <div class="md-info">
-        <div class="md-logo">${logoSrc ? `<img src="${esc(logoSrc)}" alt="${esc(d.title)}" data-logo>` : ''}<h2>${esc(d.title)}</h2></div>
+        <div class="md-logo"><h2>${esc(d.title)}</h2></div>
         <div class="md-meta">${meta.filter(Boolean).map((m) => `<span>${esc(m)}</span>`).join('<i>·</i>')}</div>
         <div class="md-low">
           ${d.summary ? `<p class="md-plot">${esc(d.summary)}</p>` : '<p class="md-plot"></p>'}

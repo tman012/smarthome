@@ -66,6 +66,8 @@ function browse(url) {
   const name = u.searchParams.get('library') || '';
   const offset = Number(u.searchParams.get('offset') || 0);
   const limit = Number(u.searchParams.get('limit') || 48);
+  const sort = u.searchParams.get('sort') || 'title';
+  const direction = u.searchParams.get('direction') || (sort === 'title' ? 'asc' : 'desc');
   if (name === 'TV Shows') {
     return { movies: [{ ratingKey: 30, title: 'A Show', year: 2020, type: 'show', thumbPath: '/library/metadata/30/thumb/5' }], total: 1, from_cache: true, has_more: false };
   }
@@ -77,8 +79,11 @@ function browse(url) {
   }
   if (name !== 'Movies') return { movies: [], total: 0, from_cache: true };
   const total = 60;
-  const movies = [];
-  for (let i = offset; i < Math.min(offset + limit, total); i++) movies.push(movie(i));
+  const idxs = [];
+  for (let i = 0; i < total; i++) idxs.push(i);
+  if (sort !== 'title' && direction === 'desc') idxs.reverse();
+  const slice = idxs.slice(offset, offset + limit);
+  const movies = slice.map((i) => movie(i));
   return { movies, total, from_cache: true, has_more: offset + movies.length < total };
 }
 
@@ -160,6 +165,22 @@ test('Libraries on the Media card: the rails stay, the list opens, a library scr
       const t = document.querySelector('.sheet.media [data-lib-grid] .md-pc .md-pt');
       return t && t.textContent === 'The Matrix';
     });
+    await page.click('.sheet.media [data-lib-back]');
+    await page.waitForSelector('.sheet.media [data-lib="Movies"]');
+    await page.click('.sheet.media [data-lib="Movies"]');
+    await page.waitForSelector('.sheet.media [data-sort-open]');
+    await page.click('.sheet.media [data-sort-open]');
+    await page.waitForSelector('.sheet.media .md-lay [data-sort-card]');
+    const sortOpts = await page.$$eval('.sheet.media [data-sort-id]', (els) => els.map((e) => e.textContent));
+    assert.deepEqual(sortOpts, ['Title', 'Date Added', 'Release Date', 'Rating', 'Year']);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'sort-popup.png') });
+    await page.click('.sheet.media [data-sort-id="added"]');
+    await page.waitForFunction(() => {
+      const t = document.querySelector('.sheet.media [data-lib-grid] .md-pc .md-pt');
+      return t && t.textContent === 'Title 060';
+    });
+    assert.equal(await page.locator('.sheet.media [data-az]').isVisible(), false);
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'grid-sorted-date-added.png') });
     await page.click('.sheet.media [data-lib-back]');
     await page.waitForSelector('.sheet.media [data-lib="Movies"]');
     await page.click('.sheet.media [data-lib-back]');

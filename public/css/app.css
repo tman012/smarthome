@@ -1299,7 +1299,18 @@ html[data-mode="night"] .tv-card { background: rgb(36, 29, 22); }
 .md-libs-btn:active, .md-libs-btn[data-pr] { transform: scale(0.97); }
 .md-libs-btn.on { background: rgba(255, 255, 255, 0.16); box-shadow: inset 0 0 0 1.5px rgba(255, 214, 150, 0.55); }
 .md-libh { display: flex; align-items: center; gap: 10px; margin: 18px 0 16px; }
-.md-libh h3 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.3px; }
+.md-libh h3 { margin: 0; flex: 1; min-width: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.md-sort-btn { flex: none; height: 44px; padding: 0 18px; border: 0; border-radius: 22px; font-size: 16px; font-weight: 700; letter-spacing: -0.2px; -webkit-tap-highlight-color: transparent; }
+.md-sort-btn:active, .md-sort-btn[data-pr] { transform: scale(0.97); }
+.md-sort-card { width: 400px; text-align: left; }
+.md-sort-opts { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.md-sort-opt { height: 52px; padding: 0 20px; border: 0; border-radius: 16px; text-align: left; font-size: 20px; font-weight: 700; letter-spacing: -0.3px; color: inherit; background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07); -webkit-tap-highlight-color: transparent; }
+.md-sort-opt.on { background: rgba(255, 255, 255, 0.16); box-shadow: inset 0 0 0 1.5px rgba(255, 214, 150, 0.55); }
+.md-sort-opt:active, .md-sort-opt[data-pr] { transform: scale(0.98); }
+.md-sort-dir { display: flex; justify-content: center; gap: 12px; margin-top: 16px; }
+.md-sort-way { width: 56px; height: 56px; padding: 0; border: 0; border-radius: 28px; font-size: 22px; line-height: 1; color: inherit; background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07); -webkit-tap-highlight-color: transparent; }
+.md-sort-way.on { background: rgba(255, 255, 255, 0.16); box-shadow: inset 0 0 0 1.5px rgba(255, 214, 150, 0.55); }
+.md-sort-way:active, .md-sort-way[data-pr] { transform: scale(0.96); }
 .md-libback { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 22px; display: grid; place-items: center; background: rgba(255, 255, 255, 0.09); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07); color: inherit; }
 .md-libback:active, .md-libback[data-pr] { transform: scale(0.96); background: rgba(255, 255, 255, 0.16); }
 .md-libs { display: flex; flex-direction: column; gap: 12px; }

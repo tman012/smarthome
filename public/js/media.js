@@ -90,7 +90,7 @@ export function openMedia(opts = {}) {
 
   const onSettings = () => { if (!S.closed && !S.cur && !S.q) renderHome({ fresh: false }); };
   document.addEventListener('sh:settings', onSettings);
-  function onClose() { S.closed = true; document.removeEventListener('sh:settings', onSettings); clearTimeout(S.toastT); clearTimeout(S.searchT); clearTimeout(S.idleT); clearTimeout(S.azT); unfit(); }
+  function onClose() { S.closed = true; document.removeEventListener('sh:settings', onSettings); clearTimeout(S.toastT); clearTimeout(S.searchT); clearTimeout(S.idleT); clearTimeout(S.azT); clearTimeout(S.preT); unfit(); }
 
   // pictures fade in once loaded; one that fails leaves the tile or initials behind it
   el.addEventListener('load', (e) => { if (e.target && e.target.tagName === 'IMG') e.target.classList.add('in'); }, true);
@@ -120,13 +120,38 @@ export function openMedia(opts = {}) {
     return html || '<div class="md-empty">Nothing here yet</div>';
   };
   const firstPosters = (d) => [...(d.released || []).slice(0, 6), ...(d.movies || []).slice(0, 6), ...(d.shows || []).slice(0, 6)];
+  const LS_SORT = 'sh.media.libSort';
+  const SORTS = [
+    { id: 'title', label: 'Title', def: 'asc' },
+    { id: 'added', label: 'Date Added', def: 'desc' },
+    { id: 'released', label: 'Release Date', def: 'desc' },
+    { id: 'rating', label: 'Rating', def: 'desc' },
+    { id: 'year', label: 'Year', def: 'desc' },
+  ];
+  const libSort = (name) => {
+    let all = {};
+    try { all = JSON.parse(lsGet(LS_SORT, '{}')) || {}; } catch { all = {}; }
+    const s = all[name] || {};
+    const id = SORTS.some((x) => x.id === s.sort) ? s.sort : 'title';
+    const dir = s.dir === 'asc' || s.dir === 'desc' ? s.dir : (SORTS.find((x) => x.id === id) || SORTS[0]).def;
+    return { sort: id, dir };
+  };
+  const saveLibSort = (name, sort, dir) => {
+    let all = {};
+    try { all = JSON.parse(lsGet(LS_SORT, '{}')) || {}; } catch { all = {}; }
+    all[name] = { sort, dir };
+    lsSet(LS_SORT, JSON.stringify(all));
+    if (S.lib && S.lib.name === name) { S.lib.sort = sort; S.lib.dir = dir; }
+  };
+  const titleSortOn = () => !!(S.lib && S.lib.sort === 'title');
+  const sortQuery = (L) => `&sort=${encodeURIComponent(L.sort || 'title')}&direction=${encodeURIComponent(L.dir || 'asc')}`;
   const setView = (v) => {
     S.view = v;
     const b = $('[data-libs]'); if (b) b.classList.toggle('on', v === 'libs' || v === 'lib');
-    const az = $('[data-az]'); if (az) az.hidden = v !== 'lib';
-    if (v !== 'lib') { const bub = $('[data-az-bubble]'); if (bub) bub.hidden = true; S.azOn = false; }
+    const az = $('[data-az]'); if (az) az.hidden = v !== 'lib' || !titleSortOn();
+    if (v !== 'lib' || !titleSortOn()) { const bub = $('[data-az-bubble]'); if (bub) bub.hidden = true; S.azOn = false; }
   };
-  const libHead = (title) => `<div class="md-libh"><button type="button" class="md-libback" data-lib-back aria-label="Back">${svg('back', 24)}</button><h3>${esc(title)}</h3></div>`;
+  const libHead = (title, { sort = false } = {}) => `<div class="md-libh"><button type="button" class="md-libback" data-lib-back aria-label="Back">${svg('back', 24)}</button><h3>${esc(title)}</h3>${sort ? '<button type="button" class="md-sort-btn glass" data-sort-open>Sort</button>' : ''}</div>`;
   async function renderLibs({ fresh = false } = {}) {
     const seq = ++S.seq; setView('libs'); S.lib = null;
     if (!fresh && MEM.libs && Date.now() - MEM.libs.at < 60e3) {
@@ -143,25 +168,29 @@ export function openMedia(opts = {}) {
     return true;
   }
   async function renderLib(name, { reset = true, letter, start, genre } = {}) {
-    const seq = ++S.seq; setView('lib');
+    const seq = ++S.seq;
     const g = genre || (S.lib && S.lib.genre) || '';
-    if (reset || !S.lib || S.lib.name !== name || (g && S.lib.genre !== g)) S.lib = { name, items: [], start: 0, total: 0, hasMore: true, hasBefore: false, loading: false, letter: '', genre: g };
+    const saved = libSort(name);
+    if (reset || !S.lib || S.lib.name !== name || (g && S.lib.genre !== g)) S.lib = { name, items: [], start: 0, total: 0, hasMore: true, hasBefore: false, loading: false, letter: '', genre: g, sort: saved.sort, dir: saved.dir };
     const L = S.lib;
     L.genre = g || L.genre || '';
+    if (!L.sort) { L.sort = saved.sort; L.dir = saved.dir; }
+    setView('lib');
     L.loading = true;
     const head = L.genre || name;
     const gq = L.genre ? `&genre=${encodeURIComponent(L.genre)}` : '';
-    if (reset && letter == null && start == null) paint(`${libHead(head)}<div class="md-grid" data-lib-grid></div>`);
+    const sq = sortQuery(L);
+    if (reset && letter == null && start == null) paint(`${libHead(head, { sort: true })}<div class="md-grid" data-lib-grid></div>`);
     let path;
-    if (letter) path = `/library?name=${encodeURIComponent(name)}&letter=${encodeURIComponent(letter)}&limit=48${gq}`;
+    if (letter && L.sort === 'title') path = `/library?name=${encodeURIComponent(name)}&letter=${encodeURIComponent(letter)}&limit=48${gq}${sq}`;
     else {
       const off = start != null ? start : (reset ? 0 : L.start + L.items.length);
-      path = `/library?name=${encodeURIComponent(name)}&offset=${off}&limit=48${gq}`;
+      path = `/library?name=${encodeURIComponent(name)}&offset=${off}&limit=48${gq}${sq}`;
     }
     let d;
     try { d = await api(path); } catch {
       if (seq === S.seq) L.loading = false;
-      if (seq === S.seq && reset && !letter) paint(`${libHead(head)}<div class="md-empty">Media is not reachable</div>`);
+      if (seq === S.seq && reset && !letter) paint(`${libHead(head, { sort: true })}<div class="md-empty">Media is not reachable</div>`);
       return false;
     }
     if (seq !== S.seq || S.closed) return false;
@@ -187,7 +216,8 @@ export function openMedia(opts = {}) {
       const box = document.createElement('div'); box.innerHTML = items.map(poster).join('');
       host.append(...box.children); settle(host);
     } else {
-      paint(`${libHead(head)}<div class="md-grid" data-lib-grid>${L.items.map(poster).join('')}</div>`);
+      paint(`${libHead(head, { sort: true })}<div class="md-grid" data-lib-grid>${L.items.map(poster).join('')}</div>`);
+      prefetchLib(L.items);
     }
     if (!L.items.length) {
       const g = scroller.querySelector('[data-lib-grid]');
@@ -215,11 +245,35 @@ export function openMedia(opts = {}) {
     for (const s of az.querySelectorAll('[data-az-l]')) s.classList.toggle('on', s.getAttribute('data-az-l') === letter);
   }
   function jumpLib(letter) {
-    if (S.view !== 'lib' || !S.lib || !letter) return;
+    if (S.view !== 'lib' || !S.lib || !letter || S.lib.sort !== 'title') return;
     if (S.azGo === letter && S.lib.letter === letter) return;
     clearTimeout(S.azT);
     S.azGo = letter;
     return renderLib(S.lib.name, { letter, reset: true, genre: S.lib.genre });
+  }
+  function prefetchLib(items) {
+    clearTimeout(S.preT);
+    S.preT = setTimeout(() => {
+      for (const x of (items || []).slice(0, 16)) {
+        if (S.closed) return;
+        loadDetail(x.kind, x.rk).then((d) => { if (d) { decoded(d.backdrop, 3000); decoded(d.logo, 3000); } }).catch(() => {});
+      }
+    }, 200);
+  }
+  function openSort() {
+    if (!S.lib) return;
+    const cur = { sort: S.lib.sort || 'title', dir: S.lib.dir || 'asc' };
+    const opts = SORTS.map((s) => `<button type="button" class="md-sort-opt${s.id === cur.sort ? ' on' : ''}" data-sort-id="${s.id}">${esc(s.label)}</button>`).join('');
+    layer(`<div class="tv-card md-sort-card" data-sort-card><b class="tv-ct2">Sort</b><div class="md-sort-opts">${opts}</div><div class="md-sort-dir"><button type="button" class="md-sort-way${cur.dir === 'asc' ? ' on' : ''}" data-dir="asc">↑</button><button type="button" class="md-sort-way${cur.dir === 'desc' ? ' on' : ''}" data-dir="desc">↓</button></div></div>`);
+  }
+  function applySort(sort, dir) {
+    if (!S.lib) return;
+    const spec = SORTS.find((s) => s.id === sort) || SORTS[0];
+    const next = { sort: spec.id, dir: dir === 'asc' || dir === 'desc' ? dir : spec.def };
+    saveLibSort(S.lib.name, next.sort, next.dir);
+    S.azGo = '';
+    closeLayer();
+    return renderLib(S.lib.name, { reset: true, genre: S.lib.genre });
   }
 
   // the last rows show at once (this page's memory, else the panel's saved copy); fresh rows replace them quietly
@@ -351,10 +405,35 @@ export function openMedia(opts = {}) {
       <div class="md-shelf" data-shelf hidden></div>
     </div>`;
   }
+  function seedFromGrid(kind, rk) {
+    const pc = [...el.querySelectorAll('.md-pc')].find((n) => n.dataset.k === kind && n.dataset.rk === String(rk));
+    if (!pc) return null;
+    const imgEl = pc.querySelector('.md-pi img');
+    const poster = (imgEl && imgEl.getAttribute('src')) || '';
+    const yearTxt = ((pc.querySelector('.md-ps') || {}).textContent || '').trim();
+    const year = /^\d{4}$/.test(yearTxt) ? Number(yearTxt) : '';
+    const known = kind === 'movie' || kind === 'show';
+    return {
+      kind, rk, title: ((pc.querySelector('.md-pt') || {}).textContent || '').trim(), year, poster,
+      backdrop: poster, summary: '', inLibrary: known, seed: true,
+    };
+  }
+  function paintDetail(d, { fade = false } = {}) {
+    xv.innerHTML = detailHtml(d);
+    const lg = xv.querySelector('[data-logo]');
+    if (lg) { const swap = () => { lg.remove(); const h = xv.querySelector('.md-logo h2'); if (h) h.hidden = false; }; if (lg.complete && !lg.naturalWidth) swap(); else lg.addEventListener('error', swap); }
+    settle(xv);
+    if (fade) requestAnimationFrame(() => xv.classList.add('in'));
+  }
   async function openDetail(kind, rk) {
     const seq = ++S.dseq;
-    xv.hidden = false; xv.className = 'md-x'; xv.innerHTML = '';
+    xv.hidden = false;
+    const already = xv.classList.contains('in');
+    if (!already) xv.className = 'md-x';
     el.classList.add('md-open');
+    const seed = seedFromGrid(kind, rk);
+    if (seed) { S.cur = seed; paintDetail(seed, { fade: !already }); }
+    else if (!already) requestAnimationFrame(() => xv.classList.add('in'));
     let d;
     try { d = await loadDetail(kind, rk); } catch {
       if (seq !== S.dseq || S.closed) return;
@@ -363,15 +442,9 @@ export function openMedia(opts = {}) {
       return;
     }
     if (seq !== S.dseq || S.closed) return;
-    // the art and logo decode first (already done when it was read ahead), then everything fades in at once
-    await Promise.all([decoded(d.backdrop, 1200), decoded(d.logo, 900)]);
-    if (seq !== S.dseq || S.closed) return;
     S.cur = d;
-    xv.innerHTML = detailHtml(d);
-    const lg = xv.querySelector('[data-logo]');
-    if (lg) { const swap = () => { lg.remove(); const h = xv.querySelector('.md-logo h2'); if (h) h.hidden = false; }; if (lg.complete && !lg.naturalWidth) swap(); else lg.addEventListener('error', swap); }
-    settle(xv);
-    requestAnimationFrame(() => xv.classList.add('in'));
+    paintDetail(d, { fade: !xv.classList.contains('in') });
+    decoded(d.backdrop, 2000); decoded(d.logo, 2000);
     if (d.kind === 'movie' && d.tmdb) refreshWl();
   }
   // a touch on a poster starts reading its details and art before the finger lifts
@@ -692,6 +765,13 @@ export function openMedia(opts = {}) {
       const v = t.closest('[data-ver]'); if (v) { S.play.rk = v.dataset.ver; return chooseRoom(); }
       const rb = t.closest('[data-room]'); if (rb) return pickRoom(rb.dataset.room);
       const g = t.closest('[data-go]'); if (g) return go(Number(g.dataset.go) || 0);
+      const sid = t.closest('[data-sort-id]');
+      if (sid && S.lib) {
+        const spec = SORTS.find((s) => s.id === sid.dataset.sortId) || SORTS[0];
+        const dir = spec.id === S.lib.sort ? (S.lib.dir || spec.def) : spec.def;
+        return applySort(spec.id, dir);
+      }
+      const dw = t.closest('[data-dir]'); if (dw && S.lib) return applySort(S.lib.sort || 'title', dw.dataset.dir);
       return;
     }
     const a = t.closest('[data-act]');
@@ -713,6 +793,7 @@ export function openMedia(opts = {}) {
       if (act === 'seasonsx') return closeSeasons();
     }
     const sn = t.closest('[data-season]'); if (sn) return showSeasons(Number(sn.dataset.season));
+    if (t.closest('[data-sort-open]')) { input.blur(); return openSort(); }
     if (t.closest('[data-libs]')) {
       input.blur();
       if (S.q) { input.value = ''; S.q = ''; clearBtn.hidden = true; }

@@ -439,7 +439,24 @@ J.browse = (url) => {
       { rating_key: 2002, title: 'Superbad', year: 2007, type: 'movie' },
     ], total: 2, offset, limit, has_more: false, from_cache: false };
   }
-  if (name === 'Movies') return browsePage(offset, limit, 60);
+  if (name === 'Movies') {
+    const sort = u.searchParams.get('sort') || 'title';
+    const direction = u.searchParams.get('direction') || (sort === 'title' ? 'asc' : 'desc');
+    const total = 60;
+    if (sort === 'title') return browsePage(offset, limit, total);
+    const idxs = [];
+    for (let i = 0; i < total; i++) idxs.push(i);
+    if (direction === 'desc') idxs.reverse();
+    const slice = idxs.slice(offset, offset + limit);
+    const movies = slice.map((i) => ({
+      rating_key: 1000 + i,
+      title: `Title ${String(i + 1).padStart(3, '0')}`,
+      year: 2000 + (i % 26),
+      type: 'movie',
+      poster_url: `/api/img/plex?url=${encodeURIComponent(`/library/metadata/${1000 + i}/thumb/5`)}`,
+    }));
+    return { movies, total, offset, limit, has_more: offset + movies.length < total, from_cache: u.pathname.endsWith('/cached') };
+  }
   return null;
 };
 J['/api/library/genres?library=Movies'] = { genres: ['Action', 'Comedy', 'Science Fiction', '../x', ''] };
@@ -501,5 +518,25 @@ test('genres come from Plex movie libraries, names are sanitized, and a genre pa
     assert.equal((await call(f.port, '/api/luma/library?name=Movies&genre=Foo/Bar')).status, 400);
     assert.equal(up.seen.some((s) => s.url.startsWith('/api/library/genres?library=Movies')), true);
     assert.equal(up.seen.some((s) => s.url.includes('genre=Comedy')), true);
+  } finally { await f.close(); await up.close(); }
+});
+
+test('library sort is passed to Luma; added uses added_date live and added_at on the cache; a letter jump is only for title sort', async () => {
+  const up = await upstream(); const f = await front(mk(up.base));
+  try {
+    const a = await call(f.port, '/api/luma/library?name=Movies&sort=added&direction=desc&limit=8');
+    assert.equal(a.status, 200);
+    assert.equal(a.json.sort, 'added');
+    assert.equal(a.json.dir, 'desc');
+    assert.equal(a.json.items[0].title, 'Title 060');
+    assert.equal(a.json.offset, 0);
+    assert.equal(up.seen.some((s) => s.url.includes('/api/library/browse?') && s.url.includes('sort=added_date') && s.url.includes('direction=desc')), true);
+    const y = await call(f.port, '/api/luma/library?name=Movies&sort=year&direction=desc&limit=8');
+    assert.equal(y.status, 200);
+    assert.equal(y.json.sort, 'year');
+    assert.equal((await call(f.port, '/api/luma/library?name=Movies&sort=released&direction=desc&limit=8')).status, 200);
+    assert.equal((await call(f.port, '/api/luma/library?name=Movies&sort=nope')).status, 400);
+    assert.equal((await call(f.port, '/api/luma/library?name=Movies&direction=sideways')).status, 400);
+    assert.equal((await call(f.port, '/api/luma/library?name=Movies&letter=M&sort=added')).status, 400);
   } finally { await f.close(); await up.close(); }
 });

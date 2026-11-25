@@ -115,13 +115,7 @@ function pickLib(libs) {
 }
 
 function markSvg(text, cls) {
-  const twoline = text.includes(' ');
-  const lines = twoline ? text.split(' ') : [text];
-  const fs = text === 'tv' ? 64 : text === 'live tv' ? 36 : 40;
-  const start = twoline ? 80 : 98;
-  const step = 44;
-  const spans = lines.map((ln, i) => `<text x="100" y="${start + i * step}" text-anchor="middle">${esc(ln)}</text>`).join('');
-  return `<svg class="hub-mark ${cls || ''}" viewBox="0 0 200 180" aria-hidden="true"><rect class="hub-mark-shine" x="0" y="0" width="200" height="80" rx="16"></rect>${spans}</svg>`;
+  return `<svg class="hub-mark ${cls || ''}" viewBox="0 0 200 180" aria-hidden="true"><text x="100" y="102" text-anchor="middle">${esc(text)}</text></svg>`;
 }
 
 function tileHtml(t) {

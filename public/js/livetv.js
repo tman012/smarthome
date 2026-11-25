@@ -82,15 +82,26 @@ export function openLiveTv() {
     <div class="tv-player" data-player hidden>
       <video playsinline></video>
       <div class="tv-vstate" data-vstate></div>
+      ${backRow('Live TV', 'data-act="stop"')}
       <div class="tv-pov">
-        <button type="button" class="tv-back" data-act="stop" aria-label="Back">${svg('back', 24)}</button>
         <div class="tv-pinfo"><span data-plogo></span><div class="tv-ptx"><b data-ptitle></b><span data-psub></span></div><button type="button" class="tv-btn" data-act="tv">${TV}<span>Watch on TV</span></button></div>
       </div>
     </div>
     <div class="tv-toast" data-toast hidden></div>`;
   const sheet = openSheet({ cls: 'livetv', label: 'Live TV', html, onClose, page: true });
   const el = sheet.el;
-  bindBack(sheet);
+  const goBack = () => {
+    if (player && !player.hidden) { stopVideo(true); return; }
+    if (detail && !detail.hidden) { closeDetail(); return; }
+    sheet.close();
+  };
+  bindBack(sheet, goBack);
+  sheet.onEscape = () => {
+    if (el.querySelector('.tv-lay')) { closeLayer(); return true; }
+    if (player && !player.hidden) { stopVideo(true); return true; }
+    if (detail && !detail.hidden) { closeDetail(); return true; }
+    return false;
+  };
   const $ = (s) => el.querySelector(s);
   const scroller = $('[data-scroll]'); const groupsEl = $('[data-groups]'); const detail = $('[data-detail]'); const player = $('[data-player]');
   const video = player.querySelector('video'); const input = $('input[type="search"]'); const clearBtn = $('[data-clear]');
@@ -282,7 +293,7 @@ export function openLiveTv() {
     const src = img ? esc(u(img)) : '';
     return `<div class="tv-dt" style="--tint:${tint(a)}">
       <div class="tv-dbg" aria-hidden="true">${src ? `<img src="${src}" alt="" decoding="async">` : ''}</div>
-      <button type="button" class="tv-back" data-act="back" aria-label="Back">${svg('back', 24)}</button>
+      ${backRow(p ? p.t : cname(c.name), 'data-act="back"')}
       <div class="tv-dt-body">
         <div class="tv-dart">${src ? `<img src="${src}" alt="" decoding="async">` : logoHtml(c, 'tv-mark')}</div>
         <div class="tv-dtx">
@@ -347,6 +358,8 @@ export function openLiveTv() {
     player.querySelector('[data-ptitle]').textContent = now ? now.t : cname(c.name);
     player.querySelector('[data-psub]').textContent = [`${c.num != null ? `${c.num} · ` : ''}${cname(c.name)}`, now ? fmtR(now) : '', next ? `Next: ${next.t}` : ''].filter(Boolean).join('  ·  ');
     player.querySelector('[data-act="tv"]').dataset.c = c.id || '';
+    const back = player.querySelector('[data-act="stop"] span');
+    if (back) back.textContent = now ? now.t : cname(c.name) || 'Live TV';
   }
   async function attach(src) {
     const nativeHls = video.canPlayType('application/vnd.apple.mpegurl') && !/Chrome|Android|Firefox/i.test(navigator.userAgent);

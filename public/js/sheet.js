@@ -45,12 +45,13 @@ export function paintToggle(btn, on, disabled = false) {
 export const closeButton = () => `<button type="button" class="sx" data-close aria-label="Close">${svg('close', 18)}</button>`;
 
 // The same back control on Video Home, the Home hub, and every full-screen card: large chevron, wide gap, Ember italic caps.
-export function backRow(label) {
-  return `<button type="button" class="hub-back" data-hub-back>${svg('back', 42, 2.9)}<span>${esc(label)}</span></button>`;
+export function backRow(label, attrs = 'data-hub-back') {
+  return `<button type="button" class="hub-back" ${attrs}>${svg('back', 42, 2.9)}<span>${esc(label)}</span></button>`;
 }
 
 export function setBackLabel(root, label) {
-  const span = root && root.querySelector('[data-hub-back] span');
+  const btn = root && (root.querySelector(':scope > [data-hub-back]') || root.querySelector('[data-hub-back]'));
+  const span = btn && btn.querySelector('span');
   if (span) span.textContent = label;
   const sheet = root && (root.closest ? root.closest('.sheet') : root);
   if (sheet && sheet.setAttribute) sheet.setAttribute('aria-label', label);

@@ -144,7 +144,7 @@ test('Libraries on the Media card: the rails stay, the list opens, a library scr
     await page.click('.sheet.media [data-act="back"]');
     await page.waitForFunction(() => !document.querySelector('.sheet.media.md-open'));
     assert.ok(await page.locator('.sheet.media [data-lib-grid] .md-pc').count());
-    await page.click('.sheet.media [data-lib-back]');
+    await page.click('.sheet.media [data-hub-back]');
     await page.waitForSelector('.sheet.media [data-lib="Movies"]');
     await page.click('.sheet.media [data-lib="Letters"]');
     await page.waitForSelector('.sheet.media [data-lib-grid] .md-pc');
@@ -165,7 +165,7 @@ test('Libraries on the Media card: the rails stay, the list opens, a library scr
       const t = document.querySelector('.sheet.media [data-lib-grid] .md-pc .md-pt');
       return t && t.textContent === 'The Matrix';
     });
-    await page.click('.sheet.media [data-lib-back]');
+    await page.click('.sheet.media [data-hub-back]');
     await page.waitForSelector('.sheet.media [data-lib="Movies"]');
     await page.click('.sheet.media [data-lib="Movies"]');
     await page.waitForSelector('.sheet.media [data-sort-open]');
@@ -181,9 +181,9 @@ test('Libraries on the Media card: the rails stay, the list opens, a library scr
     });
     assert.equal(await page.locator('.sheet.media [data-az]').isVisible(), false);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'grid-sorted-date-added.png') });
-    await page.click('.sheet.media [data-lib-back]');
+    await page.click('.sheet.media [data-hub-back]');
     await page.waitForSelector('.sheet.media [data-lib="Movies"]');
-    await page.click('.sheet.media [data-lib-back]');
+    await page.click('.sheet.media [data-hub-back]');
     await page.waitForSelector('.sheet.media .md-rail h3');
     const rails2 = await page.$$eval('.sheet.media .md-rail h3', (hs) => hs.map((h) => h.textContent));
     assert.deepEqual(rails2, ['Recently Released', 'Recently Added Movies', 'Recently Added TV']);

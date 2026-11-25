@@ -100,10 +100,35 @@ test('the menu is Home, Music, Video and Rooms; Video Home has tiles, genre pill
     await page.click('.sheet.menu [data-pill="video"]');
     await page.waitForSelector('.sheet.hub.video');
     assert.equal(await page.$eval('.sheet.hub.video .hub-back span', (e) => e.textContent), 'Video Home');
+    const backFont = await page.$eval('.sheet.hub.video .hub-back', (e) => {
+      const s = getComputedStyle(e);
+      const span = getComputedStyle(e.querySelector('span'));
+      const chev = e.querySelector('svg, .ic');
+      const r = e.getBoundingClientRect();
+      const cr = chev ? chev.getBoundingClientRect() : {};
+      return { style: s.fontStyle, weight: s.fontWeight, size: s.fontSize, gap: s.gap, x: Math.round(r.x), y: Math.round(r.y), chev: Math.round(cr.height || 0), spanStyle: span.fontStyle };
+    });
+    assert.equal(backFont.style, 'normal');
+    assert.equal(backFont.spanStyle, 'normal');
+    assert.equal(backFont.weight, '700');
+    assert.equal(backFont.size, '32px');
+    assert.equal(backFont.gap, '22px');
+    assert.equal(backFont.x, 48);
+    assert.equal(backFont.y, 48);
+    assert.equal(backFont.chev, 42);
     assert.deepEqual(await page.$$eval('.sheet.hub.video [data-hub]', (b) => b.map((x) => [x.dataset.hub, x.querySelector('b').textContent])), [['movies', 'Movies'], ['tv', 'TV Shows'], ['sports', 'Sports'], ['livetv', 'Live TV']]);
+    const tileFont = await page.$eval('.sheet.hub.video .hub-tile b', (e) => getComputedStyle(e).fontStyle);
+    assert.equal(tileFont, 'italic');
+    const marks = await page.$$eval('.sheet.hub.video .hub-mark', (els) => els.map((svg) => ({
+      text: [...svg.querySelectorAll('text')].map((t) => t.textContent),
+      shine: !!svg.querySelector('.hub-mark-shine, rect'),
+    })));
+    assert.deepEqual(marks.map((m) => m.text), [['movies'], ['tv'], ['sports'], ['live tv']]);
+    assert.ok(marks.every((m) => !m.shine && m.text.length === 1));
     await page.waitForSelector('.sheet.hub.video .hub-pill');
     const pills = await page.$$eval('.sheet.hub.video .hub-pill', (b) => b.map((x) => x.textContent));
     assert.deepEqual(pills, ['Sci-Fi', 'Drama', 'Kids', 'Comedy']);
+    assert.equal(await page.$eval('.sheet.hub.video .hub-pill', (e) => getComputedStyle(e).fontStyle), 'italic');
     await page.waitForFunction(() => document.querySelector('.hub-brand .hub-tt, .hub-brand .hub-logo'));
     await page.waitForSelector('.scrim.in .sheet.hub.video');
     await new Promise((r) => setTimeout(r, 200));
@@ -127,6 +152,23 @@ test('the menu is Home, Music, Video and Rooms; Video Home has tiles, genre pill
     const rails = await page.$$eval('.sheet.media .md-rail h3', (hs) => hs.map((h) => h.textContent));
     assert.deepEqual(rails, ['Recently Released', 'Recently Added Movies', 'Recently Added TV']);
     assert.equal(await page.locator('.sheet.media [data-libs]').textContent(), 'Libraries');
+    assert.equal(await page.$eval('.sheet.media > .hub-back', (e) => getComputedStyle(e).fontStyle), 'normal');
+    await page.click('.sheet.media .md-pc');
+    await page.waitForSelector('.sheet.media .md-x.in .hub-back');
+    assert.equal(await page.$('.sheet.media .md-x .tv-back'), null);
+    const det = await page.$eval('.sheet.media .md-x.in .hub-back', (e) => {
+      const s = getComputedStyle(e);
+      const r = e.getBoundingClientRect();
+      return { text: e.textContent.trim(), style: s.fontStyle, weight: s.fontWeight, size: s.fontSize, x: Math.round(r.x), y: Math.round(r.y), z: s.zIndex };
+    });
+    assert.ok(det.text.length > 0);
+    assert.equal(det.style, 'normal');
+    assert.equal(det.weight, '700');
+    assert.equal(det.size, '32px');
+    assert.equal(det.x, 48);
+    assert.equal(det.y, 48);
+    await page.click('.sheet.media .md-x.in [data-act="back"]');
+    await page.waitForFunction(() => !document.querySelector('.sheet.media .md-x.in'));
     await page.click('.sheet.media [data-hub-back]');
     await page.waitForSelector('.sheet.hub.video');
     await page.click('.sheet.hub.video [data-hub-back]');
@@ -147,6 +189,7 @@ test('the menu is Home, Music, Video and Rooms; Video Home has tiles, genre pill
     await page.click('.sheet.menu [data-pill="home"]');
     await page.waitForSelector('.sheet.hub.homehub');
     assert.equal(await page.$eval('.sheet.hub.homehub .hub-back span', (e) => e.textContent), 'Home');
+    assert.equal(await page.$eval('.sheet.hub.homehub .hub-back', (e) => getComputedStyle(e).fontStyle), 'normal');
     assert.deepEqual(await page.$$eval('.sheet.hub.homehub [data-hub]', (b) => b.map((x) => [x.dataset.hub, x.querySelector('b').textContent])), [['climate', 'Climate'], ['cameras', 'Cameras']]);
     await page.waitForSelector('.scrim.in .sheet.hub.homehub');
     await new Promise((r) => setTimeout(r, 250));

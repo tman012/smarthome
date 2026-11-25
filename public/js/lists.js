@@ -70,12 +70,13 @@ export function openList(kind) {
   const entities = () => store.entities;
   const wanted = () => (media ? listablePlayers(entities()) : onList(entities(), domain));
   const html = `
-    ${sheetHeader(TITLE[kind])}
+    ${backRow(TITLE[kind])}
     ${media ? '' : '<div class="lt-top"><button type="button" class="pill-btn" data-alloff>All Off</button></div>'}
     <div class="ls" data-rows></div>`;
   let timer = 0;
-  const sheet = openSheet({ cls: 'list', label: TITLE[kind], html, onClose: () => { off(); clearTimeout(timer); } });
+  const sheet = openSheet({ cls: 'list', label: TITLE[kind], html, page: true, onClose: () => { off(); clearTimeout(timer); } });
   const el = sheet.el;
+  bindBack(sheet);
   const rowsEl = el.querySelector('[data-rows]');
   const rows = new Map();
 

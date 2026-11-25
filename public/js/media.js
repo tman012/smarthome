@@ -86,6 +86,13 @@ export function openMedia(opts = {}) {
     <div class="tv-toast" data-toast hidden></div>`;
   const sheet = openSheet({ cls: 'media', label: 'Movies', html, onClose, page: true });
   const el = sheet.el;
+  sheet.onEscape = () => {
+    if (el.querySelector('.md-lay')) { closeLayer(); return true; }
+    if (el.querySelector('.md-trl')) { closeTrailer(); return true; }
+    if (el.querySelector('.md-seas')) { closeSeasons(); return true; }
+    if (el.classList.contains('md-open')) { closeDetail(); return true; }
+    return false;
+  };
   const $ = (s) => el.querySelector(s);
   const scroller = $('[data-scroll]'); const xv = $('[data-x]'); const input = $('input[type="search"]'); const clearBtn = $('[data-clear]');
 
@@ -395,7 +402,7 @@ export function openMedia(opts = {}) {
     ].join('');
     return `<div class="md-ex">
       <div class="md-bd">${img(d.backdrop, 'md-bdi')}</div><i class="md-scr"></i>
-      <button type="button" class="tv-back" data-act="back" aria-label="Back">${svg('back', 24)}</button>
+      ${backRow(d.title || 'Details', 'data-act="back"')}
       <div class="md-info">
         <div class="md-logo">${ok(d.logo) ? `<img src="${esc(d.logo)}" alt="${esc(d.title)}" data-logo>` : ''}<h2${ok(d.logo) ? ' hidden' : ''}>${esc(d.title)}</h2></div>
         <div class="md-meta">${meta.filter(Boolean).map((m) => `<span>${esc(m)}</span>`).join('<i>·</i>')}</div>
@@ -439,7 +446,7 @@ export function openMedia(opts = {}) {
     let d;
     try { d = await loadDetail(kind, rk); } catch {
       if (seq !== S.dseq || S.closed) return;
-      xv.innerHTML = `<div class="md-ex md-err"><button type="button" class="tv-back" data-act="back" aria-label="Back">${svg('back', 24)}</button><div class="md-errb"><div class="md-empty sm">Couldn't load details</div><button type="button" class="md-pill" data-act="retry" data-k="${esc(kind)}" data-rk="${esc(rk)}"><span>Try Again</span></button></div></div>`;
+      xv.innerHTML = `<div class="md-ex md-err">${backRow('Details', 'data-act="back"')}<div class="md-errb"><div class="md-empty sm">Couldn't load details</div><button type="button" class="md-pill" data-act="retry" data-k="${esc(kind)}" data-rk="${esc(rk)}"><span>Try Again</span></button></div></div>`;
       requestAnimationFrame(() => xv.classList.add('in'));
       return;
     }
@@ -626,7 +633,7 @@ export function openMedia(opts = {}) {
     let lay = xv.querySelector('.md-seas');
     if (!lay) {
       lay = document.createElement('div'); lay.className = 'md-seas';
-      lay.innerHTML = `<div class="md-seas-top"><button type="button" class="tv-back" data-act="seasonsx" aria-label="Back">${svg('back', 24)}</button><b>${esc(d.title)}</b></div><div class="md-stabs" data-stabs></div><div class="md-eps" data-eps></div>`;
+      lay.innerHTML = `${backRow('Seasons', 'data-act="seasonsx"')}<div class="md-stabs" data-stabs></div><div class="md-eps" data-eps></div>`;
       xv.querySelector('.md-ex').append(lay);
       requestAnimationFrame(() => lay.classList.add('in'));
     }
@@ -663,7 +670,7 @@ export function openMedia(opts = {}) {
   function showTrailer() {
     const d = S.cur; if (!d || !/^[\w-]{6,20}$/.test(d.trailer || '')) return;
     const t = document.createElement('div'); t.className = 'md-trl';
-    t.innerHTML = `<div class="md-trl-t">${esc(d.title)}</div><button type="button" class="tv-back" data-act="trailerx" aria-label="Close">${svg('close', 24)}</button><iframe src="https://www.youtube-nocookie.com/embed/${d.trailer}?autoplay=1&rel=0&modestbranding=1&playsinline=1" title="${esc(d.title)} Trailer" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+    t.innerHTML = `${backRow('Trailer', 'data-act="trailerx"')}<iframe src="https://www.youtube-nocookie.com/embed/${d.trailer}?autoplay=1&rel=0&modestbranding=1&playsinline=1" title="${esc(d.title)} Trailer" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
     xv.append(t); requestAnimationFrame(() => t.classList.add('in'));
   }
   function closeTrailer() { const t = xv.querySelector('.md-trl'); if (!t) return false; t.remove(); return true; }
@@ -804,7 +811,9 @@ export function openMedia(opts = {}) {
     }
     if (t.closest('[data-lib-back], [data-hub-back]')) {
       input.blur();
-      if (el.querySelector('.md-x.in [data-act="back"]')) { el.querySelector('.md-x.in [data-act="back"]').click(); return; }
+      if (xv.querySelector('.md-trl')) { closeTrailer(); return; }
+      if (xv.querySelector('.md-seas')) { closeSeasons(); return; }
+      if (el.querySelector('.md-x.in [data-act="back"]')) { closeDetail(); return; }
       if (S.entry === 'genre' || ((S.entry === 'shows' || S.entry === 'library') && S.view === 'lib')) { sheet.close(); return; }
       if (S.view === 'lib') return renderLibs();
       if (S.view === 'libs') return renderHome();

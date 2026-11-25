@@ -1,6 +1,7 @@
 // Video Home and the Home hub: full-screen panels from the menu. Video Home uses the latest Recently Released
 // backdrop at movie-card resolution, a clearLogo or serif title, four wordmark tiles, and genre pills from the
-// Plex movie library. The Home hub groups Climate and Cameras. Back on either hub returns to the Home screen.
+// Plex movie library. The last good backdrop, logo and genres are cached so a slow or down Luma still paints.
+// The Home hub groups Climate and Cameras. Back on either hub returns to the Home screen.
 import { esc } from './util.js';
 import { openSheet, svg } from './sheet.js';
 import { load } from './lazy.js';
@@ -9,6 +10,8 @@ import { panelStates } from './sidebar.js';
 import { store, withOverlays } from './store.js';
 
 const LS_HOME = 'sh.media.home';
+const LS_VIDEO = 'sh.video.home';
+const IMG_CACHE = 'sh-video-home';
 const API = '/api/luma';
 const ok = (p) => (typeof p === 'string' && p.startsWith(`${API}/img/`) ? p : '');
 
@@ -41,9 +44,40 @@ const lsHome = () => {
   } catch { return null; }
 };
 
-async function luma(path) {
+const readVideoCache = () => {
+  try {
+    const j = JSON.parse(localStorage.getItem(LS_VIDEO) || 'null');
+    return j && typeof j === 'object' ? j : null;
+  } catch { return null; }
+};
+
+const writeVideoCache = (p) => {
+  try { localStorage.setItem(LS_VIDEO, JSON.stringify(p)); } catch { /* quota */ }
+};
+
+async function blobSrc(url) {
+  if (!url) return '';
+  try {
+    const c = await caches.open(IMG_CACHE);
+    const hit = await c.match(url);
+    if (hit) return URL.createObjectURL(await hit.blob());
+  } catch { /* Cache API may be missing in some webviews */ }
+  return '';
+}
+
+async function cacheImg(url) {
+  if (!url || url.slice(0, 1) !== '/') return;
+  try {
+    const c = await caches.open(IMG_CACHE);
+    if (await c.match(url)) return;
+    const r = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
+    if (r.ok) await c.put(url, r);
+  } catch { /* keep the last cached blob */ }
+}
+
+async function luma(path, ms = 8000) {
   const ac = new AbortController();
-  const t = setTimeout(() => ac.abort(), 15000);
+  const t = setTimeout(() => ac.abort(), ms);
   try {
     const r = await fetch(`${API}${path}`, { credentials: 'same-origin', cache: 'no-store', signal: ac.signal });
     if (!r.ok) throw new Error('luma');
@@ -63,12 +97,28 @@ function yearOf(feat, det) {
   return /^\d{4}$/.test(sub) ? sub : '';
 }
 
+function pickLib(libs) {
+  const list = Array.isArray(libs) ? libs : [];
+  return list.find((n) => /^movies$/i.test(n)) || list[0] || '';
+}
+
 function backRow(label) {
-  return `<button type="button" class="hub-back" data-hub-back>${svg('back', 22)}<span>${esc(label)}</span></button>`;
+  return `<button type="button" class="hub-back" data-hub-back>${svg('back', 30)}<span>${esc(label)}</span></button>`;
 }
 
 function tileHtml(t) {
   return `<button type="button" class="hub-tile" data-hub="${t.key}"><span class="hub-ic ${t.cls}"><span class="hub-wm">${esc(t.mark)}</span>${t.smile ? SMILE : ''}</span><b>${esc(t.name)}</b></button>`;
+}
+
+function pillsHtml(list, lib) {
+  return (list || []).slice(0, 8).map((name) => `<button type="button" class="hub-pill" data-genre="${esc(name)}" data-lib="${esc(lib || '')}">${esc(name)}</button>`).join('');
+}
+
+function paintPills(el, list, lib) {
+  if (!el) return;
+  if (!list || !list.length) { el.hidden = true; el.innerHTML = ''; return; }
+  el.hidden = false;
+  el.innerHTML = pillsHtml(list, lib);
 }
 
 function bindBack(sheet) {
@@ -76,8 +126,14 @@ function bindBack(sheet) {
   if (btn) btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); sheet.close(); });
 }
 
-function showImg(img, onFail) {
-  const okLoad = () => { if (img.naturalWidth) img.classList.add('in'); else fail(); };
+function showImg(img, { onFail, onLoad, net } = {}) {
+  const okLoad = () => {
+    if (img.naturalWidth) {
+      img.classList.add('in');
+      if (onLoad) onLoad();
+      if (net) cacheImg(net);
+    } else fail();
+  };
   const fail = () => { img.remove(); if (onFail) onFail(); };
   img.addEventListener('load', okLoad);
   img.addEventListener('error', fail);
@@ -87,95 +143,118 @@ function showImg(img, onFail) {
   }
 }
 
-function setBackdrop(bg, src) {
-  if (!src) return;
+async function setBackdrop(bg, src, { preferCache = false } = {}) {
+  if (!src || !bg) return;
+  let href = src;
+  if (preferCache) href = (await blobSrc(src)) || src;
   const cur = bg.querySelector('img');
-  if (cur && cur.getAttribute('src') === src) {
-    if (cur.naturalWidth) cur.classList.add('in');
+  if (cur && cur.getAttribute('data-src') === src && cur.naturalWidth) {
+    cur.classList.add('in');
     return;
   }
-  bg.innerHTML = `<img src="${esc(src)}" alt="" decoding="async" data-hub-art>`;
+  if (cur && cur.src && cur.src.startsWith('blob:')) try { URL.revokeObjectURL(cur.src); } catch { /* gone */ }
+  bg.innerHTML = `<img src="${esc(href)}" alt="" decoding="async" data-hub-art data-src="${esc(src)}">`;
   const img = bg.querySelector('img');
-  showImg(img);
+  showImg(img, {
+    net: href === src ? src : '',
+    onFail: preferCache && href !== src ? () => { setBackdrop(bg, src, { preferCache: false }); } : null,
+  });
 }
 
-function setBrand(brand, { logo, title, year }) {
+async function setBrand(brand, { logo, title, year, preferCache = false } = {}) {
   const y = year ? `<span class="hub-year">${esc(year)}</span>` : '';
-  if (logo) {
-    brand.innerHTML = `<img class="hub-logo" src="${esc(logo)}" alt="${esc(title || '')}" data-hub-logo>${y}`;
-    showImg(brand.querySelector('img'), () => {
-      brand.innerHTML = title ? `<b class="hub-tt">${esc(title)}</b>${y}` : y;
-    });
-    return;
-  }
-  brand.innerHTML = title ? `<b class="hub-tt">${esc(title)}</b>${y}` : y;
+  const fallback = () => { brand.innerHTML = title ? `<b class="hub-tt">${esc(title)}</b>${y}` : y; };
+  if (!logo) { fallback(); return; }
+  let href = logo;
+  if (preferCache) href = (await blobSrc(logo)) || logo;
+  brand.innerHTML = `<img class="hub-logo" src="${esc(href)}" alt="${esc(title || '')}" data-hub-logo data-src="${esc(logo)}">${y}`;
+  showImg(brand.querySelector('img'), {
+    net: href === logo ? logo : '',
+    onFail: () => {
+      if (preferCache && href !== logo) setBrand(brand, { logo, title, year, preferCache: false });
+      else fallback();
+    },
+  });
 }
 
 export function openVideoHome() {
+  const memorized = readVideoCache();
   const cached = lsHome();
   const feat = pickFeature(cached);
-  const art = fullArt(feat && feat.art);
-  const title = feat && feat.title ? feat.title : '';
-  const year = yearOf(feat, null);
+  const art = (memorized && memorized.backdrop) || fullArt(feat && feat.art);
+  const logo = (memorized && ok(memorized.logo) && memorized.logo) || '';
+  const title = (memorized && memorized.title) || (feat && feat.title) || '';
+  const year = (memorized && memorized.year) || yearOf(feat, null);
+  const genres = (memorized && memorized.genres) || [];
+  const lib = (memorized && memorized.library) || '';
   const html = `
-    <div class="hub-bg" data-hub-bg>${art ? `<img src="${esc(art)}" alt="" decoding="async" data-hub-art>` : ''}</div>
+    <div class="hub-bg" data-hub-bg></div>
     <i class="hub-scr" aria-hidden="true"></i>
     <i class="hub-scr-side" aria-hidden="true"></i>
     ${backRow('Video Home')}
-    <div class="hub-brand" data-hub-brand>${title ? `<b class="hub-tt">${esc(title)}</b>` : ''}${year ? `<span class="hub-year">${esc(year)}</span>` : ''}</div>
+    <div class="hub-brand" data-hub-brand>${title && !logo ? `<b class="hub-tt">${esc(title)}</b>` : ''}${!logo && year ? `<span class="hub-year">${esc(year)}</span>` : ''}</div>
     <div class="hub-tiles">${TILES.map(tileHtml).join('')}</div>
-    <div class="hub-genres" data-hub-genres hidden></div>`;
+    <div class="hub-genres" data-hub-genres${genres.length ? '' : ' hidden'}>${pillsHtml(genres, lib)}</div>`;
   const sheet = openSheet({ cls: 'hub video', label: 'Video Home', html });
   const el = sheet.el;
   bindBack(sheet);
-  const art0 = el.querySelector('[data-hub-art]');
-  if (art0) showImg(art0);
-
   const brand = el.querySelector('[data-hub-brand]');
   const bg = el.querySelector('[data-hub-bg]');
-  const apply = (d, det) => {
-    const f = pickFeature(d) || feat;
-    if (!f && !det) return;
-    const backdrop = fullArt((det && det.backdrop) || (f && f.art) || '');
-    if (backdrop) setBackdrop(bg, backdrop);
-    const name = (det && det.title) || (f && f.title) || '';
-    setBrand(brand, { logo: det && ok(det.logo) ? det.logo : '', title: name, year: yearOf(f, det) });
+  const pills = el.querySelector('[data-hub-genres]');
+
+  const save = (p) => {
+    const next = { ...(readVideoCache() || {}), ...p, at: Date.now() };
+    writeVideoCache(next);
   };
+
+  // Paint the last good payload at once, from cached image blobs when Luma is down.
+  if (art) setBackdrop(bg, art, { preferCache: true });
+  if (logo || title) setBrand(brand, { logo, title, year, preferCache: !!logo });
 
   (async () => {
     let d = cached;
-    try { d = await luma('/home'); } catch { /* use the saved rows when Luma is down */ }
+    try { d = await luma('/home', 8000); } catch { /* keep the cached rows */ }
     if (!sheet.el.isConnected) return;
-    apply(d, null);
-    const f = pickFeature(d);
+    const f = pickFeature(d) || feat;
+    if (f) {
+      const backdrop = fullArt(f.art);
+      if (backdrop) setBackdrop(bg, backdrop);
+      const name = f.title || title;
+      const yr = yearOf(f, null) || year;
+      if (name && !el.querySelector('.hub-logo')) setBrand(brand, { title: name, year: yr });
+      save({ title: name, year: yr, backdrop: backdrop || art, rk: f.rk, kind: f.kind });
+    }
     if (!f || !f.rk) return;
     const path = f.kind === 'show' ? `/show/${f.rk}` : `/movie/${f.rk}`;
     try {
-      const det = await luma(path);
+      const det = await luma(path, 10000);
       if (!sheet.el.isConnected) return;
-      apply(d, det);
-    } catch { /* logo and full backdrop are optional if Luma is slow */ }
+      const backdrop = fullArt((det && det.backdrop) || (f && f.art) || '');
+      if (backdrop) setBackdrop(bg, backdrop);
+      const name = (det && det.title) || (f && f.title) || '';
+      const yr = yearOf(f, det);
+      setBrand(brand, { logo: det && ok(det.logo) ? det.logo : '', title: name, year: yr });
+      save({ title: name, year: yr, backdrop, logo: det && ok(det.logo) ? det.logo : '', rk: f.rk, kind: f.kind });
+    } catch { /* logo and full backdrop stay on the cache if Luma is slow */ }
   })();
 
-  const pills = el.querySelector('[data-hub-genres]');
   (async () => {
     let g;
-    try { g = await luma('/genres'); } catch { return; }
+    try { g = await luma('/genres', 8000); } catch { return; }
     if (sheet.el !== document.querySelector('.sheet.hub.video')) return;
     const list = (g && g.genres) || [];
-    const libs = (g && g.libraries) || [];
-    const lib = libs[0] || '';
+    const library = pickLib((g && g.libraries) || []);
     if (!list.length) return;
-    pills.hidden = false;
-    pills.innerHTML = list.slice(0, 8).map((name) => `<button type="button" class="hub-pill" data-genre="${esc(name)}" data-lib="${esc(lib)}">${esc(name)}</button>`).join('');
+    paintPills(pills, list, library);
+    save({ genres: list.slice(0, 8), library });
   })();
 
   el.addEventListener('click', (e) => {
     const pill = e.target.closest('[data-genre]');
     if (pill) {
       const name = pill.dataset.genre;
-      const lib = pill.dataset.lib;
-      load('media').then((m) => m.openMedia({ genre: name, library: lib })).catch((err) => console.error(err));
+      const library = pill.dataset.lib;
+      load('media').then((m) => m.openMedia({ genre: name, library })).catch((err) => console.error(err));
       return;
     }
     const t = e.target.closest('[data-hub]');

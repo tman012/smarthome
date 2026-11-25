@@ -192,7 +192,7 @@ test('Luma unreachable: a quick 502, no hang', async () => {
   try { assert.equal((await call(f.port, '/api/luma/home')).status, 502); assert.equal((await call(f.port, '/api/luma/img/plex?url=%2Flibrary%2Fmetadata%2F1%2Fthumb%2F2')).status, 502); } finally { await f.close(); }
 });
 
-test('in the app: /api/luma needs the PIN from outside, a cross-site Play is refused, and the CSP allows only the trailer frame', async () => {
+test('in the app: /api/luma needs the PIN from outside, a cross-site Play is refused, and the CSP allows only the trailer and Sports frames', async () => {
   const { startStack, REMOTE_HOST } = require('./helpers');
   const up = await upstream();
   const s = await startStack({ appOptions: { luma: mk(up.base) } });
@@ -201,7 +201,7 @@ test('in the app: /api/luma needs the PIN from outside, a cross-site Play is ref
     const lan = { Host: '192.168.1.62:5091' };
     const r = await call(port, '/api/luma/home', { headers: lan });
     assert.equal(r.status, 200);
-    assert.match(r.headers['content-security-policy'], /frame-src https:\/\/www\.youtube-nocookie\.com;/);
+    assert.match(r.headers['content-security-policy'], /frame-src 'self' https:\/\/www\.youtube-nocookie\.com;/);
     assert.equal((await call(port, '/api/luma/home', { headers: { Host: REMOTE_HOST, 'CF-Connecting-IP': '203.0.113.9' } })).status, 401);
     const n = up.seen.length;
     const x = await call(port, '/api/luma/play', { method: 'POST', headers: { ...lan, Origin: 'https://evil.example', 'Content-Type': 'application/json' }, body: '{"rk":"11","room":"fam"}' });

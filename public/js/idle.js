@@ -68,6 +68,8 @@ async function idleFire() {
 }
 
 const touched = () => { last = performance.now(); if (!timer) arm(ms); };
+// Input inside a same-origin frame (Sports) never reaches this document, so the frame reports it here.
+export function touchIdle() { touched(); }
 
 export function setIdleMs(n) {
   const v = Number(n);

@@ -294,7 +294,7 @@ export function openVideoHome() {
     if (key === 'movies') load('media').then((m) => m.openMedia()).catch((err) => console.error(err));
     else if (key === 'tv') load('media').then((m) => m.openMedia({ shows: true })).catch((err) => console.error(err));
     else if (key === 'livetv') load('livetv').then((m) => m.openLiveTv()).catch((err) => console.error(err));
-    else if (key === 'sports') import('./games.js').then((m) => m.openSports()).catch((err) => console.error(err));
+    else if (key === 'sports') import('./sports.js').then((m) => m.openSports()).catch((err) => console.error(err));
   });
   return sheet;
 }

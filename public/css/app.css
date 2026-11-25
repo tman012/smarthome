@@ -3,6 +3,8 @@
 @font-face { font-family: 'Amazon Ember'; font-weight: 500; font-style: normal; font-display: swap; src: url(/fonts/AmazonEmber-Medium.woff2) format('woff2'); }
 @font-face { font-family: 'Amazon Ember'; font-weight: 600; font-style: normal; font-display: swap; src: url(/fonts/AmazonEmber-SemiBold.woff2) format('woff2'); }
 @font-face { font-family: 'Amazon Ember'; font-weight: 700; font-style: normal; font-display: swap; src: url(/fonts/AmazonEmber-Bold.woff2) format('woff2'); }
+em, i { font-style: normal; }
+
 @font-face { font-family: 'Amazon Ember Display'; font-weight: 300; font-style: normal; font-display: swap; src: url(/fonts/AmazonEmberDisplay-Light.woff2) format('woff2'); }
 @font-face { font-family: 'Cinzel'; font-weight: 400; font-style: normal; font-display: swap; src: url(/fonts/Cinzel-Regular.woff2) format('woff2'); }
 @font-face { font-family: 'MSR'; font-weight: 400; font-style: normal; font-display: block; src: url(/fonts/MSR.woff2) format('woff2'); }
@@ -1363,8 +1365,16 @@ html[data-mode="night"] .tv-card { background: rgb(36, 29, 22); }
 .md-info { position: absolute; left: 52px; right: 52px; bottom: 236px; text-align: center; translate: 0 calc(-1 * var(--lift, 0px)); transition: transform 0.32s ease, translate 0.32s ease; }
 .md-low { position: absolute; left: 0; right: 0; top: 100%; }
 .md-low > .md-plot { max-width: 980px; margin-left: auto; margin-right: auto; }
-.md-logo img { display: block; max-width: 440px; max-height: 150px; margin: 0 auto; object-fit: contain; object-position: center bottom; }
-.md-logo h2 { margin: 0; font-size: 46px; font-weight: 800; letter-spacing: -0.8px; line-height: 1.08; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.5); }
+.md-logo { min-height: 150px; display: grid; place-items: end center; }
+.md-logo img, .md-logo h2 { grid-area: 1 / 1; }
+.md-logo img { display: block; max-width: 440px; max-height: 150px; margin: 0 auto; object-fit: contain; object-position: center bottom; opacity: 0; transition: opacity 0.25s ease; }
+.md-logo img.in { opacity: 1; }
+.md-logo h2 { margin: 0; font-size: 46px; font-weight: 800; letter-spacing: -0.8px; line-height: 1.08; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.5); transition: opacity 0.2s ease; }
+.md-logo.has-logo h2 { opacity: 0; }
+.md-bd-poster { z-index: 0; }
+.md-bd-art { z-index: 1; }
+.md-grid[data-virt] { position: relative; }
+.md-grid[data-virt] .md-pc { position: absolute; left: 0; top: 0; }
 .md-meta { margin-top: 18px; font-size: 20px; font-weight: 500; color: rgba(255, 255, 255, 0.86); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
 .md-meta i { font-style: normal; margin: 0 10px; color: rgba(255, 255, 255, 0.35); }
 .md-badges { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 12px 20px; margin-top: 14px; }

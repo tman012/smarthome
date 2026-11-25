@@ -94,14 +94,32 @@ async function cacheImg(url) {
   } catch { /* keep the last cached blob */ }
 }
 
+const lumaFlight = new Map();
+const lumaBackoff = new Map();
 async function luma(path, ms = 8000) {
-  const ac = new AbortController();
-  const t = setTimeout(() => ac.abort(), ms);
-  try {
-    const r = await fetch(`${API}${path}`, { credentials: 'same-origin', cache: 'no-store', signal: ac.signal });
-    if (!r.ok) throw new Error('luma');
-    return await r.json();
-  } finally { clearTimeout(t); }
+  const route = String(path || '').split('?')[0];
+  const until = lumaBackoff.get(route) || 0;
+  if (until > Date.now()) throw new Error('backoff');
+  if (lumaFlight.has(path)) return lumaFlight.get(path);
+  const job = (async () => {
+    const ac = new AbortController();
+    const t = setTimeout(() => ac.abort(), ms);
+    try {
+      const r = await fetch(`${API}${path}`, { credentials: 'same-origin', cache: 'no-store', signal: ac.signal });
+      if (r.status >= 400 && r.status < 500) {
+        const n = (lumaBackoff.get(`${route}:n`) || 0) + 1;
+        lumaBackoff.set(`${route}:n`, n);
+        lumaBackoff.set(route, Date.now() + Math.min(5 * 60e3, 4000 * (2 ** Math.min(n - 1, 6))));
+        throw new Error('luma');
+      }
+      if (!r.ok) throw new Error('luma');
+      lumaBackoff.delete(route); lumaBackoff.delete(`${route}:n`);
+      return await r.json();
+    } finally { clearTimeout(t); }
+  })();
+  lumaFlight.set(path, job);
+  job.finally(() => { if (lumaFlight.get(path) === job) lumaFlight.delete(path); });
+  return job;
 }
 
 function pickFeature(d) {

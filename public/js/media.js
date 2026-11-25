@@ -1,4 +1,4 @@
-// The Media popup: Luma inside SmartHome. Search, Recently Released movies, the newest movies and TV in the library, and
+// The Media popup: library browse and art through /api/luma (Plex-direct on the server, Luma for Play). Search, Recently Released movies, the newest movies and TV in the library, and
 // Luma's expanded view for a title (art, logo, ratings, plot; Play on a room's TV, Trailer, Cast, Reviews, and Seasons for
 // a show). Everything goes through /api/luma/*, the server's narrow proxy to Luma.
 // v2.9.9: opens from memory (the last rows show at once and refresh quietly), details read ahead on touch and are kept,
@@ -11,6 +11,27 @@ import { store } from './store.js';
 const API = '/api/luma';
 const LS_ROOM = 'sh.media.room';
 const LS_HOME = 'sh.media.home';
+const LS_GRID = 'sh.media.libGrid';
+function gridKey(name, sort, dir, genre) { return `${name}|${sort || 'title'}|${dir || ''}|${genre || ''}`; }
+function readGrid(name, sort, dir, genre) {
+  try {
+    const all = JSON.parse(lsGet(LS_GRID, '{}')) || {};
+    const v = all[gridKey(name, sort, dir, genre)];
+    if (v && Array.isArray(v.items) && Date.now() - (v.at || 0) < 6 * 3600e3) return v;
+  } catch { /* private mode */ }
+  return null;
+}
+function writeGrid(name, sort, dir, genre, rec) {
+  try {
+    const all = JSON.parse(lsGet(LS_GRID, '{}')) || {};
+    all[gridKey(name, sort, dir, genre)] = { items: (rec.items || []).slice(0, 120), total: rec.total, start: rec.start || 0, at: Date.now() };
+    const keys = Object.keys(all);
+    if (keys.length > 12) {
+      keys.sort((a, b) => (all[a].at || 0) - (all[b].at || 0)).slice(0, keys.length - 12).forEach((k) => { delete all[k]; });
+    }
+    lsSet(LS_GRID, JSON.stringify(all));
+  } catch { /* quota */ }
+}
 const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
 const ok = (p) => (typeof p === 'string' && p.startsWith(`${API}/img/`) ? p : '');
@@ -37,22 +58,42 @@ const I = {
   popcorn: (up) => `<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">${up ? '<path d="M6 10h12l-1.6 11H7.6z" fill="#FA320A"/><path d="M9 10.5l.5 10M12 10.5v10M15 10.5l-.5 10" stroke="#fff" stroke-width="1.2"/><circle cx="8" cy="8" r="2.6" fill="#FFD700"/><circle cx="12" cy="6.5" r="3" fill="#FFE45C"/><circle cx="16" cy="8" r="2.6" fill="#FFD700"/>' : '<path d="M6 10h12l-1.6 11H7.6z" fill="#0AC855" transform="rotate(-12 12 15)"/><circle cx="7" cy="20" r="1.6" fill="#FFE45C"/><circle cx="17.5" cy="20.5" r="1.4" fill="#FFE45C"/>'}</svg>`,
 };
 
-// a read is tried three times (a dropped Wi-Fi packet or a busy Luma is not a failure); a write is sent once
+// a read is tried three times on a drop or 5xx; 4xx is never retried. Identical in-flight GETs share one request.
+const apiFlight = new Map();
+const apiBackoff = new Map();
 async function api(p, opts = {}) {
   const read = !opts.method || opts.method === 'GET';
-  const tries = read ? 3 : 1;
-  for (let i = 0; ; i += 1) {
-    const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), opts.timeout || 15000);
-    let r = null; let j = null;
-    try {
-      r = await fetch(API + p, { cache: 'no-store', ...opts, signal: ac.signal });
-      j = await r.json().catch(() => null);
-    } catch { r = null; } finally { clearTimeout(timer); }
-    if (r && r.ok) return j;
-    const retry = !r || r.status >= 500;
-    if (!retry || i + 1 >= tries) { const e = new Error(`HTTP ${r ? r.status : 0}`); e.status = r ? r.status : 0; e.body = j; throw e; }
-    await wait(i ? 1200 : 400);
+  const path = String(p || '').split('?')[0];
+  const until = apiBackoff.get(path) || 0;
+  if (until > Date.now()) { const e = new Error('backoff'); e.status = 429; throw e; }
+  const key = `${opts.method || 'GET'} ${p}`;
+  if (read && apiFlight.has(key)) return apiFlight.get(key);
+  const job = (async () => {
+    const tries = read ? 3 : 1;
+    for (let i = 0; ; i += 1) {
+      const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), opts.timeout || 15000);
+      let r = null; let j = null;
+      try {
+        r = await fetch(API + p, { cache: 'no-store', ...opts, signal: ac.signal });
+        j = await r.json().catch(() => null);
+      } catch { r = null; } finally { clearTimeout(timer); }
+      if (r && r.ok) { apiBackoff.delete(path); apiBackoff.delete(`${path}:n`); return j; }
+      const retry = !r || r.status >= 500;
+      if (!retry) {
+        const n = (apiBackoff.get(`${path}:n`) || 0) + 1;
+        apiBackoff.set(`${path}:n`, n);
+        apiBackoff.set(path, Date.now() + Math.min(5 * 60e3, 4000 * (2 ** Math.min(n - 1, 6))));
+        const e = new Error(`HTTP ${r.status}`); e.status = r.status; e.body = j; throw e;
+      }
+      if (i + 1 >= tries) { const e = new Error(`HTTP ${r ? r.status : 0}`); e.status = r ? r.status : 0; e.body = j; throw e; }
+      await wait(i ? 1200 : 400);
+    }
+  })();
+  if (read) {
+    apiFlight.set(key, job);
+    job.finally(() => { if (apiFlight.get(key) === job) apiFlight.delete(key); });
   }
+  return job;
 }
 const send = (p, method, body) => api(p, { method, headers: { 'Content-Type': 'application/json' }, body: body == null ? undefined : JSON.stringify(body), timeout: 60000 });
 // kept for the life of the page, so the popup reopens at once
@@ -176,6 +217,47 @@ export function openMedia(opts = {}) {
     paint(libHead('Libraries') + (list.length ? `<div class="md-libs">${list.map((l) => `<button type="button" class="md-lib glass" data-lib="${esc(l.name)}" data-kind="${l.kind}">${esc(l.name)}</button>`).join('')}</div>` : '<div class="md-empty">Nothing here yet</div>'));
     return true;
   }
+  function gridMetrics(host) {
+    const w = (host && host.clientWidth) || scroller.clientWidth || 800;
+    const min = 168, gapX = 18, gapY = 24;
+    const cols = Math.max(1, Math.floor((w + gapX) / (min + gapX)));
+    const cw = (w - gapX * (cols - 1)) / cols;
+    const rowH = cw * 1.5 + 10 + 22 + 18 + gapY;
+    return { cols, rowH, cw, gapX, gapY };
+  }
+  function paintGrid(L) {
+    const host = scroller.querySelector('[data-lib-grid]');
+    if (!host || !L) return;
+    const m = gridMetrics(host);
+    const total = L.items.length;
+    const rows = Math.ceil(total / m.cols) || 0;
+    host.style.minHeight = `${Math.max(0, rows * m.rowH)}px`;
+    host.setAttribute('data-virt', '1');
+    const top = scroller.scrollTop;
+    const viewH = scroller.clientHeight || 800;
+    const firstRow = Math.max(0, Math.floor(top / m.rowH) - 2);
+    const lastRow = Math.min(rows, Math.ceil((top + viewH) / m.rowH) + 3);
+    const from = firstRow * m.cols;
+    const to = Math.min(total, lastRow * m.cols);
+    const html = [];
+    for (let i = from; i < to; i += 1) {
+      const it = L.items[i];
+      if (!it) continue;
+      const col = i % m.cols;
+      const row = Math.floor(i / m.cols);
+      const left = col * (m.cw + m.gapX);
+      const topPx = row * m.rowH;
+      html.push(`<button type="button" class="md-pc" data-k="${it.kind}" data-rk="${esc(it.rk)}" data-i="${i}" style="width:${m.cw}px;transform:translate(${left}px,${topPx}px)"><span class="md-pi"><b>${esc(initials(it.title))}</b>${img(it.poster)}${it.owned ? `<i class="md-own">${I.check}In Library</i>` : ''}</span><span class="md-pt">${esc(it.title)}</span><span class="md-ps">${esc(it.sub || '')}</span></button>`);
+    }
+    host.innerHTML = html.join('');
+    settle(host);
+  }
+  let virtRaf = 0;
+  function onLibScroll() {
+    if (S.view !== 'lib' || !S.lib) return;
+    if (virtRaf) return;
+    virtRaf = requestAnimationFrame(() => { virtRaf = 0; if (S.view === 'lib' && S.lib) paintGrid(S.lib); });
+  }
   async function renderLib(name, { reset = true, letter, start, genre } = {}) {
     const seq = ++S.seq;
     const g = genre || (S.lib && S.lib.genre) || '';
@@ -189,48 +271,76 @@ export function openMedia(opts = {}) {
     const head = L.genre || name;
     const gq = L.genre ? `&genre=${encodeURIComponent(L.genre)}` : '';
     const sq = sortQuery(L);
-    if (reset && letter == null && start == null) paint(`${libHead(head, { sort: true })}<div class="md-grid" data-lib-grid></div>`);
+    const paintedFromCache = { on: false };
+    if (reset && letter == null && start == null) {
+      paint(`${libHead(head, { sort: true })}<div class="md-grid" data-lib-grid></div>`);
+      const snap = readGrid(name, L.sort, L.dir, L.genre);
+      if (snap && snap.items.length) {
+        L.items = snap.items;
+        L.start = snap.start || 0;
+        L.total = snap.total || snap.items.length;
+        L.hasMore = L.start + L.items.length < L.total;
+        L.hasBefore = L.start > 0;
+        paintGrid(L);
+        prefetchLib(L.items);
+        paintedFromCache.on = true;
+      }
+    }
     let path;
     if (letter && L.sort === 'title') path = `/library?name=${encodeURIComponent(name)}&letter=${encodeURIComponent(letter)}&limit=48${gq}${sq}`;
     else {
       const off = start != null ? start : (reset ? 0 : L.start + L.items.length);
-      path = `/library?name=${encodeURIComponent(name)}&offset=${off}&limit=48${gq}${sq}`;
+      const lim = reset && start == null && letter == null ? 48 : 48;
+      path = `/library?name=${encodeURIComponent(name)}&offset=${off}&limit=${lim}${gq}${sq}`;
     }
     let d;
     try { d = await api(path); } catch {
       if (seq === S.seq) L.loading = false;
-      if (seq === S.seq && reset && !letter) paint(`${libHead(head, { sort: true })}<div class="md-empty">Media is not reachable</div>`);
-      return false;
+      if (seq === S.seq && reset && !letter && !paintedFromCache.on) paint(`${libHead(head, { sort: true })}<div class="md-empty">Media is not reachable</div>`);
+      return paintedFromCache.on;
     }
     if (seq !== S.seq || S.closed) return false;
     const items = (d && d.items) || [];
     const off = d && d.offset != null ? Number(d.offset) : (start != null ? start : (reset || letter ? 0 : L.start + L.items.length));
-    const prepend = start != null && start < L.start && !reset && !letter;
-    const prevH = prepend ? scroller.scrollHeight : 0;
-    const prevTop = prepend ? scroller.scrollTop : 0;
-    if (prepend) { L.items = items.concat(L.items); L.start = off; }
-    else if (reset || letter || !L.items.length) { L.items = items; L.start = off; }
-    else L.items = L.items.concat(items);
+    if (reset || letter || !L.items.length) { L.items = items; L.start = off; }
+    else if (start != null && start < L.start) {
+      const have = new Set(L.items.map((x) => x.rk));
+      L.items = items.filter((x) => !have.has(x.rk)).concat(L.items);
+      L.start = off;
+    } else {
+      const have = new Set(L.items.map((x) => x.rk));
+      L.items = L.items.concat(items.filter((x) => !have.has(x.rk)));
+    }
     L.total = d && d.total != null ? d.total : L.start + L.items.length;
     L.hasMore = !!(d && d.hasMore);
     L.hasBefore = L.start > 0;
     L.letter = letter || L.letter || '';
     L.loading = false;
-    const host = scroller.querySelector('[data-lib-grid]');
-    if (prepend && host) {
-      const box = document.createElement('div'); box.innerHTML = items.map(poster).join('');
-      host.prepend(...box.children); settle(host);
-      scroller.scrollTop = prevTop + (scroller.scrollHeight - prevH);
-    } else if (host && !reset && !letter) {
-      const box = document.createElement('div'); box.innerHTML = items.map(poster).join('');
-      host.append(...box.children); settle(host);
-    } else {
-      paint(`${libHead(head, { sort: true })}<div class="md-grid" data-lib-grid>${L.items.map(poster).join('')}</div>`);
-      prefetchLib(L.items);
-    }
+    if (!scroller.querySelector('[data-lib-grid]')) paint(`${libHead(head, { sort: true })}<div class="md-grid" data-lib-grid></div>`);
+    paintGrid(L);
+    if (reset || letter) prefetchLib(L.items);
+    writeGrid(name, L.sort, L.dir, L.genre, L);
     if (!L.items.length) {
-      const g = scroller.querySelector('[data-lib-grid]');
-      if (g) g.insertAdjacentHTML('afterend', '<div class="md-empty">Nothing here yet</div>');
+      const gEl = scroller.querySelector('[data-lib-grid]');
+      if (gEl && !scroller.querySelector('.md-empty')) gEl.insertAdjacentHTML('afterend', '<div class="md-empty">Nothing here yet</div>');
+    } else {
+      const empty = scroller.querySelector('.md-empty');
+      if (empty) empty.remove();
+    }
+    if ((reset || letter) && L.hasMore && L.total > L.items.length) {
+      const rest = Math.min(2000, Math.max(0, L.total - L.items.length));
+      const fillOff = L.start + L.items.length;
+      api(`/library?name=${encodeURIComponent(name)}&offset=${fillOff}&limit=${rest}${gq}${sq}`).then((more) => {
+        if (seq !== S.seq || S.closed || S.lib !== L) return;
+        const extra = (more && more.items) || [];
+        if (!extra.length) return;
+        const have = new Set(L.items.map((x) => x.rk));
+        L.items = L.items.concat(extra.filter((x) => !have.has(x.rk)));
+        L.total = more.total != null ? more.total : L.total;
+        L.hasMore = !!more.hasMore;
+        writeGrid(name, L.sort, L.dir, L.genre, L);
+        paintGrid(L);
+      }).catch(() => {});
     }
     return true;
   }
@@ -346,6 +456,7 @@ export function openMedia(opts = {}) {
   scroller.addEventListener('scroll', () => {
     if (document.activeElement === input && Date.now() > (S.quiet || 0)) input.blur();
     if (S.view === 'lib') {
+      onLibScroll();
       if (scroller.scrollTop + scroller.clientHeight > scroller.scrollHeight - 900) moreLib();
       if (scroller.scrollTop < 400) prevLib();
     }
@@ -400,11 +511,14 @@ export function openMedia(opts = {}) {
       (d.cast || []).length ? `<button type="button" class="md-pill" data-act="cast">${I.cast}<span>Cast</span></button>` : '',
       d.kind === 'movie' ? `<button type="button" class="md-pill" data-act="reviews">${I.reviews}<span>Reviews</span></button>` : '',
     ].join('');
-    return `<div class="md-ex">
-      <div class="md-bd">${img(d.backdrop, 'md-bdi')}</div><i class="md-scr"></i>
+    const posterSrc = ok(d.poster) || (d.seed && ok(d.backdrop)) || '';
+    const artSrc = ok(d.backdrop) && d.backdrop !== posterSrc ? d.backdrop : '';
+    const logoSrc = ok(d.logo) ? d.logo : '';
+    return `<div class="md-ex" data-detail-rk="${esc(d.rk)}" data-detail-kind="${esc(d.kind)}">
+      <div class="md-bd">${posterSrc ? img(posterSrc, 'md-bdi md-bd-poster in') : ''}${artSrc ? `<img class="md-fade md-bdi md-bd-art" src="${esc(artSrc)}" alt="" decoding="async" data-bd-art>` : ''}</div><i class="md-scr"></i>
       ${backRow(d.title || 'Details', 'data-act="back"')}
       <div class="md-info">
-        <div class="md-logo">${ok(d.logo) ? `<img src="${esc(d.logo)}" alt="${esc(d.title)}" data-logo>` : ''}<h2${ok(d.logo) ? ' hidden' : ''}>${esc(d.title)}</h2></div>
+        <div class="md-logo">${logoSrc ? `<img src="${esc(logoSrc)}" alt="${esc(d.title)}" data-logo>` : ''}<h2>${esc(d.title)}</h2></div>
         <div class="md-meta">${meta.filter(Boolean).map((m) => `<span>${esc(m)}</span>`).join('<i>·</i>')}</div>
         <div class="md-low">
           ${d.summary ? `<p class="md-plot">${esc(d.summary)}</p>` : '<p class="md-plot"></p>'}
@@ -427,10 +541,81 @@ export function openMedia(opts = {}) {
       backdrop: poster, summary: '', inLibrary: known, seed: true,
     };
   }
-  function paintDetail(d, { fade = false } = {}) {
+  function showLogo(root, src, seq) {
+    const box = root.querySelector('.md-logo'); if (!box) return;
+    const im = box.querySelector('[data-logo]');
+    const apply = () => {
+      if (seq !== S.dseq || S.closed) return;
+      if (im && im.naturalWidth) { im.classList.add('in'); box.classList.add('has-logo'); }
+    };
+    if (!src || !im) { box.classList.remove('has-logo'); return; }
+    im.addEventListener('error', () => { if (seq !== S.dseq) return; im.remove(); box.classList.remove('has-logo'); }, { once: true });
+    if (im.complete && im.naturalWidth) apply();
+    else im.addEventListener('load', apply, { once: true });
+  }
+  function showArt(root, src, seq) {
+    if (!ok(src)) return;
+    const bd = root.querySelector('.md-bd'); if (!bd) return;
+    let im = root.querySelector('[data-bd-art]');
+    if (!im) {
+      im = document.createElement('img');
+      im.className = 'md-fade md-bdi md-bd-art';
+      im.alt = '';
+      im.decoding = 'async';
+      im.setAttribute('data-bd-art', '');
+      bd.appendChild(im);
+    }
+    if (im.getAttribute('src') !== src) im.src = src;
+    const go = () => { if (seq === S.dseq && !S.closed && im.naturalWidth) im.classList.add('in'); };
+    if (im.complete && im.naturalWidth) go();
+    else im.addEventListener('load', go, { once: true });
+  }
+function upgradeDetail(d, seq) {
+    const root = xv.querySelector('.md-ex'); if (!root) return;
+    const plot = root.querySelector('.md-plot');
+    if (plot && d.summary) plot.textContent = d.summary;
+    const metaEl = root.querySelector('.md-meta');
+    if (metaEl) {
+      const meta = d.kind === 'show'
+        ? [d.year, d.seasonsCount ? `${d.seasonsCount} Season${d.seasonsCount === 1 ? '' : 's'}` : '', d.network, d.rating, (d.genres || []).join(', ')]
+        : [d.year, hm(d.runtime), d.rating, (d.genres || []).join(', ')];
+      metaEl.innerHTML = meta.filter(Boolean).map((m) => `<span>${esc(m)}</span>`).join('<i>·</i>');
+    }
+    const acts = root.querySelector('.md-acts');
+    if (acts) {
+      const bits = [
+        d.inLibrary ? `<button type="button" class="md-pill pri" data-act="play">${I.play}<span>Play</span></button>` : '',
+        d.kind === 'show' && (d.seasons || []).length ? `<button type="button" class="md-pill" data-act="seasons">${I.seasons}<span>Seasons</span></button>` : '',
+        d.trailer ? `<button type="button" class="md-pill" data-act="trailer">${I.trailer}<span>Trailer</span></button>` : '',
+        d.kind === 'movie' && !d.inLibrary ? `<button type="button" class="md-pill" data-act="sources">${I.sources}<span>Sources</span></button>` : '',
+        (d.cast || []).length ? `<button type="button" class="md-pill" data-act="cast">${I.cast}<span>Cast</span></button>` : '',
+        d.kind === 'movie' ? `<button type="button" class="md-pill" data-act="reviews">${I.reviews}<span>Reviews</span></button>` : '',
+      ].join('');
+      acts.innerHTML = bits;
+    }
+    const box = root.querySelector('.md-logo');
+    if (ok(d.logo) && box && !box.querySelector('[data-logo]')) {
+      const im = document.createElement('img');
+      im.alt = d.title || '';
+      im.setAttribute('data-logo', '');
+      im.src = d.logo;
+      box.prepend(im);
+    }
+    showLogo(root, d.logo, seq);
+    const posterSrc = ok(d.poster) || '';
+    if (ok(d.backdrop) && d.backdrop !== posterSrc) showArt(root, d.backdrop, seq);
+    settle(root);
+  }
+  function paintDetail(d, { fade = false, seq } = {}) {
+    const rec = seq != null ? seq : S.dseq;
+    const same = xv.querySelector('[data-detail-rk]') && xv.querySelector('[data-detail-rk]').getAttribute('data-detail-rk') === String(d.rk);
+    if (same && !d.seed) { upgradeDetail(d, rec); return; }
     xv.innerHTML = detailHtml(d);
-    const lg = xv.querySelector('[data-logo]');
-    if (lg) { const swap = () => { lg.remove(); const h = xv.querySelector('.md-logo h2'); if (h) h.hidden = false; }; if (lg.complete && !lg.naturalWidth) swap(); else lg.addEventListener('error', swap); }
+    const poster = xv.querySelector('.md-bd-poster');
+    if (poster && poster.complete && poster.naturalWidth) poster.classList.add('in');
+    showLogo(xv, d.logo, rec);
+    const posterSrc = ok(d.poster) || (d.seed && ok(d.backdrop)) || '';
+    if (!d.seed && ok(d.backdrop) && d.backdrop !== posterSrc) showArt(xv, d.backdrop, rec);
     settle(xv);
     if (fade) requestAnimationFrame(() => xv.classList.add('in'));
   }
@@ -441,7 +626,7 @@ export function openMedia(opts = {}) {
     if (!already) xv.className = 'md-x';
     el.classList.add('md-open');
     const seed = seedFromGrid(kind, rk);
-    if (seed) { S.cur = seed; paintDetail(seed, { fade: !already }); }
+    if (seed) { S.cur = seed; paintDetail(seed, { fade: !already, seq }); }
     else if (!already) requestAnimationFrame(() => xv.classList.add('in'));
     let d;
     try { d = await loadDetail(kind, rk); } catch {
@@ -451,8 +636,10 @@ export function openMedia(opts = {}) {
       return;
     }
     if (seq !== S.dseq || S.closed) return;
+    if (!d || String(d.rk) !== String(rk)) return;
     S.cur = d;
-    paintDetail(d, { fade: !xv.classList.contains('in') });
+    paintDetail(d, { fade: !xv.classList.contains('in'), seq });
+    if (ok(d.backdrop) && d.backdrop !== (seed && seed.poster)) showArt(xv, d.backdrop, seq);
     decoded(d.backdrop, 2000); decoded(d.logo, 2000);
     if (d.kind === 'movie' && d.tmdb) refreshWl();
   }

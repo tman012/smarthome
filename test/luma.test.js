@@ -439,11 +439,18 @@ J.browse = (url) => {
       { rating_key: 2002, title: 'Superbad', year: 2007, type: 'movie' },
     ], total: 2, offset, limit, has_more: false, from_cache: false };
   }
+  if (name === '4K Movies' && Number(limit) === 1) {
+    return { movies: [], total: 0, genres: ['Action', 'Drama'] };
+  }
   if (name === 'Movies') {
     const sort = u.searchParams.get('sort') || 'title';
     const direction = u.searchParams.get('direction') || (sort === 'title' ? 'asc' : 'desc');
     const total = 60;
-    if (sort === 'title') return browsePage(offset, limit, total);
+    if (sort === 'title') {
+      const page = browsePage(offset, limit, total);
+      page.genres = ['Action', 'Comedy', 'Science Fiction', '../x', ''];
+      return page;
+    }
     const idxs = [];
     for (let i = 0; i < total; i++) idxs.push(i);
     if (direction === 'desc') idxs.reverse();
@@ -516,7 +523,8 @@ test('genres come from Plex movie libraries, names are sanitized, and a genre pa
     assert.equal(page.json.hasMore, false);
     assert.ok(page.json.items[0].poster.startsWith('/api/luma/img/plex?'));
     assert.equal((await call(f.port, '/api/luma/library?name=Movies&genre=Foo/Bar')).status, 400);
-    assert.equal(up.seen.some((s) => s.url.startsWith('/api/library/genres?library=Movies')), true);
+    assert.equal(up.seen.some((s) => s.url.startsWith('/api/library/browse?library=Movies') && s.url.includes('limit=1')), true);
+    assert.equal(up.seen.some((s) => s.url.startsWith('/api/library/genres')), false);
     assert.equal(up.seen.some((s) => s.url.includes('genre=Comedy')), true);
   } finally { await f.close(); await up.close(); }
 });

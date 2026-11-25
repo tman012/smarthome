@@ -146,13 +146,51 @@ function html(g) {
 </div>`;
 }
 
+
+function placeDay(root) {
+  const mid = root && root.querySelector('.gc-mid');
+  if (!mid) return;
+  if (!root.closest('.game-wrap')) {
+    mid.style.transform = '';
+    return;
+  }
+  const day = root.querySelector('.gc-day');
+  if (!day) {
+    mid.style.transform = '';
+    return;
+  }
+  mid.style.transform = 'none';
+  const logos = [...root.querySelectorAll('.gc-team .gc-logo')];
+  const names = [...root.querySelectorAll('.gc-team .gc-name')];
+  if (!logos.length || !names.length) return;
+  const logoBottom = Math.max(...logos.map((el) => el.getBoundingClientRect().bottom));
+  const nameTop = Math.min(...names.map((el) => el.getBoundingClientRect().top));
+  if (!(nameTop > logoBottom)) return;
+  const box = day.getBoundingClientRect();
+  if (box.height < 1) return;
+  const dayCenter = (box.top + box.bottom) / 2;
+  const target = (logoBottom + nameTop) / 2;
+  mid.style.transform = `translateY(${target - dayCenter}px)`;
+}
+
+function placeDays() {
+  for (const id of SLOTS) {
+    const el = els[id];
+    if (el) placeDay(el);
+  }
+}
+
 function paint(id) {
   const el = els[id];
   if (!el) return;
   const g = slots[id];
   const next = g ? html(g) : '';
   if (el.innerHTML !== next) el.innerHTML = next;
-  if (g) bindLogoFallback(el, g);
+  if (g) {
+    bindLogoFallback(el, g);
+    placeDay(el);
+    requestAnimationFrame(() => placeDay(el));
+  }
 }
 
 function applyPayload(d) {
@@ -386,9 +424,11 @@ export function initGames(rootEls, opts) {
     hide: () => hideLiveGame(),
   })).catch(() => {});
   load();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => placeDays()).catch(() => {});
+  window.addEventListener('resize', placeDays);
   window.__shGames = {
     data: () => ({ ...slots }),
-    show: (id) => { if (slots[id]) paint(id); },
+    show: (id) => { if (slots[id]) paint(id); requestAnimationFrame(placeDays); },
     showLive: (id) => showLiveGame(id),
     showOverlay: (g) => {
       if (g) {

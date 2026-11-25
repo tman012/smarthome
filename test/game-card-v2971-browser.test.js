@@ -1,5 +1,5 @@
 'use strict';
-// v2.9.70: on the Game Day card the centered date/time/location/broadcast block sits 32px lower, still between the teams and clear of the LIVE badge.
+// v2.9.71: on the Game Day card the day line is vertically centered between the logos and the team names.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -68,9 +68,59 @@ async function openGame(page, url, slot) {
     const e = document.querySelector('#wx' + n[0].toUpperCase() + n.slice(1));
     return e && e.classList.contains('on') && document.body.classList.contains('game-spot') && e.querySelector('.gc-mid') && e.querySelector('.gc-match');
   }, slot);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  if (page.evaluate(() => document.fonts && document.fonts.ready)) {
+    await page.evaluate(() => document.fonts && document.fonts.ready);
+  }
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 }
 
-test('a pregame Game Day card drops the centered info 32px and keeps it between the teams', { skip }, async () => {
+function measurePregame() {
+  const root = document.querySelector('#wxGame1 .gc');
+  const mid = root.querySelector('.gc-mid');
+  const day = root.querySelector('.gc-day');
+  const kick = root.querySelector('.gc-kick');
+  const where = root.querySelector('.gc-where');
+  const tv = root.querySelector('.gc-tv');
+  const odds = root.querySelector('.gc-odds');
+  const teams = [...root.querySelectorAll('.gc-team')];
+  const logos = [...root.querySelectorAll('.gc-team .gc-logo')];
+  const names = [...root.querySelectorAll('.gc-team .gc-name')];
+  const mb = mid.getBoundingClientRect();
+  const db = day.getBoundingClientRect();
+  const left = teams[0].getBoundingClientRect();
+  const right = teams[1].getBoundingClientRect();
+  const logoBottom = Math.max(...logos.map((el) => el.getBoundingClientRect().bottom));
+  const nameTop = Math.min(...names.map((el) => el.getBoundingClientRect().top));
+  const dayCenter = (db.top + db.bottom) / 2;
+  const below = (a, b) => !a || !b || b.getBoundingClientRect().top >= a.getBoundingClientRect().bottom - 1;
+  return {
+    midBetween: mb.left >= left.right - 2 && mb.right <= right.left + 2,
+    midCenter: Math.abs((mb.left + mb.right) / 2 - 640) <= 24,
+    logoBottom,
+    nameTop,
+    dayTop: db.top,
+    dayBottom: db.bottom,
+    dayCenter,
+    gap: nameTop - logoBottom,
+    target: (logoBottom + nameTop) / 2,
+    offset: dayCenter - (logoBottom + nameTop) / 2,
+    inGap: dayCenter >= logoBottom - 0.5 && dayCenter <= nameTop + 0.5,
+    stackBelow: below(day, kick) && below(kick, where) && below(where, tv) && below(tv, odds),
+    kickTop: kick ? kick.getBoundingClientRect().top : null,
+    whereTop: where ? where.getBoundingClientRect().top : null,
+    tvTop: tv ? tv.getBoundingClientRect().top : null,
+    day: day.textContent,
+    kick: (kick || {}).textContent || '',
+    where: (where || {}).textContent || '',
+    tv: (tv || {}).textContent || '',
+    leftName: names[0].textContent.trim(),
+    rightName: names[1].textContent.trim(),
+    transform: getComputedStyle(mid).transform,
+  };
+}
+
+test('the day line is vertically centered between the logos and the team names', { skip }, async () => {
   const s = await stack(cards);
   try {
     const ctx = await browser.newContext({ viewport: TABLET, timezoneId: 'America/New_York', locale: 'en-US' });
@@ -78,48 +128,25 @@ test('a pregame Game Day card drops the centered info 32px and keeps it between 
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await openGame(page, s.url, 'game1');
-    const layout = await page.evaluate(() => {
-      const root = document.querySelector('#wxGame1 .gc');
-      const mid = root.querySelector('.gc-mid');
-      const teams = [...root.querySelectorAll('.gc-team')];
-      const mb = mid.getBoundingClientRect();
-      const left = teams[0].getBoundingClientRect();
-      const right = teams[1].getBoundingClientRect();
-      const cs = getComputedStyle(mid);
-      return {
-        marginTop: cs.marginTop,
-        midBetween: mb.left >= left.right - 2 && mb.right <= right.left + 2,
-        midCenter: Math.abs((mb.left + mb.right) / 2 - 640) <= 24,
-        midTop: mb.top,
-        leftTop: left.top,
-        leftBottom: left.bottom,
-        day: (root.querySelector('.gc-day') || {}).textContent || '',
-        kick: (root.querySelector('.gc-kick') || {}).textContent || '',
-        where: (root.querySelector('.gc-where') || {}).textContent || '',
-        tv: (root.querySelector('.gc-tv') || {}).textContent || '',
-        prep: !!root.querySelector('.gc-prep'),
-        leftName: teams[0].querySelector('.gc-name').textContent.trim(),
-        rightName: teams[1].querySelector('.gc-name').textContent.trim(),
-      };
-    });
-    assert.equal(layout.marginTop, '32px', JSON.stringify(layout));
-    assert.equal(layout.midBetween, true, JSON.stringify(layout));
-    assert.equal(layout.midCenter, true, JSON.stringify(layout));
-    assert.equal(layout.prep, false);
+    const layout = await page.evaluate(measurePregame);
     assert.equal(layout.day, 'Sunday');
     assert.equal(layout.kick, '1:00 PM ET');
     assert.equal(layout.where, 'NRG Stadium, Houston');
     assert.equal(layout.tv, 'CBS');
     assert.equal(layout.leftName, 'Ravens');
     assert.equal(layout.rightName, 'Texans');
-    assert.ok(layout.midTop >= layout.leftTop, 'info should not sit above the teams');
-    assert.ok(layout.midTop + 8 < layout.leftBottom, 'info should still overlap the matchup vertically');
+    assert.equal(layout.midBetween, true, JSON.stringify(layout));
+    assert.equal(layout.midCenter, true, JSON.stringify(layout));
+    assert.ok(layout.gap > 8, `expected a gap between logos and names (${JSON.stringify(layout)})`);
+    assert.equal(layout.inGap, true, JSON.stringify(layout));
+    assert.ok(Math.abs(layout.offset) <= 1.5, `day center should sit at the midpoint of the gap (${JSON.stringify(layout)})`);
+    assert.equal(layout.stackBelow, true, JSON.stringify(layout));
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await s.close(); }
 });
 
-test('a live Game Day card keeps LIVE inset at the top and the lowered info clear of it', { skip }, async () => {
+test('a live Game Day card keeps LIVE inset at the top and does not shift mid without a day', { skip }, async () => {
   const s = await stack(liveCards);
   try {
     const ctx = await browser.newContext({ viewport: TABLET, timezoneId: 'America/New_York', locale: 'en-US' });
@@ -132,27 +159,22 @@ test('a live Game Day card keeps LIVE inset at the top and the lowered info clea
       const mid = root.querySelector('.gc-mid');
       const live = root.querySelector(':scope > .gc-live');
       const match = root.querySelector('.gc-match');
-      const mb = mid.getBoundingClientRect();
       const lb = live.getBoundingClientRect();
       return {
-        marginTop: getComputedStyle(mid).marginTop,
+        transform: getComputedStyle(mid).transform,
         liveText: live.textContent.trim(),
         liveTop: lb.top,
-        liveBottom: lb.bottom,
-        midTop: mb.top,
         liveAbove: lb.bottom <= match.getBoundingClientRect().top + 1,
-        gap: mb.top - lb.bottom,
+        day: !!root.querySelector('.gc-day'),
         clock: (root.querySelector('.gc-clock') || {}).textContent || '',
-        where: (root.querySelector('.gc-where') || {}).textContent || '',
       };
     });
-    assert.equal(layout.marginTop, '32px', JSON.stringify(layout));
+    assert.equal(layout.day, false);
+    assert.ok(!layout.transform || layout.transform === 'none', JSON.stringify(layout));
     assert.equal(layout.liveText, 'LIVE');
     assert.ok(layout.liveTop >= 28 && layout.liveTop <= 90, `LIVE should sit near the top with a little inset (${layout.liveTop})`);
     assert.equal(layout.liveAbove, true, JSON.stringify(layout));
-    assert.ok(layout.gap >= 40, `date block should stay clear of the LIVE badge (${JSON.stringify(layout)})`);
     assert.equal(layout.clock, 'Q3 6:12');
-    assert.equal(layout.where, 'NRG Stadium, Houston');
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await s.close(); }

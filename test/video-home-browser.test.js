@@ -118,7 +118,7 @@ test('the menu is Home, Music, Video and Rooms; Video Home has tiles, genre pill
     assert.equal(backFont.chev, 42);
     assert.deepEqual(await page.$$eval('.sheet.hub.video [data-hub]', (b) => b.map((x) => [x.dataset.hub, x.querySelector('b').textContent])), [['movies', 'Movies'], ['tv', 'TV Shows'], ['sports', 'Sports'], ['livetv', 'Live TV']]);
     const tileFont = await page.$eval('.sheet.hub.video .hub-tile b', (e) => getComputedStyle(e).fontStyle);
-    assert.equal(tileFont, 'italic');
+    assert.equal(tileFont, 'normal');
     const marks = await page.$$eval('.sheet.hub.video .hub-mark', (els) => els.map((svg) => ({
       text: [...svg.querySelectorAll('text')].map((t) => t.textContent),
       shine: !!svg.querySelector('.hub-mark-shine, rect'),
@@ -128,7 +128,7 @@ test('the menu is Home, Music, Video and Rooms; Video Home has tiles, genre pill
     await page.waitForSelector('.sheet.hub.video .hub-pill');
     const pills = await page.$$eval('.sheet.hub.video .hub-pill', (b) => b.map((x) => x.textContent));
     assert.deepEqual(pills, ['Sci-Fi', 'Drama', 'Kids', 'Comedy']);
-    assert.equal(await page.$eval('.sheet.hub.video .hub-pill', (e) => getComputedStyle(e).fontStyle), 'italic');
+    assert.equal(await page.$eval('.sheet.hub.video .hub-pill', (e) => getComputedStyle(e).fontStyle), 'normal');
     await page.waitForFunction(() => document.querySelector('.hub-brand .hub-tt, .hub-brand .hub-logo'));
     await page.waitForSelector('.scrim.in .sheet.hub.video');
     await new Promise((r) => setTimeout(r, 200));

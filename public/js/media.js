@@ -639,10 +639,12 @@ function upgradeDetail(d, seq) {
     const acts = root.querySelector('.md-acts');
     if (acts) {
       const bits = [
-        d.inLibrary ? `<button type="button" class="md-pill pri" data-act="play">${I.play}<span>Play</span></button>` : '',
+        d.inLibrary ? `<button type="button" class="md-pill pri" data-act="play">${I.play}<span>${d.kind === 'movie' ? 'Play' : 'Watch'}</span></button>` : '',
+        d.kind === 'movie' && d.tmdb && !d.inLibrary ? wlPill(d) : '',
+        d.kind === 'show' && d.inLibrary && d.rk ? `<button type="button" class="md-pill" data-act="shuffle">${I.shuffle}<span>Shuffle</span></button>` : '',
+        d.kind === 'movie' && d.tmdb ? `<button type="button" class="md-pill" data-act="sources">${I.sources}<span>Sources</span></button>` : '',
         d.kind === 'show' && (d.seasons || []).length ? `<button type="button" class="md-pill" data-act="seasons">${I.seasons}<span>Seasons</span></button>` : '',
         d.trailer ? `<button type="button" class="md-pill" data-act="trailer">${I.trailer}<span>Trailer</span></button>` : '',
-        d.kind === 'movie' && !d.inLibrary ? `<button type="button" class="md-pill" data-act="sources">${I.sources}<span>Sources</span></button>` : '',
         (d.cast || []).length ? `<button type="button" class="md-pill" data-act="cast">${I.cast}<span>Cast</span></button>` : '',
         d.kind === 'movie' ? `<button type="button" class="md-pill" data-act="reviews">${I.reviews}<span>Reviews</span></button>` : '',
       ].join('');

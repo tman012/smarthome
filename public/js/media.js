@@ -565,9 +565,12 @@ export function openMedia(opts = {}) {
     const yearTxt = ((pc.querySelector('.md-ps') || {}).textContent || '').trim();
     const year = /^\d{4}$/.test(yearTxt) ? Number(yearTxt) : '';
     const known = kind === 'movie' || kind === 'show';
+    const tmdb = (!known && (kind === 'tmovie' || kind === 'tshow') && /^\d+$/.test(String(rk))) ? Number(rk) : undefined;
     return {
-      kind, rk, title: ((pc.querySelector('.md-pt') || {}).textContent || '').trim(), year, poster,
+      kind: kind === 'tmovie' ? 'movie' : kind === 'tshow' ? 'show' : kind,
+      rk, title: ((pc.querySelector('.md-pt') || {}).textContent || '').trim(), year, poster,
       backdrop: '', summary: '', inLibrary: known, seed: true,
+      ...(tmdb ? { tmdb } : {}),
     };
   }
   function showTitle(root, seq) {
@@ -656,7 +659,8 @@ function upgradeDetail(d, seq) {
   }
   function paintDetail(d, { fade = false, seq } = {}) {
     const rec = seq != null ? seq : S.dseq;
-    const same = xv.querySelector('[data-detail-rk]') && xv.querySelector('[data-detail-rk]').getAttribute('data-detail-rk') === String(d.rk);
+    const shown = xv.querySelector('[data-detail-rk]') && xv.querySelector('[data-detail-rk]').getAttribute('data-detail-rk');
+    const same = shown != null && (shown === String(d.rk) || (d.tmdb != null && shown === String(d.tmdb)));
     if (same && !d.seed) { upgradeDetail(d, rec); return; }
     xv.innerHTML = detailHtml(d);
     showLogo(xv, d.logo, rec, !d.seed);
@@ -681,7 +685,8 @@ function upgradeDetail(d, seq) {
       return;
     }
     if (seq !== S.dseq || S.closed) return;
-    if (!d || String(d.rk) !== String(rk)) return;
+    // In-library details use a Plex ratingKey; TMDb-only titles use rk '' and tmdb as the id from search.
+    if (!d || (String(d.rk) !== String(rk) && (d.tmdb == null || String(d.tmdb) !== String(rk)))) return;
     S.cur = d;
     paintDetail(d, { fade: !xv.classList.contains('in'), seq });
     if (ok(d.backdrop)) showArt(xv, d.backdrop, seq);

@@ -34,11 +34,15 @@ const movie = (rk, title, year, extra = {}) => ({
 async function plexServer(opts = {}) {
   const seen = [];
   const movies = opts.movies || Array.from({ length: 80 }, (_, i) => movie(1000 + i, `Film ${String(i).padStart(3, '0')}`, 2000 + (i % 20), { addedAt: 2000 - i, genres: i % 7 === 0 ? ['Drama'] : ['Comedy'] }));
-  movies[0].title = 'The Zebra'; movies[0].titleSort = 'Zebra';
+  if (!opts.movies) { movies[0].title = 'The Zebra'; movies[0].titleSort = 'Zebra'; }
+  const movies4k = opts.movies4k || movies.slice(0, 10);
+  const extraDirs = opts.extraDirs || [];
+  const extraAll = opts.extraAll || {};
   const sections = { MediaContainer: { Directory: [
     { key: '1', title: 'Movies', type: 'movie' },
     { key: '2', title: 'TV Shows', type: 'show' },
     { key: '3', title: '4K Movies', type: 'movie' },
+    ...extraDirs,
   ] } };
   const tv = [{ ratingKey: '30', title: 'A Show', year: 2020, type: 'show', thumb: '/library/metadata/30/thumb/5', art: '/library/metadata/30/art/5', addedAt: 9, titleSort: 'A Show', Genre: [{ tag: 'Drama' }], summary: 'A series', contentRating: 'TV-14', childCount: 2, Studio: [{ tag: 'HBO' }] }];
   const srv = http.createServer((req, res) => {
@@ -55,8 +59,16 @@ async function plexServer(opts = {}) {
     }
     const start = Number(u.searchParams.get('X-Plex-Container-Start') || req.headers['x-plex-container-start'] || 0);
     const size = Number(u.searchParams.get('X-Plex-Container-Size') || req.headers['x-plex-container-size'] || 50);
+    if (extraAll[u.pathname]) {
+      let list = extraAll[u.pathname].slice();
+      const g = u.searchParams.get('genre');
+      if (g) list = list.filter((m) => (m.Genre || []).some((x) => x.tag === g));
+      const slice = list.slice(start, start + size);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(mc(slice, { totalSize: list.length }))); return;
+    }
     if (u.pathname === '/library/sections/1/all' || u.pathname === '/library/sections/3/all') {
-      let list = u.pathname.includes('/3/') ? movies.slice(0, 10) : movies.slice();
+      let list = u.pathname.includes('/3/') ? movies4k.slice() : movies.slice();
       const g = u.searchParams.get('genre');
       if (g) list = list.filter((m) => (m.Genre || []).some((x) => x.tag === g));
       const slice = list.slice(start, start + size);
@@ -204,6 +216,123 @@ test('createLuma with Plex: library and images never reach Luma; play still woul
   }
 });
 
+
+
+
+test('Recently Released is originallyAvailableAt desc, capped at today, skips missing and future, across movie libraries', async () => {
+  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'plex-rr-'));
+  const movies = [
+    movie(92199, 'Tenzing', 2026, { originallyAvailableAt: '2026-10-16' }),
+    movie(78778, 'Americana', 2025, { originallyAvailableAt: '2025-08-22' }),
+    movie(1, 'Future Film', 2026, { originallyAvailableAt: '2026-12-01' }),
+    movie(2, 'No Date', 2026, { more: { originallyAvailableAt: '' } }),
+    movie(3, 'Carry-On', 2024, { originallyAvailableAt: '2024-12-13' }),
+  ];
+  const rr = [
+    movie(91691, 'The Cycle', 2026, { originallyAvailableAt: '2026-10-21' }),
+    movie(91212, 'Clean Hands', 2026, { originallyAvailableAt: '2026-10-16' }),
+    movie(91216, 'Tenzing', 2026, { originallyAvailableAt: '2026-10-16' }),
+  ];
+  const up = await plexServer({
+    movies,
+    movies4k: [],
+    extraDirs: [{ key: '9', title: 'Recently Released', type: 'movie' }],
+    extraAll: { '/library/sections/9/all': rr },
+  });
+  const plex = createPlexLib({ url: up.base, token: 'tok-test', cacheDir, log: { log() {}, warn() {} }, warm: false, today: '2026-11-25' });
+  try {
+    const home = await plex.home();
+    assert.deepEqual(home.released.map((x) => x.title), ['The Cycle', 'Tenzing', 'Clean Hands', 'Americana', 'Carry-On']);
+    assert.equal(home.released[1].rk, '92199', 'deduped Tenzing prefers the Movies library copy');
+    assert.ok(!home.released.some((x) => x.title === 'Future Film' || x.title === 'No Date'));
+    const found = await plex.search('Zebra');
+    assert.deepEqual(found.results, []);
+    const tenz = await plex.search('Tenzing');
+    assert.equal(tenz.results[0].title, 'Tenzing');
+    assert.equal(tenz.results[0].owned, true);
+    assert.equal(tenz.results[0].kind, 'movie');
+  } finally {
+    plex.close();
+    await up.close();
+    fs.rmSync(cacheDir, { recursive: true, force: true });
+  }
+});
+
+test('with Plex configured, in-library search stays on Plex; TMDb-only detail still comes from Luma metadata', async () => {
+  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'plex-search-'));
+  const up = await plexServer();
+  let libSearchHits = 0;
+  const lumaUp = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://x');
+    const p = u.pathname + u.search;
+    if (p.startsWith('/api/library/search')) {
+      libSearchHits += 1;
+      res.writeHead(500); res.end('{}'); return;
+    }
+    if (u.pathname === '/search') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        movies: [
+          { id: 88, title: 'Other Film', release_date: '2027-03-01', poster_path: '/other1234.jpg', relevance_rank: 2 },
+        ],
+        tv_shows: [],
+      }));
+      return;
+    }
+    if (u.pathname === '/api/movie/88') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        id: 88, title: 'Other Film', release_date: '2027-03-01', runtime: 101, overview: 'Soon',
+        backdrop_path: '/otherbd123.jpg', poster_path: '/other1234.jpg',
+        genres: [{ name: 'Drama' }],
+        release_dates: { results: [{ iso_3166_1: 'US', release_dates: [{ certification: 'PG-13' }] }] },
+      }));
+      return;
+    }
+    res.writeHead(404); res.end('{}');
+  });
+  await new Promise((r) => lumaUp.listen(0, '127.0.0.1', r));
+  const plex = createPlexLib({ url: up.base, token: 'tok-test', cacheDir, log: { log() {}, warn() {} }, warm: false });
+  const l = createLuma({ base: `http://127.0.0.1:${lumaUp.address().port}`, key: 'k3y', log: { log() {} }, plex });
+  const f = await front(l);
+  try {
+    const owned = await call(f.port, '/api/luma/search?q=Zebra');
+    assert.equal(owned.status, 200);
+    assert.equal(owned.json.results[0].title, 'The Zebra');
+    assert.equal(owned.json.results[0].owned, true);
+    assert.equal(owned.json.results[0].kind, 'movie');
+    assert.equal(libSearchHits, 0, 'in-library search must not call Luma /api/library/search');
+
+    const missing = await call(f.port, '/api/luma/search?q=Other%20Film');
+    assert.equal(missing.status, 200);
+    const row = missing.json.results.find((x) => x.title === 'Other Film');
+    assert.ok(row, 'TMDb-only title is still in search');
+    assert.equal(row.kind, 'tmovie');
+    assert.equal(row.rk, '88');
+    assert.ok(!row.owned);
+
+    const d = await call(f.port, '/api/luma/tmovie/88');
+    assert.equal(d.status, 200);
+    assert.equal(d.json.title, 'Other Film');
+    assert.equal(d.json.inLibrary, false);
+    assert.equal(d.json.tmdb, 88);
+    assert.equal(d.json.rk, '');
+    assert.equal(d.json.year, 2027);
+    assert.equal(d.json.runtime, 101);
+    assert.equal(d.json.rating, 'PG-13');
+    assert.deepEqual(d.json.genres, ['Drama']);
+    assert.equal(d.json.summary, 'Soon');
+    assert.equal(d.json.backdrop, '/api/luma/img/tmdb?path=%2Fotherbd123.jpg&size=w1280');
+    assert.equal(d.json.poster, '/api/luma/img/tmdb?path=%2Fother1234.jpg&size=w342');
+    assert.equal(libSearchHits, 0);
+  } finally {
+    await f.close();
+    plex.close();
+    await up.close();
+    await new Promise((r) => lumaUp.close(r));
+    fs.rmSync(cacheDir, { recursive: true, force: true });
+  }
+});
 
 const { logoOf, imgUrl } = require('../lib/plex-lib');
 test('logoOf reads clearLogo from the Image array when clearLogo is missing', () => {

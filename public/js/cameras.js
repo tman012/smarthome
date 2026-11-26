@@ -144,7 +144,8 @@ function covered(cam) {
   if (large) return large.cam !== cam;
   if (document.body.classList.contains('sheet-open') && !cam.el.closest('.sheet.cams')) return true;
   const npo = document.getElementById('npo');
-  return !!npo && !npo.hidden;
+  const mpo = document.getElementById('mpo');
+  return (!!npo && !npo.hidden) || (!!mpo && !mpo.hidden);
 }
 
 // The camera in the large view stays wanted while the Cameras popup (and so its tile) is gone.
@@ -297,12 +298,14 @@ export function initCameras() {
   } else for (const cam of cams.values()) cam.visible = true;
   document.addEventListener('visibilitychange', syncAll);
   new MutationObserver(syncAll).observe(document.body, { attributes: true, attributeFilter: ['class'] });
-  let npoWatched = false;
+  const npoWatched = new Set();
   const watchNpo = () => {
-    const npo = document.getElementById('npo');
-    if (!npo || npoWatched) return;
-    npoWatched = true;
-    new MutationObserver(syncAll).observe(npo, { attributes: true, attributeFilter: ['hidden'] });
+    for (const id of ['npo', 'mpo']) {
+      const npo = document.getElementById(id);
+      if (!npo || npoWatched.has(id)) continue;
+      npoWatched.add(id);
+      new MutationObserver(syncAll).observe(npo, { attributes: true, attributeFilter: ['hidden'] });
+    }
   };
   watchNpo();
   new MutationObserver(watchNpo).observe(document.body, { childList: true });

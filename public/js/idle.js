@@ -19,7 +19,8 @@ let liveFns = { isLive: () => false, show: async () => {}, open: () => false, hi
 const pinOpen = () => !!document.getElementById('dots');
 const npoOpen = () => {
   const n = document.getElementById('npo');
-  return !!n && !n.hidden;
+  const m = document.getElementById('mpo');
+  return (!!n && !n.hidden) || (!!m && !m.hidden);
 };
 const gloOpen = () => {
   if (typeof liveFns.open === 'function' && liveFns.open()) return true;
@@ -32,6 +33,19 @@ async function musicPlaying() {
   const { nowDevice } = await import('./playing.js');
   const dev = nowDevice(withOverlays());
   return !!dev && dev.state === 'playing';
+}
+
+// A movie playing on the owner's Plex server (the movie Now Playing screen).
+async function moviePlaying() {
+  const m = await load('moviepl');
+  return m.moviePlaying();
+}
+
+async function showMovie() {
+  if (sheetOpen()) closeSheet(true);
+  const m = await load('moviepl');
+  m.initMovieNow();
+  if (!m.movieNowOpen()) m.showMovieNow(false);
 }
 
 async function showMusic() {
@@ -61,6 +75,7 @@ async function idleFire() {
   try {
     if (liveGames && await Promise.resolve(liveFns.isLive && liveFns.isLive())) await liveFns.show();
     else if (music && await musicPlaying()) await showMusic();
+    else if (music && await moviePlaying()) await showMovie();
     else if (homeView() !== 'home' || sheetOpen() || npoOpen() || gloOpen()) goHome();
   } catch (err) { console.error(err); }
   last = performance.now();

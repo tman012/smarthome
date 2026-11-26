@@ -28,7 +28,8 @@ let cardPref = null;
 const pinOpen = () => !!document.getElementById('dots');
 const npoOpen = () => {
   const n = document.getElementById('npo');
-  return !!n && !n.hidden;
+  const m = document.getElementById('mpo');
+  return (!!n && !n.hidden) || (!!m && !m.hidden);
 };
 const gloOpen = () => {
   const n = document.getElementById('glo');

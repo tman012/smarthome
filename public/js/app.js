@@ -69,6 +69,7 @@ cameras();
 start();
 if (document.readyState === 'complete') prefetchPopups(); else window.addEventListener('load', () => prefetchPopups(), { once: true });
 initIdle();
+setTimeout(() => load('moviepl').then((m) => m.initMovieNow()).catch((err) => console.error(err)), 1200);
 
 const BUILD = document.documentElement.dataset.build || '';
 if ('serviceWorker' in navigator) navigator.serviceWorker.register(BUILD ? `/sw.js?b=${encodeURIComponent(BUILD)}` : '/sw.js').catch(() => {});

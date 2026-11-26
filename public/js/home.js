@@ -482,7 +482,7 @@ function onRoomControl(e) {
 }
 
 function onRoomOverlay(e) {
-  return !!(e.target.closest && e.target.closest('.scrim, .sheet, #npo, #glo, .mini, input, textarea, select, [data-close]'));
+  return !!(e.target.closest && e.target.closest('.scrim, .sheet, #npo, #mpo, #glo, .mini, input, textarea, select, [data-close]'));
 }
 
 function wireLeaveRoom() {

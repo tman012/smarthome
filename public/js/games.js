@@ -349,6 +349,7 @@ export function hideLiveGame({ home = false } = {}) {
 function openOverlay() {
   ensureOverlay();
   import('./nowplaying.js').then((m) => m.hideNowPlaying(true)).catch(() => {});
+  import('./moviepl.js').then((m) => m.hideMovieNow(true)).catch(() => {});
   overlay._fromSheets = sheetOpen();
   if (sheetOpen()) sleepSheets();
   overlay.hidden = false;

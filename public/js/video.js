@@ -226,6 +226,7 @@ export function openVideoHome() {
     <i class="hub-scr" aria-hidden="true"></i>
     <i class="hub-scr-side" aria-hidden="true"></i>
     ${backRow('Video Home')}
+    <button type="button" class="hub-now" data-hub-now hidden></button>
     <div class="hub-brand" data-hub-brand>${title && !logo ? `<b class="hub-tt">${esc(title)}</b>` : ''}</div>
     <div class="hub-tiles">${TILES.map(tileHtml).join('')}</div>
     <div class="hub-genres" data-hub-genres${genres.length ? '' : ' hidden'}>${pillsHtml(genres, lib)}</div>`;
@@ -235,6 +236,20 @@ export function openVideoHome() {
   const brand = el.querySelector('[data-hub-brand]');
   const bg = el.querySelector('[data-hub-bg]');
   const pills = el.querySelector('[data-hub-genres]');
+
+  // The movie playing on Plex: a pill that opens the movie Now Playing screen.
+  const nowBtn = el.querySelector('[data-hub-now]');
+  const paintNow = (n) => {
+    if (!n) { nowBtn.hidden = true; return; }
+    nowBtn.innerHTML = `<em class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></em><span>${esc(n.title)}</span>${n.room ? `<span>·</span><span>${esc(n.room)}</span>` : ''}`;
+    nowBtn.classList.toggle('live', n.state === 'playing');
+    nowBtn.hidden = false;
+  };
+  load('moviepl').then((m) => {
+    m.initMovieNow();
+    paintNow(m.movieNow());
+    const off = m.onMovieNow((n) => { if (!el.isConnected) off(); else paintNow(n); });
+  }).catch(() => {});
 
   const save = (p) => {
     const next = { ...(readVideoCache() || {}), ...p, at: Date.now() };
@@ -281,6 +296,10 @@ export function openVideoHome() {
   })();
 
   el.addEventListener('click', (e) => {
+    if (e.target.closest('[data-hub-now]')) {
+      load('moviepl').then((m) => { sheet.close(true); m.initMovieNow(); m.showMovieNow(); }).catch((err) => console.error(err));
+      return;
+    }
     const pill = e.target.closest('[data-genre]');
     if (pill) {
       const name = pill.dataset.genre;

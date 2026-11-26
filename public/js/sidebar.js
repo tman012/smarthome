@@ -80,7 +80,7 @@ export function openMenu() {
 
 const pinOpen = () => !!document.getElementById('dots');
 const gloOpen = () => { const n = document.getElementById('glo'); return !!n && !n.hidden; };
-const npoOpen = () => { const n = document.getElementById('npo'); return !!n && !n.hidden; };
+const npoOpen = () => { const n = document.getElementById('npo'); const m = document.getElementById('mpo'); return (!!n && !n.hidden) || (!!m && !m.hidden); };
 
 function toggleMenu() {
   if (document.querySelector('.sheet.menu')) { closeSheet(); return; }
@@ -91,8 +91,8 @@ function onHomeTap(e) {
   if (document.body.dataset.view !== 'home') return;
   if (justLeftRoom()) return;
   if (sheetOpen() || pinOpen() || gloOpen()) return;
-  if (npoOpen() && e.target.closest && e.target.closest('#npo')) return;
-  if (e.target.closest && e.target.closest('.scrim, .sheet, .tp, #homeBtn, #npo, #glo, input, textarea, select, [data-close]')) return;
+  if (npoOpen() && e.target.closest && e.target.closest('#npo, #mpo')) return;
+  if (e.target.closest && e.target.closest('.scrim, .sheet, .tp, #homeBtn, #npo, #mpo, #glo, input, textarea, select, [data-close]')) return;
   openMenu();
 }
 

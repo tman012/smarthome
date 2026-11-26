@@ -7,6 +7,7 @@ const loaders = {
   security: () => import('./security.js'),
   audio: () => import('./audio.js'),
   nowplaying: () => import('./nowplaying.js'),
+  moviepl: () => import('./moviepl.js'),
   livetv: () => import('./livetv.js'),
   media: () => import('./media.js'),
   video: () => import('./video.js'),

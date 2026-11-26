@@ -3,7 +3,7 @@
 import { subscribe, audioPost, audioPostResult, withOverlays, spotifySections, spotifySection, spotifySearch, spotifyDetail, spotifyWebStatus, spotifyConnect, spotifyNow, spotifySaved, spotifyEdit, spotifyAlbumOf } from './store.js';
 import { openSheet, svg, playPauseIcons, backRow, bindBack, setBackLabel } from './sheet.js';
 import * as C from './controls.js';
-import { mountVolume } from './lists.js';
+import { mountStepper, stepperHtml } from './volstep.js';
 import { AUDIO_ROOMS, AUDIO_DENON, AUDIO_SPOTIFY, AUDIO_EVERYWHERE_ENTITIES } from './layout.js';
 import { liveRooms, audioPlaying } from './summary.js';
 import { mountArt } from './art.js';
@@ -61,7 +61,7 @@ const HTML = `
         <button type="button" class="nb" data-np-next hidden aria-label="Next">${svg('next', 26)}</button>
         <button type="button" class="nb sm" data-np-repeat data-r="off" hidden aria-label="Repeat" aria-pressed="false">${svg('repeat', 22)}<i class="rp1">1</i></button>
       </div>
-      <div class="mn-vol" data-np-vol hidden>${ai('down', 20)}<div class="hs" data-vol role="slider" tabindex="0" aria-label="Volume" aria-valuemin="0" aria-valuemax="100"><div class="hf"></div></div>${ai('up', 20)}</div>
+      <div class="mn-vol" data-np-vol hidden>${stepperHtml()}</div>
     </div>
   </div>
   <div class="au-main">
@@ -219,7 +219,7 @@ export function openAudio(opts = {}) {
   // The device the mini player follows: the same one Now Playing does (see nowDevice).
   const cardDevice = (e) => nowDevice(e);
 
-  // The speakers the volume slider moves: every Echo that is playing, else the one Echo the mini player follows.
+  // The speakers the volume stepper could move: every Echo that is playing, else the one Echo the mini player follows. Only a single one gets a stepper.
   function volTargets(e, v) {
     const can = (id) => e[id] && e[id].attrs.caps && e[id].attrs.caps.volume;
     const on = liveRooms(e).filter((r) => e[r.entity].state === 'playing' && can(r.entity)).map((r) => r.entity);
@@ -231,7 +231,7 @@ export function openAudio(opts = {}) {
     return hit ? [hit.entity] : [];
   }
   let volIds = [];
-  const vol = mountVolume(volBox, () => volIds[0] || null, (id, level) => { for (const t of volIds) C.setAudioVolume(t, level); });
+  const vol = mountStepper(volBox, () => volIds[0] || null);
 
   function paintCard(e) {
     const showStart = !!starting && !starting.move;
@@ -290,10 +290,10 @@ export function openAudio(opts = {}) {
     setHidden(progEl, !prog.set(v));
     const echos = volTargets(e, v);
     const route = volumeRoute(e, echos);
-    volIds = route.ids;
-    setHidden(volBox, echos.length === 0);
+    volIds = echos.length === 1 ? route.ids : [];
+    setHidden(volBox, echos.length !== 1);
     vol.disable(route.disabled);
-    if (volIds.length) vol.paint(Math.round((volIds.reduce((s, id) => s + Number(e[id].attrs.volume_level || 0), 0) / volIds.length) * 100));
+    vol.paint();
     const playing = audioPlaying(e);
     if (pending === 'stop' && !playing) clearPending();
     const stopOff = !!pending || !!starting;
@@ -806,7 +806,7 @@ export function openAudio(opts = {}) {
     const e = ents();
     picker = openPlayTo(sheet, {
       center: true, list: items(e), sel: activeRoom(e, cardDev), current: () => activeRoom(ents(), cardDev), busy: () => !!starting, play: (room) => startItem('current', room), onClose: () => { picker = null; },
-      volume: { info: (key) => rowVolume(ents(), key), set: (ids, level) => { for (const id of ids) C.setAudioVolume(id, level); } },
+      volume: { info: (key) => rowVolume(ents(), key), set: (ids, level) => { for (const id of ids) C.setAudioStep(id, level); } },
       foot: stopBtn,
     });
   }

@@ -497,11 +497,10 @@ test('night mode: the overlay uses the night palette', { skip }, async () => {
 });
 
 const rowBar = (k) => `.po-row[data-pt-row="${k}"] [data-vol]`;
-const rowNow = (page, k) => page.$eval(rowBar(k), (e) => e.getAttribute('aria-valuenow'));
-async function rowSlide(page, k, f) {
-  const r = await page.$eval(rowBar(k), (e) => e.getBoundingClientRect().toJSON());
-  await page.mouse.click(r.x + r.width * f, r.y + r.height / 2);
-  await sleep(600);
+const rowNow = (page, k) => page.$eval(`${rowBar(k)} .vs-n`, (e) => e.textContent);
+async function rowStep(page, k, dir, n = 1) {
+  for (let i = 0; i < n; i++) await page.click(`${rowBar(k)} [data-vs="${dir}"]`);
+  await sleep(900);
 }
 const DENON = 'media_player.denon_avr_s760h';
 const secs = (t) => { const [m, x] = t.split(' / ')[0].split(':').map(Number); return m * 60 + x; };
@@ -630,7 +629,7 @@ test('shuffle and repeat show their state and go to the playing device: shuffle 
 });
 
 const ROW_KEYS = ['everywhere', 'living_room', 'kitchen', 'office', 'basement', 'family_room'];
-test('the room picker: every room row has its own volume slider; Family Room drives the Denon; Everywhere moves the Echos that play; groups have none; a slider never picks the room', { skip }, async () => {
+test('the room picker: every room has its own volume steps (Alexa 0 to 10, Family Room in dB); Everywhere and groups have none; a step never picks the room', { skip }, async () => {
   const s = await stack('playing', { devices: ['Living Room Echo', 'Family room Echo Dot', 'Everywhere', 'Denon AVR-S760H', 'Upstairs group'] });
   try {
     s.mock.setState(LIVING, { state: 'playing', attributes: { media_title: 'Midnight City', media_artist: 'M83', volume_level: 0.3 } });
@@ -645,43 +644,42 @@ test('the room picker: every room row has its own volume slider; Family Room dri
     assert.deepEqual(keys.filter((k) => !k.startsWith('group:')), ROW_KEYS);
     const groups = keys.filter((k) => k.startsWith('group:'));
     assert.equal(groups.length, 1);
-    for (const k of ROW_KEYS) {
-      const vis = await page.$eval(`.po-row[data-pt-row="${k}"] [data-vol]`, (e) => !e.hidden && e.getBoundingClientRect().width > 80 && e.getBoundingClientRect().height >= 24);
-      assert.equal(vis, true, `${k} has a slider`);
+    for (const k of ROW_KEYS.filter((x) => x !== 'everywhere')) {
+      const vis = await page.$eval(`.po-row[data-pt-row="${k}"] [data-vol]`, (e) => !e.hidden && e.getBoundingClientRect().width > 120 && e.getBoundingClientRect().height >= 40);
+      assert.equal(vis, true, `${k} has a stepper`);
     }
-    assert.equal(await page.$eval(`.po-row[data-pt-row="${groups[0].replace(/"/g, '\\"')}"] [data-vol]`, (e) => e.hidden), true, 'a group has no slider');
-    assert.equal(await page.$('.pt [data-vol]:not([hidden]) >> nth=6'), null, 'six sliders for the six rooms');
-    assert.equal(await rowNow(page, 'living_room'), '30');
-    assert.equal(await rowNow(page, 'kitchen'), '50');
-    assert.equal(await rowNow(page, 'everywhere'), '40', 'Everywhere shows the average of the Echos that play');
-    assert.equal(await rowNow(page, 'family_room'), '36', 'Family Room shows the Denon');
+    assert.equal(await page.$eval(`.po-row[data-pt-row="everywhere"] [data-vol]`, (e) => e.hidden), true, 'Everywhere has no volume');
+    assert.equal(await page.$eval(`.po-row[data-pt-row="${groups[0].replace(/"/g, '\\"')}"] [data-vol]`, (e) => e.hidden), true, 'a group has no volume');
+    assert.equal(await page.$('.pt [data-vol]:not([hidden]) >> nth=5'), null, 'five steppers for the five rooms');
+    assert.equal(await page.$('.pt .hs'), null, 'no slider');
+    assert.equal(await rowNow(page, 'living_room'), '3');
+    assert.equal(await rowNow(page, 'kitchen'), '5');
+    assert.equal(await rowNow(page, 'family_room'), '-44 dB', 'Family Room shows the Denon in dB');
 
     posts.length = 0; s.mock.calls.length = 0;
     const on0 = await page.$$eval('.po.on', (l) => l.map((e) => e.dataset.ptRoom));
-    await rowSlide(page, 'kitchen', 0.8);
+    await rowStep(page, 'kitchen', 1, 3);
     assert.deepEqual([...new Set(posts.map((x) => `${x.action}:${x.entity}`))], [`volume:${KITCHEN}`]);
-    assert.ok(Math.abs(s.mock.states.get(KITCHEN).attributes.volume_level - 0.8) < 0.05);
+    assert.ok(Math.abs(s.mock.states.get(KITCHEN).attributes.volume_level - 0.8) < 1e-9);
+    assert.equal(await rowNow(page, 'kitchen'), '8');
     assert.equal(s.mock.states.get(LIVING).attributes.volume_level, 0.3, 'only that room moved');
     assert.ok(await page.$('.pt'), 'the picker stays open');
     assert.deepEqual(await page.$$eval('.po.on', (l) => l.map((e) => e.dataset.ptRoom)), on0, 'the selection did not change');
-    assert.equal(posts.some((x) => x.action === 'spotify_play'), false, 'moving a slider never picks the room');
+    assert.equal(posts.some((x) => x.action === 'spotify_play'), false, 'a step never picks the room');
 
     posts.length = 0;
-    await rowSlide(page, 'everywhere', 0.6);
-    assert.deepEqual([...new Set(posts.filter((x) => x.action === 'volume').map((x) => x.entity))].sort(), [LIVING, KITCHEN].sort());
-    assert.ok([LIVING, KITCHEN].every((id) => Math.abs(s.mock.states.get(id).attributes.volume_level - 0.6) < 0.05));
-    assert.equal(s.mock.states.get(DENON).attributes.volume_level, 0.36, 'the Denon is not touched by Everywhere');
-
-    posts.length = 0;
-    await rowSlide(page, 'family_room', 0.2);
+    await rowStep(page, 'family_room', -1, 2);
     assert.deepEqual([...new Set(posts.filter((x) => x.action === 'volume').map((x) => x.entity))], [DENON]);
+    assert.ok(Math.abs(s.mock.states.get(DENON).attributes.volume_level - 0.34) < 1e-9, '-46 dB');
+    assert.equal(await rowNow(page, 'family_room'), '-46 dB');
     assert.equal(s.mock.states.get(DENON).state, 'on');
 
     s.mock.setState(DENON, { state: 'off' });
     await page.waitForFunction(() => document.querySelector('.po-row[data-pt-row="family_room"] [data-vol]').getAttribute('aria-disabled') === 'true');
     posts.length = 0;
-    await rowSlide(page, 'family_room', 0.9);
-    assert.deepEqual(posts, [], 'a Denon that is off is never turned on from the picker');
+    await page.click('.po-row[data-pt-row="family_room"] [data-vs="1"]', { force: true }).catch(() => {});
+    await sleep(700);
+    assert.deepEqual(posts.filter((x) => x.action === 'volume'), [], 'a Denon that is off is never turned on from the picker');
     assert.equal(s.mock.states.get(DENON).state, 'off');
     assert.notEqual(await page.$eval('.po-row[data-pt-row="kitchen"] [data-vol]', (e) => e.getAttribute('aria-disabled')), 'true', 'the other rows stay usable');
 

@@ -1,6 +1,6 @@
 // The Now Playing overlay. It is built once and patched in place from the entities: the album art with the title, artist and
 // Spotify mark beside it, a progress bar with the elapsed and total time, one row of transport buttons (shuffle, previous, play
-// and pause, next, repeat) and the room pill. Volume lives in the room picker. While music plays it is up: it comes on when
+// and pause, next, repeat) and the room pill. Volume lives in the room picker, as a step count. While music plays it is up: it comes on when
 // playback starts, goes down on a tap outside, a swipe down, the close control or Escape, and comes back after 60 seconds
 // with no input while music is still playing (the page-wide idle clock in idle.js). A start never raises it over a popup or
 // sheet; after a minute idle it does, closing whatever was open. Nothing sits on Home when music is paused or stopped: it
@@ -309,7 +309,7 @@ export function initNowPlaying() {
     picker = openPlayTo(host, {
       foot: stop,
       center: true, list: roomList(e), sel: activeRoom(e, dev), current: () => activeRoom(withOverlays(), dev), busy: () => false, play: moveTo, onClose: () => { picker = null; host = null; },
-      volume: { info: (key) => rowVolume(withOverlays(), key), set: (ids, level) => { for (const id of ids) C.setAudioVolume(id, level); } },
+      volume: { info: (key) => rowVolume(withOverlays(), key), set: (ids, level) => { for (const id of ids) C.setAudioStep(id, level); } },
     });
   }
 

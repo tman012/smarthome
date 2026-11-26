@@ -103,22 +103,25 @@ test('Family Room alone: the mini player slider reads the Denon and sets it thro
   } finally { await s.close(); }
 });
 
-test('Family Room in the room picker of the full-screen Now Playing: the row slider drives the Denon, and a Denon level changed elsewhere moves it', { skip }, async () => {
+test('Family Room in the room picker of the full-screen Now Playing: the row steps the Denon in dB, and a Denon level changed elsewhere moves the number', { skip }, async () => {
   const s = await stack();
   try {
     s.mock.setState(DOT, PLAYING());
     const { ctx, page, posts } = await open(s);
     await overlayUp(page);
-    assert.equal(await page.$('[data-npo-vol]'), null, 'no volume slider on the full-screen view');
+    assert.equal(await page.$('[data-npo-vol]'), null, 'no volume control on the full-screen view');
     await openPicker(page);
-    await page.waitForFunction((k) => document.querySelector(`.po-row[data-pt-row="${k}"] [data-vol]`).getAttribute('aria-valuenow') === '36', 'family_room');
+    const nowTxt = (k) => `document.querySelector('.po-row[data-pt-row="${k}"] .vs-n').textContent`;
+    await page.waitForFunction(() => document.querySelector('.po-row[data-pt-row="family_room"] .vs-n').textContent === '-44 dB');
     s.mock.setState(DENON, { attributes: { volume_level: 0.5 } });
-    await page.waitForFunction((k) => document.querySelector(`.po-row[data-pt-row="${k}"] [data-vol]`).getAttribute('aria-valuenow') === '50', 'family_room');
+    await page.waitForFunction(() => document.querySelector('.po-row[data-pt-row="family_room"] .vs-n').textContent === '-30 dB');
     s.mock.calls.length = 0;
-    await slideRow(page, 'family_room', 0.25);
+    await page.click('.po-row[data-pt-row="family_room"] [data-vs="-1"]');
+    await sleep(900);
     assert.deepEqual([...new Set(posts.filter((x) => x.action === 'volume').map((x) => x.entity))], [DENON]);
     assert.deepEqual([...new Set(volCalls(s).map((c) => c[0]))], [DENON]);
-    assert.ok(Math.abs(s.mock.states.get(DENON).attributes.volume_level - 0.25) < 0.05);
+    assert.ok(Math.abs(s.mock.states.get(DENON).attributes.volume_level - 0.49) < 1e-9);
+    assert.equal(await page.evaluate(`${nowTxt('family_room')}`), '-31 dB');
     await ctx.close();
   } finally { await s.close(); }
 });

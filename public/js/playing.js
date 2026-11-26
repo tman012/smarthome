@@ -84,19 +84,13 @@ export function volumeRoute(e, ids) {
   return { ids: usable ? [AUDIO_DENON] : [], disabled: !usable };
 }
 
-// The volume slider on a room's row in the picker. A room moves its own Echo, the Family Room moves the Denon (disabled while the
-// Denon is off or unavailable), Everywhere moves every Echo that is playing (every live Echo when none is), and a group has none.
+// The volume stepper on a room's row in the picker. A room moves its own Echo (0 to 10), the Family Room moves the Denon in dB
+// (disabled while the Denon is off or unavailable), and Everywhere and groups have no volume control at all.
 // -> { ids, disabled, hidden, level } with level 0-100 or null.
 export function rowVolume(e, key) {
   const can = (id) => !!e[id] && !!e[id].attrs.caps && !!e[id].attrs.caps.volume;
   const avg = (ids) => (ids.length ? Math.round((ids.reduce((n, id) => n + Number(e[id].attrs.volume_level || 0), 0) / ids.length) * 100) : null);
   const gone = { ids: [], disabled: true, hidden: true, level: null };
-  if (key === AUDIO_EVERYWHERE) {
-    const live = liveRooms(e).filter((r) => can(r.entity));
-    const on = live.filter((r) => e[r.entity].state === 'playing');
-    const route = volumeRoute(e, (on.length ? on : live).map((r) => r.entity));
-    return route.ids.length ? { ids: route.ids, disabled: false, hidden: false, level: avg(route.ids) } : gone;
-  }
   const room = AUDIO_ROOMS.find((r) => r.id === key);
   if (!room || !e[room.entity]) return gone;
   if (!room.receiver && !can(room.entity)) return gone;

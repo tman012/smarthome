@@ -3,6 +3,7 @@ import { clamp } from './util.js';
 import { TIMING, pctOf, snapPct } from './levels.js';
 
 export { TIMING, pctOf, snapPct };
+export const STEP_SEND_MS = 300;
 
 export const COLOR_SWATCHES = [[0, 100], [35, 100], [125, 70], [215, 90], [285, 75]];
 
@@ -158,6 +159,11 @@ export const setVolume = (id, level) => call(id, 'media_player', 'volume_set', {
 export const setAudioVolume = (id, level) => {
   const v = clamp(level, 0, 1);
   return call(id, 'media_player', 'volume_set', { level: Math.round(v * 100) / 100 }, { attrs: { volume_level: v } }, { mode: 'throttle', delay: TIMING.brightnessThrottleMs, send: (d) => audioPost({ action: 'volume', entity: id, level: d.level }) });
+};
+// One volume step: the number moves at once, and a burst of taps sends only the last value, a moment after the last tap.
+export const setAudioStep = (id, level) => {
+  const v = clamp(level, 0, 1);
+  return call(id, 'media_player', 'volume_set', { level: Math.round(v * 1000) / 1000 }, { attrs: { volume_level: v } }, { mode: 'debounce', delay: STEP_SEND_MS, send: (d) => audioPost({ action: 'volume', entity: id, level: d.level }) });
 };
 // Shuffle and repeat show their new value at once; the server sends them to the one entity the Now Playing view follows.
 export const setShuffle = (id, on) => call(id, 'media_player', 'shuffle_set', { shuffle: !!on }, { attrs: { shuffle: !!on } }, { send: (d) => audioPost({ action: 'shuffle', entity: id, shuffle: d.shuffle }) });

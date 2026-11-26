@@ -314,13 +314,6 @@ html.standalone .page { height: var(--full-h, 100%); }
 .pt.vol .pt-card { width: min(470px, calc(100% - 28px)); }
 .po-row { display: flex; align-items: center; gap: 10px; }
 .po-row .po { flex: 1; width: auto; min-width: 0; }
-/* Picker volume: a thin line with a round ball, no shaded fill. The ball overhangs the line by half its width at each end. */
-.hs.po-vol, html[data-mode="night"] .hs.po-vol { flex: 0 0 calc(38% - 24px); height: 44px; margin: 0 12px; border-radius: 0; overflow: visible; background: none; }
-.hs.po-vol::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 3px; margin-top: -1.5px; border-radius: 2px; background: rgba(255, 255, 255, 0.4); }
-.hs.po-vol .hf, html[data-mode="night"] .hs.po-vol .hf { position: relative; overflow: visible; background: none; }
-.hs.po-vol .hf::after { content: ''; position: absolute; right: -12px; top: 50%; width: 24px; height: 24px; margin-top: -12px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4); }
-.hs.po-vol:focus-visible .hf::after { outline: 2px solid rgba(255, 255, 255, 0.85); outline-offset: 2px; }
-.po-vol[hidden] { display: none; }
 .pt.center .po.on { box-shadow: inset 0 0 0 2.5px #FF9F0A; }
 .pt.center .po:disabled:not(.on) { opacity: 0.4; }
 .pt-card { position: absolute; width: 300px; padding: 10px; border-radius: 26px; background: rgb(62, 50, 40); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16), 0 6px 18px rgba(0, 0, 0, 0.45); outline: none; transform: translateY(-4px) scale(0.97); transform-origin: top right; transition: transform 0.1s ease-out; }
@@ -385,11 +378,6 @@ html.standalone .page { height: var(--full-h, 100%); }
 .mn-mid { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; margin: 0 10px 0 16px; }
 .mn-vol { display: flex; align-items: center; gap: 12px; width: 100%; min-width: 0; color: rgba(255, 255, 255, 0.8); }
 .au-mini .mn-vol[hidden] { display: flex; visibility: hidden; }
-.mn-vol svg { flex: none; }
-.mn-vol .hs { position: relative; flex: 1; height: 44px; border-radius: 0; overflow: visible; background: none; }
-.mn-vol .hs::before { content: ''; position: absolute; left: 0; right: 0; top: 18px; height: 8px; border-radius: 99px; background: rgba(255, 255, 255, 0.18); }
-.hs.dis { opacity: 0.35; pointer-events: none; }
-.mn-vol .hf { position: absolute; left: 0; top: 18px; height: 8px; border-radius: 99px; background: rgba(255, 255, 255, 0.92); }
 .au-mini .chip.stop { gap: 8px; padding: 0 18px 0 14px; }
 .scrim.kb, .scrim.kb:has(> .sheet.audio) { padding-top: calc(8px + var(--vv-top, 0px)); padding-bottom: calc(8px + var(--kb, 0px)); }
 .scrim.kb .sheet.audio { height: 100%; }
@@ -541,7 +529,6 @@ html[data-mode="night"] .npo-room { background: rgba(255, 255, 255, 0.1); }
 html[data-mode="night"] .np-al, html[data-mode="night"] .lm { color: rgba(255, 255, 255, 0.6); }
 html[data-mode="night"] .pill-btn, html[data-mode="night"] .pp { color: rgba(255, 255, 255, 0.86); background: rgba(255, 255, 255, 0.11); }
 html[data-mode="night"] .hs { background: rgba(255, 255, 255, 0.12); }
-html[data-mode="night"] .mn-vol .hs { background: none; }
 html[data-mode="night"] .hf { background: rgba(214, 205, 192, 0.8); }
 html[data-mode="night"] .ball { box-shadow: inset 0 0 0 17px rgba(0, 0, 0, 0.22), 0 1px 3px rgba(0, 0, 0, 0.28); }
 html[data-mode="night"] .ball.on { box-shadow: inset 0 0 0 17px rgba(0, 0, 0, 0.22), 0 0 0 3px rgba(236, 232, 224, 0.6); }
@@ -1648,10 +1635,6 @@ html[data-mode="night"] .md-lay .tv-card { background: rgb(36, 29, 22); }
 [data-np-repeat][data-r="one"] .i-rep, [data-np-repeat]:not([data-r="one"]) .i-rep1 { display: none; }
 .sheet.audio .mn-vol { flex: none; width: 100%; gap: 14px; margin-top: 22px; color: rgba(255,255,255,.4); }
 .sheet.audio .mn-vol[hidden] { display: none; }
-.sheet.audio .mn-vol .hs, html[data-mode="night"] .sheet.audio .mn-vol .hs { height: 38px; background: none; }
-.sheet.audio .mn-vol .hs::before { top: 17px; height: 3px; background: rgba(255,255,255,.2); }
-.sheet.audio .mn-vol .hf, html[data-mode="night"] .sheet.audio .mn-vol .hf { top: 17px; height: 3px; background: rgba(255,255,255,.7); }
-.sheet.audio .mn-vol .hf::after { content: ''; position: absolute; right: -5px; top: -3.5px; width: 10px; height: 10px; border-radius: 50%; background: #eee; }
 .sheet.audio .au-np.wait .mn-t { animation: au-pulse 1s ease-in-out infinite; }
 .sheet.audio .au-np.bad .mn-t { color: #ffb4ac; }
 .sheet.audio.np-idle { grid-template-columns: minmax(0,1fr); }
@@ -1730,8 +1713,6 @@ html[data-mode="night"] .md-lay .tv-card { background: rgb(36, 29, 22); }
 /* Full-screen Now Playing shares the Music panel's display type and artwork treatment. */
 .npo-art { border-radius: 16px; box-shadow: 0 14px 24px rgba(0,0,0,.45); }
 .npo-t { font-family: 'Amazon Ember Display', 'Amazon Ember', sans-serif; font-weight: 300; letter-spacing: -.8px; }
-.sheet.audio .hs.po-vol .hf::after { right: -9px; width: 18px; height: 18px; margin-top: -9px; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
-.sheet.audio .hs.po-vol::before { height: 3px; background: rgba(255,255,255,.22); }
 /* Compact player: a slim floating bar under the browse area, tinted softly from the artwork. */
 .sheet.audio, html[data-mode="night"] .sheet.audio { display: flex; flex-direction: column; }
 .sheet.audio .au-main { flex: 1; min-height: 0; }
@@ -1751,8 +1732,6 @@ html[data-mode="night"] .md-lay .tv-card { background: rgb(36, 29, 22); }
 .sheet.audio .mn-ctl .tb.lead, html[data-mode="night"] .sheet.audio .mn-ctl .tb.lead { width: 56px; height: 56px; margin: 0 2px; }
 .sheet.audio .mn-room, html[data-mode="night"] .sheet.audio .mn-room { grid-column: 4; grid-row: 1; height: 44px; margin: 0; padding: 0 14px; font-size: 14px; background: rgba(255,255,255,.09); }
 .sheet.audio .mn-vol { grid-column: 5; grid-row: 1; width: auto; margin: 0; gap: 10px; }
-.sheet.audio .mn-vol .hs, html[data-mode="night"] .sheet.audio .mn-vol .hs { height: 44px; }
-.sheet.audio .mn-vol .hs::before, .sheet.audio .mn-vol .hf, html[data-mode="night"] .sheet.audio .mn-vol .hf { top: 20.5px; }
 .sheet.audio .np-prog { position: absolute; left: 96px; right: 22px; bottom: 3px; width: auto; margin: 0; padding: 0; }
 .sheet.audio .np-prog .pg-bar { height: 14px; }
 .sheet.audio .np-prog .pg-rail { top: 6px; height: 2px; background: rgba(255,255,255,.14); }
@@ -2181,3 +2160,15 @@ html[data-mode="night"] .scrim.page .sheet.audio .au-main {
 .sheet.hub.video .hub-now .eq { color: #FFD08A; opacity: 0.5; }
 .sheet.hub.video .hub-now.live .eq { opacity: 1; }
 .sheet.hub.video .hub-now:active, .sheet.hub.video .hub-now[data-pr] { transform: translateX(-50%) scale(0.97); }
+/* Volume steppers (v2.9.79): minus, the number, plus. The Denon shows dB; an Alexa device shows 0 to 10. */
+.vs { display: flex; align-items: center; justify-content: center; flex: none; gap: 4px; color: #fff; }
+.vs[hidden] { display: none; }
+.vs-b { flex: none; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; font: inherit; color: #fff; background: rgba(255, 255, 255, 0.14); cursor: pointer; transition: transform 0.12s ease; }
+.vs-b:active:not(:disabled), .vs-b[data-pr]:not(:disabled) { transform: scale(0.92); }
+.vs-b:disabled { opacity: 0.3; cursor: default; }
+.vs-b:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.85); outline-offset: 2px; }
+.vs-n { min-width: 84px; text-align: center; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; letter-spacing: 0; }
+.vs.dis { pointer-events: none; opacity: 0.5; }
+.po-row .vs.po-vol { margin: 0 2px 0 0; }
+.mn-vol .vs { margin: 0 auto; }
+.po-vol[hidden] { display: none; }

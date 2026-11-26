@@ -216,14 +216,14 @@ test('Now Playing: the same pill and picker on the overlay; a selection goes thr
     const inside = await page.evaluate(() => { const c = document.querySelector('[data-pt] .pt-card').getBoundingClientRect(); return c.left >= 0 && c.right <= innerWidth && c.top >= 0 && c.bottom <= innerHeight; });
     assert.ok(inside, 'the picker fits the phone');
     const sl = await page.evaluate(() => {
-      const v = document.querySelector('[data-pt] .po-vol'); const g = (e, p, ps) => getComputedStyle(e, ps)[p];
-      const hf = v.querySelector('.hf');
-      return { bg: g(v, 'backgroundColor'), fill: g(hf, 'backgroundColor'), line: g(v, 'height', '::before'), ball: g(hf, 'width', '::after'), round: g(hf, 'borderRadius', '::after'), ballBg: g(hf, 'backgroundColor', '::after') };
+      const v = document.querySelector('[data-pt] .po-row[data-pt-row="family_room"] .po-vol'); const g = (e, p) => getComputedStyle(e)[p];
+      const bs = [...v.querySelectorAll('.vs-b')].map((b) => b.getBoundingClientRect()); const n = v.querySelector('.vs-n');
+      const c = document.querySelector('[data-pt] .pt-card').getBoundingClientRect(); const r = v.getBoundingClientRect();
+      return { bg: g(v, 'backgroundColor'), btns: bs.length, w: bs.map((x) => Math.round(x.width)), h: bs.map((x) => Math.round(x.height)), font: g(n, 'fontStyle'), text: n.textContent, inside: r.left >= c.left && r.right <= c.right, slider: !!v.querySelector('.hf') };
     });
     assert.equal(sl.bg, 'rgba(0, 0, 0, 0)', 'no shaded track');
-    assert.equal(sl.fill, 'rgba(0, 0, 0, 0)', 'no shaded fill');
-    assert.equal(sl.line, '3px', 'a thin line');
-    assert.equal(sl.ball, '24px'); assert.equal(sl.round, '50%'); assert.equal(sl.ballBg, 'rgb(255, 255, 255)');
+    assert.equal(sl.btns, 2); assert.deepEqual(sl.w, [48, 48]); assert.deepEqual(sl.h, [48, 48]);
+    assert.equal(sl.font, 'normal'); assert.match(sl.text, /^-?\d+(\.5)? dB$/); assert.equal(sl.inside, true); assert.equal(sl.slider, false, 'no slider');
     await shot(page, 'picker-390x844');
     await page.click('[data-pt]', { position: { x: 60, y: 60 } });
     await page.waitForFunction(() => !document.querySelector('[data-pt]'));

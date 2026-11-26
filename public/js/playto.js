@@ -3,7 +3,7 @@
 // explicit action that starts playback there. Closes on a tap outside, on Escape, and once playback has been started.
 import { esc } from './util.js';
 import { ai, roomIcon } from './aicons.js';
-import { mountVolume } from './lists.js';
+import { mountStepper, stepperHtml } from './volstep.js';
 
 const FAILED_MS = 3500;
 const GAP = 8;
@@ -48,12 +48,12 @@ export function openPlayTo(sheet, opts) {
     if (list.dataset.keys !== keys) {
       list.dataset.keys = keys;
       sliders.clear();
-      list.innerHTML = rooms.map(([k, label]) => `${opts.volume ? `<div class="po-row" data-pt-row="${esc(k)}">` : ''}<button type="button" class="po" role="radio" data-pt-room="${esc(k)}" aria-checked="false"><span class="ic">${roomIcon(k, 20)}</span><span class="pn">${esc(label)}</span><span class="st"></span><span class="ck">${ai('check', 22)}</span></button>${opts.volume ? '<div class="hs po-vol" data-vol role="slider" tabindex="0" aria-label="Volume" aria-valuemin="0" aria-valuemax="100"><div class="hf"></div></div></div>' : ''}`).join('');
+      list.innerHTML = rooms.map(([k, label]) => `${opts.volume ? `<div class="po-row" data-pt-row="${esc(k)}">` : ''}<button type="button" class="po" role="radio" data-pt-room="${esc(k)}" aria-checked="false"><span class="ic">${roomIcon(k, 20)}</span><span class="pn">${esc(label)}</span><span class="st"></span><span class="ck">${ai('check', 22)}</span></button>${opts.volume ? `${stepperHtml('po-vol')}</div>` : ''}`).join('');
       if (opts.volume) {
         for (const row of list.querySelectorAll('.po-row')) {
           const key = row.dataset.ptRow;
           const ids = () => { const i = opts.volume.info(key); return i ? i.ids : []; };
-          sliders.set(key, { row, ctl: mountVolume(row, () => ids()[0] || null, (_id, level) => opts.volume.set(ids(), level)) });
+          sliders.set(key, { row, ctl: mountStepper(row, () => ids()[0] || null, (id, level) => opts.volume.set([id], level)) });
         }
       }
       place();
@@ -82,7 +82,7 @@ export function openPlayTo(sheet, opts) {
       if (bar.hidden !== none) bar.hidden = none;
       if (none) continue;
       ctl.disable(info.disabled);
-      if (!info.disabled || info.level !== null) ctl.paint(info.level === null ? 0 : info.level);
+      ctl.paint();
     }
   }
 

@@ -475,6 +475,15 @@ test('/api/audio: unavailable room 409, volume and transport reach the listed Ec
     assert.equal((await post({ action: 'volume', entity: DENON, level: 0.4 })).status, 200);
     assert.deepEqual(s.mock.calls.at(-1), { domain: 'media_player', service: 'volume_set', data: { entity_id: DENON, volume_level: 0.4 } });
     assert.equal(s.mock.states.get(DENON).attributes.volume_level, 0.4);
+    // v2.9.79: steps are thousandths (a half dB on the Denon is 0.005; an Alexa step is a tenth) and the Denon never goes above 0 dB.
+    assert.equal((await post({ action: 'volume', entity: DENON, level: 0.505 })).status, 200);
+    assert.equal(s.mock.calls.at(-1).data.volume_level, 0.505);
+    assert.equal((await post({ action: 'volume', entity: DENON, level: 0.93 })).status, 200);
+    assert.equal(s.mock.calls.at(-1).data.volume_level, 0.8, 'capped at 0 dB');
+    assert.equal((await post({ action: 'volume', entity: ECHO.kitchen, level: 0.7 })).status, 200);
+    assert.equal(s.mock.calls.at(-1).data.volume_level, 0.7);
+    assert.equal((await post({ action: 'volume', entity: ECHO.kitchen, level: 0 })).status, 200);
+    assert.equal(s.mock.calls.at(-1).data.volume_level, 0, '0 is a valid Alexa level');
     assert.equal((await post({ action: 'transport', entity: ECHO.kitchen, command: 'next' })).status, 409, 'idle Echo has no next bit');
     await post({ action: 'play', room: 'kitchen' });
     s.mock.calls.length = 0;

@@ -92,7 +92,7 @@ const STOP_HTML = `<button type="button" class="np-stop" data-np-stop>${ai('stop
 
 // The library outlives the popup for a minute so reopening it shows the rows at once.
 const LIB_TTL = 60000;
-const SEARCH_MS = 250;
+const SEARCH_MS = 600;
 const lib = { at: 0, sections: [], items: new Map(), connect: false };
 // The Spotify Web API sign-in, as the server last said. Catalog search is on only while connected.
 const NONE_CAPS = { playlistModify: false, libraryModify: false, libraryRead: false, followModify: false, followRead: false };

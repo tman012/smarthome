@@ -25,12 +25,12 @@ const webOn = (caps, need) => ({ ok: true, configured: true, connected: true, pl
 const tmpFile = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sw-test-')), 'data', 'spotify.json');
 const b64url = (b) => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
-async function setup({ connected = false, tokenFile = tmpFile(), mockOptions, redirectUri = REDIRECT, spotifyMode = 'playing', now } = {}) {
+async function setup({ connected = false, tokenFile = tmpFile(), mockOptions, redirectUri = REDIRECT, spotifyMode = 'playing', now, webOpts = {} } = {}) {
   const sp = await startMockSpotify(mockOptions);
   if (connected) { fs.mkdirSync(path.dirname(tokenFile), { recursive: true }); fs.writeFileSync(tokenFile, JSON.stringify({ refresh_token: sp.issueRefresh() }), { mode: 0o600 }); }
   const s = await startStack({
     mockOptions: { fixtures: withSpotify(withLiveShape(makeStateFixtures()), spotifyMode) },
-    spotifyWeb: { clientId: sp.clientId, redirectUri, tokenFile, accountsUrl: sp.accountsUrl, apiUrl: sp.apiUrl, ...(now ? { now } : {}) },
+    spotifyWeb: { clientId: sp.clientId, redirectUri, tokenFile, accountsUrl: sp.accountsUrl, apiUrl: sp.apiUrl, ...(now ? { now } : {}), ...webOpts },
   });
   await waitFor(() => s.app.model.has(SPOTIFY));
   const get = (p, headers = LAN) => s.req({ path: p, headers });
@@ -291,32 +291,149 @@ test('429: a short Retry-After is waited out once; a long one falls back to the 
   } finally { await t.close(); }
 });
 
-test('429: a hours-long Retry-After is honored past a minute and last playlists stay on the Music rail', async () => {
-  let tclock = Date.now();
-  const t = await setup({ connected: true, now: () => tclock });
+const lib = (t, id) => t.get(`/api/spotify/library/${id}`);
+const spCalls = (t, ...kinds) => t.sp.calls.filter((c) => kinds.includes(c.kind)).length;
+
+test('v2.9.82: nothing polls. A signed-in SmartHome that nobody uses makes no Spotify call at all, however long it runs', async () => {
+  const t = await setup({ connected: true });
   try {
-    const first = await t.get('/api/spotify/library/playlists');
-    assert.equal(first.status, 200);
-    assert.ok(first.json.items.length > 0, 'signed-in playlists loaded');
-    const n0 = first.json.items.length;
-    const catalogCalls = () => t.sp.calls.filter((c) => c.kind === 'me-playlists' || c.kind === 'search').length;
+    await new Promise((r) => setTimeout(r, 6000));
+    assert.equal(t.sp.calls.filter((c) => c.kind !== 'authorize').length, 0, 'no token refresh, no playlists, no library, nothing');
+  } finally { await t.close(); }
+});
 
-    t.sp.behave.limit429 = 50; t.sp.behave.retryAfter = 3600;
-    tclock += 6 * 60 * 1000; // past the fresh playlist window
-    const limited = await t.get('/api/spotify/library/playlists');
-    assert.equal(limited.status, 200);
-    assert.equal(limited.json.items.length, n0, 'stale playlists are served');
-    const after = catalogCalls();
-    assert.ok(after >= 2, 'the refresh hit the limit once');
+test('v2.9.82: the first open fills the lists once (several rails asking at the same moment share the call); later opens cost nothing', async () => {
+  const t = await setup({ connected: true });
+  try {
+    await t.signIn();
+    t.sp.calls.length = 0;
+    const rs = await Promise.all([lib(t, 'playlists'), lib(t, 'playlists'), t.get('/api/spotify/library'), lib(t, 'playlists')]);
+    assert.ok(rs[0].json.items.length > 0);
+    assert.equal(spCalls(t, 'me-playlists'), 1, 'one playlists call for four asks');
+    for (let i = 0; i < 5; i++) { await lib(t, 'playlists'); await lib(t, 'recent'); await lib(t, 'artists'); await lib(t, 'albums'); }
+    assert.equal(spCalls(t, 'me-playlists'), 1);
+    assert.equal(spCalls(t, 'recent'), 1);
+    assert.equal(spCalls(t, 'my-artists'), 1);
+    assert.equal(spCalls(t, 'my-albums'), 1);
+  } finally { await t.close(); }
+});
 
-    tclock += 2 * 60 * 1000; // past the old 60s cap, still inside the hour
-    const again = await t.get('/api/spotify/library/playlists');
-    assert.equal(again.json.items.length, n0);
-    assert.equal(catalogCalls(), after, 'still cooling down after a minute: no further catalog call');
+test('v2.9.82: the lists are kept on disk (outside the sign-in file) and shown at once after a restart without asking Spotify', async () => {
+  const tokenFile = tmpFile();
+  const t1 = await setup({ connected: true, tokenFile });
+  let first;
+  try { first = (await lib(t1, 'playlists')).json.items.map((i) => i.title); assert.ok(first.length > 0); } finally { await t1.close(); }
+  const stateFile = path.join(path.dirname(tokenFile), 'spotify-cache.json');
+  assert.ok(fs.existsSync(stateFile));
+  assert.equal(fs.statSync(stateFile).mode & 0o777, 0o600);
+  const raw = fs.readFileSync(stateFile, 'utf8');
+  const refresh = JSON.parse(fs.readFileSync(tokenFile, 'utf8')).refresh_token;
+  assert.equal(raw.includes(refresh), false, 'no token in the cache file');
+  const t2 = await setup({ connected: true, tokenFile });
+  try {
+    const again = (await lib(t2, 'playlists')).json.items.map((i) => i.title);
+    assert.deepEqual(again, first);
+    assert.equal(t2.sp.calls.filter((c) => c.kind !== 'authorize').length, 0, 'after the restart nothing was asked of Spotify');
+  } finally { await t2.close(); }
+});
 
-    const lib = await t.get('/api/spotify/library');
-    assert.equal(lib.status, 200);
-    assert.ok(lib.json.sections.some((s) => s.id === 'playlists'), 'the Playlists section stays');
+test('v2.9.82: a stored list older than its TTL is refreshed once when Music is opened; and if Spotify cannot answer, the old list stays', async () => {
+  let clock = Date.now();
+  const t = await setup({ connected: true, now: () => clock });
+  try {
+    const first = (await lib(t, 'playlists')).json.items.length;
+    clock += 7 * 3600e3;
+    await lib(t, 'playlists');
+    assert.equal(spCalls(t, 'me-playlists'), 1, 'seven hours: still fresh');
+    clock += 2 * 3600e3;
+    await lib(t, 'playlists');
+    assert.equal(spCalls(t, 'me-playlists'), 2, 'past eight hours: one refresh');
+    clock += 9 * 3600e3;
+    t.sp.behave.limit429 = 50; t.sp.behave.retryAfter = 600;
+    const limited = await lib(t, 'playlists');
+    assert.equal(limited.json.items.length, first, 'the last good list is shown');
+  } finally { await t.close(); }
+});
+
+test('v2.9.82: a long Retry-After is honored in full (no cap), kept across a restart, and nothing is asked of Spotify until it ends', async () => {
+  let clock = Date.now();
+  const tokenFile = tmpFile();
+  const t1 = await setup({ connected: true, tokenFile, now: () => clock });
+  try {
+    t1.sp.behave.limit429 = 50; t1.sp.behave.retryAfter = 44000;
+    await lib(t1, 'playlists');
+    assert.equal(spCalls(t1, 'me-playlists'), 1);
+    clock += 3 * 3600e3;
+    await lib(t1, 'playlists'); await t1.get('/api/spotify/search?q=night');
+    assert.equal(spCalls(t1, 'me-playlists', 'search'), 1, 'three hours later it is still not probed');
+    assert.ok(t1.s.logs.some((l) => /rate limited retry_after=44000s/.test(l)));
+  } finally { await t1.close(); }
+  const state = JSON.parse(fs.readFileSync(path.join(path.dirname(tokenFile), 'spotify-cache.json'), 'utf8'));
+  assert.ok(state.cooldownUntil > clock + 9 * 3600e3, 'the block is on disk');
+  const t2 = await setup({ connected: true, tokenFile, now: () => clock });
+  try {
+    await lib(t2, 'playlists'); await lib(t2, 'recent'); await t2.get('/api/spotify/search?q=night');
+    assert.equal(t2.sp.calls.filter((c) => c.kind !== 'authorize').length, 0, 'after a restart the block still holds');
+    clock += 10 * 3600e3;
+    t2.sp.behave.limit429 = 0;
+    assert.ok((await lib(t2, 'playlists')).json.items.length > 0, 'after the block ends the next open asks again');
+  } finally { await t2.close(); }
+});
+
+test('v2.9.82: a global budget caps calls per 30 seconds across every endpoint; the extra ones are never sent and Music falls back', async () => {
+  const t = await setup({ connected: true, webOpts: { budget: { s30: 3, hour: 100, day: 100 } } });
+  try {
+    const sources = [];
+    for (const q of ['alpha', 'bravo', 'charlie', 'delta', 'echo']) sources.push((await t.get(`/api/spotify/search?q=${q}`)).json.source);
+    assert.deepEqual(sources, ['catalog', 'catalog', 'catalog', 'library', 'library']);
+    assert.equal(spCalls(t, 'search'), 3);
+    assert.ok(t.s.logs.some((l) => /budget hold/.test(l)));
+    const u = (await t.get('/api/spotify/usage')).json;
+    assert.equal(u.ok, true);
+    assert.equal(u.window.s30, 3);
+    assert.ok(Object.values(u.hours).some((h) => h.total === 3 && h.blocked >= 2));
+  } finally { await t.close(); }
+});
+
+test('v2.9.82: the hourly cap holds too, and the counters and one-line call logs carry no id, query or token', async () => {
+  let clock = Date.now();
+  const t = await setup({ connected: true, now: () => clock, webOpts: { budget: { s30: 100, hour: 4, day: 100 } } });
+  try {
+    for (const q of ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot']) { await t.get(`/api/spotify/search?q=${q}`); clock += 60e3; }
+    assert.equal(spCalls(t, 'search'), 4, 'four in the hour, then held');
+    clock += 3600e3;
+    await t.get('/api/spotify/search?q=golf');
+    assert.equal(spCalls(t, 'search'), 5, 'a new hour has room again');
+    const calls = t.s.logs.filter((l) => /\[spotify-web\] call /.test(l));
+    assert.ok(calls.length >= 5);
+    for (const l of calls) { assert.match(l, /call GET \/v1\/search status=200 ms=\d+ 30s=\d+\/\d+ 1h=\d+\/4 24h=\d+\/\d+/); assert.equal(/alpha|bravo|golf|Bearer/.test(l), false); }
+    const u = (await t.get('/api/spotify/usage')).json;
+    assert.equal(JSON.stringify(u).includes('Bearer'), false);
+  } finally { await t.close(); }
+});
+
+test('v2.9.82: an edit makes the next open refresh the playlists (and only then)', async () => {
+  const t = await setup({ connected: true });
+  try {
+    await t.signIn();
+    t.sp.calls.length = 0;
+    await lib(t, 'playlists');
+    assert.equal(spCalls(t, 'me-playlists'), 1);
+    const created = await t.post('/api/spotify/edit', { action: 'create-playlist', name: 'Budget Test' });
+    assert.equal(created.status, 200);
+    const n = spCalls(t, 'me-playlists');
+    await lib(t, 'playlists');
+    assert.equal(spCalls(t, 'me-playlists'), n + 1, 'refreshed after the edit');
+    await lib(t, 'playlists');
+    assert.equal(spCalls(t, 'me-playlists'), n + 1, 'then quiet again');
+  } finally { await t.close(); }
+});
+
+test('v2.9.82: search results, details and the playing item are remembered, so repeating them does not call again', async () => {
+  const t = await setup({ connected: true });
+  try {
+    await t.get('/api/spotify/search?q=night'); await t.get('/api/spotify/search?q=Night');
+    assert.equal(spCalls(t, 'search'), 1);
   } finally { await t.close(); }
 });
 

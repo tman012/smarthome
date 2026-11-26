@@ -89,7 +89,7 @@ test('configured but not signed in, entity idle: a Connect row; not configured: 
   } finally { await b.close(); }
 });
 
-test('starting one of those playlists: a listed Echo is played by the exact URI with no Alexa; an unlisted one gets only "play Spotify", then fails fast with a stop; no title is ever spoken', async () => {
+test('starting one of those playlists: a listed Echo is played by the exact URI with no Alexa; an unlisted one is asked by name for Spotify on that device, then fails fast with a stop', async () => {
   const s = await stack({ audioOptions: { deviceWaitMs: 300, identityMs: 300 } });
   try {
     const pl = (await s.get('/api/spotify/library/playlists')).items;
@@ -107,8 +107,7 @@ test('starting one of those playlists: a listed Echo is played by the exact URI 
     const f = await s.post('/api/audio', { action: 'spotify_play', item: pl[1].key, room: 'living_room' });
     assert.equal(f.status, 502);
     const texts = s.mock.calls.filter((c) => c.domain === 'alexa_devices').map((c) => c.data.text_command);
-    assert.deepEqual(texts, ['play Spotify', 'stop']);
-    assert.doesNotMatch(JSON.stringify(s.mock.calls), /Night Focus|Morning Run/);
+    assert.deepEqual(texts, ['play Night Focus on Spotify on Living Room Echo', 'stop']);
     assert.equal((await s.post('/api/audio', { action: 'spotify_play', item: 'abcdefabcdef', room: 'living_room' })).status, 400, 'an unknown key is refused');
   } finally { await s.close(); }
 });

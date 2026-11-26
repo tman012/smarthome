@@ -25,12 +25,12 @@ const webOn = (caps, need) => ({ ok: true, configured: true, connected: true, pl
 const tmpFile = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sw-test-')), 'data', 'spotify.json');
 const b64url = (b) => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
-async function setup({ connected = false, tokenFile = tmpFile(), mockOptions, redirectUri = REDIRECT, spotifyMode = 'playing' } = {}) {
+async function setup({ connected = false, tokenFile = tmpFile(), mockOptions, redirectUri = REDIRECT, spotifyMode = 'playing', now } = {}) {
   const sp = await startMockSpotify(mockOptions);
   if (connected) { fs.mkdirSync(path.dirname(tokenFile), { recursive: true }); fs.writeFileSync(tokenFile, JSON.stringify({ refresh_token: sp.issueRefresh() }), { mode: 0o600 }); }
   const s = await startStack({
     mockOptions: { fixtures: withSpotify(withLiveShape(makeStateFixtures()), spotifyMode) },
-    spotifyWeb: { clientId: sp.clientId, redirectUri, tokenFile, accountsUrl: sp.accountsUrl, apiUrl: sp.apiUrl },
+    spotifyWeb: { clientId: sp.clientId, redirectUri, tokenFile, accountsUrl: sp.accountsUrl, apiUrl: sp.apiUrl, ...(now ? { now } : {}) },
   });
   await waitFor(() => s.app.model.has(SPOTIFY));
   const get = (p, headers = LAN) => s.req({ path: p, headers });
@@ -288,6 +288,35 @@ test('429: a short Retry-After is waited out once; a long one falls back to the 
     assert.equal(again.json.source, 'library');
     assert.equal(t.sp.calls.length, n + 1, 'cooling down: no call at all');
     assert.equal((await t.get('/api/spotify/web')).json.connected, true, 'still signed in');
+  } finally { await t.close(); }
+});
+
+test('429: a hours-long Retry-After is honored past a minute and last playlists stay on the Music rail', async () => {
+  let tclock = Date.now();
+  const t = await setup({ connected: true, now: () => tclock });
+  try {
+    const first = await t.get('/api/spotify/library/playlists');
+    assert.equal(first.status, 200);
+    assert.ok(first.json.items.length > 0, 'signed-in playlists loaded');
+    const n0 = first.json.items.length;
+    const catalogCalls = () => t.sp.calls.filter((c) => c.kind === 'me-playlists' || c.kind === 'search').length;
+
+    t.sp.behave.limit429 = 50; t.sp.behave.retryAfter = 3600;
+    tclock += 6 * 60 * 1000; // past the fresh playlist window
+    const limited = await t.get('/api/spotify/library/playlists');
+    assert.equal(limited.status, 200);
+    assert.equal(limited.json.items.length, n0, 'stale playlists are served');
+    const after = catalogCalls();
+    assert.ok(after >= 2, 'the refresh hit the limit once');
+
+    tclock += 2 * 60 * 1000; // past the old 60s cap, still inside the hour
+    const again = await t.get('/api/spotify/library/playlists');
+    assert.equal(again.json.items.length, n0);
+    assert.equal(catalogCalls(), after, 'still cooling down after a minute: no further catalog call');
+
+    const lib = await t.get('/api/spotify/library');
+    assert.equal(lib.status, 200);
+    assert.ok(lib.json.sections.some((s) => s.id === 'playlists'), 'the Playlists section stays');
   } finally { await t.close(); }
 });
 

@@ -3,7 +3,7 @@
 // fast, the spoken title, and the receiver check. Mock Home Assistant state and a stub Web API player only; nothing real.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { createAudio, ROOMS, CONNECT, DENON, DENON_SOURCE, cleanTitle } = require('../lib/audio');
+const { createAudio, ROOMS, CONNECT, DENON, DENON_SOURCE, cleanTitle, spokenTarget } = require('../lib/audio');
 const { SPOTIFY } = require('../lib/spotify');
 const fs = require('fs');
 const os = require('os');
@@ -154,19 +154,21 @@ test('a Denon that drifts to Game while the start plays is put back on CBL/SAT o
 });
 
 const alexa = (t) => t.calls.filter((c) => c.domain === 'alexa_devices').map((c) => c.payload.text_command);
-const NO_TITLE = /Time Life|Treasury|Christmas|spotify:/i;
+const SPOKEN_ALBUM = 'The Time Life Treasury of Christmas - Volumes 1 and 2 (1987)';
+const spokenRoom = (roomId) => spokenTarget({ title: SPOKEN_ALBUM, kind: 'album' }, ROOMS.find((r) => r.id === roomId), null);
+const NO_URI = /spotify:/i;
 
-test('device not listed anywhere: exactly "play Spotify" wakes the Echo (never a title), and the exact album is PUT the moment the Web API lists the device', async () => {
+test('device not listed anywhere: the cleaned title is spoken, and the exact album is PUT the moment the Web API lists the device', async () => {
   const t = make({ wakeShows: true });
   const r = await play(t, t.item('album', ALBUM), 'basement');
   assert.deepEqual(r, { ok: true, playing: true });
-  assert.deepEqual(alexa(t), ['play Spotify']);
-  assert.doesNotMatch(JSON.stringify(t.calls), NO_TITLE);
+  assert.deepEqual(alexa(t), [spokenRoom('basement')]);
+  assert.doesNotMatch(alexa(t).join(' '), NO_URI);
   assert.equal(t.web.plays.length, 1);
   assert.deepEqual(t.web.plays[0].what, { contextUri: ALBUM });
   const j = t.lines.join('\n');
   assert.match(j, /step=web_devices ms=\d+ at_ms=\d+ listed=0 found=no/);
-  assert.match(j, /step=wake_wait ms=\d+ at_ms=\d+ polls=\d+ found=device/);
+  assert.match(j, /step=speak_wait ms=\d+ at_ms=\d+ polls=\d+ found=device/);
 });
 
 const WEB_PLAYER_ONLY = [{ id: 'webplayer', name: 'Web Player (Chrome)', active: false }];
@@ -207,27 +209,30 @@ test('the Family Room receiver is prepared before the wake when the room is not 
   const r = await play(t, t.item('album', ALBUM), 'family_room');
   assert.equal(r.ok, false);
   const order = t.calls.map((c) => (c.domain === 'alexa_devices' ? `text:${c.payload.text_command}` : `${c.service}:${c.payload.source || ''}`));
-  assert.deepEqual(order, ['select_source:CBL/SAT', 'update_entity:', 'text:play Spotify', 'text:stop']);
+  const texts = t.calls.filter((c) => c.domain === 'alexa_devices').map((c) => c.payload.text_command);
+  assert.deepEqual(texts, [spokenRoom('family_room'), 'play Spotify on Family room Echo Dot', 'stop']);
+  assert.equal(t.calls[0].service, 'select_source');
+  assert.equal(t.calls[0].payload.source, 'CBL/SAT');
 });
 
-test('the source is not in source_list: the fixed "play Spotify" wake, then select_source and play_media once the Echo is offered', async () => {
+test('the source is not in source_list: the title is spoken, then select_source and play_media once the Echo is offered', async () => {
   const t = make({ idleSpotify: false, webList: WEB_PLAYER_ONLY, sourceList: ['Living Room Echo', 'Web Player (Chrome)'], wakeAdds: CONNECT[BASEMENT.entity] });
   const r = await play(t, t.item('album', ALBUM), 'basement');
   assert.deepEqual(r, { ok: true, playing: true });
-  assert.deepEqual(alexa(t), ['play Spotify']);
+  assert.deepEqual(alexa(t), [spokenRoom('basement')]);
   assert.deepEqual(names(t).filter((n) => !n.startsWith('alexa') && !n.endsWith('update_entity')), ['media_player.select_source', 'media_player.play_media']);
-  assert.doesNotMatch(alexa(t).join(' '), NO_TITLE);
+  assert.doesNotMatch(alexa(t).join(' '), NO_URI);
   assert.equal(t.web.plays.length, 0);
-  assert.match(t.lines.join('\n'), /step=wake_wait ms=\d+ at_ms=\d+ polls=\d+ found=source/);
+  assert.match(t.lines.join('\n'), /step=speak_wait ms=\d+ at_ms=\d+ polls=\d+ found=source/);
 });
 
-test('never offered after the wake: it fails fast, the Echo is stopped, and nothing but "play Spotify" and "stop" was said', async () => {
+test('never offered after the spoken command or the secondary wake: it fails fast and the Echo is stopped', async () => {
   const t = make({ idleSpotify: false, webList: WEB_PLAYER_ONLY, sourceList: ['Living Room Echo'], audioOptions: { windowMs: 30000, deviceWaitMs: 300 } });
   const t0 = Date.now();
   const r = await play(t, t.item('album', ALBUM), 'basement');
   assert.deepEqual([r.ok, r.status, r.error], [false, 502, 'Not playing']);
   assert.ok(Date.now() - t0 < 2000);
-  assert.deepEqual(alexa(t), ['play Spotify', 'stop']);
+  assert.deepEqual(alexa(t), [spokenRoom('basement'), 'play Spotify on Basement Echo Dot', 'stop']);
   assert.equal(t.web.plays.length, 0);
   assert.equal(t.audio.transferActive(), false);
   assert.match(t.lines.join('\n'), /step=wake_wait [^\n]*found=no/);
@@ -247,13 +252,13 @@ test('a start that never plays on the source path fails after the verify window 
 });
 
 
-test('a track inside a playlist is corrected to the exact item after the wake: context_uri with the track as the offset, and still no title in any command', async () => {
+test('a track inside a playlist is corrected to the exact item after the spoken command: context_uri with the track as the offset; no Spotify URI is spoken', async () => {
   const t = make({ wakeShows: true });
   const key = t.item('track', TRACK, { context: PLAYLIST });
   assert.equal((await play(t, key, 'basement')).ok, true);
   assert.deepEqual(t.web.plays.map((p) => p.what), [{ contextUri: PLAYLIST, offsetUri: TRACK }]);
-  assert.deepEqual(alexa(t), ['play Spotify']);
-  assert.doesNotMatch(JSON.stringify(t.calls), NO_TITLE);
+  assert.deepEqual(alexa(t), [spokenRoom('basement')]);
+  assert.doesNotMatch(alexa(t).join(' '), NO_URI);
 });
 
 test('a listed device never touches Alexa; the Everywhere start wakes and plays through the same exact path', async () => {
@@ -268,11 +273,11 @@ test('a listed device never touches Alexa; the Everywhere start wakes and plays 
 });
 
 // The 3:56 PM ET Nov 25 2026 incident: Spotify was idle with only SELECT_SOURCE, source_list still named Everywhere,
-// the Web API listed no devices, select_source never attached, and play_media was rejected with 400. A start now wakes
-// the issuer with 'play music on Everywhere', then plays the exact item once a session exists.
+// the Web API listed no devices, select_source never attached, and play_media was rejected with 400. A start now asks
+// Alexa to play the item on Spotify everywhere, then plays the exact item once a session exists if needed.
 const LIVE_EVERYWHERE_LIST = ['Basement Echo Dot', 'Everywhere', 'Family room Echo Dot', 'Kitchen Echo Show 10', 'Living Room Echo'];
 
-test('Everywhere listed on an idle Spotify entity, source never attaches, play_media is 400: wake with play music on Everywhere, then play the exact item', async () => {
+test('Everywhere listed on an idle Spotify entity, source never attaches, play_media is 400: the title is spoken, then the exact item plays once a session exists', async () => {
   const t = make({
     idleSpotify: true,
     webList: [],
@@ -286,16 +291,16 @@ test('Everywhere listed on an idle Spotify entity, source never attaches, play_m
   });
   const r = await play(t, t.item('playlist', PLAYLIST), 'everywhere');
   assert.deepEqual(r, { ok: true, playing: true });
-  assert.deepEqual(alexa(t), ['play music on Everywhere']);
+  assert.deepEqual(alexa(t), [spokenTarget({ title: SPOKEN_ALBUM, kind: 'playlist' }, null, null)]);
   const pm = t.calls.filter((c) => c.service === 'play_media');
-  assert.ok(pm.length >= 1, 'the exact playlist is started after the wake');
+  assert.ok(pm.length >= 1, 'the exact playlist is started after the spoken command if a session appears');
   assert.deepEqual([pm[pm.length - 1].payload.media_content_id, pm[pm.length - 1].payload.media_content_type], [PLAYLIST, 'spotify://playlist']);
   const j = t.lines.join('\n');
   assert.match(j, /step=spotify_state [^\n]*chosen=Everywhere/);
   assert.match(j, /step=web_devices [^\n]*listed=0 found=no/);
   assert.match(j, /step=source_wait [^\n]*result=timeout/);
   assert.match(j, /step=source_failed fallback=wake/);
-  assert.match(j, /step=wake_wait [^\n]*found=source/);
+  assert.match(j, /step=speak_wait [^\n]*found=source/);
   assert.match(j, /playing_ms=\d+ via=spotify/);
 });
 
@@ -307,13 +312,13 @@ test('a single Echo still starts from a listed idle source when play_media works
   assert.doesNotMatch(t.lines.join('\n'), /source_failed fallback=wake/);
 });
 
-test('the device never appears (no list entry, no source): it fails fast, the Echo is told to stop, and no title was ever spoken', async () => {
+test('the device never appears (no list entry, no source): it fails fast and the Echo is told to stop', async () => {
   const t = make({ devices: [], audioOptions: { windowMs: 30000, deviceWaitMs: 400 } });
   const t0 = Date.now();
   const r = await play(t, t.item('album', ALBUM), 'basement');
   assert.deepEqual([r.ok, r.status, r.error], [false, 502, 'Not playing']);
   assert.ok(Date.now() - t0 < 2000, `took ${Date.now() - t0} ms`);
-  assert.deepEqual(alexa(t), ['play Spotify', 'stop']);
+  assert.deepEqual(alexa(t), [spokenRoom('basement'), 'play Spotify on Basement Echo Dot', 'stop']);
   assert.equal(t.web.plays.length, 0);
   assert.equal(t.audio.transferActive(), false);
   assert.match(t.lines.join('\n'), /step=wake_wait [^\n]*found=no/);
@@ -345,12 +350,13 @@ test('the device list failing (403, a token from before the playback scopes) can
   const t = make({ listErr: Object.assign(new Error('x'), { status: 403 }), audioOptions: { deviceWaitMs: 150 } });
   const r = await play(t, t.item('album', ALBUM), 'basement');
   assert.equal(r.ok, false);
-  assert.deepEqual(alexa(t), ['play Spotify', 'stop']);
+  assert.deepEqual(alexa(t), [spokenRoom('basement'), 'play Spotify on Basement Echo Dot', 'stop']);
   assert.match(t.lines.join('\n'), /step=web_devices ms=\d+ at_ms=\d+ result=error status=403/);
   const off = make({ ready: false, devices: [], audioOptions: { deviceWaitMs: 150 } });
   await play(off, off.item('album', ALBUM), 'basement');
   assert.equal(off.web.devices, 0, 'no sign-in or no scope: the list is never asked for');
-  assert.deepEqual(alexa(off), ['play Spotify', 'stop'], 'only the fixed words, never a title');
+  assert.deepEqual(alexa(off), [spokenRoom('basement'), 'play Spotify on Basement Echo Dot', 'stop']);
+  assert.doesNotMatch(alexa(off).join(' '), NO_URI);
 });
 
 test('a play the API accepts that never shows playing fails fast with Not playing', async () => {
@@ -440,32 +446,29 @@ test('every state that is not unavailable counts as alive for the source: paused
   }
 });
 
-test('the wake started an Echo before Spotify lists it: that Echo is the session, the exact item is played on it at once and nothing is stopped', async () => {
+test('the spoken command started an Echo before Spotify lists it: that is a success when the item can be confirmed or cannot be read, and nothing is stopped', async () => {
   const t = make({ idleSpotify: true, webList: WEB_PLAYER_ONLY, echoStarts: true, audioOptions: { deviceWaitMs: 2000, refreshMs: 20 } });
   const r = await play(t, t.item('album', ALBUM), 'basement');
   assert.deepEqual(r, { ok: true, playing: true });
-  assert.deepEqual(alexa(t), ['play Spotify']);
+  assert.deepEqual(alexa(t), [spokenRoom('basement')]);
   const seq = names(t).filter((n) => !n.endsWith('update_entity'));
-  assert.deepEqual(seq, ['alexa_devices.send_text_command', 'media_player.play_media']);
-  assert.equal(t.calls.find((c) => c.service === 'play_media').payload.media_content_id, ALBUM);
+  assert.deepEqual(seq, ['alexa_devices.send_text_command']);
   const j = t.lines.join('\n');
-  assert.match(j, /step=wake_wait [^\n]*found=echo/);
-  assert.match(j, /step=echo_session [^\n]*source=unlisted/);
+  assert.match(j, /step=speak_wait [^\n]*found=echo/);
+  assert.doesNotMatch(j, /text:stop/);
 });
 
-test('the wake started an Echo and the refreshed entity now lists it: select_source then play_media on the exact item', async () => {
+test('the spoken command started an Echo: that is enough when identity is unknown, and the Echo is not stopped', async () => {
   const t = make({ idleSpotify: true, webList: WEB_PLAYER_ONLY, echoStarts: true, fresh: { afterWake: true, attributes: { supported_features: 444983, source_list: LIVE_LIST } }, audioOptions: { deviceWaitMs: 2000, refreshMs: 20 } });
   const r = await play(t, t.item('album', ALBUM), 'basement');
   assert.deepEqual(r, { ok: true, playing: true });
-  assert.deepEqual(alexa(t), ['play Spotify']);
-  const seq = names(t).filter((n) => !n.endsWith('update_entity'));
-  assert.deepEqual(seq, ['alexa_devices.send_text_command', 'media_player.select_source', 'media_player.play_media']);
-  assert.equal(t.calls.find((c) => c.service === 'select_source').payload.source, 'Basement Echo Dot');
+  assert.deepEqual(alexa(t), [spokenRoom('basement')]);
+  assert.equal(t.calls.some((c) => c.payload && c.payload.text_command === 'stop'), false);
 });
 
 test('after the wake an Echo plays something else and the item never starts: the Echo is stopped', async () => {
   const t = make({ idleSpotify: true, webList: WEB_PLAYER_ONLY, echoStarts: true, haPlays: false, cur: { playing: true, uri: 'spotify:track:random', title: 'Random Song', context: null, albumUri: null }, audioOptions: { deviceWaitMs: 2000, refreshMs: 20, textVerifyMs: 100, identityMs: 100 } });
   const r = await play(t, t.item('track', TRACK), 'basement');
   assert.deepEqual([r.ok, r.status], [false, 502]);
-  assert.deepEqual(alexa(t), ['play Spotify', 'stop']);
+  assert.deepEqual(alexa(t), [spokenRoom('basement'), 'stop']);
 });

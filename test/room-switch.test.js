@@ -127,7 +127,7 @@ test('Everywhere when the Spotify entity does list it as a device: the same Play
   } finally { await s.close(); }
 });
 
-test('Everywhere not in the device list: the fixed "play music on Everywhere" wakes the group, then the start succeeds; no title is spoken', async () => {
+test('Everywhere not in the device list: Alexa is asked to play the current playlist on Spotify everywhere, and the group starts', async () => {
   const s = await stack();
   try {
     s.sp.behave.devices = [];
@@ -135,8 +135,8 @@ test('Everywhere not in the device list: the fixed "play music on Everywhere" wa
     s.mock.calls.length = 0;
     const r = await s.post('/api/audio', { action: 'spotify_play', item: 'current', room: 'everywhere' });
     assert.equal(r.status, 200);
-    assert.deepEqual(s.texts().filter((t) => t !== 'stop'), ['play music on Everywhere']);
-    assert.doesNotMatch(JSON.stringify(s.mock.calls), /Night Focus|Midnight Drive|Midnight Atlas/);
+    assert.deepEqual(s.texts().filter((t) => t !== 'stop'), ['play Night Focus on Spotify everywhere']);
+    assert.doesNotMatch(s.texts().join(' '), /Midnight Drive|Midnight Atlas|spotify:/);
     const playing = [LIVING, DOT, KITCHEN, 'media_player.office_show_2', 'media_player.study'].filter((id) => s.mock.states.get(id) && s.mock.states.get(id).state === 'playing');
     assert.ok(playing.length >= 2, playing.join());
   } finally { await s.close(); }
@@ -218,8 +218,9 @@ test('extra Alexa groups: a group the Spotify entity lists is a Connect transfer
     assert.equal(s.mock.calls.some((c) => c.data.entity_id === DENON), false, 'no Denon prep for a group that is not the Family Room');
     s.mock.calls.length = 0;
     const no = await s.post('/api/audio', { action: 'spotify_play', item: 'current', room: 'group:Upstairs Group' });
-    assert.equal(no.status, 502, 'not listed anywhere: woken with the fixed words, then a fast failure');
-    assert.deepEqual(s.texts().filter((t) => t !== 'stop'), ['play Spotify']);
+    assert.equal(no.status, 502, 'not listed anywhere: spoken command and a secondary wake, then a fast failure');
+    const said = s.texts().filter((t) => t !== 'stop');
+    assert.ok(said.length >= 1 && said.every((t) => /on Upstairs Group$/.test(t)), said.join('|'));
     const bad = await s.post('/api/audio', { action: 'spotify_play', item: 'current', room: 'group:<x>' });
     assert.equal(bad.status, 400);
   } finally { await s.close(); }

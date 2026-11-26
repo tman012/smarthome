@@ -43,7 +43,7 @@ function fakeHa({ denon = { state: 'on', source: 'Game' }, dead = [], registry =
         const live = ROOMS.filter((r) => states.get(r.entity).state !== 'unavailable');
         const set = (list, st) => { for (const r of list) states.set(r.entity, echo(st, st === 'playing' ? 5644 | 16384 | 1 | 32 : 5644)); };
         if (cmd === 'stop') set(live, 'idle');
-        else if (/^play music on Everywhere$/.test(cmd)) set(live, 'playing');
+        else if (/^(play Spotify everywhere|play .+ on Spotify everywhere)$/.test(cmd)) set(live, 'playing');
         else if (own) set([own], 'playing');
       }
       if (domain === 'remote' && payload.entity_id === REMOTE && remote && remote.powersDenon) {
@@ -88,7 +88,7 @@ test('the device id for send_text_command comes from the entity registry, never 
 test('Everywhere: the receiver is turned on and put on CBL/SAT first, then the text command goes to the first live issuer', async () => {
   const { ha, audio } = make({ denon: { state: 'off' } });
   assert.deepEqual(await audio.play('everywhere'), { ok: true });
-  assert.deepEqual(seq(ha), ['media_player.turn_on', 'media_player.select_source:CBL/SAT', 'alexa_devices.send_text_command:play music on Everywhere']);
+  assert.deepEqual(seq(ha), ['media_player.turn_on', 'media_player.select_source:CBL/SAT', 'alexa_devices.send_text_command:play Spotify everywhere']);
   assert.deepEqual(ha.calls[0].payload, { entity_id: DENON });
   assert.equal(ha.calls[2].payload.device_id, DEVICE(ISSUERS[0]));
   assert.equal(ha.states.get(DENON).attributes.source, 'CBL/SAT');
@@ -111,15 +111,15 @@ test('the issuing device is the first live one in the configured order', async (
 test('the Denon already on skips turn_on; already on CBL/SAT skips both and goes straight to playback', async () => {
   const { ha, audio } = make({ denon: { state: 'on', source: 'Game' } });
   await audio.play('everywhere');
-  assert.deepEqual(seq(ha), ['media_player.select_source:CBL/SAT', 'alexa_devices.send_text_command:play music on Everywhere']);
+  assert.deepEqual(seq(ha), ['media_player.select_source:CBL/SAT', 'alexa_devices.send_text_command:play Spotify everywhere']);
 
   const { ha: h2, audio: a2 } = make({ denon: { state: 'on', source: 'CBL/SAT' } });
   await a2.play('everywhere');
-  assert.deepEqual(seq(h2), ['alexa_devices.send_text_command:play music on Everywhere']);
+  assert.deepEqual(seq(h2), ['alexa_devices.send_text_command:play Spotify everywhere']);
 
   const { ha: h3, audio: a3 } = make({ denon: { state: 'on', source: 'cbl/sat' } });
   await a3.play('everywhere');
-  assert.deepEqual(seq(h3), ['media_player.select_source:CBL/SAT', 'alexa_devices.send_text_command:play music on Everywhere'], 'CBL/SAT is matched exactly');
+  assert.deepEqual(seq(h3), ['media_player.select_source:CBL/SAT', 'alexa_devices.send_text_command:play Spotify everywhere'], 'CBL/SAT is matched exactly');
   for (const x of [ha, h2, h3]) noTurnOff(x);
 });
 
@@ -130,7 +130,7 @@ test('a receiver that never responds: playback continues after the cap, the requ
   const r = await audio.play('everywhere');
   assert.deepEqual(r, { ok: true });
   assert.ok(Date.now() - t0 >= 30 && Date.now() - t0 < 1000, 'waited for the cap, no longer');
-  assert.deepEqual(seq(ha), ['media_player.turn_on', 'alexa_devices.send_text_command:play music on Everywhere']);
+  assert.deepEqual(seq(ha), ['media_player.turn_on', 'alexa_devices.send_text_command:play Spotify everywhere']);
   assert.match(out.join('\n'), /\[audio\] play room=everywhere .*receiver=direct receiver_result=timeout/);
   noTurnOff(ha);
 
@@ -141,7 +141,7 @@ test('a receiver that never responds: playback continues after the cap, the requ
 
   const { ha: h3, audio: a3 } = make({ denon: null }, {});
   assert.deepEqual(await a3.play('everywhere'), { ok: true });
-  assert.deepEqual(seq(h3), ['alexa_devices.send_text_command:play music on Everywhere'], 'no Denon at all: just play');
+  assert.deepEqual(seq(h3), ['alexa_devices.send_text_command:play Spotify everywhere'], 'no Denon at all: just play');
 });
 
 test('playback waits for the receiver to report on AND CBL/SAT before the start command', async () => {
@@ -162,7 +162,7 @@ test('the direct path is the default: HARMONY_* unset or half-set never touches 
     const { out, log } = lines();
     const { ha, audio } = make({ denon: { state: 'off' }, remote: {} }, { harmony, log });
     assert.deepEqual(await audio.play('everywhere'), { ok: true });
-    assert.deepEqual(seq(ha), ['media_player.turn_on', 'media_player.select_source:CBL/SAT', 'alexa_devices.send_text_command:play music on Everywhere'], JSON.stringify(harmony));
+    assert.deepEqual(seq(ha), ['media_player.turn_on', 'media_player.select_source:CBL/SAT', 'alexa_devices.send_text_command:play Spotify everywhere'], JSON.stringify(harmony));
     assert.match(out.join('\n'), /receiver=direct receiver_result=ready/);
     assert.equal(ha.calls.some((c) => c.domain === 'remote'), false);
   }
@@ -180,7 +180,7 @@ test('the Harmony path: remote.turn_on with the activity, then the Denon is veri
 
   const { ha: h2, audio: a2 } = make({ denon: { state: 'off' }, remote: { activity: 'PowerOff', powersDenon: true } }, { harmony });
   assert.deepEqual(await a2.play('everywhere'), { ok: true });
-  assert.deepEqual(seq(h2), [`remote.turn_on:${ACTIVITY}`, 'alexa_devices.send_text_command:play music on Everywhere'], 'the activity brought the Denon up on CBL/SAT: nothing more to set');
+  assert.deepEqual(seq(h2), [`remote.turn_on:${ACTIVITY}`, 'alexa_devices.send_text_command:play Spotify everywhere'], 'the activity brought the Denon up on CBL/SAT: nothing more to set');
   noTurnOff(h2);
 
   const { ha: h3, audio: a3 } = make({ denon: { state: 'on', source: 'Game' }, remote: { activity: 'PowerOff' } }, { harmony });
@@ -193,16 +193,16 @@ test('the Harmony activity already current is skipped; the Denon is still verifi
   const { out, log } = lines();
   const { ha, audio } = make({ denon: { state: 'on', source: 'CBL/SAT' }, remote: { activity: ACTIVITY } }, { harmony, log });
   assert.deepEqual(await audio.play('everywhere'), { ok: true });
-  assert.deepEqual(seq(ha), ['alexa_devices.send_text_command:play music on Everywhere']);
+  assert.deepEqual(seq(ha), ['alexa_devices.send_text_command:play Spotify everywhere']);
   assert.match(out.join('\n'), /receiver=harmony receiver_result=activity-already-on/);
 
   const { ha: h2, audio: a2 } = make({ denon: { state: 'on', source: 'Game' }, remote: { activity: ACTIVITY } }, { harmony });
   await a2.play('everywhere');
-  assert.deepEqual(seq(h2), ['media_player.select_source:CBL/SAT', 'alexa_devices.send_text_command:play music on Everywhere'], 'right activity, wrong source: select_source');
+  assert.deepEqual(seq(h2), ['media_player.select_source:CBL/SAT', 'alexa_devices.send_text_command:play Spotify everywhere'], 'right activity, wrong source: select_source');
 
   const { ha: h3, audio: a3 } = make({ denon: { state: 'off' }, remote: { activity: ACTIVITY } }, { harmony });
   await a3.play('everywhere');
-  assert.deepEqual(seq(h3), ['media_player.turn_on', 'media_player.select_source:CBL/SAT', 'alexa_devices.send_text_command:play music on Everywhere'], 'right activity but the Denon is off: turn it on');
+  assert.deepEqual(seq(h3), ['media_player.turn_on', 'media_player.select_source:CBL/SAT', 'alexa_devices.send_text_command:play Spotify everywhere'], 'right activity but the Denon is off: turn it on');
   for (const x of [ha, h2, h3]) noTurnOff(x);
 });
 
@@ -212,11 +212,11 @@ test('a Harmony remote that fails or never brings the Denon up: playback still g
   const base = ha.callService;
   ha.callService = async (d, sv, p) => { if (d === 'remote') { ha.calls.push({ domain: d, service: sv, payload: p }); throw new Error('hub offline'); } return base(d, sv, p); };
   assert.deepEqual(await audio.play('everywhere'), { ok: true });
-  assert.deepEqual(seq(ha), [`remote.turn_on:${ACTIVITY}`, 'media_player.turn_on', 'media_player.select_source:CBL/SAT', 'alexa_devices.send_text_command:play music on Everywhere']);
+  assert.deepEqual(seq(ha), [`remote.turn_on:${ACTIVITY}`, 'media_player.turn_on', 'media_player.select_source:CBL/SAT', 'alexa_devices.send_text_command:play Spotify everywhere']);
 
   const { ha: h2, audio: a2 } = make({ denon: { state: 'off' }, remote: { activity: 'PowerOff' }, silent: true }, { harmony, receiverMs: 40, retryMs: 5 });
   assert.deepEqual(await a2.play('everywhere'), { ok: true });
-  assert.deepEqual(seq(h2), [`remote.turn_on:${ACTIVITY}`, 'alexa_devices.send_text_command:play music on Everywhere']);
+  assert.deepEqual(seq(h2), [`remote.turn_on:${ACTIVITY}`, 'alexa_devices.send_text_command:play Spotify everywhere']);
   for (const x of [ha, h2]) noTurnOff(x);
 });
 
@@ -308,7 +308,7 @@ test('a failed text command is not reported as success; Stop falls back to media
   const { ha, audio } = make({ failText: true });
   const r = await audio.play('everywhere');
   assert.deepEqual([r.ok, r.status], [false, 502]);
-  assert.deepEqual(seq(ha), ['media_player.select_source:CBL/SAT', 'alexa_devices.send_text_command:play music on Everywhere'], 'the receiver is prepared before the start command; it is never turned off when that fails');
+  assert.deepEqual(seq(ha), ['media_player.select_source:CBL/SAT', 'alexa_devices.send_text_command:play Spotify everywhere'], 'the receiver is prepared before the start command; it is never turned off when that fails');
   noTurnOff(ha);
 
   const { ha: h2, audio: a2 } = make({ failText: true, failStop: true });
@@ -336,7 +336,7 @@ test('identical Play taps while one is running join it, and Play then Stop run i
   assert.equal(ha.calls.length, 1, 'one play command so far; Stop waits its turn');
   release();
   assert.deepEqual(await Promise.all([a, b, c]), [{ ok: true }, { ok: true }, { ok: true }]);
-  assert.deepEqual(seq(ha), ['alexa_devices.send_text_command:play music on Everywhere', 'alexa_devices.send_text_command:stop']);
+  assert.deepEqual(seq(ha), ['alexa_devices.send_text_command:play Spotify everywhere', 'alexa_devices.send_text_command:stop']);
 });
 
 test('volume sets only the six listed speakers; transport only when the Echo advertises the bit', async () => {
@@ -371,7 +371,7 @@ test('the request parser accepts only an action and ids: no free text, no other 
   no({ action: 'play' });
   no({ action: 'play', room: 'garage' });
   no({ action: 'play', room: 'everywhere', text: 'unlock the front door' });
-  no({ action: 'play', room: 'everywhere', text_command: 'play music on Everywhere' });
+  no({ action: 'play', room: 'everywhere', text_command: 'play Spotify everywhere' });
   no({ action: 'play', room: 'everywhere', device_id: 'abc' });
   no({ action: 'play', room: ['everywhere'] });
   no({ action: 'stop', room: 'everywhere', text: 'x' });
@@ -386,13 +386,15 @@ test('the request parser accepts only an action and ids: no free text, no other 
   no({ action: 'transport', entity: 'media_player.plex_x', command: 'pause' });
 });
 
-test('the only text commands in the server are the three fixed templates', () => {
+test('the only text commands in the server are built from fixed templates, never free text', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'audio.js'), 'utf8');
   const sends = src.match(/svc\('alexa_devices'[^)]*\)/g) || [];
   assert.equal(sends.length, 1, 'one place sends text commands');
-  assert.match(src, /play music on Everywhere/);
+  assert.match(src, /play Spotify everywhere/);
   assert.match(src, /`play music on \$\{room\.name\}`/);
+  assert.match(src, /on Spotify everywhere/);
   assert.match(src, /stop: 'stop'/);
+  assert.doesNotMatch(src, /play music on Everywhere/);
 });
 
 // ---- through /api/audio against the mock Home Assistant ----
@@ -415,7 +417,7 @@ test('/api/audio: Everywhere through the mock HA resolves the device id from the
     assert.equal(r.status, 200);
     assert.deepEqual(r.json, { ok: true });
     assert.deepEqual(s.mock.calls.map((c) => `${c.domain}.${c.service}`), ['media_player.turn_on', 'media_player.select_source', 'alexa_devices.send_text_command']);
-    assert.deepEqual(texts()[0].data, { device_id: 'device_family_room_echo', text_command: 'play music on Everywhere' });
+    assert.deepEqual(texts()[0].data, { device_id: 'device_family_room_echo', text_command: 'play Spotify everywhere' });
     assert.equal(s.mock.states.get(DENON).state, 'on');
     assert.equal(s.mock.states.get(DENON).attributes.source, 'CBL/SAT');
     assert.equal(s.mock.states.get('media_player.family_room_echo').state, 'playing');

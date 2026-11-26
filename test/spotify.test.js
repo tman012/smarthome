@@ -3,7 +3,7 @@
 // list, play_media only for items the server returned, the Denon rule on both paths, and the art host allowlist.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { createAudio, parseAudio, ROOMS, DENON, VOLUME_ENTITIES, CONNECT, cleanTitle } = require('../lib/audio');
+const { createAudio, parseAudio, ROOMS, DENON, VOLUME_ENTITIES, CONNECT, cleanTitle, spokenPlay, spokenTarget } = require('../lib/audio');
 const { matchSource, artTarget, SPOTIFY, MAX_ITEMS } = require('../lib/spotify');
 const { makeStateFixtures, withLiveShape, withSpotify } = require('../lib/state-fixture');
 const { startStack, waitFor } = require('./helpers');
@@ -54,7 +54,7 @@ function make({ spotify = 'active', features = ALL, devices = DEVICES, denon = t
         const on = (list) => { for (const r of list) states.set(r.entity, { state: 'playing', attributes: { supported_features: 5644 | 16384 | 1 | 32, friendly_name: r.name } }); };
         const src = (states.get(SPOTIFY) || { attributes: {} }).attributes.source;
         if (payload.entity_id === SPOTIFY && (service === 'media_play' || service === 'play_media')) on(src === 'Everywhere' ? ROOMS : ROOMS.filter((r) => CONNECT[r.entity] === src));
-        if (domain === 'alexa_devices' && payload.text_command !== 'stop') on(/on Everywhere$|^play music on Everywhere/.test(payload.text_command) ? ROOMS : ROOMS.filter((r) => `dev-${r.id}` === payload.device_id));
+        if (domain === 'alexa_devices' && payload.text_command !== 'stop') on(/on Spotify everywhere$|^play Spotify everywhere$/.test(payload.text_command) ? ROOMS : ROOMS.filter((r) => `dev-${r.id}` === payload.device_id));
       }
       if (payload.entity_id === DENON && service === 'select_source') states.set(DENON, { state: 'on', attributes: { ...states.get(DENON).attributes, source: payload.source } });
     },
@@ -68,7 +68,7 @@ const alexa = (ha) => ha.calls.filter((c) => c.domain === 'alexa_devices').map((
 test('the idle shell (SELECT_SOURCE only, no source list) leaves Play on the Alexa path and exposes nothing', async () => {
   const { ha, audio } = make({ spotify: 'shell' });
   assert.deepEqual(await audio.play('everywhere'), { ok: true });
-  assert.deepEqual(alexa(ha), ['play music on Everywhere']);
+  assert.deepEqual(alexa(ha), ['play Spotify everywhere']);
   assert.equal(ha.calls.some((c) => c.payload.entity_id === SPOTIFY), false, 'Spotify untouched');
   assert.deepEqual(await audio.spotify.browse(), []);
   assert.deepEqual(ha.commands.filter((c) => c.type === 'media_player/browse_media'), [], 'no browse without the bit');
@@ -88,7 +88,7 @@ test('an unavailable Spotify entity, or one with an empty source list, also fall
   assert.deepEqual(alexa(empty.ha), ['play music on Office Echo Show 8']);
   const dead = make({ state: 'unavailable' });
   await dead.audio.play('everywhere');
-  assert.deepEqual(alexa(dead.ha), ['play music on Everywhere']);
+  assert.deepEqual(alexa(dead.ha), ['play Spotify everywhere']);
 });
 
 test('names match case- and punctuation-insensitively, exact first, then contains', () => {
@@ -146,7 +146,7 @@ test('the explicit Connect name map is primary; a normalized match is only the f
 test('Everywhere uses select_source when an Everywhere source appears, and Alexa text otherwise', async () => {
   const absent = make({ denon: false, devices: ['Living Room Echo', 'Kitchen Echo Show 10'] });
   await absent.audio.play('everywhere');
-  assert.deepEqual(seq(absent.ha), ['alexa_devices.send_text_command:play music on Everywhere'], 'no selection: the plain command');
+  assert.deepEqual(seq(absent.ha), ['alexa_devices.send_text_command:play Spotify everywhere'], 'no selection: the plain command');
   assert.equal(absent.ha.calls.some((c) => c.payload.entity_id === SPOTIFY), false);
 
   const appears = make({ denon: false, devices: ['Living Room Echo'] });
@@ -159,10 +159,23 @@ test('Everywhere uses select_source when an Everywhere source appears, and Alexa
 
   const near = make({ denon: false, devices: ['Everywhere Else', 'Everywhere speakers'] });
   await near.audio.play('everywhere');
-  assert.deepEqual(alexa(near.ha), ['play music on Everywhere'], 'Everywhere is an exact name, not a contains match');
+  assert.deepEqual(alexa(near.ha), ['play Spotify everywhere'], 'Everywhere is an exact name, not a contains match');
 });
 
-test('a selection on Everywhere without an Everywhere source and without a Web API sign-in: play music on Everywhere wakes the group, then the exact item plays; no title is ever spoken to Alexa', async () => {
+test('spoken Alexa commands name the cleaned title, never raw catalog junk, and <script> is stripped', () => {
+  const dirty = "Daily Mix 1 <script>alert('x')</script> & Co; rm -rf /";
+  assert.equal(spokenPlay({ title: dirty, kind: 'playlist' }), 'play Daily Mix 1 script alert script and Co rm rf on Spotify');
+  assert.equal(spokenTarget({ title: dirty, kind: 'playlist' }, null, null), 'play Daily Mix 1 script alert script and Co rm rf on Spotify everywhere');
+  assert.doesNotMatch(spokenPlay({ title: dirty, kind: 'playlist' }), /<|>|alert\('x'\)|rm -rf/);
+  assert.equal(spokenTarget({ title: 'Reindeer Boogie', sub: 'Peanuts Faircloth', kind: 'track' }, null, null), 'play Reindeer Boogie by Peanuts Faircloth on Spotify everywhere');
+  const family = ROOMS.find((r) => r.id === 'family_room');
+  assert.equal(spokenTarget({ title: 'Reindeer Boogie', sub: 'Peanuts Faircloth', kind: 'track' }, family, null), 'play Reindeer Boogie by Peanuts Faircloth on Spotify on Family room Echo Dot');
+  assert.equal(spokenPlay({ title: 'Thanksgiving Acoustic', sub: '12172177173', kind: 'playlist' }), 'play Thanksgiving Acoustic on Spotify');
+  assert.equal(cleanTitle('A'.repeat(200)).length, 60);
+  assert.equal(cleanTitle('**'), '');
+});
+
+test('a selection on Everywhere without an Everywhere source and without a Web API sign-in: the cleaned title is spoken, and the group starts from that command', async () => {
   const { ha, audio } = make({ denon: false, devices: ['Living Room Echo'], audioOptions: { windowMs: 300, deviceWaitMs: 100 } });
   ha.command = async (msg) => (msg.media_content_id === undefined
     ? { children: [item(1, { title: "Daily Mix 1 <script>alert('x')</script> & Co; rm -rf /" }), item(2, { title: '日本語 Mix' })] }
@@ -172,11 +185,8 @@ test('a selection on Everywhere without an Everywhere source and without a Web A
   const r = await audio.handle({ action: 'spotify_play', item: list[0].key, room: 'everywhere' });
   assert.deepEqual(r, { ok: true, playing: true });
   const said = ha.calls.filter((c) => c.service === 'send_text_command').map((c) => c.payload.text_command);
-  assert.deepEqual(said, ['play music on Everywhere']);
-  assert.ok(ha.calls.some((c) => c.service === 'play_media'), 'the exact item starts after the wake');
-  const at = (svc) => ha.calls.findIndex((c) => c.service === svc);
-  assert.ok(at('send_text_command') < at('play_media'), 'play_media only follows the wake');
-  assert.doesNotMatch(JSON.stringify(ha.calls), /Daily Mix|script|alert|rm -rf/);
+  assert.deepEqual(said, ['play Daily Mix 1 scriptalert script and Co rm rf on Spotify everywhere']);
+  assert.doesNotMatch(JSON.stringify(ha.calls), /<script>|alert\('x'\)|rm -rf \//);
   assert.equal(cleanTitle('A'.repeat(200)).length, 60);
   assert.equal(cleanTitle('**'), '');
 });
@@ -273,7 +283,8 @@ test('play_media only takes an item the server returned, needs PLAY_MEDIA, and t
   await audio.handle({ action: 'spotify_play', item: list[0].key, room: 'kitchen' });
   const k = (svc) => ha.calls.findIndex((c) => c.service === svc);
   assert.ok(k('play_media') === -1 || (k('send_text_command') !== -1 && k('send_text_command') < k('play_media')), 'room without a Connect device: play_media only after the wake started an Echo');
-  assert.ok(ha.calls.filter((c) => c.service === 'send_text_command').every((c) => /^(stop|play Spotify)$/.test(c.payload.text_command)));
+  assert.ok(ha.calls.filter((c) => c.service === 'send_text_command').every((c) => /^(stop|play Spotify( on .+)?|play .+ on Spotify( everywhere| on .+)?)$/.test(c.payload.text_command)));
+  assert.ok(ha.calls.filter((c) => c.service === 'send_text_command' && c.payload.text_command !== 'stop').every((c) => /Kitchen Echo Show 10/.test(c.payload.text_command)));
 
   const noBit = make({ features: ALL & ~512 });
   const l2 = await noBit.audio.spotify.browse();

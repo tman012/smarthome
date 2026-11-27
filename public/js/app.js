@@ -8,7 +8,7 @@ import { initPress } from './press.js';
 import { load, prefetchPopups } from './lazy.js';
 import { initIdle, setIdleMs, setIdleMusic, setIdleLive } from './idle.js';
 import { applyMode } from './mode.js';
-import { CAMERAS, pickCameras, AUDIO_ROOMS, AUDIO_SPOTIFY } from './layout.js';
+import { homeCameras, AUDIO_ROOMS, AUDIO_SPOTIFY } from './layout.js';
 
 // Back from the Spotify sign-in: the result is in the query string; take it off the address.
 if (/[?&]spotify=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
@@ -28,7 +28,7 @@ function watchMedia() {
   }
 }
 
-const cameras = () => updateCameras(pickCameras(CAMERAS, store.entities));
+const cameras = () => updateCameras(homeCameras(store.entities, store.settings));
 
 let lastWx = null;
 function applySettings(s) {
@@ -53,7 +53,7 @@ function applySettings(s) {
 subscribe((type, id) => {
   if (type === 'mode') applyMode(store.mode);
   else if (type === 'snapshot') { cameras(); paintWeather(); watchMedia(); applySettings(store.settings); }
-  else if (type === 'settings') applySettings(store.settings);
+  else if (type === 'settings') { cameras(); applySettings(store.settings); }
   else if (type === 'entity') {
     if (MEDIA_IDS.has(id)) watchMedia();
     if (id.startsWith('weather.') || id === 'sun.sun') paintWeather();

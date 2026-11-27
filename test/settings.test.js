@@ -19,7 +19,9 @@ test('defaults match current panel behavior and clean clamps values', () => {
   assert.deepEqual(d.idle, { timeout: 60, music: true, liveGames: true });
   assert.equal(d.weather.entity, '');
   assert.deepEqual(d.media.rows, { released: true, movies: true, shows: true });
-  assert.deepEqual(d.rooms, { order: [], hidden: [], entities: {} });
+  assert.deepEqual(d.rooms, { order: [], hidden: [], entities: {}, names: {}, seeded: false });
+  assert.deepEqual(d.cameras, { order: [], hidden: [], seeded: false });
+  assert.deepEqual(d.climate, { main: { id: '', name: '' }, second: { id: '', name: '' } });
   assert.deepEqual(d.playTo, { order: [], hidden: [] });
   const c = clean({
     home: { interval: 1, cards: [{ id: 'daily', on: false }, { id: 'temp' }, { id: 'nope' }] },
@@ -64,7 +66,8 @@ test('settings are not written until the first save, then a backup is kept', () 
 
 test('GET /api/settings returns defaults and POST saves, is same-origin only, and broadcasts', async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sh-set-'));
-  const s = await startStack({ dataDir, pin: '' });
+  // Seeding from Home Assistant (v2.9.83, test/ha-driven.test.js) is a save of its own; this test is about saves from the page.
+  const s = await startStack({ dataDir, pin: '', appOptions: { seedSettings: false } });
   try {
     const get = await s.req({ path: '/api/settings' });
     assert.equal(get.status, 200);

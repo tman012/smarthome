@@ -1,8 +1,10 @@
-// Desktop Settings: Rooms, Home Screen, Idle, Weather, Media, and Reconnect Spotify. Auto-saves to the server.
+// Desktop Settings: Rooms (with Whole Room), Cameras, Climate, Home Screen, Idle, Weather, Media, and Reconnect Spotify.
+// Rooms and cameras come from Home Assistant; Settings only arranges them. Auto-saves to the server.
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
-const TITLES = { rooms: 'Rooms', home: 'Home Screen', idle: 'Idle', weather: 'Weather', media: 'Media' };
+const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', home: 'Home Screen', idle: 'Idle', weather: 'Weather', media: 'Media' };
+const WHOLE_LABEL = 'Whole Room';
 let spotify = { configured: false, connected: false, need: [] };
 const CARD_LABEL = { temp: 'Indoor temperature', hourly: 'Hourly forecast', daily: 'Five-day forecast', avail: 'Now Available' };
 const GAME_SLOTS = ['game1', 'game2'];
@@ -35,15 +37,49 @@ function moveItem(list, id, key, dir) {
   return next;
 }
 
+function addOptions(r) {
+  const have = new Set((r.entities || []).map((e) => e.id));
+  const list = (catalog.addable || []).filter((e) => !have.has(e.id));
+  if (!list.length) return '';
+  const opt = list.map((e) => `<option value="${esc(e.id)}">${esc(e.name)}${e.area ? ` · ${esc(e.area)}` : ''}</option>`).join('');
+  return `<div class="row add"><select data-add="${esc(r.key)}" aria-label="Add to ${esc(r.name)}"><option value="" selected>Add</option>${opt}</select></div>`;
+}
+
+function renderWhole(r) {
+  const w = r.whole || { label: '', members: [] };
+  if (!w.members || !w.members.length) return '';
+  const rows = w.members.map((m) => `<div class="row"><span class="lab">${esc(m.name)}</span>${sw(!!m.on, ` data-whole-on="${esc(r.key)}" data-eid="${esc(m.id)}"`)}</div>`).join('');
+  return `<div class="whole"><div class="row whole-head"><input class="txt" type="text" maxlength="40" value="${esc(w.label)}" placeholder="${WHOLE_LABEL}" data-whole-label="${esc(r.key)}" aria-label="${esc(r.name)} ${WHOLE_LABEL} name"></div>${rows}</div>`;
+}
+
 function renderRooms() {
   const rooms = catalog.rooms || [];
   if (!rooms.length) return `<div class="card"><p class="empty">No rooms</p></div>`;
   return rooms.map((r, i) => {
-    const ents = (r.entities || []).map((e, ei) => `<div class="row" data-ent="${esc(e.id)}"><span class="lab">${esc(e.name)}</span>${moves('ent', `${r.key}:${e.id}`, ei, r.entities.length)}${sw(!!e.on, ` data-ent-on="${esc(r.key)}" data-eid="${esc(e.id)}"`)}</div>`).join('');
-    return `<section class="card${r.hidden ? ' is-off' : ''}" data-room="${esc(r.key)}"><div class="row room-head"><span class="lab">${esc(r.name)}</span>${moves('room', r.key, i, rooms.length)}${sw(!r.hidden, ` data-room-on="${esc(r.key)}" aria-label="${esc(r.name)}"`)}</div><div class="ents">${ents || '<p class="empty">No lights, switches or fans</p>'}</div></section>`;
+    const ents = (r.entities || []).map((e, ei) => `<div class="row${e.missing ? ' missing' : ''}" data-ent="${esc(e.id)}"><span class="lab">${esc(e.name)}</span>${e.added ? `<button type="button" class="icon-btn" data-remove="${esc(r.key)}" data-eid="${esc(e.id)}" aria-label="Remove ${esc(e.name)}">×</button>` : ''}${moves('ent', `${r.key}:${e.id}`, ei, r.entities.length)}${sw(!!e.on, ` data-ent-on="${esc(r.key)}" data-eid="${esc(e.id)}"`)}</div>`).join('');
+    const placeholder = r.area || r.name;
+    return `<section class="card${r.hidden ? ' is-off' : ''}" data-room="${esc(r.key)}"><div class="row room-head"><input class="txt name" type="text" maxlength="40" value="${esc(r.custom || '')}" placeholder="${esc(placeholder)}" data-room-name="${esc(r.key)}" aria-label="${esc(placeholder)} name">${moves('room', r.key, i, rooms.length)}${sw(!r.hidden, ` data-room-on="${esc(r.key)}" aria-label="${esc(r.name)}"`)}</div><div class="ents">${ents || '<p class="empty">No lights, switches or fans</p>'}${addOptions(r)}${renderWhole(r)}</div></section>`;
   }).join('');
 }
 
+function renderCameras() {
+  const cams = catalog.cameras || [];
+  if (!cams.length) return `<section class="card"><p class="empty">No cameras</p></section>`;
+  const rows = cams.map((c, i) => `<div class="row"><span class="lab">${esc(c.name)}</span>${moves('cam', c.id, i, cams.length)}${sw(!!c.on, ` data-cam-on="${esc(c.id)}"`)}</div>`).join('');
+  return `<section class="card">${rows}</section>`;
+}
+
+function renderClimate() {
+  const cl = catalog.climate || { pills: [], defaults: {}, entities: [] };
+  const list = cl.entities || [];
+  const rows = (cl.pills || []).map((p) => {
+    const cur = (state.climate && state.climate[p.key]) || { id: '', name: '' };
+    const def = (cl.defaults && cl.defaults[p.key]) || '';
+    const opts = `<option value=""${cur.id ? '' : ' selected'}>Automatic</option>${list.map((e) => `<option value="${esc(e.id)}"${e.id === cur.id ? ' selected' : ''}>${esc(e.name)}</option>`).join('')}`;
+    return `<div class="row"><input class="txt name" type="text" maxlength="40" value="${esc(cur.name)}" placeholder="${esc(def)}" data-climate-name="${esc(p.key)}" aria-label="${esc(def)} name"><select data-climate-id="${esc(p.key)}" aria-label="${esc(def)} thermostat">${opts}</select></div>`;
+  }).join('');
+  return `<section class="card">${rows}</section>`;
+}
 
 function ensureGames() {
   if (!state.home.games || typeof state.home.games !== 'object') state.home.games = {};
@@ -153,7 +189,7 @@ async function loadSpotify() {
 
 function paint() {
   const page = $('#page');
-  const html = { rooms: renderRooms, home: renderHome, idle: renderIdle, weather: renderWeather, media: renderMedia }[section]();
+  const html = { rooms: renderRooms, cameras: renderCameras, climate: renderClimate, home: renderHome, idle: renderIdle, weather: renderWeather, media: renderMedia }[section]();
   page.innerHTML = html;
   $('#title').textContent = TITLES[section] || 'Settings';
   for (const a of $$('[data-nav]')) a.classList.toggle('on', a.dataset.nav === section);
@@ -169,19 +205,117 @@ function show(name) {
   paint();
 }
 
+// Settings keeps every entity it has seen in a room's order (turned-off ones too), so only entities that are new to Home Assistant
+// show on their own. Entries Home Assistant no longer reports are kept as they were.
 function syncRoomOrderFromCatalog() {
   state.rooms.order = (catalog.rooms || []).map((r) => r.key);
   for (const r of catalog.rooms || []) {
     const block = state.rooms.entities[r.key] || { hidden: [], order: [] };
-    block.order = (r.entities || []).map((e) => e.id);
-    block.hidden = (r.entities || []).filter((e) => !e.on).map((e) => e.id);
+    const ids = (r.entities || []).map((e) => e.id);
+    const present = new Set(ids);
+    const gone = (block.order || []).filter((id) => !present.has(id));
+    block.order = [...ids, ...gone];
+    block.hidden = [...(r.entities || []).filter((e) => !e.on).map((e) => e.id), ...(block.hidden || []).filter((id) => !present.has(id))];
     state.rooms.entities[r.key] = block;
     r.hidden = (state.rooms.hidden || []).includes(r.key);
   }
 }
 
+function syncCamerasFromCatalog() {
+  const cams = catalog.cameras || [];
+  const present = new Set(cams.map((c) => c.id));
+  const prev = state.cameras || { order: [], hidden: [], seeded: false };
+  state.cameras = {
+    order: [...cams.map((c) => c.id), ...(prev.order || []).filter((id) => !present.has(id))],
+    hidden: [...cams.filter((c) => !c.on).map((c) => c.id), ...(prev.hidden || []).filter((id) => !present.has(id))],
+    seeded: true,
+  };
+}
+
+// Whole Room: lights on the plate are members unless left out; anything else in the room is a member only when picked.
+function syncWhole(r) {
+  const block = state.rooms.entities[r.key] || { hidden: [], order: [] };
+  const plate = new Set((r.entities || []).filter((e) => e.on && e.domain === 'light').map((e) => e.id));
+  const members = (r.whole && r.whole.members) || [];
+  const include = members.filter((m) => m.on && !plate.has(m.id)).map((m) => m.id);
+  const exclude = members.filter((m) => !m.on && plate.has(m.id)).map((m) => m.id);
+  const label = (r.whole && r.whole.label) || '';
+  const whole = {};
+  if (label) whole.label = label;
+  if (include.length) whole.include = include;
+  if (exclude.length) whole.exclude = exclude;
+  if (Object.keys(whole).length) block.whole = whole; else delete block.whole;
+  state.rooms.entities[r.key] = block;
+}
+
+const roomOf = (key) => (catalog.rooms || []).find((r) => r.key === key);
+
 function applyDomChange(t) {
   if (!state || !catalog) return false;
+  const roomName = t.closest && t.closest('[data-room-name]');
+  if (roomName) {
+    const key = roomName.dataset.roomName;
+    const v = roomName.value.replace(/\s+/g, ' ').trim().slice(0, 40);
+    const names = { ...(state.rooms.names || {}) };
+    if (v) names[key] = v; else delete names[key];
+    state.rooms.names = names;
+    const r = roomOf(key);
+    if (r) { r.custom = v; r.name = v || r.area || r.name; }
+    return true;
+  }
+  const wholeLabel = t.closest && t.closest('[data-whole-label]');
+  if (wholeLabel) {
+    const r = roomOf(wholeLabel.dataset.wholeLabel);
+    if (!r) return false;
+    r.whole = { ...(r.whole || { members: [] }), label: wholeLabel.value.replace(/\s+/g, ' ').trim().slice(0, 40) };
+    syncWhole(r);
+    return true;
+  }
+  const wholeOn = t.closest && t.closest('[data-whole-on]');
+  if (wholeOn) {
+    const r = roomOf(wholeOn.dataset.wholeOn);
+    const m = r && r.whole && (r.whole.members || []).find((x) => x.id === wholeOn.dataset.eid);
+    if (!m) return false;
+    m.on = wholeOn.checked;
+    syncWhole(r);
+    return true;
+  }
+  const add = t.closest && t.closest('[data-add]');
+  if (add) {
+    const r = roomOf(add.dataset.add);
+    const id = add.value;
+    const cand = (catalog.addable || []).find((e) => e.id === id);
+    if (!r || !cand) return false;
+    const block = state.rooms.entities[r.key] || { hidden: [], order: [] };
+    block.added = [...new Set([...(block.added || []), id])];
+    block.hidden = (block.hidden || []).filter((x) => x !== id);
+    state.rooms.entities[r.key] = block;
+    r.entities = [...(r.entities || []), { id, name: cand.name, domain: id.split('.')[0], on: true, added: true }];
+    syncRoomOrderFromCatalog();
+    paint();
+    return true;
+  }
+  const camOn = t.closest && t.closest('[data-cam-on]');
+  if (camOn) {
+    const c = (catalog.cameras || []).find((x) => x.id === camOn.dataset.camOn);
+    if (c) c.on = camOn.checked;
+    syncCamerasFromCatalog();
+    return true;
+  }
+  const climateName = t.closest && t.closest('[data-climate-name]');
+  if (climateName) {
+    const k = climateName.dataset.climateName;
+    state.climate = state.climate || {};
+    state.climate[k] = { ...(state.climate[k] || { id: '' }), name: climateName.value.replace(/\s+/g, ' ').trim().slice(0, 40) };
+    return true;
+  }
+  const climateId = t.closest && t.closest('[data-climate-id]');
+  if (climateId) {
+    const k = climateId.dataset.climateId;
+    state.climate = state.climate || {};
+    state.climate[k] = { ...(state.climate[k] || { name: '' }), id: climateId.value };
+    return true;
+  }
   const roomOn = t.closest && t.closest('[data-room-on]');
   if (roomOn) {
     const key = roomOn.dataset.roomOn;
@@ -203,6 +337,12 @@ function applyDomChange(t) {
     const ent = room && (room.entities || []).find((e) => e.id === id);
     if (ent) ent.on = entOn.checked;
     syncRoomOrderFromCatalog();
+    if (room && ent && room.whole) {
+      const m = (room.whole.members || []).find((x) => x.id === id);
+      if (m && ent.domain === 'light') m.on = ent.on;
+      syncWhole(room);
+      paint();
+    }
     return true;
   }
   const cardOn = t.closest && t.closest('[data-card-on]');
@@ -283,6 +423,12 @@ function applyMove(btn) {
     paint();
     return true;
   }
+  if (kind === 'cam') {
+    catalog.cameras = moveItem(catalog.cameras || [], id, 'id', dir);
+    syncCamerasFromCatalog();
+    paint();
+    return true;
+  }
   if (kind === 'ent') {
     const [key, eid] = id.split(':');
     const room = (catalog.rooms || []).find((r) => r.key === key);
@@ -293,6 +439,25 @@ function applyMove(btn) {
     return true;
   }
   return false;
+}
+
+function removeAdded(key, id) {
+  const r = roomOf(key);
+  const block = state && state.rooms.entities[key];
+  if (!r || !block) return false;
+  block.added = (block.added || []).filter((x) => x !== id);
+  if (!block.added.length) delete block.added;
+  block.order = (block.order || []).filter((x) => x !== id);
+  block.hidden = (block.hidden || []).filter((x) => x !== id);
+  if (block.whole) {
+    if (block.whole.include) block.whole.include = block.whole.include.filter((x) => x !== id);
+    if (block.whole.exclude) block.whole.exclude = block.whole.exclude.filter((x) => x !== id);
+  }
+  r.entities = (r.entities || []).filter((e) => e.id !== id);
+  if (r.whole) r.whole.members = (r.whole.members || []).filter((m) => m.id !== id);
+  syncRoomOrderFromCatalog();
+  paint();
+  return true;
 }
 
 function flashSaved() {
@@ -358,7 +523,9 @@ document.addEventListener('click', (e) => {
   const rec = e.target.closest && e.target.closest('[data-spotify-reconnect]');
   if (rec) { e.preventDefault(); reconnectSpotify(rec); return; }
   const mv = e.target.closest && e.target.closest('[data-move]');
-  if (mv) { if (applyMove(mv)) queueSave(); }
+  if (mv) { if (applyMove(mv)) queueSave(); return; }
+  const rm = e.target.closest && e.target.closest('[data-remove]');
+  if (rm) { if (removeAdded(rm.dataset.remove, rm.dataset.eid)) queueSave(); }
 });
 document.addEventListener('change', (e) => { if (applyDomChange(e.target)) queueSave(); });
 document.addEventListener('input', (e) => {

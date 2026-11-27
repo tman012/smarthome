@@ -177,7 +177,7 @@ export function renderHome() {
     sig = '';
   }
   gangs = room ? plateGangs(current, ents) : [];
-  const next = `${room && current ? current.key : ''}|${gangs.map((g) => `${g.id},${g.kind},${g.label},${g.dimmer},${(g.speeds || []).join('/')},${stopCount(g, ents[g.id])}`).join(';')}`;
+  const next = `${room && current ? current.key : ''}|${gangs.map((g) => `${g.id},${g.kind},${g.label},${g.dimmer},${(g.speeds || []).join('/')},${stopCount(g, ents[g.id])},${(g.members || []).join('+')}`).join(';')}`;
   const name = room && current ? current.name : '';
   if (els.rn.textContent !== name) els.rn.textContent = name;
   if (next !== sig) { sig = next; rebuildPlate(ents); }
@@ -221,18 +221,21 @@ function holdMembers(r, on) {
   }
 }
 
+// Whole Room members are lights or switches.
+const domainOf = (id) => (id.startsWith('switch.') ? 'switch' : 'light');
+
 function postWholeCalls(r, level, data) {
   const ents = withOverlays();
   const targets = wholeTargets(r, ents);
   const off = level <= 0;
   const ids = targets.map((m) => m.id);
-  const dimmable = targets.filter((m) => m.v.attrs && m.v.attrs.caps && m.v.attrs.caps.dim).map((m) => m.id);
-  const onoff = targets.filter((m) => !(m.v.attrs && m.v.attrs.caps && m.v.attrs.caps.dim)).map((m) => m.id);
+  const dimmable = targets.filter((m) => m.id.startsWith('light.') && m.v.attrs && m.v.attrs.caps && m.v.attrs.caps.dim).map((m) => m.id);
+  const onoff = targets.filter((m) => !dimmable.includes(m.id)).map((m) => m.id);
   const jobs = off
-    ? ids.map((id) => servicePost({ domain: 'light', service: 'turn_off', entity_id: id }))
+    ? ids.map((id) => servicePost({ domain: domainOf(id), service: 'turn_off', entity_id: id }))
     : [
       ...dimmable.map((id) => servicePost({ domain: 'light', service: 'turn_on', entity_id: id, ...(data && Object.keys(data).length ? { data } : {}) })),
-      ...onoff.map((id) => servicePost({ domain: 'light', service: 'turn_on', entity_id: id })),
+      ...onoff.map((id) => servicePost({ domain: domainOf(id), service: 'turn_on', entity_id: id })),
     ];
   return Promise.all(jobs).then((xs) => xs.every(Boolean));
 }

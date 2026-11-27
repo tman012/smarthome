@@ -76,7 +76,7 @@ test('the Settings page loads, navigates, auto-saves, and hides a kitchen light 
 
     await page.click('[data-nav="rooms"]');
     await page.waitForSelector('#page [data-room="kitchen"]');
-    const table = page.locator('[data-eid="light.kitchen_table_light"]');
+    const table = page.locator('[data-ent-on][data-eid="light.kitchen_table_light"]');
     assert.equal(await table.isChecked(), true);
     await table.click();
     get = await waitUntil(s, (st) => (st.rooms.entities.kitchen && st.rooms.entities.kitchen.hidden || []).includes('light.kitchen_table_light'));
@@ -111,7 +111,7 @@ test('a room can be turned off in Settings, stays off, keeps its light settings,
     assert.ok(get.json.settings.rooms.hidden.includes('office'));
     assert.equal(await page.locator('[data-room="office"]').evaluate((e) => e.classList.contains('is-off')), true);
     // Per-light settings for a hidden room are kept: turn a kitchen light off first, then hide nothing about it.
-    const table = page.locator('[data-eid="light.kitchen_table_light"]');
+    const table = page.locator('[data-ent-on][data-eid="light.kitchen_table_light"]');
     if (await table.count()) {
       assert.equal(await table.isChecked(), true);
       await table.click();

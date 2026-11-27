@@ -1,3 +1,4 @@
+import { applyClimateSettings } from './layout.js';
 export const store = {
   entities: {},
   groups: [],
@@ -368,7 +369,7 @@ function open() {
     const s = JSON.parse(e.data);
     store.groups = s.groups; store.entities = s.entities; store.config = s.config; store.lights = s.lights || { group: null, members: [] }; store.ha = s.ha;
     store.mode = s.mode === 'night' ? 'night' : 'day';
-    if (s.settings) store.settings = s.settings;
+    if (s.settings) { store.settings = s.settings; applyClimateSettings(s.settings); }
     store.ready = true; store.link = 'live';
     pending.clear();
     for (const [id, ov] of overlays) {
@@ -378,7 +379,7 @@ function open() {
     notify('mode');
     notify('snapshot');
   });
-  es.addEventListener('settings', (e) => { const d = JSON.parse(e.data); if (d && d.settings) { store.settings = d.settings; notify('settings'); } });
+  es.addEventListener('settings', (e) => { const d = JSON.parse(e.data); if (d && d.settings) { store.settings = d.settings; applyClimateSettings(d.settings); notify('settings'); } });
   es.addEventListener('games', (e) => { const d = JSON.parse(e.data); if (d) { store.games = d; notify('games'); } });
   es.addEventListener('mode', (e) => { store.mode = JSON.parse(e.data).mode === 'night' ? 'night' : 'day'; notify('mode'); });
   es.addEventListener('state', (e) => onState(JSON.parse(e.data)));

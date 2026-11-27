@@ -79,7 +79,8 @@ async function main() {
   const harmonyEntity = (process.env.HARMONY_REMOTE_ENTITY || '').trim();
   const harmonyActivity = (process.env.HARMONY_AUDIO_ACTIVITY || '').trim();
   if (!!harmonyEntity !== !!harmonyActivity) console.warn('[smarthome] HARMONY_REMOTE_ENTITY and HARMONY_AUDIO_ACTIVITY must both be set; using the direct receiver path');
-  const dataDir = process.env.DATA_DIR || path.join(process.cwd(), 'data');
+  // Fixture mode keeps its settings in a fresh temporary folder unless DATA_DIR is set, so one fixture run never seeds another's rooms.
+  const dataDir = process.env.DATA_DIR || (mock ? fs.mkdtempSync(path.join(os.tmpdir(), 'smarthome-mock-')) : path.join(process.cwd(), 'data'));
   const app = createApp({
     haUrl, haToken, mock, hosts: HOSTS, pin: process.env.REMOTE_PIN, secret: process.env.REMOTE_SECRET, spotifyWeb,
     lightsGroup: (process.env.LIGHTS_GROUP_ENTITY || '').trim(),

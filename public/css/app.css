@@ -941,6 +941,15 @@ body[data-view="room"] .dte { display: none; }
 
 /* A fifth gang (Whole Room plus four switches) keeps the same dimmer size and tightens only the gaps so the plate still fits 1280. */
 .plate[data-n="5"] { gap: calc(28 * var(--us)); padding: calc(30 * var(--us)) calc(32 * var(--us)); }
+/* Six to nine gangs (Settings can turn on up to eight switches plus Whole Room): the same plate, scaled so it stays as wide as five. */
+.plate[data-n="6"], .plate[data-n="7"], .plate[data-n="8"], .plate[data-n="9"] { gap: calc(28 * var(--us)); padding: calc(30 * var(--us)) calc(32 * var(--us)); }
+.plate[data-n="6"] { --s: 1.13; }
+.plate[data-n="7"] { --s: 0.97; }
+.plate[data-n="8"] { --s: 0.85; }
+.plate[data-n="9"] { --s: 0.76; }
+.plate[data-n="6"] .gl, .plate[data-n="7"] .gl, .plate[data-n="8"] .gl, .plate[data-n="9"] .gl { width: calc(150 * var(--us)); white-space: normal; text-align: center; }
+.plate[data-n="7"] .gl { font-size: calc(20 * var(--u)); line-height: calc(25 * var(--u)); }
+.plate[data-n="8"] .gl, .plate[data-n="9"] .gl { font-size: calc(17 * var(--u)); line-height: calc(22 * var(--u)); }
 
 
 

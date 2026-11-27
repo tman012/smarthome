@@ -18,8 +18,11 @@ export function discoverRooms(groups, entities, shown = new Set()) {
 
 // ---- Home: the room on the wall plate -------------------------------------------------------------------------------------
 
-export const MAX_GANGS = 4;
+// A plate holds up to eight switches (plus Whole Room). Before Settings were seeded (v2.9.83) it held four.
+export const MAX_GANGS = 8;
+const LEGACY_GANGS = 4;
 export const DEFAULT_ROOM = 'kitchen';
+export const WHOLE_LABEL = 'Whole Room';
 
 export const slug = (s) => String(s == null ? '' : s).toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 
@@ -33,22 +36,40 @@ function areaSwitches(group, entities) {
   return [...lights, ...fans].map((id) => ({ entity: id }));
 }
 
-function areaAll(group, entities) {
+// Everything in an area that can be a paddle: its lights, then fans, then switches (never groups or entities Home Assistant hides).
+export function plateEligible(group, entities) {
   const ids = group ? [...group.ids] : [];
   const lights = ids.filter((id) => isSwitchable(entities[id], 'light'));
   const fans = ids.filter((id) => isSwitchable(entities[id], 'fan'));
   const switches = ids.filter((id) => isSwitchable(entities[id], 'switch'));
   return [...lights, ...fans, ...switches];
 }
+const areaAll = plateEligible;
+
+// Seeded rooms: the area's paddles plus the ones added to the room in Settings. -> ids
+export function roomPool(group, block, entities) {
+  const ids = plateEligible(group, entities);
+  for (const id of (block && block.added) || []) if (!ids.includes(id)) ids.push(id);
+  return ids;
+}
+
+// The pool in Settings order; anything Settings has never seen (new in Home Assistant) follows, in Home Assistant's order.
+export function orderedPool(pool, block) {
+  const inPool = new Set(pool);
+  const order = ((block && block.order) || []).filter((id) => inPool.has(id));
+  const seen = new Set(order);
+  return [...order, ...pool.filter((id) => !seen.has(id))];
+}
 
 function customized(block) {
   return !!(block && ((block.hidden && block.hidden.length) || (block.order && block.order.length)));
 }
 
-function switchesFor(key, group, cfg, entities, st) {
+// Before v2.9.83: rooms.json first, the area's lights and fans otherwise, at most four.
+function legacySwitches(key, group, cfg, entities, st) {
   const block = (st.entities && st.entities[key]) || {};
   const fallback = (cfg.switches && cfg.switches.length ? cfg.switches : areaSwitches(group, entities));
-  if (!customized(block)) return fallback.slice(0, MAX_GANGS);
+  if (!customized(block)) return fallback.slice(0, LEGACY_GANGS);
   const fromFile = cfg.switches || [];
   const byId = new Map(fromFile.map((s) => [s.entity, s]));
   const known = new Set([...fromFile.map((s) => s.entity), ...areaAll(group, entities)]);
@@ -59,35 +80,72 @@ function switchesFor(key, group, cfg, entities, st) {
   } else {
     visible = fallback.map((s) => s.entity).filter((id) => !hide.has(id));
   }
-  return visible.slice(0, MAX_GANGS).map((id) => byId.get(id) || { entity: id });
+  return visible.slice(0, LEGACY_GANGS).map((id) => byId.get(id) || { entity: id });
+}
+
+// Seeded: the room's pool in Settings order minus what Settings turned off. New entities show.
+function seededSwitches(key, group, cfg, entities, st) {
+  const block = (st.entities && st.entities[key]) || {};
+  const byId = new Map((cfg.switches || []).map((s) => [s.entity, s]));
+  const hide = new Set(block.hidden || []);
+  return orderedPool(roomPool(group, block, entities), block).filter((id) => !hide.has(id)).slice(0, MAX_GANGS).map((id) => byId.get(id) || { entity: id });
+}
+
+const kindOf = (id) => (id.startsWith('fan.') ? 'fan' : id.startsWith('switch.') ? 'switch' : 'light');
+
+// Whole Room: the room's paddled lights by default; Settings can leave some out or add other lights and switches of the room.
+export function wholeOf(block, switches, pool) {
+  const w = (block && block.whole) || {};
+  const shown = switches.map((s) => s.entity).filter((id) => kindOf(id) === 'light');
+  const ex = new Set(w.exclude || []);
+  const ok = new Set((pool || []).filter((id) => kindOf(id) !== 'fan'));
+  const members = shown.filter((id) => !ex.has(id));
+  for (const id of w.include || []) if (ok.has(id) && !ex.has(id) && !members.includes(id)) members.push(id);
+  return { label: w.label || WHOLE_LABEL, members };
 }
 
 const areaKey = (g) => slug(g.key.slice(5));
+const titled = (key) => key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
-// Every room a panel can show: each Home Assistant area that has something for the plate, plus each room named in rooms.json.
-// -> [{ key, name, switches, scene }]: the rooms named in rooms.json first, in file order, then the other areas in Home Assistant's order.
+// Every room a panel can show: each Home Assistant area that has something for the plate, plus each room named in rooms.json
+// (or, once seeded, each room that only has added entities).
+// -> [{ key, name, area?, switches, scene, whole }], in Settings order, else rooms.json first, then Home Assistant's order.
 export function roomChoices({ groups = [], entities = {}, rooms = {}, settings } = {}) {
   const st = (settings && settings.rooms) || { order: [], hidden: [], entities: {} };
+  const seeded = st.seeded === true;
+  const names = st.names || {};
+  const pick = seeded ? seededSwitches : legacySwitches;
   const hiddenRooms = new Set(st.hidden || []);
   const out = []; const seen = new Set();
+  const push = (key, name, area, group, cfg) => {
+    const block = (st.entities && st.entities[key]) || {};
+    const switches = pick(key, group, cfg, entities, st);
+    if (!switches.length) return;
+    const pool = seeded ? roomPool(group, block, entities) : [...new Set([...(cfg.switches || []).map((s) => s.entity), ...areaAll(group, entities)])];
+    out.push({ key, name: names[key] || cfg.name || name, ...(area ? { area } : {}), switches, scene: cfg.scene || null, whole: wholeOf(block, switches, pool) });
+  };
   for (const g of groups) {
     if (g.kind !== 'area') continue;
     const key = areaKey(g);
     if (!key || seen.has(key)) continue;
     seen.add(key);
     if (hiddenRooms.has(key)) continue;
-    const cfg = rooms[key] || {};
-    const switches = switchesFor(key, g, cfg, entities, st);
-    if (!switches.length) continue;
-    out.push({ key, name: cfg.name || g.name, area: g.name, switches, scene: cfg.scene || null });
+    push(key, g.name, g.name, g, rooms[key] || {});
   }
-  for (const [key, cfg] of Object.entries(rooms)) {
-    if (seen.has(key) || !cfg.switches || !cfg.switches.length) continue;
-    seen.add(key);
-    if (hiddenRooms.has(key)) continue;
-    const switches = switchesFor(key, null, cfg, entities, st);
-    if (!switches.length) continue;
-    out.push({ key, name: cfg.name || key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()), switches, scene: cfg.scene || null });
+  if (seeded) {
+    for (const [key, block] of Object.entries(st.entities || {})) {
+      if (seen.has(key) || !block || !block.added || !block.added.length) continue;
+      seen.add(key);
+      if (hiddenRooms.has(key)) continue;
+      push(key, titled(key), '', null, rooms[key] || {});
+    }
+  } else {
+    for (const [key, cfg] of Object.entries(rooms)) {
+      if (seen.has(key) || !cfg.switches || !cfg.switches.length) continue;
+      seen.add(key);
+      if (hiddenRooms.has(key)) continue;
+      push(key, titled(key), '', null, cfg);
+    }
   }
   const order = (st.order && st.order.length) ? st.order : Object.keys(rooms);
   const rank = (r) => { const i = order.indexOf(r.key); return i < 0 ? order.length : i; };
@@ -137,19 +195,20 @@ export function gangsOf(room, entities) {
 
 export const WHOLE_ROOM_ID = 'whole_room';
 
-// The gangs drawn on a room's plate: Whole Room first when the room has at least one enabled light, then the room's
-// own switches. Whole Room controls only those lights (never fans or switches).
+// The gangs drawn on a room's plate: Whole Room first when it has members (by default every light on the plate), then the
+// room's own switches. Whole Room never controls fans.
 export function plateGangs(room, entities) {
   const gangs = gangsOf(room, entities);
-  const lights = gangs.filter((g) => g.kind === 'light');
-  if (!lights.length) return gangs;
+  const members = room && room.whole ? room.whole.members : gangs.filter((g) => g.kind === 'light').map((g) => g.id);
+  if (!members.length) return gangs;
+  const dim = (id) => { const g = gangs.find((x) => x.id === id); const v = entities && entities[id]; return (g && g.kind === 'light' && g.dimmer) || !!(id.startsWith('light.') && v && v.attrs && v.attrs.caps && v.attrs.caps.dim); };
   return [{
     id: WHOLE_ROOM_ID,
     kind: 'light',
-    label: 'Whole Room',
-    dimmer: lights.some((g) => g.dimmer),
+    label: (room && room.whole && room.whole.label) || WHOLE_LABEL,
+    dimmer: members.some(dim),
     speeds: null,
     whole: true,
-    members: lights.map((g) => g.id),
+    members,
   }, ...gangs];
 }

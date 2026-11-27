@@ -1,6 +1,6 @@
 import { store, withOverlays } from './store.js';
 import { ms, esc } from './util.js';
-import { CAMERAS, SECURITY_CAMERAS, pickCameras } from './layout.js';
+import { SECURITY_CAMERAS, pickCameras, homeCameras } from './layout.js';
 import { pillStates } from './summary.js';
 import { load } from './lazy.js';
 import { roomList, currentRoom, showRoom, justLeftRoom } from './home.js';
@@ -23,7 +23,7 @@ export function panelStates(ents, lights) {
   const st = pillStates(ents, pickCameras(SECURITY_CAMERAS, ents), lights);
   const main = st.main; const second = st.second;
   const floors = [main, second].filter((s) => !s.hidden);
-  const camIds = pickCameras(CAMERAS, ents);
+  const camIds = homeCameras(ents, store.settings);
   const live = camIds.filter((id) => ents[id].state !== 'unavailable').length;
   const climate = {
     hidden: !floors.length,

@@ -104,6 +104,22 @@ select { width: auto; min-width: 240px; text-align: left; cursor: pointer; }
 .room-head .lab { font-size: 16px; }
 .card.is-off .ents { opacity: 0.4; }
 .unit { flex: none; color: var(--muted); }
+.txt {
+  height: 36px; border: 1px solid transparent; border-radius: 10px; background: transparent; padding: 0 10px; margin-left: -10px;
+  font-weight: 500; min-width: 0; flex: 1;
+}
+.txt::placeholder { color: var(--text); opacity: 1; }
+.txt:hover { border-color: var(--line); }
+.txt:focus { outline: 2px solid var(--accent); outline-offset: 1px; background: var(--surface2); }
+.room-head .txt { font-size: 16px; }
+.row .txt + select { flex: none; }
+.ents .row.add { padding-top: 12px; }
+.ents .row.add select { min-width: 280px; }
+.ents .row.missing .lab { opacity: 0.5; }
+.ents .icon-btn { flex: none; font-size: 18px; line-height: 1; }
+.whole { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
+.whole .whole-head .txt { font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.whole .whole-head .txt::placeholder { color: var(--muted); }
 .empty { padding: 24px 20px; color: var(--muted); }
 button.row.act {
   width: 100%; border: 0; background: none; cursor: pointer; text-align: left; font-weight: 600;

@@ -275,6 +275,22 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.83: rooms, Whole Room, cameras and thermostats from Home Assistant, arranged in Settings
+
+Rooms are Home Assistant areas; Settings only arranges them. See `HA_HARDCODE_AUDIT.md` for the full list of what was hardcoded.
+
+- The first time the server sees Home Assistant's areas it seeds `data/settings.json` (version 2) with what every room and the
+  Cameras popup showed, so nothing changes on the day of the update. Kitchen's Table Light and fan (in no area in Home Assistant,
+  formerly `lib/rooms.json`) become entities added to Kitchen.
+- After that, a light, fan or switch added to an area in Home Assistant shows on that room's plate (on, at the end) and joins
+  Whole Room if it is a light. A new area becomes a new room. A new camera shows in the Cameras popup.
+- Settings → Rooms: rename a room (blank uses the area name), reorder, hide, turn paddles on or off and reorder them, add any
+  light, fan or switch from elsewhere in Home Assistant, remove an added one, rename Whole Room and pick its members (lights and
+  switches of the room; never fans). A plate holds up to eight switches plus Whole Room and scales to fit.
+- Settings → Cameras: every camera, on/off and order. Settings → Climate: rename each thermostat pill and pin it to a climate
+  entity (Automatic keeps the old name match).
+- Registries are read at connect and again only on Home Assistant's registry-updated events. No polling.
+
 ## v2.9.8: Recently Released
 
 The Media popup also shows a Recently Released movies row, above Recently Added Movies and Recently Added TV, from Luma's existing `/api/home` rail of the same name (the Plex Recently Released library). No new Luma route, and still no automations, settings, Sources, downloads or watchlist. Service worker cache `smarthome-shell-v36`.

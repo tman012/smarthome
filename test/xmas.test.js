@@ -105,6 +105,22 @@ test('service payloads the room sends pass the allowlist with the exact option t
   assert.ok(ok({ domain: 'switch', service: 'turn_off', entity_id: 'switch.family_room_tree' }));
 });
 
+test('chip labels drop a repeated device prefix, leaving the plug name', () => {
+  const names = ['Garage', 'Front Door', 'Deck Lights', 'Deck Lights Deck 1', 'Deck Lights Deck 2'];
+  assert.equal(X.chipLabel('Deck Lights Deck 1', names), 'Deck 1');
+  assert.equal(X.chipLabel('Deck Lights Deck 2', names), 'Deck 2');
+  assert.equal(X.chipLabel('Deck Lights', names), 'Deck Lights');
+  assert.equal(X.chipLabel('Front Door', names), 'Front Door');
+  assert.equal(X.chipLabel('Garage', names), 'Garage');
+});
+
+test('Front Door is an outdoor default when the entity is present', () => {
+  const e = ents();
+  e['light.front_door'] = { id: 'light.front_door', domain: 'light', name: 'Front Door', state: 'off', attrs: { brightness: 0, caps: { dim: true } } };
+  const lay = X.roomLayout(e, {});
+  assert.ok(lay.outdoor.some((c) => c.id === 'light.front_door' && c.name === 'Front Door'));
+});
+
 test('room UI module: icon picks and indoor grid sizing (no DOM needed)', async () => {
   UI = await import(pathToFileURL(path.join(__dirname, '..', 'public', 'js', 'xmas.js')).href).catch(() => null);
   if (!UI) return; // the UI module imports browser-only store code in some runtimes

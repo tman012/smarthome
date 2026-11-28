@@ -113,11 +113,12 @@ function build(ents) {
     const hasInt = !!ents[X.INTENSITY_ENTITY] && out.some((c) => c.id === X.PRIMARY);
     const hasPre = !!ents[X.PRESET_ENTITY] && out.some((c) => c.id === X.PRIMARY);
     const g = chipGrid(out.length);
+    const chipNames = out.map((c) => nm(c, ents[c.id]));
     html += `<section class="xp xo" aria-label="Outdoor"><div class="xgh"><i class="xdot"></i>Outdoor</div>
 <div class="xo-top"><div class="xpw-col"><button type="button" class="xpw" data-xpw aria-label="Outdoor" aria-pressed="false">${ICO.house}</button><div class="xpw-lab">Outdoor</div></div>
 <div class="xsls">${hasBri ? sliderHtml('bri', 'Brightness') : ''}${hasSpd ? sliderHtml('spd', 'Speed') : ''}${hasInt ? sliderHtml('int', 'Intensity') : ''}</div></div>
 <div class="xsub xsub-c">Controllers</div>
-<div class="xcg" style="--cols:${g.cols};--ch:${g.h}">${out.map((c) => `<button type="button" class="xc" data-xid="${esc(c.id)}" aria-pressed="false"><i class="xc-led"></i><span>${esc(nm(c, ents[c.id]))}</span></button>`).join('')}</div>
+<div class="xcg" style="--cols:${g.cols};--ch:${g.h}">${out.map((c, i) => `<button type="button" class="xc" data-xid="${esc(c.id)}" aria-pressed="false" aria-label="${esc(chipNames[i])}"><i class="xc-led"></i><span>${esc(X.chipLabel(chipNames[i], chipNames))}</span></button>`).join('')}</div>
 ${hasPre ? `<div class="xsub xsub-p">Preset</div><button type="button" class="xpre" data-xpre aria-haspopup="dialog" aria-label="Preset"><span class="xpre-n"></span><i class="xpre-chev">${CHEV}</i></button>` : ''}
 </section>`;
   }

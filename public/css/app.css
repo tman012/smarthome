@@ -2606,6 +2606,7 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
   --glow: rgba(255, 176, 70, 0.42); --lit: #ffd79a;
   transition: transform 0.12s ease-out; outline: none;
 }
+.xt.dim { padding: calc(6 * var(--u)) calc(6 * var(--u)) calc(8 * var(--u)); }
 .xt.cool { --glow: rgba(56, 150, 255, 0.42); --lit: #c8e6ff; }
 .xt.on { border-color: rgba(255, 210, 150, 0.45); }
 .xt.on.cool { border-color: rgba(150, 208, 255, 0.55); }
@@ -2614,15 +2615,24 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
 .xig { position: absolute; left: 50%; top: 36%; width: calc(90 * var(--u)); height: calc(90 * var(--u)); margin: calc(-45 * var(--u)) 0 0 calc(-45 * var(--u)); border-radius: 50%; pointer-events: none; opacity: 0; background: radial-gradient(circle, var(--glow) 0%, transparent 70%); }
 .xt.on .xig { opacity: 1; }
 .xico { position: relative; flex: none; display: block; width: calc(min(58, var(--th) * 0.36) * var(--u)); height: calc(min(58, var(--th) * 0.36) * var(--u)); color: rgba(255, 255, 255, 0.42); }
+.xt.dim .xico { width: calc(min(44, var(--th) * 0.28) * var(--u)); height: calc(min(44, var(--th) * 0.28) * var(--u)); }
 .xico svg { width: 100%; height: 100%; display: block; }
 .xt.on .xico { color: var(--lit); }
-.xnm { position: relative; margin-top: calc(6 * var(--u)); max-width: 100%; padding: 0 calc(4 * var(--u)); font-size: calc(15 * var(--u)); font-weight: 600; line-height: 1.15; color: rgba(255, 255, 255, 0.88); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.3); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+/* Two full lines of the name are reserved, even on a dimmer tile with a slider, so "TV Christmas Lights" is never cut off. */
+.xnm {
+  position: relative; flex: none; width: 100%; max-width: 100%; box-sizing: border-box;
+  margin-top: calc(6 * var(--u)); padding: 0 calc(4 * var(--u));
+  font-size: calc(14 * var(--u)); font-weight: 600; line-height: 1.15;
+  min-height: calc(14 * 1.15 * 2 * var(--u));
+  color: rgba(255, 255, 255, 0.88); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  text-align: center; overflow-wrap: break-word; text-wrap: balance;
+  overflow: visible; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;
+}
 .xt.on .xnm { color: #fff; }
-.xt:not(.dim) .xnm { -webkit-line-clamp: 3; }
-.xt-led { position: relative; margin-top: calc(3 * var(--u)); }
+.xt-led { position: relative; flex: none; margin-top: calc(2 * var(--u)); }
 .xt-led .ledn { font-size: calc(16 * var(--u)); }
 .xt-led .ledp { font-size: calc(8 * var(--u)); }
-.xs-t { position: relative; align-self: stretch; margin: calc(8 * var(--u)) calc(6 * var(--u)) 0; }
+.xs-t { position: relative; flex: none; align-self: stretch; margin: calc(6 * var(--u)) calc(6 * var(--u)) 0; }
 .xs-t .xtr { height: calc(10 * var(--u)); }
 .xs-t .xth { width: calc(16 * var(--u)); height: calc(16 * var(--u)); left: calc(-8 * var(--u)); margin-top: calc(-8 * var(--u)); }
 

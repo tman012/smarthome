@@ -275,6 +275,14 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.89: full indoor tile names and shorter Deck chips
+
+Indoor tile names always have room for two centered lines, including tiles that also have a
+dimmer slider, so a name like "TV Christmas Lights" is no longer cut off. Outdoor controller
+chips drop a repeated device prefix ("Deck Lights Deck 1" reads "Deck 1" next to "Deck Lights").
+Front Door (`light.front_door`) was already an enabled Outdoor default on the live panel; it was
+only missing from the v2.9.88 mock screenshot, whose fixture used a different Front Door id.
+
 ## v2.9.88: Christmas Lights room
 
 Rooms has a Christmas Lights card (tree icon) that opens the X3 layout instead of a wall plate. The

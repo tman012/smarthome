@@ -126,6 +126,21 @@ export function outdoorBrightness(ids, entities = {}) {
 
 export const anyOn = (ids, entities = {}) => ids.some((id) => entities[id] && entities[id].state === 'on');
 
+// Controller chips: drop a repeated device prefix shared with another shown name
+// ("Deck Lights Deck 1" next to "Deck Lights" reads "Deck 1").
+export function chipLabel(name, names = []) {
+  const n = String(name == null ? '' : name).trim();
+  let out = n;
+  for (const raw of names) {
+    const prefix = String(raw == null ? '' : raw).trim();
+    if (!prefix || prefix === n || n.length <= prefix.length + 1 || !n.startsWith(prefix + ' ')) continue;
+    const rest = n.slice(prefix.length + 1).trim();
+    if (rest && rest.length < out.length) out = rest;
+  }
+  return out;
+}
+
+
 // Settings cleaning for the `christmas` block (mirrored in lib/settings.js).
 export function cleanChristmas(raw) {
   const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};

@@ -366,43 +366,52 @@ function drawLive() {
       R = c[0]; G = c[1]; B = c[2];
       lit = R + G + B > 18;
     }
+    // Square 5050 housing is always a muted off-white/gray package. It never fills with the LED color or white.
+    smdRect(ctx, left, top, pkg, pkg, rad);
+    const house = ctx.createLinearGradient(left, top, left, top + pkg);
+    house.addColorStop(0, '#d2d0cb');
+    house.addColorStop(0.45, '#c3c1bc');
+    house.addColorStop(1, '#aea9a2');
+    ctx.fillStyle = house;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+    ctx.lineWidth = Math.max(1, pkg * 0.04);
+    smdRect(ctx, left, top, pkg, pkg, rad);
+    ctx.stroke();
+    // The round lens is what lights: saturated color, a bright core, and a halo that bleeds off the lens.
     if (lit) {
-      const glowR = step * 0.9;
-      const glow = ctx.createRadialGradient(x, cy, lr * 0.15, x, cy, glowR);
-      glow.addColorStop(0, 'rgba(' + R + ',' + G + ',' + B + ',0.9)');
-      glow.addColorStop(0.35, 'rgba(' + R + ',' + G + ',' + B + ',0.4)');
+      const glowR = Math.max(lr * 2.1, step * 0.62);
+      const glow = ctx.createRadialGradient(x, cy, lr * 0.55, x, cy, glowR);
+      glow.addColorStop(0, 'rgba(' + R + ',' + G + ',' + B + ',0.5)');
+      glow.addColorStop(0.4, 'rgba(' + R + ',' + G + ',' + B + ',0.22)');
       glow.addColorStop(1, 'rgba(' + R + ',' + G + ',' + B + ',0)');
       ctx.fillStyle = glow;
       ctx.beginPath(); ctx.arc(x, cy, glowR, 0, Math.PI * 2); ctx.fill();
     }
-    smdRect(ctx, left, top, pkg, pkg, rad);
-    const house = ctx.createLinearGradient(left, top, left, top + pkg);
-    house.addColorStop(0, '#f4f2ea');
-    house.addColorStop(0.45, '#e6e3d8');
-    house.addColorStop(1, '#cfcabc');
-    ctx.fillStyle = house;
+    ctx.beginPath(); ctx.arc(x, cy, lr + Math.max(0.6, pkg * 0.04), 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(40,40,38,0.45)';
     ctx.fill();
     ctx.beginPath(); ctx.arc(x, cy, lr, 0, Math.PI * 2);
     if (lit) {
-      const wr = Math.min(255, R + 80); const wg = Math.min(255, G + 80); const wb = Math.min(255, B + 80);
-      const lens = ctx.createRadialGradient(x - lr * 0.25, cy - lr * 0.3, lr * 0.08, x, cy, lr);
+      const wr = Math.min(255, R + 36); const wg = Math.min(255, G + 36); const wb = Math.min(255, B + 36);
+      const lens = ctx.createRadialGradient(x - lr * 0.22, cy - lr * 0.26, lr * 0.06, x, cy, lr);
       lens.addColorStop(0, 'rgb(' + wr + ',' + wg + ',' + wb + ')');
-      lens.addColorStop(0.45, 'rgb(' + R + ',' + G + ',' + B + ')');
-      lens.addColorStop(1, 'rgb(' + Math.round(R * 0.42) + ',' + Math.round(G * 0.42) + ',' + Math.round(B * 0.42) + ')');
+      lens.addColorStop(0.42, 'rgb(' + R + ',' + G + ',' + B + ')');
+      lens.addColorStop(1, 'rgb(' + Math.round(R * 0.38) + ',' + Math.round(G * 0.38) + ',' + Math.round(B * 0.38) + ')');
       ctx.fillStyle = lens;
       ctx.fill();
-      ctx.beginPath(); ctx.arc(x - lr * 0.18, cy - lr * 0.22, lr * 0.26, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255,255,255,0.78)';
+      ctx.beginPath(); ctx.arc(x - lr * 0.16, cy - lr * 0.2, lr * 0.2, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
       ctx.fill();
     } else {
       const lens = ctx.createRadialGradient(x - lr * 0.2, cy - lr * 0.25, 0, x, cy, lr);
-      lens.addColorStop(0, '#3c3c3a');
-      lens.addColorStop(0.65, '#1c1c1a');
-      lens.addColorStop(1, '#121211');
+      lens.addColorStop(0, '#2a2a28');
+      lens.addColorStop(0.65, '#161615');
+      lens.addColorStop(1, '#0e0e0d');
       ctx.fillStyle = lens;
       ctx.fill();
-      ctx.beginPath(); ctx.arc(x - lr * 0.2, cy - lr * 0.25, lr * 0.16, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255,255,255,0.14)';
+      ctx.beginPath(); ctx.arc(x - lr * 0.2, cy - lr * 0.25, lr * 0.14, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.1)';
       ctx.fill();
     }
   }

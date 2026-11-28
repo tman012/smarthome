@@ -275,12 +275,12 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
-## v2.9.92: Christmas live LED tape and readable paddle dimmer readouts
+## v2.9.92: Christmas live LED tape and slim Outdoor Preset bar
 
 - Outdoor on Christmas Lights, top to bottom: the header, a slim Preset pill (48 px, no Preset label) that opens the same centered popup, the live LED tape, the house power control and Brightness / Speed / Intensity sliders, then Switches and Controllers. The old tall preset block at the bottom is gone.
-- The live LED preview is drawn as a WS2815 tape: a dark flexible PCB with closely spaced square 5050 packages across the full width of the bar, each with a cream housing and a round lens. Lit LEDs have a bright core and a soft bloom; unlit LEDs show the unlit package. When the Garage is off, the tape stays in that clean dim state.
+- The live LED preview is drawn as a WS2815 tape: a dark flexible PCB with closely spaced square 5050 packages across the full width of the bar. The square housing stays a muted off-white/gray package; only the round lens fills with color, with a bright core and a colored halo that bleeds out. Unlit lenses stay dark. When the Garage is off, the tape is unlit packages.
 - The Garage strip has 1157 LEDs. WLED's live feed already covers the whole strip (every 2nd LED, 578 colors, ESP32 cap 1024). The previous preview averaged those samples (and the preset's 7-LED spacing) into 160 muddy, dim dots. Downsampling now keeps the brightest LED in each bucket, the client stretches the frame across the bar, and colors are boosted so the effect reads vividly.
-- Dimmer percentages on the white Lutron-style paddles (every room) sit in a small recessed dark LED window with larger, heavier ice-blue digits and a clearly readable % sign. Off is a dim unlit readout in the same window.
+- Dimmer paddles keep the v2.9.91 ice-blue readout (no dark window).
 
 ## v2.9.91: seasonal Home wallpaper (Unsplash)
 

@@ -275,6 +275,12 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.95: no All On chip, speed/intensity off at 0%, knob-only sliders
+
+- The All On chip is gone from the Switches row. The Outdoor and Indoor header buttons are the master switches.
+- When the Garage is off, or nothing is on, Speed and Intensity read 0% with an empty fill, the same as Brightness. This is display only; the number entities are not written.
+- Brightness, Speed, Intensity, and the Indoor tile sliders only move when the knob itself is pressed and dragged horizontally. A tap or swipe on the track does nothing, and a vertical gesture scrolls the card instead of changing the value.
+
 ## v2.9.94: master Outdoor/Indoor buttons, full-width sliders, scrolling cards
 
 - The Outdoor and Indoor icon buttons are master switches for every switch enabled in that section in Settings (Outdoor: the Switches row; Indoor: enabled indoor switches and non-controller light tiles). Newly enabled switches are included automatically. A tap turns them all off if any are on, or all on if they are off. The button glows when any of them is on. WLED controllers are never included. The separate per-button assignment lists are gone.

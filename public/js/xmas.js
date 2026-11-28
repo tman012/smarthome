@@ -87,17 +87,17 @@ function sliderHtml(key, label, id = '') {
 
 // Chip rows: a fixed tall chip (60 px) so two-line names fit. The card itself scrolls if the rows overflow.
 function chipRows(nSw, nCh) {
-  const colsSw = nSw ? (nSw + 1 <= 3 ? nSw + 1 : 3) : 0;
+  const colsSw = nSw ? (nSw <= 3 ? nSw : 3) : 0;
   const colsCh = nCh ? (nCh <= 9 ? 3 : 4) : 0;
   return { colsSw, colsCh, h: 60 };
 }
 
-// The Switches row: the Kasa plugs that power the controllers, as glass toggle chips, with All On first.
+// The Switches row: the Kasa plugs that power the controllers, as glass toggle chips. The section header button is the master switch.
 function switchRow(list, key, cols, h, ents) {
   if (!list.length) return '';
   const names = list.map((c) => nm(c, ents[c.id]));
   const chips = list.map((c, i) => `<button type="button" class="xc xsw" data-xid="${esc(c.id)}" aria-pressed="false" aria-label="${esc(names[i])}"><i class="xc-led"></i><span>${esc(names[i])}</span></button>`).join('');
-  return `<div class="xcg xswg" style="--cols:${cols};--ch:${h}"><button type="button" class="xc xsw xall" data-xall="${key}" aria-pressed="false"><i class="xc-led"></i><span>All On</span></button>${chips}</div>`;
+  return `<div class="xcg xswg" style="--cols:${cols};--ch:${h}">${chips}</div>`;
 }
 
 // Indoor tiles fill the panel: the column count that gives the largest tiles, scrolling only past four short rows.
@@ -138,8 +138,8 @@ ${out.length ? `<div class="xsub xsub-p">Controllers</div>
 </div></section>`;
   }
   if (ind.length || iSw.length) {
-    const ic = iSw.length ? (iSw.length + 1 <= 4 ? iSw.length + 1 : 3) : 0;
-    const irows = iSw.length ? Math.ceil((iSw.length + 1) / ic) : 0;
+    const ic = iSw.length ? (iSw.length <= 3 ? iSw.length : 3) : 0;
+    const irows = iSw.length ? Math.ceil(iSw.length / ic) : 0;
     const ih = 60;
     const swBlock = iSw.length ? 18 + 8 + irows * ih + (irows - 1) * 8 + 14 : 0;
     const t = tileGrid(Math.max(1, ind.length), 560, 510 - swBlock);
@@ -156,7 +156,7 @@ ${ind.length ? `<div class="xtg" style="--cols:${t.cols};--th:${t.th}">${ind.map
   host.innerHTML = html;
   for (const el of host.querySelectorAll('.xs')) {
     const key = el.dataset.xs === 'tile' ? `tile:${el.dataset.id}` : el.dataset.xs;
-    sliderOf.set(key, { el, tr: el.querySelector('.xtr'), fi: el.querySelector('.xfi'), rail: el.querySelector('.xrail'), led: el.querySelector('.xled') || (el.closest('.xt') && el.closest('.xt').querySelector('.xt-led')) });
+    sliderOf.set(key, { el, tr: el.querySelector('.xtr'), fi: el.querySelector('.xfi'), rail: el.querySelector('.xrail'), th: el.querySelector('.xth'), led: el.querySelector('.xled') || (el.closest('.xt') && el.closest('.xt').querySelector('.xt-led')) });
   }
 }
 
@@ -170,9 +170,12 @@ function setSlider(s, pct, on) {
 }
 
 function sliderValue(key, ents) {
-  if (drag && drag.key === key) return { pct: drag.pct, on: true };
+  if (drag && drag.armed && drag.key === key) return { pct: drag.pct, on: true };
   if (key === 'bri') { const ids = lay.outdoor.map((c) => mid(c.id, ents)); const p = X.outdoorBrightness(ids, ents, mid(X.PRIMARY, ents)); return { pct: p, on: p > 0 }; }
   if (key === 'spd' || key === 'int') {
+    // Display only: when the Garage is off (or nothing is on) show 0% and an empty fill, like Brightness. Do not write the number entities.
+    const ids = lay.outdoor.map((c) => mid(c.id, ents));
+    if (X.outdoorBrightness(ids, ents, mid(X.PRIMARY, ents)) <= 0) return { pct: 0, on: false };
     const v = ents[key === 'spd' ? X.SPEED_ENTITY : X.INTENSITY_ENTITY];
     const n = v ? Number(v.state) : NaN;
     return { pct: Number.isFinite(n) ? X.pctOf255(n) : 0, on: Number.isFinite(n) };
@@ -209,13 +212,6 @@ export function paintXmas() {
       pl.hidden = !txt;
       if (txt) for (const [k, val] of Object.entries(ledVars(1, true))) pl.style.setProperty(k, val);
     }
-  }
-  for (const el of host.querySelectorAll('[data-xall]')) {
-    const ids = swIds(el.dataset.xall);
-    const on = X.allOn(ids, ents);
-    el.classList.toggle('on', on);
-    el.classList.toggle('na', !X.reachable(ids, ents).length);
-    el.setAttribute('aria-pressed', String(on));
   }
   const pre = host.querySelector('[data-xpre]');
   if (pre) {
@@ -565,47 +561,61 @@ function pctAt(s, x) {
   return Math.max(0, Math.min(100, ((x - r.left) / Math.max(1, r.width)) * 100));
 }
 
+// A press counts as on the knob if it lands in a 44 CSS-px box around the thumb's center.
+function onKnob(s, x, y) {
+  const th = s && s.th;
+  if (!th) return false;
+  const r = th.getBoundingClientRect();
+  const half = 22;
+  return Math.abs(x - (r.left + r.width / 2)) <= half && Math.abs(y - (r.top + r.height / 2)) <= half;
+}
+
 export function wireXmas(el) {
+  const THRESH = 8;
+  const onMove = (e) => {
+    if (!drag || e.pointerId !== drag.pid) return;
+    const s = sliderOf.get(drag.key);
+    if (!s) return;
+    if (!drag.armed) {
+      const dx = e.clientX - drag.x0;
+      const dy = e.clientY - drag.y0;
+      if (Math.abs(dx) < THRESH && Math.abs(dy) < THRESH) return;
+      if (Math.abs(dy) >= Math.abs(dx)) { drag = null; return; }
+      drag.armed = true;
+      try { e.preventDefault(); } catch { /* ignore */ }
+      try { drag.tr.setPointerCapture(e.pointerId); } catch { /* fine */ }
+    }
+    try { e.preventDefault(); } catch { /* ignore */ }
+    drag.pct = Math.max(drag.floor, pctAt(s, e.clientX));
+    setSlider(s, drag.pct, true);
+    sendSlider(drag.key, drag.pct, false);
+  };
+  const end = (e) => {
+    if (!drag || e.pointerId !== drag.pid) return;
+    const armed = drag.armed;
+    drag = null;
+    if (armed) setTimeout(paintXmas, 0);
+  };
   el.addEventListener('pointerdown', (e) => {
     const tr = e.target.closest && e.target.closest('.xtr');
     if (!tr || !e.isPrimary || e.button > 0) return;
     const box = tr.closest('.xs');
     const key = box.dataset.xs === 'tile' ? `tile:${box.dataset.id}` : box.dataset.xs;
     const s = sliderOf.get(key);
-    if (!s) return;
-    e.preventDefault();
-    try { tr.setPointerCapture(e.pointerId); } catch { /* fine */ }
+    if (!s || !onKnob(s, e.clientX, e.clientY)) return;
     const floor = key === 'spd' || key === 'int' ? 0 : 1;
-    drag = { key, pid: e.pointerId, pct: Math.max(floor, pctAt(s, e.clientX)), floor };
-    setSlider(s, drag.pct, true);
-    sendSlider(key, drag.pct, false);
+    // Do not preventDefault or capture yet: a vertical move must be able to scroll the card.
+    drag = { key, pid: e.pointerId, pct: 0, floor, x0: e.clientX, y0: e.clientY, armed: false, tr };
   });
-  el.addEventListener('pointermove', (e) => {
-    if (!drag || e.pointerId !== drag.pid) return;
-    const s = sliderOf.get(drag.key);
-    if (!s) return;
-    drag.pct = Math.max(drag.floor, pctAt(s, e.clientX));
-    setSlider(s, drag.pct, true);
-    sendSlider(drag.key, drag.pct, false);
-  });
-  const end = (e) => {
-    if (!drag || e.pointerId !== drag.pid) return;
-    drag = null;
-    setTimeout(paintXmas, 0);
-  };
+  el.addEventListener('pointermove', onMove);
+  document.addEventListener('pointermove', onMove, { passive: false });
   el.addEventListener('pointerup', end);
+  document.addEventListener('pointerup', end);
   el.addEventListener('pointercancel', end);
+  document.addEventListener('pointercancel', end);
   el.addEventListener('click', (e) => {
     if (e.target.closest && e.target.closest('.xs')) return;
     const ents = withOverlays();
-    const all = e.target.closest('[data-xall]');
-    if (all) {
-      const ids = X.reachable(swIds(all.dataset.xall), ents);
-      const turnOff = X.allOn(ids, ents);
-      for (const id of ids) setOn(id, !turnOff);
-      paintXmas();
-      return;
-    }
     const pw = e.target.closest('[data-xpw]');
     if (pw) {
       const zone = pw.dataset.xpw === 'in' ? 'indoor' : 'outdoor';

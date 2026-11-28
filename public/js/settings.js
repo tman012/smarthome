@@ -3,7 +3,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
-const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', home: 'Home Screen', idle: 'Idle', weather: 'Weather', media: 'Media' };
+const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', home: 'Home Screen', idle: 'Idle', weather: 'Weather', media: 'Media' };
 const WHOLE_LABEL = 'Whole Room';
 let spotify = { configured: false, connected: false, need: [] };
 const CARD_LABEL = { temp: 'Indoor temperature', hourly: 'Hourly forecast', daily: 'Five-day forecast', avail: 'Now Available' };
@@ -67,6 +67,49 @@ function renderCameras() {
   if (!cams.length) return `<section class="card"><p class="empty">No cameras</p></section>`;
   const rows = cams.map((c, i) => `<div class="row"><span class="lab">${esc(c.name)}</span>${moves('cam', c.id, i, cams.length)}${sw(!!c.on, ` data-cam-on="${esc(c.id)}"`)}</div>`).join('');
   return `<section class="card">${rows}</section>`;
+}
+
+// Christmas Lights: each candidate light or plug with Indoor/Outdoor and a switch, then every live Outdoor preset with a switch.
+function ensureXmas() {
+  if (!state.christmas || typeof state.christmas !== 'object') state.christmas = { entities: {}, presets: { exclude: [] } };
+  if (!state.christmas.entities || typeof state.christmas.entities !== 'object') state.christmas.entities = {};
+  if (!state.christmas.presets || !Array.isArray(state.christmas.presets.exclude)) state.christmas.presets = { exclude: [] };
+  return state.christmas;
+}
+
+function xmasRow(e) {
+  const zone = (z, label) => `<button type="button" class="seg-b${e.zone === z ? ' on' : ''}" data-xzone="${z}" data-id="${esc(e.id)}" aria-pressed="${e.zone === z}">${label}</button>`;
+  const sub = [e.id, e.available ? '' : 'Unavailable'].filter(Boolean).join(' · ');
+  return `<div class="row${e.on ? '' : ' is-off'}"><span class="lab">${esc(e.name)}<span class="sub">${esc(sub)}</span></span><span class="seg" role="group" aria-label="${esc(e.name)} location">${zone('indoor', 'Indoor')}${zone('outdoor', 'Outdoor')}</span>${sw(!!e.on, ` data-xon="${esc(e.id)}" aria-label="${esc(e.name)}"`)}</div>`;
+}
+
+function renderChristmas() {
+  const x = catalog.christmas || { entities: [], presets: [] };
+  const ents = x.entities || [];
+  const wled = ents.filter((e) => e.id.startsWith('light.'));
+  const plugs = ents.filter((e) => !e.id.startsWith('light.'));
+  const lights = ents.length
+    ? `<section class="card"><h2>WLED Controllers</h2>${wled.map(xmasRow).join('')}${plugs.length ? `<h2 class="h2-gap">Switches</h2>${plugs.map(xmasRow).join('')}` : ''}</section>`
+    : `<section class="card"><p class="empty">No Christmas lights</p></section>`;
+  const pre = x.presets || [];
+  const n = pre.filter((p) => p.on).length;
+  const presets = pre.length
+    ? `<section class="card"><div class="row pre-head"><span class="lab">Outdoor Presets<span class="sub">${n} of ${pre.length} included</span></span><button type="button" class="pill" data-xall="1">All</button><button type="button" class="pill" data-xall="0">None</button></div><div class="pre-list">${pre.map((p, i) => `<div class="row"><span class="lab pre-name">${esc(p.option)}</span>${sw(!!p.on, ` data-xpre="${i}" aria-label="${esc(p.option)}"`)}</div>`).join('')}</div></section>`
+    : `<section class="card"><p class="empty">No presets</p></section>`;
+  return lights + presets;
+}
+
+function setXmasEntity(id, patch) {
+  const e = ((catalog.christmas && catalog.christmas.entities) || []).find((c) => c.id === id);
+  if (!e) return false;
+  Object.assign(e, patch);
+  ensureXmas().entities[id] = { on: !!e.on, zone: e.zone === 'outdoor' ? 'outdoor' : 'indoor' };
+  paint();
+  return true;
+}
+
+function syncXmasPresets() {
+  ensureXmas().presets = { exclude: ((catalog.christmas && catalog.christmas.presets) || []).filter((p) => !p.on).map((p) => p.option) };
 }
 
 function renderClimate() {
@@ -189,7 +232,7 @@ async function loadSpotify() {
 
 function paint() {
   const page = $('#page');
-  const html = { rooms: renderRooms, cameras: renderCameras, climate: renderClimate, home: renderHome, idle: renderIdle, weather: renderWeather, media: renderMedia }[section]();
+  const html = { rooms: renderRooms, cameras: renderCameras, christmas: renderChristmas, climate: renderClimate, home: renderHome, idle: renderIdle, weather: renderWeather, media: renderMedia }[section]();
   page.innerHTML = html;
   $('#title').textContent = TITLES[section] || 'Settings';
   for (const a of $$('[data-nav]')) a.classList.toggle('on', a.dataset.nav === section);
@@ -252,6 +295,15 @@ const roomOf = (key) => (catalog.rooms || []).find((r) => r.key === key);
 
 function applyDomChange(t) {
   if (!state || !catalog) return false;
+  if (t.matches && t.matches('[data-xon]')) return setXmasEntity(t.dataset.xon, { on: !!t.checked });
+  if (t.matches && t.matches('[data-xpre]')) {
+    const p = ((catalog.christmas && catalog.christmas.presets) || [])[Number(t.dataset.xpre)];
+    if (!p) return false;
+    p.on = !!t.checked;
+    syncXmasPresets();
+    paint();
+    return true;
+  }
   const roomName = t.closest && t.closest('[data-room-name]');
   if (roomName) {
     const key = roomName.dataset.roomName;
@@ -524,6 +576,13 @@ document.addEventListener('click', (e) => {
   if (rec) { e.preventDefault(); reconnectSpotify(rec); return; }
   const mv = e.target.closest && e.target.closest('[data-move]');
   if (mv) { if (applyMove(mv)) queueSave(); return; }
+  const xz = e.target.closest && e.target.closest('[data-xzone]');
+  if (xz) { if (setXmasEntity(xz.dataset.id, { zone: xz.dataset.xzone })) queueSave(); return; }
+  const xa = e.target.closest && e.target.closest('[data-xall]');
+  if (xa && catalog && catalog.christmas) {
+    for (const p of catalog.christmas.presets || []) p.on = xa.dataset.xall === '1';
+    syncXmasPresets(); paint(); queueSave(); return;
+  }
   const rm = e.target.closest && e.target.closest('[data-remove]');
   if (rm) { if (removeAdded(rm.dataset.remove, rm.dataset.eid)) queueSave(); }
 });

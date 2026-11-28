@@ -1,0 +1,333 @@
+// Christmas Lights room (X3): an Outdoor glass panel (house power, Brightness / Speed / Intensity, controller chips, a Preset
+// button that opens a centered popup) and an Indoor panel of glowing tiles. State comes from the store's live events; nothing
+// polls. Preset names go to Home Assistant exactly as it spells them.
+import { withOverlays, call, cancelPending } from './store.js';
+import { ledVars } from './paddle.js';
+import { esc } from './util.js';
+import { openSheet } from './sheet.js';
+import * as X from './xmas-model.js';
+
+const SEND_MS = 300;
+
+const ICO = {
+  house: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M8 22 L24 9 L40 22 V40 H8 Z" fill="currentColor" fill-opacity=".28"/><path d="M8 22 L24 9 L40 22 V40 H8 Z"/><path d="M20 40 V30 H28 V40"/><path d="M10 22.5 Q24 16 38 22.5" stroke-width="1.4"/><circle cx="13" cy="21.2" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="18.6" r="1.4" fill="#fff" stroke="none"/><circle cx="24" cy="17.4" r="1.4" fill="currentColor" stroke="none"/><circle cx="29" cy="18.6" r="1.4" fill="#fff" stroke="none"/><circle cx="35" cy="21.2" r="1.4" fill="currentColor" stroke="none"/></svg>',
+  tree: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M24 5 L35 18 H31 L38 28 H33 L41 39 H7 L15 28 H10 L17 18 H13 Z" fill="currentColor" fill-opacity=".14"/><path d="M24 5 L35 18 H31 L38 28 H33 L41 39 H7 L15 28 H10 L17 18 H13 Z"/><path d="M21 39 h6 v4 h-6z" fill="currentColor" stroke="none"/><circle cx="24" cy="14" r="1.35" fill="#fff" stroke="none"/><circle cx="19" cy="22" r="1.35" fill="currentColor" stroke="none"/><circle cx="29" cy="21" r="1.35" fill="#fff" stroke="none"/><circle cx="16" cy="31" r="1.35" fill="#fff" stroke="none"/><circle cx="24" cy="28" r="1.35" fill="currentColor" stroke="none"/><circle cx="32" cy="32" r="1.35" fill="#fff" stroke="none"/></svg>',
+  string: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 12 Q15 6 24 14 Q33 22 44 11"/><g fill="currentColor" fill-opacity=".9"><path d="M8 12.2 V20"/><path d="M8 24.8 c-2.1 0-3.3-2.5-2-4.1 A3.3 3.3 0 0 1 8 19.6 A3.3 3.3 0 0 1 10 20.7 c1.3 1.6.1 4.1-2 4.1z"/><path d="M16.4 9.8 V18"/><path d="M16.4 22.8 c-2.1 0-3.3-2.5-2-4.1 a3.3 3.3 0 0 1 2-1.1 a3.3 3.3 0 0 1 2 1.1 c1.3 1.6.1 4.1-2 4.1z"/><path d="M24 14 V22"/><path d="M24 26.8 c-2.1 0-3.3-2.5-2-4.1 A3.3 3.3 0 0 1 24 21.6 A3.3 3.3 0 0 1 26 22.7 c1.3 1.6.1 4.1-2 4.1z"/><path d="M31.6 18.4 V26.2"/><path d="M31.6 31 c-2.1 0-3.3-2.5-2-4.1 a3.3 3.3 0 0 1 2-1.1 a3.3 3.3 0 0 1 2 1.1 c1.3 1.6.1 4.1-2 4.1z"/><path d="M39.8 12.6 V20.4"/><path d="M39.8 25.2 c-2.1 0-3.3-2.5-2-4.1 a3.3 3.3 0 0 1 2-1.1 a3.3 3.3 0 0 1 2 1.1 c1.3 1.6.1 4.1-2 4.1z"/></g></svg>',
+  wreath: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-linecap="round"><circle cx="24" cy="26" r="13.5" fill="currentColor" fill-opacity=".12" stroke-width="5"/><g fill="currentColor" stroke="none"><circle cx="24" cy="12.6" r="1.4"/><circle cx="33.4" cy="17.6" r="1.3"/><circle cx="36.8" cy="26" r="1.4"/><circle cx="33" cy="35" r="1.3"/><circle cx="24" cy="39.4" r="1.4"/><circle cx="15" cy="35" r="1.3"/><circle cx="11.2" cy="26" r="1.4"/><circle cx="14.6" cy="17.6" r="1.3"/></g><path d="M21 9.5 C21 6.5 24 6 24 9.5 C24 6 27 6.5 27 9.5" stroke-width="1.8" fill="currentColor" fill-opacity=".35"/></svg>',
+  star: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M24 6 L27.4 18.2 H40 L29.8 25.6 L33.2 38 L24 30.8 L14.8 38 L18.2 25.6 L8 18.2 H20.6 Z" fill="currentColor" fill-opacity=".18"/><path d="M24 6 L27.4 18.2 H40 L29.8 25.6 L33.2 38 L24 30.8 L14.8 38 L18.2 25.6 L8 18.2 H20.6 Z"/><path d="M10 42 H38" stroke-width="1.7" stroke-linecap="round"/><path d="M14 42 V38 M24 42 V34 M34 42 V38" stroke-width="1.6" stroke-linecap="round"/></svg>',
+  projector: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="22" width="20" height="14" rx="3" fill="currentColor" fill-opacity=".14"/><rect x="6" y="22" width="20" height="14" rx="3"/><circle cx="16" cy="29" r="3.2"/><path d="M10 36 V40 M22 36 V40"/><path d="M26 26 L42 16 M26 29 L42 29 M26 32 L42 42" opacity=".9"/><circle cx="42" cy="16" r="1.4" fill="currentColor" stroke="none"/><circle cx="42" cy="29" r="1.4" fill="#fff" stroke="none"/><circle cx="42" cy="42" r="1.4" fill="currentColor" stroke="none"/></svg>',
+  tv: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><rect x="6" y="10" width="36" height="24" rx="3.5" fill="currentColor" fill-opacity=".12"/><rect x="6" y="10" width="36" height="24" rx="3.5"/><path d="M18 40 H30 M24 34 V40"/><path d="M8 8 Q24 3 40 8" stroke-width="1.4"/><g fill="currentColor" stroke="none"><circle cx="10" cy="7.6" r="1.3"/><circle cx="17" cy="5.8" r="1.3"/><circle cx="24" cy="5.2" r="1.3"/><circle cx="31" cy="5.8" r="1.3"/><circle cx="38" cy="7.6" r="1.3"/></g></svg>',
+  mantel: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 28 H42 V32 H6 Z" fill="currentColor" fill-opacity=".16"/><path d="M6 28 H42 V32 H6 Z"/><path d="M10 32 V40 H16 V32 M21 32 V40 H27 V32 M32 32 V40 H38 V32"/><path d="M8 24 Q24 14 40 24" stroke-width="1.5"/><g fill="currentColor" stroke="none"><circle cx="12" cy="22.4" r="1.35"/><circle cx="18" cy="19.2" r="1.35"/><circle cx="24" cy="18" r="1.35"/><circle cx="30" cy="19.2" r="1.35"/><circle cx="36" cy="22.4" r="1.35"/></g></svg>',
+  cabinet: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><rect x="8" y="14" width="32" height="26" rx="2.5" fill="currentColor" fill-opacity=".12"/><rect x="8" y="14" width="32" height="26" rx="2.5"/><path d="M24 14 V40"/><circle cx="20" cy="28" r="1.2" fill="currentColor" stroke="none"/><circle cx="28" cy="28" r="1.2" fill="currentColor" stroke="none"/><path d="M10 11 Q24 6 38 11" stroke-width="1.5"/><g fill="currentColor" stroke="none"><circle cx="13" cy="10.4" r="1.3"/><circle cx="24" cy="8.2" r="1.3"/><circle cx="35" cy="10.4" r="1.3"/></g></svg>',
+  window: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><rect x="10" y="12" width="28" height="30" rx="2" fill="currentColor" fill-opacity=".12"/><rect x="10" y="12" width="28" height="30" rx="2"/><path d="M24 12 V42 M10 27 H38"/><path d="M8 10 Q24 4 40 10" stroke-width="1.4"/><g fill="currentColor" stroke="none"><circle cx="11" cy="9" r="1.3"/><circle cx="18" cy="7" r="1.3"/><circle cx="24" cy="6.3" r="1.3"/><circle cx="30" cy="7" r="1.3"/><circle cx="37" cy="9" r="1.3"/></g></svg>',
+  rail: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M6 40 L40 14" stroke-width="2.6"/><path d="M12 36 V44 M20 30 V44 M28 24 V44 M36 17 V44"/><path d="M6 34 Q14 34 18 28 Q22 24 28 22 Q34 20 40 9" stroke-width="1.4"/><g fill="currentColor" stroke="none"><circle cx="10" cy="34" r="1.35"/><circle cx="17" cy="29.5" r="1.35"/><circle cx="24" cy="23.6" r="1.35"/><circle cx="31" cy="20.8" r="1.35"/><circle cx="37" cy="14.5" r="1.35"/></g></svg>',
+  bulb: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 28.5 C14.5 25 14 19.5 18 15.5 C22 11.4 26 11.4 30 15.5 C34 19.5 33.5 25 30 28.5 L28 32 H20 Z" fill="currentColor" fill-opacity=".16"/><path d="M18 28.5 C14.5 25 14 19.5 18 15.5 C22 11.4 26 11.4 30 15.5 C34 19.5 33.5 25 30 28.5 L28 32 H20 Z"/><path d="M20 32 H28 M20.5 35 H27.5 M21.5 38 H26.5"/></svg>',
+};
+const CHEV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
+
+export function iconFor(id, name) {
+  const s = `${id} ${name}`.toLowerCase();
+  if (/projector/.test(s)) return 'projector';
+  if (/topper|star/.test(s)) return 'star';
+  if (/tree/.test(s)) return 'tree';
+  if (/wreath/.test(s)) return 'wreath';
+  if (/\btv\b|_tv_|tv stand|tv_stand/.test(s)) return 'tv';
+  if (/mantel/.test(s)) return 'mantel';
+  if (/cabinet/.test(s)) return 'cabinet';
+  if (/window/.test(s)) return 'window';
+  if (/rail|stair/.test(s)) return 'rail';
+  if (/roof|garage|door|house/.test(s)) return 'house';
+  return 'string';
+}
+
+// The synthetic room for the Rooms list, or null when Settings turned every Christmas entity off.
+export function xmasRoom(entities = {}, settings = {}) {
+  const lay = X.roomLayout(entities, (settings && settings.christmas) || {});
+  const ids = [...lay.outdoor, ...lay.indoor].map((c) => c.id);
+  if (!ids.length) return null;
+  return { key: X.XMAS_KEY, name: X.XMAS_NAME, switches: ids.map((entity) => ({ entity })), scene: null, whole: null, xmas: true };
+}
+
+let host = null;
+let sig = '';
+let picked = '';
+let lay = { outdoor: [], indoor: [] };
+let watch = new Set();
+let drag = null;
+let sheet = null;
+let cfgNow = {};
+const sliderOf = new Map();
+
+const isDead = (v) => !v || v.state === 'unavailable';
+const nm = (c, v) => String((v && (v.full || v.fname || v.name)) || c.name || c.id).trim();
+const outLights = (ents) => lay.outdoor.filter((c) => X.dims(ents[c.id]) && !isDead(ents[c.id])).map((c) => c.id);
+const outIds = (ents) => lay.outdoor.filter((c) => !isDead(ents[c.id])).map((c) => c.id);
+
+function ledHtml(cls = '') {
+  return `<span class="xled ledrow ${cls}"><span class="ledn"></span><span class="ledp">%</span></span>`;
+}
+function setLed(el, pct, on) {
+  if (!el) return;
+  const n = el.querySelector('.ledn');
+  const t = String(Math.round(pct));
+  if (n.textContent !== t) n.textContent = t;
+  el.classList.toggle('ghost', !on);
+  for (const [k, val] of Object.entries(ledVars(Math.max(0.01, pct / 100), on))) el.style.setProperty(k, val);
+}
+
+function sliderHtml(key, label, id = '') {
+  return `<div class="xs" data-xs="${key}"${id ? ` data-id="${esc(id)}"` : ''}><div class="xs-top"><span class="xs-lab">${esc(label)}</span>${ledHtml()}</div><div class="xtr" role="slider" tabindex="0" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="100"><i class="xfi"></i><i class="xrail"><i class="xth"></i></i></div></div>`;
+}
+
+function chipGrid(n) {
+  const cols = n <= 9 ? 3 : 4;
+  const rows = Math.max(1, Math.ceil(n / cols));
+  const h = Math.max(30, Math.min(46, Math.floor((154 - (rows - 1) * 8) / rows)));
+  return { cols, h };
+}
+
+// Indoor tiles fill the panel: the column count that gives the largest tiles, scrolling only past four short rows.
+export function tileGrid(n, w = 560, h = 526, gap = 10) {
+  let best = { cols: 3, tw: 176, th: 172, score: -1 };
+  for (let cols = 2; cols <= 5; cols++) {
+    const rows = Math.max(1, Math.ceil(n / cols));
+    const tw = (w - gap * (cols - 1)) / cols;
+    const th = Math.min(172, (h - gap * (rows - 1)) / rows);
+    const score = Math.min(tw * 0.95, th);
+    if (score > best.score) best = { cols, tw, th, score };
+  }
+  best.th = Math.max(96, Math.floor(best.th));
+  return best;
+}
+
+function build(ents) {
+  const out = lay.outdoor; const ind = lay.indoor;
+  sliderOf.clear();
+  let html = '<div class="xbk" aria-hidden="true"><i style="--x:180;--y:120;--s:90;--c:rgba(255,70,70,.16)"></i><i style="--x:1100;--y:160;--s:110;--c:rgba(255,200,80,.14)"></i><i style="--x:640;--y:720;--s:140;--c:rgba(80,160,90,.12)"></i><i style="--x:980;--y:640;--s:80;--c:rgba(255,80,80,.12)"></i><i style="--x:240;--y:680;--s:100;--c:rgba(255,210,120,.13)"></i><i style="--x:820;--y:90;--s:70;--c:rgba(255,255,255,.08)"></i></div>';
+  const dots = Array.from({ length: 11 }, (_, i) => `<circle cx="${10 + i * 26}" cy="${(4 + Math.sin(i * 0.7) * 3).toFixed(2)}" r="2.1" fill="${['#e8a0a0', '#f0d090', '#b8d8b0', '#f0d090', '#e8a0a0'][i % 5]}" opacity=".7"/>`).join('');
+  html += `<svg class="xgar" viewBox="0 0 280 14" aria-hidden="true"><path d="M4 8 Q70 2 140 8 Q210 14 276 8" fill="none" stroke="rgba(255,220,160,.28)" stroke-width="1.1"/>${dots}</svg>`;
+  html += `<div class="xrow${out.length && ind.length ? '' : ' one'}">`;
+  if (out.length) {
+    const hasBri = out.some((c) => X.dims(ents[c.id]));
+    const hasSpd = !!ents[X.SPEED_ENTITY] && out.some((c) => c.id === X.PRIMARY);
+    const hasInt = !!ents[X.INTENSITY_ENTITY] && out.some((c) => c.id === X.PRIMARY);
+    const hasPre = !!ents[X.PRESET_ENTITY] && out.some((c) => c.id === X.PRIMARY);
+    const g = chipGrid(out.length);
+    html += `<section class="xp xo" aria-label="Outdoor"><div class="xgh"><i class="xdot"></i>Outdoor</div>
+<div class="xo-top"><div class="xpw-col"><button type="button" class="xpw" data-xpw aria-label="Outdoor" aria-pressed="false">${ICO.house}</button><div class="xpw-lab">Outdoor</div></div>
+<div class="xsls">${hasBri ? sliderHtml('bri', 'Brightness') : ''}${hasSpd ? sliderHtml('spd', 'Speed') : ''}${hasInt ? sliderHtml('int', 'Intensity') : ''}</div></div>
+<div class="xsub xsub-c">Controllers</div>
+<div class="xcg" style="--cols:${g.cols};--ch:${g.h}">${out.map((c) => `<button type="button" class="xc" data-xid="${esc(c.id)}" aria-pressed="false"><i class="xc-led"></i><span>${esc(nm(c, ents[c.id]))}</span></button>`).join('')}</div>
+${hasPre ? `<div class="xsub xsub-p">Preset</div><button type="button" class="xpre" data-xpre aria-haspopup="dialog" aria-label="Preset"><span class="xpre-n"></span><i class="xpre-chev">${CHEV}</i></button>` : ''}
+</section>`;
+  }
+  if (ind.length) {
+    const t = tileGrid(ind.length);
+    html += `<section class="xp xi" aria-label="Indoor"><div class="xgh"><i class="xdot"></i>Indoor</div><div class="xtg" style="--cols:${t.cols};--th:${t.th}">${ind.map((c) => {
+      const v = ents[c.id];
+      const dim = X.dims(v);
+      const cool = c.id.startsWith('light.');
+      return `<div class="xt${cool ? ' cool' : ''}${dim ? ' dim' : ''}" data-xid="${esc(c.id)}" role="button" tabindex="0" aria-pressed="false"><i class="xig"></i><i class="xico">${ICO[iconFor(c.id, nm(c, v))]}</i><span class="xnm">${esc(nm(c, v))}</span>${dim ? `${ledHtml('xt-led')}<div class="xs xs-t" data-xs="tile" data-id="${esc(c.id)}"><div class="xtr" role="slider" tabindex="0" aria-label="${esc(nm(c, v))}" aria-valuemin="1" aria-valuemax="100"><i class="xfi"></i><i class="xrail"><i class="xth"></i></i></div></div>` : ''}</div>`;
+    }).join('')}</div></section>`;
+  }
+  html += '</div>';
+  host.innerHTML = html;
+  for (const el of host.querySelectorAll('.xs')) {
+    const key = el.dataset.xs === 'tile' ? `tile:${el.dataset.id}` : el.dataset.xs;
+    sliderOf.set(key, { el, tr: el.querySelector('.xtr'), fi: el.querySelector('.xfi'), rail: el.querySelector('.xrail'), led: el.querySelector('.xled') || (el.closest('.xt') && el.closest('.xt').querySelector('.xt-led')) });
+  }
+}
+
+function setSlider(s, pct, on) {
+  const f = Math.max(0, Math.min(1, pct / 100));
+  s.fi.style.transform = `scaleX(${f.toFixed(4)})`;
+  s.rail.style.transform = `translateX(${(f * 100).toFixed(2)}%)`;
+  s.tr.setAttribute('aria-valuenow', String(Math.round(pct)));
+  s.el.classList.toggle('off', !on);
+  setLed(s.led, pct, on);
+}
+
+function sliderValue(key, ents) {
+  if (drag && drag.key === key) return { pct: drag.pct, on: true };
+  if (key === 'bri') { const ids = lay.outdoor.map((c) => c.id); const p = X.outdoorBrightness(ids, ents); return { pct: p, on: p > 0 }; }
+  if (key === 'spd' || key === 'int') {
+    const v = ents[key === 'spd' ? X.SPEED_ENTITY : X.INTENSITY_ENTITY];
+    const n = v ? Number(v.state) : NaN;
+    return { pct: Number.isFinite(n) ? X.pctOf255(n) : 0, on: Number.isFinite(n) };
+  }
+  const id = key.slice(5); const v = ents[id];
+  const p = X.briPct(v);
+  return { pct: p || 0, on: p > 0 };
+}
+
+export function paintXmas() {
+  if (!host || !host.isConnected) return;
+  const ents = withOverlays();
+  for (const [key, s] of sliderOf) {
+    const { pct, on } = sliderValue(key, ents);
+    setSlider(s, pct, on);
+  }
+  const pw = host.querySelector('[data-xpw]');
+  if (pw) {
+    const on = X.anyOn(lay.outdoor.map((c) => c.id), ents);
+    pw.classList.toggle('on', on);
+    pw.setAttribute('aria-pressed', String(on));
+  }
+  for (const el of host.querySelectorAll('[data-xid]')) {
+    const v = ents[el.dataset.xid];
+    const on = !!v && v.state === 'on';
+    el.classList.toggle('on', on);
+    el.classList.toggle('na', isDead(v));
+    el.setAttribute('aria-pressed', String(on));
+  }
+  const pre = host.querySelector('[data-xpre]');
+  if (pre) {
+    const v = ents[X.PRESET_ENTITY];
+    const act = X.activePreset(v && v.state, v && v.attrs && v.attrs.options, picked);
+    const n = pre.querySelector('.xpre-n');
+    const text = act || '\u2014';
+    if (n.textContent !== text) n.textContent = text;
+    pre.classList.toggle('set', !!act);
+    for (const [k, val] of Object.entries(ledVars(1, !!act))) n.style.setProperty(k, val);
+  }
+  if (sheet && sheet.el.isConnected) paintSheet(ents);
+}
+
+export function renderXmas(el, entities, settings) {
+  host = el;
+  cfgNow = (settings && settings.christmas) || {};
+  lay = X.roomLayout(entities, cfgNow);
+  const ids = [...lay.outdoor, ...lay.indoor].map((c) => c.id);
+  watch = new Set([...ids, X.PRESET_ENTITY, X.SPEED_ENTITY, X.INTENSITY_ENTITY]);
+  const next = [...lay.outdoor.map((c) => `o:${c.id}:${nm(c, entities[c.id])}:${X.dims(entities[c.id]) ? 1 : 0}`), ...lay.indoor.map((c) => `i:${c.id}:${nm(c, entities[c.id])}:${X.dims(entities[c.id]) ? 1 : 0}`),
+    `${!!entities[X.PRESET_ENTITY]}${!!entities[X.SPEED_ENTITY]}${!!entities[X.INTENSITY_ENTITY]}`].join('|');
+  if (next !== sig || !host.firstChild) { if (!drag) { sig = next; build(entities); } }
+  paintXmas();
+}
+
+export const xmasWatches = (id) => watch.has(id);
+export const xmasBusy = () => !!drag;
+export function leaveXmas() {
+  if (sheet) { try { sheet.close(true); } catch { /* gone */ } sheet = null; }
+  drag = null;
+}
+
+// --- actions (each one a single allowlisted service call; optimistic state through the store overlay) ---
+function setOn(id, on) {
+  const domain = id.startsWith('switch.') ? 'switch' : 'light';
+  if (!on) cancelPending(id);
+  call(id, domain, on ? 'turn_on' : 'turn_off', {}, { state: on ? 'on' : 'off' });
+}
+
+function sendSlider(key, pct, final) {
+  const ents = withOverlays();
+  if (key === 'bri') {
+    const p = Math.max(1, Math.round(pct));
+    for (const id of outLights(ents)) call(id, 'light', 'turn_on', { brightness_pct: p }, { state: 'on', attrs: { brightness: Math.round(p * 2.55) } }, { mode: 'throttle', delay: final ? 0 : SEND_MS });
+    return;
+  }
+  if (key === 'spd' || key === 'int') {
+    const id = key === 'spd' ? X.SPEED_ENTITY : X.INTENSITY_ENTITY;
+    const value = X.to255(pct);
+    call(id, 'number', 'set_value', { value }, { state: String(value) }, { mode: 'throttle', delay: final ? 0 : SEND_MS });
+    return;
+  }
+  const id = key.slice(5);
+  const p = Math.max(1, Math.round(pct));
+  call(id, 'light', 'turn_on', { brightness_pct: p }, { state: 'on', attrs: { brightness: Math.round(p * 2.55) } }, { mode: 'throttle', delay: final ? 0 : SEND_MS });
+}
+
+// --- preset popup ---
+function presetState(ents) {
+  const v = ents[X.PRESET_ENTITY];
+  const options = (v && v.attrs && v.attrs.options) || [];
+  return { list: X.includedPresets(options, cfgNow), act: X.activePreset(v && v.state, options, picked) };
+}
+
+function paintSheet(ents) {
+  const { act } = presetState(ents);
+  for (const b of sheet.el.querySelectorAll('[data-xi]')) {
+    const on = sheet.list[Number(b.dataset.xi)] === act;
+    b.classList.toggle('act', on);
+    b.setAttribute('aria-pressed', String(on));
+  }
+}
+
+function openPresets() {
+  const ents = withOverlays();
+  const { list, act } = presetState(ents);
+  const html = `<div class="xgh"><i class="xdot"></i>Preset</div><div class="xpg">${list.map((o, i) => `<button type="button" class="xpk${o === act ? ' act' : ''}" data-xi="${i}" aria-pressed="${o === act}">${esc(o)}</button>`).join('')}</div>`;
+  const h = openSheet({ cls: 'xsheet', label: 'Preset', html, onClose: () => { if (sheet === h) sheet = null; } });
+  h.list = list;
+  sheet = h;
+  h.el.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-xi]');
+    if (!b) return;
+    const option = h.list[Number(b.dataset.xi)];
+    if (typeof option !== 'string') return;
+    picked = option;
+    call(X.PRESET_ENTITY, 'select', 'select_option', { option }, { state: option });
+    paintXmas();
+    h.close();
+  });
+}
+
+// --- input ---
+function pctAt(s, x) {
+  const r = s.tr.getBoundingClientRect();
+  return Math.max(0, Math.min(100, ((x - r.left) / Math.max(1, r.width)) * 100));
+}
+
+export function wireXmas(el) {
+  el.addEventListener('pointerdown', (e) => {
+    const tr = e.target.closest && e.target.closest('.xtr');
+    if (!tr || !e.isPrimary || e.button > 0) return;
+    const box = tr.closest('.xs');
+    const key = box.dataset.xs === 'tile' ? `tile:${box.dataset.id}` : box.dataset.xs;
+    const s = sliderOf.get(key);
+    if (!s) return;
+    e.preventDefault();
+    try { tr.setPointerCapture(e.pointerId); } catch { /* fine */ }
+    const floor = key === 'spd' || key === 'int' ? 0 : 1;
+    drag = { key, pid: e.pointerId, pct: Math.max(floor, pctAt(s, e.clientX)), floor };
+    setSlider(s, drag.pct, true);
+    sendSlider(key, drag.pct, false);
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.pid) return;
+    const s = sliderOf.get(drag.key);
+    if (!s) return;
+    drag.pct = Math.max(drag.floor, pctAt(s, e.clientX));
+    setSlider(s, drag.pct, true);
+    sendSlider(drag.key, drag.pct, false);
+  });
+  const end = (e) => {
+    if (!drag || e.pointerId !== drag.pid) return;
+    drag = null;
+    setTimeout(paintXmas, 0);
+  };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+  el.addEventListener('click', (e) => {
+    if (e.target.closest && e.target.closest('.xs')) return;
+    const ents = withOverlays();
+    if (e.target.closest('[data-xpw]')) {
+      const on = X.anyOn(lay.outdoor.map((c) => c.id), ents);
+      for (const id of outIds(ents)) setOn(id, !on);
+      paintXmas();
+      return;
+    }
+    if (e.target.closest('[data-xpre]')) { openPresets(); return; }
+    const t = e.target.closest('[data-xid]');
+    if (t) {
+      const v = ents[t.dataset.xid];
+      if (isDead(v)) return;
+      setOn(t.dataset.xid, v.state !== 'on');
+      paintXmas();
+    }
+  });
+  el.addEventListener('keydown', (e) => {
+    const t = e.target.closest && e.target.closest('.xt');
+    if (t && e.target === t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); t.click(); }
+  });
+}

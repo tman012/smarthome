@@ -28,6 +28,7 @@ const STYLES = {
   laundry_room: { icon: 'laundry', accent: '#5A7A8A' },
   bathroom: { icon: 'bath', accent: '#5A8A9A' },
   hallway: { icon: 'door', accent: '#8A8490' },
+  christmas_lights: { icon: 'tree', accent: '#C8463C' },
 };
 
 const ALIAS = {
@@ -108,6 +109,7 @@ const MDI = {
 };
 
 export const ICONS = {
+  tree: `<svg class="ic" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 3.5l3.3 5.3-3.3-1.6-3.3 1.6L24 3.5ZM24 9l10.5 12.4h-4.2l7.4 9.8h-5l7.8 10.3H7.5l7.8-10.3h-5l7.4-9.8h-4.2L24 9Zm-3 33.5h6V47h-6v-4.5Z"/></svg>`,
   stairs: `<svg class="ic" viewBox="0 0 48 48" aria-hidden="true"><path d="M4 44V30h8V22h8V14h8V6h16v8H36v8H28v8H20v8H12v8H4Z"/></svg>`,
   deck: `<svg class="ic" viewBox="0 0 48 48" aria-hidden="true"><circle cx="35" cy="11" r="6.5"/><path d="M4 23h40v3.2H4V23Zm0 6.5h40V32H4v-2.5ZM8 26.5V44h3.2V26.5H8Zm9.6 0V44h3.2V26.5h-3.2Zm9.6 0V44h3.2V26.5h-3.2Zm9.6 0V44H40V26.5h-3.2Z"/></svg>`,
   dining: `<svg class="ic" viewBox="0 0 48 48" aria-hidden="true"><path d="M14 6c0 6 2.4 9.4 5.2 10.6V42h3.2V16.6C25.2 15.4 27.6 12 27.6 6H24c0 3.8-1 6.4-2.2 7.4V6h-3.2v7.4C17.4 12.4 16.4 9.8 16.4 6H14Zm20.5 0v24.5c0 2.4-1.4 4.3-4.2 5V42h3.2v-5.2c4.2-1 6.4-4.2 6.4-8.3V6h-5.4Z"/></svg>`,

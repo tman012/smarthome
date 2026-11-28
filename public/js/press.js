@@ -4,6 +4,7 @@
 const PRESSABLE = [
   '.tz', '.hb', '.hm-b', '.tp', '.hc', '.sx', '.ball', '.rb', '.pill-btn', '.pp', '.au-go', '.au-rb', '.sheet.audio .chip',
   '.ptb', '.sr-main', '.mb', '.po', '.mn-room', '.tb', '.npo-room', '.nb', '.nr', '.rm', '.strip .cm', '.mi', 'button.md-ep',
+  '.xpw', '.xc', '.xt', '.xpre', '.xpk',
 ].join(',');
 const SLOP = 8;
 

@@ -275,6 +275,26 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.88: Christmas Lights room
+
+Rooms has a Christmas Lights card (tree icon) that opens the X3 layout instead of a wall plate. The
+Outdoor glass panel has a round house button that turns every shown outdoor light and plug on or off,
+thin Brightness, Speed and Intensity sliders with the blue LED readout (Brightness goes to each shown
+outdoor WLED light as `brightness_pct`, never below 1; Speed and Intensity set `number.garage_speed`
+and `number.garage_intensity` from 0 to 255), one chip per controller, and a Preset button. The
+button opens a centered popup grid of the included presets, read live from `select.garage_preset`;
+a tap sends `select.select_option` with the exact option text and an outside tap closes it. Nothing
+is highlighted while Home Assistant reports the preset as unknown; after a pick, or when Home
+Assistant reports a known preset, that one is lit. Home Assistant picks an option by its text, so an
+option listed twice (Ravens) shows once. The Indoor panel is a grid of glowing tiles (warm for
+plugs, cool for WLED) that toggle on a tap; dimmable lights also get a thin slider and LED readout.
+
+Settings > Christmas Lights lists the candidate WLED lights and Christmas plugs with an
+Indoor/Outdoor choice and a switch (defaults follow the Nov 28 inventory; the plug named Unknown
+and the unavailable controllers start off), and every live Outdoor preset with a switch plus All and
+None. Choices are saved in `data/settings.json` under `christmas`. Updates are the existing live
+events; nothing polls. Shared list logic is `public/js/xmas-model.js`; the room is `public/js/xmas.js`.
+
 ## v2.9.87: LED readout in the paddles, a 1% light floor, and named fan speeds
 
 Each dimmer and fan paddle shows a small ice-blue LED readout just above the status LED, in the

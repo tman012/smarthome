@@ -306,25 +306,47 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) stopL
 // those packages so the first and last packages map to the first and last active LEDs. Colors are
 // boosted so dim effects stay vivid. Off, or no stream, is unlit packages. Square housings stay muted
 // gray; only the round lens glows, with a tight halo around the dot.
+function rgbToHsv(r, g, b) {
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b); const min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0;
+  if (d !== 0) {
+    if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+    else if (max === g) h = ((b - r) / d + 2) / 6;
+    else h = ((r - g) / d + 4) / 6;
+  }
+  return [h, max === 0 ? 0 : d / max, max];
+}
+function hsvToRgb(h, s, v) {
+  const i = Math.floor(h * 6);
+  const f = h * 6 - i;
+  const p = v * (1 - s);
+  const q = v * (1 - f * s);
+  const t = v * (1 - (1 - f) * s);
+  let r; let g; let b;
+  switch (i % 6) {
+    case 0: r = v; g = t; b = p; break;
+    case 1: r = q; g = v; b = p; break;
+    case 2: r = p; g = v; b = t; break;
+    case 3: r = p; g = q; b = v; break;
+    case 4: r = t; g = p; b = v; break;
+    default: r = v; g = p; b = q; break;
+  }
+  return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)];
+}
 function boostLive(f) {
   const out = new Uint8Array(f.length);
-  const inv = 1 / 1.35;
   let any = false;
   for (let i = 0; i < f.length; i += 3) {
-    let r = f[i]; let g = f[i + 1]; let b = f[i + 2];
-    const mx = Math.max(r, g, b);
-    if (mx <= 8) continue;
+    const r = f[i]; const g = f[i + 1]; const b = f[i + 2];
+    if (Math.max(r, g, b) <= 8) continue;
     any = true;
-    const nrm = 255 / mx;
-    r *= nrm; g *= nrm; b *= nrm;
-    const mn = Math.min(r, g, b);
-    if (255 - mn > 0.5) {
-      const s = 255 / (255 - mn);
-      r = (r - mn) * s; g = (g - mn) * s; b = (b - mn) * s;
-    }
-    out[i] = Math.round(255 * Math.pow(Math.min(1, r / 255), inv));
-    out[i + 1] = Math.round(255 * Math.pow(Math.min(1, g / 255), inv));
-    out[i + 2] = Math.round(255 * Math.pow(Math.min(1, b / 255), inv));
+    let [h, s] = rgbToHsv(r, g, b);
+    if (s < 0.16) s = 0;
+    else s = 1;
+    const c = hsvToRgb(h, s, 1);
+    out[i] = c[0]; out[i + 1] = c[1]; out[i + 2] = c[2];
   }
   return any ? out : null;
 }
@@ -369,6 +391,9 @@ function drawLive() {
   const w = Math.max(1, Math.round(cssW * dpr)); const h = Math.max(1, Math.round(cssH * dpr));
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   const ctx = cv.getContext('2d');
+  ctx.globalAlpha = 1;
+  ctx.filter = 'none';
+  ctx.globalCompositeOperation = 'source-over';
   const pcb = ctx.createLinearGradient(0, 0, 0, h);
   pcb.addColorStop(0, '#1a1814');
   pcb.addColorStop(0.12, '#0e1210');
@@ -389,7 +414,7 @@ function drawLive() {
   const x0 = pad + pkg / 2;
   const cy = h / 2;
   const rad = Math.max(1, pkg * 0.12);
-  const lr = pkg * 0.32;
+  const lr = pkg * 0.42;
   const f = liveFrame; const boosted = (f && (liveEs || livePreview)) ? boostLive(f) : null;
   const nSrc = boosted ? liveCount(boosted) : 0;
   if (nSrc) liveN = nSrc;
@@ -424,32 +449,36 @@ function drawLive() {
     ctx.lineWidth = Math.max(1, pkg * 0.04);
     smdRect(ctx, left, top, pkg, pkg, rad);
     ctx.stroke();
-    // Only the round lens glows. A tight halo stays around the dot so the square housing is not tinted.
+    // Only the round lens glows: a larger saturated fill, a white-hot core, and a stronger colored
+    // bloom drawn with additive blending so the square housing stays neutral gray.
     if (lit) {
-      const glowR = Math.min(lr * 1.45, pkg * 0.38);
-      const glow = ctx.createRadialGradient(x, cy, lr * 0.35, x, cy, glowR);
-      glow.addColorStop(0, 'rgba(' + R + ',' + G + ',' + B + ',0.7)');
-      glow.addColorStop(0.55, 'rgba(' + R + ',' + G + ',' + B + ',0.28)');
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const glowR = Math.min(lr * 1.7, pkg * 0.48);
+      const glow = ctx.createRadialGradient(x, cy, 0, x, cy, glowR);
+      glow.addColorStop(0, 'rgba(' + R + ',' + G + ',' + B + ',1)');
+      glow.addColorStop(0.3, 'rgba(' + R + ',' + G + ',' + B + ',0.9)');
+      glow.addColorStop(0.65, 'rgba(' + R + ',' + G + ',' + B + ',0.45)');
       glow.addColorStop(1, 'rgba(' + R + ',' + G + ',' + B + ',0)');
       ctx.fillStyle = glow;
       ctx.beginPath(); ctx.arc(x, cy, glowR, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.beginPath(); ctx.arc(x, cy, lr + Math.max(0.6, pkg * 0.04), 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(40,40,38,0.45)';
-    ctx.fill();
-    ctx.beginPath(); ctx.arc(x, cy, lr, 0, Math.PI * 2);
-    if (lit) {
-      const wr = Math.min(255, R + 36); const wg = Math.min(255, G + 36); const wb = Math.min(255, B + 36);
-      const lens = ctx.createRadialGradient(x - lr * 0.22, cy - lr * 0.26, lr * 0.06, x, cy, lr);
-      lens.addColorStop(0, 'rgb(' + wr + ',' + wg + ',' + wb + ')');
-      lens.addColorStop(0.42, 'rgb(' + R + ',' + G + ',' + B + ')');
-      lens.addColorStop(1, 'rgb(' + Math.round(R * 0.38) + ',' + Math.round(G * 0.38) + ',' + Math.round(B * 0.38) + ')');
+      const wr = Math.min(255, R + 72); const wg = Math.min(255, G + 72); const wb = Math.min(255, B + 72);
+      const lens = ctx.createRadialGradient(x - lr * 0.2, cy - lr * 0.24, 0, x, cy, lr);
+      lens.addColorStop(0, '#ffffff');
+      lens.addColorStop(0.22, 'rgb(' + wr + ',' + wg + ',' + wb + ')');
+      lens.addColorStop(0.5, 'rgb(' + R + ',' + G + ',' + B + ')');
+      lens.addColorStop(1, 'rgb(' + R + ',' + G + ',' + B + ')');
       ctx.fillStyle = lens;
+      ctx.beginPath(); ctx.arc(x, cy, lr, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(x - lr * 0.16, cy - lr * 0.2, lr * 0.22, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.95)';
       ctx.fill();
-      ctx.beginPath(); ctx.arc(x - lr * 0.16, cy - lr * 0.2, lr * 0.2, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255,255,255,0.55)';
-      ctx.fill();
+      ctx.restore();
     } else {
+      ctx.beginPath(); ctx.arc(x, cy, lr + Math.max(0.6, pkg * 0.04), 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(40,40,38,0.45)';
+      ctx.fill();
+      ctx.beginPath(); ctx.arc(x, cy, lr, 0, Math.PI * 2);
       const lens = ctx.createRadialGradient(x - lr * 0.2, cy - lr * 0.25, 0, x, cy, lr);
       lens.addColorStop(0, '#2a2a28');
       lens.addColorStop(0.65, '#161615');

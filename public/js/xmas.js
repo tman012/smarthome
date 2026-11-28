@@ -258,7 +258,7 @@ export function leaveXmas() {
 
 // --- live LED peek (Garage): a read-only stream from the server's shared WLED websocket; connected only while this room is open,
 // the page is visible and the Garage is on. Dark dots when it is off or the stream is down. No polling. ---
-let liveEs = null; let liveFrame = null; let liveRaf = 0; let liveAt = 0; let liveRo = null; let liveN = 0;
+let liveEs = null; let liveFrame = null; let liveRaf = 0; let liveAt = 0; let liveRo = null; let liveN = 0; let livePreview = false;
 const LIVE_GAP = 60;
 function liveWanted() {
   const cv = host && host.isConnected ? host.querySelector('.xlv canvas') : null;
@@ -367,12 +367,12 @@ function drawLive() {
   ctx.fillRect(0, 0, w, Math.max(1, Math.round(h * 0.07)));
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   ctx.fillRect(0, h - Math.max(1, Math.round(h * 0.08)), w, Math.max(1, Math.round(h * 0.08)));
-  const f = liveFrame; const boosted = (f && liveEs) ? boostLive(f) : null;
+  const f = liveFrame; const boosted = (f && (liveEs || livePreview)) ? boostLive(f) : null;
   if (boosted) liveN = liveCount(boosted);
   const n = Math.max(1, liveN || Math.max(80, Math.round(w / Math.max(6, h * 0.22))));
   const pad = Math.max(dpr, 1);
   const span = Math.max(1, w - pad * 2);
-  const pkg = Math.max(3, Math.min(Math.round(h * 0.42), Math.floor(span / n)));
+  const pkg = Math.max(3, Math.min(Math.round(h * 0.42), Math.floor((span / n) * 0.78)));
   const step = n > 1 ? (span - pkg) / (n - 1) : 0;
   const x0 = pad + pkg / 2;
   const cy = h / 2;
@@ -381,11 +381,13 @@ function drawLive() {
   for (let i = 0; i < n; i++) {
     const x = x0 + i * step;
     const left = x - pkg / 2; const top = cy - pkg / 2;
-    const pw = Math.max(1, pkg * 0.16); const ph = Math.max(1, pkg * 0.2);
-    ctx.fillStyle = 'rgba(150, 96, 42, 0.4)';
-    ctx.fillRect(x - pkg / 2 - pw * 1.15, cy - ph / 2, pw, ph);
-    ctx.fillRect(x + pkg / 2 + pw * 0.15, cy - ph / 2, pw, ph);
-    if (i && i % 5 === 0) {
+    if (pkg >= 6) {
+      const pw = Math.max(1, pkg * 0.16); const ph = Math.max(1, pkg * 0.2);
+      ctx.fillStyle = 'rgba(150, 96, 42, 0.4)';
+      ctx.fillRect(x - pkg / 2 - pw * 1.15, cy - ph / 2, pw, ph);
+      ctx.fillRect(x + pkg / 2 + pw * 0.15, cy - ph / 2, pw, ph);
+    }
+    if (i && i % 5 === 0 && n <= 40) {
       ctx.fillStyle = 'rgba(255,255,255,0.05)';
       ctx.fillRect(Math.round(x - step / 2), Math.round(h * 0.16), 1, Math.round(h * 0.68));
     }
@@ -443,6 +445,16 @@ function drawLive() {
       ctx.fill();
     }
   }
+}
+
+if (typeof window !== 'undefined' && window.__SMARTHOME_TEST) {
+  window.__previewLiveFrame = (arr) => {
+    const bytes = arr instanceof Uint8Array ? arr : new Uint8Array(arr);
+    if (bytes.length < 3) return;
+    liveFrame = bytes;
+    livePreview = true;
+    drawLive();
+  };
 }
 
 // --- actions (each one a single allowlisted service call; optimistic state through the store overlay) ---

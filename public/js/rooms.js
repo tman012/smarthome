@@ -122,7 +122,8 @@ export function roomChoices({ groups = [], entities = {}, rooms = {}, settings }
     const switches = pick(key, group, cfg, entities, st);
     if (!switches.length) return;
     const pool = seeded ? roomPool(group, block, entities) : [...new Set([...(cfg.switches || []).map((s) => s.entity), ...areaAll(group, entities)])];
-    out.push({ key, name: names[key] || cfg.name || name, ...(area ? { area } : {}), switches, scene: cfg.scene || null, whole: wholeOf(block, switches, pool) });
+    const areaIcon = (group && group.icon) || '';
+    out.push({ key, name: names[key] || cfg.name || name, ...(area ? { area } : {}), ...(areaIcon ? { areaIcon } : {}), switches, scene: cfg.scene || null, whole: wholeOf(block, switches, pool) });
   };
   for (const g of groups) {
     if (g.kind !== 'area') continue;

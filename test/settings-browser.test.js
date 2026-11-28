@@ -130,7 +130,7 @@ test('a room can be turned off in Settings, stays off, keeps its light settings,
     assert.notEqual(name, 'Office', 'a disabled room is not shown as the plate');
     await openPill(tab.page, 'rooms');
     await tab.page.waitForSelector('.sheet.rooms [data-room]');
-    const rooms = await tab.page.$$eval('.sheet.rooms [data-room]', (els) => els.map((e) => [e.dataset.room, e.textContent.trim()]));
+    const rooms = await tab.page.$$eval('.sheet.rooms [data-room]', (els) => els.map((e) => [e.dataset.room, (e.querySelector('.rm-name') || e).textContent.trim()]));
     assert.ok(!rooms.some((r) => r[0] === 'office' || /\bOffice\b/.test(r[1])), `Office is hidden from Rooms: ${JSON.stringify(rooms)}`);
     assert.ok(rooms.some((r) => r[0] === 'kitchen'), `Kitchen stays in Rooms: ${JSON.stringify(rooms)}`);
     assert.deepEqual(tab.errors, []);

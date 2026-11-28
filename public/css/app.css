@@ -967,13 +967,169 @@ body[data-view="room"] .dte { display: none; }
 .hm-b:active, .hm-b[data-pr] { transform: scale(0.96); }
 .hm-b:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.85); outline-offset: 2px; }
 
-/* Rooms: every room, two to a row. */
-.sheet.rooms { width: min(calc(640 * var(--u)), 100%); display: flex; flex-direction: column; }
-.rms { min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: calc(12 * var(--u)); padding: calc(20 * var(--u)) calc(28 * var(--u)) calc(28 * var(--u)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
-.rms::-webkit-scrollbar { display: none; }
-.sheet.rooms .rm { height: calc(76 * var(--u)); border-radius: calc(22 * var(--u)); background: rgba(255, 255, 255, 0.07); font-size: calc(22 * var(--u)); overflow: hidden; }
-.sheet.rooms .rm span { overflow: hidden; text-overflow: ellipsis; }
-.sheet.rooms .rm.sel { background: linear-gradient(180deg, rgba(232, 224, 212, 0.94), rgba(214, 204, 190, 0.92)); }
+/* Rooms picker: per-room glass cards, icon and name centered in each card. */
+.scrim.page:has(> .sheet.rooms),
+html[data-mode="night"] .scrim.page:has(> .sheet.rooms) {
+  background: rgba(8, 6, 5, 0.22);
+}
+html:has(.sheet.rooms) .hv,
+html:has(.sheet.rooms) .dte {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: none;
+}
+.sheet.rooms,
+html[data-mode="night"] .sheet.rooms,
+.scrim.page > .sheet.rooms,
+html[data-mode="night"] .scrim.page > .sheet.rooms {
+  background: transparent;
+  box-shadow: none;
+  width: auto;
+  display: flex;
+  flex-direction: column;
+}
+.sheet.rooms .rms {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 3), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rows, 3), minmax(0, 1fr));
+  gap: calc(28 * var(--u));
+  padding: calc(8 * var(--u)) calc(44 * var(--u)) calc(32 * var(--u));
+  overflow: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  align-content: stretch;
+}
+.sheet.rooms .rms::-webkit-scrollbar { display: none; }
+.sheet.rooms .rms[data-n="1"] {
+  grid-template-columns: minmax(0, calc(420 * var(--u)));
+  justify-content: center;
+}
+.sheet.rooms .rms[data-rows="5"],
+.sheet.rooms .rms[data-rows="6"],
+.sheet.rooms .rms[data-rows="7"],
+.sheet.rooms .rms[data-rows="8"] {
+  overflow-y: auto;
+  grid-auto-rows: minmax(calc(110 * var(--u)), 1fr);
+  grid-template-rows: none;
+}
+.sheet.rooms .rm {
+  position: relative;
+  flex: none;
+  height: auto;
+  min-height: 0;
+  width: 100%;
+  padding: calc(16 * var(--u)) calc(18 * var(--u));
+  border: 1.5px solid rgba(255, 255, 255, 0.42);
+  border-radius: calc(18 * var(--u));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(12 * var(--u));
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 40%, transparent 100%),
+    rgba(22, 24, 28, 0.82);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  font: inherit;
+  font-size: inherit;
+  font-weight: 700;
+  font-style: normal;
+  color: #fff;
+  text-align: center;
+  white-space: normal;
+  cursor: pointer;
+  overflow: hidden;
+}
+.sheet.rooms .rm-edge {
+  position: absolute; left: 0; top: 0; bottom: 0;
+  width: calc(8 * var(--u));
+  background: var(--accent);
+  pointer-events: none;
+}
+.sheet.rooms .rm-wrap {
+  position: relative;
+  z-index: 1;
+  width: calc(84 * var(--u));
+  height: calc(84 * var(--u));
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--accent);
+  background: var(--accent-soft), rgba(8, 8, 10, 0.55);
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)), rgba(8, 8, 10, 0.55);
+  border: 2px solid var(--accent-ring);
+}
+.sheet.rooms .rm-wrap svg { width: calc(52 * var(--u)); height: calc(52 * var(--u)); fill: currentColor; display: block; }
+.sheet.rooms .rm.on .rm-wrap {
+  box-shadow: 0 0 0 4px var(--accent-halo), 0 0 22px var(--accent-glow);
+}
+.sheet.rooms .rm-name {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 100%;
+  font-size: calc(38 * var(--u));
+  font-weight: 700;
+  font-style: normal;
+  letter-spacing: -0.4px;
+  line-height: 1.05;
+  text-align: center;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+}
+.sheet.rooms .rm-badge {
+  position: absolute;
+  top: calc(14 * var(--u));
+  right: calc(14 * var(--u));
+  z-index: 2;
+  min-width: calc(44 * var(--u));
+  height: calc(36 * var(--u));
+  padding: 0 calc(12 * var(--u));
+  border-radius: calc(18 * var(--u));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(6 * var(--u));
+  background: rgba(40, 28, 12, 0.72);
+  border: 1px solid rgba(255, 210, 140, 0.55);
+  box-shadow: 0 0 14px rgba(255, 190, 100, 0.35);
+  color: #FFE7C0;
+  font-size: calc(18 * var(--u));
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+}
+.sheet.rooms .rm-badge svg { width: calc(16 * var(--u)); height: calc(16 * var(--u)); fill: currentColor; flex: none; display: block; }
+.sheet.rooms .rm.sel,
+.sheet.rooms .rm.sel:active,
+.sheet.rooms .rm.sel[data-pr] {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 40%, transparent 100%),
+    rgba(22, 24, 28, 0.82);
+  color: #fff;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 0 0 2px rgba(255, 255, 255, 0.88);
+}
+.sheet.rooms .rm:active,
+.sheet.rooms .rm[data-pr] {
+  transform: scale(0.98);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.03) 40%, transparent 100%),
+    rgba(22, 24, 28, 0.82);
+}
+.sheet.rooms .rm:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.85); outline-offset: 2px; }
+.sheet.rooms .rms[data-rows="4"] .rm-name { font-size: calc(28 * var(--u)); }
+.sheet.rooms .rms[data-rows="4"] .rm-wrap { width: calc(64 * var(--u)); height: calc(64 * var(--u)); }
+.sheet.rooms .rms[data-rows="4"] .rm-wrap svg { width: calc(40 * var(--u)); height: calc(40 * var(--u)); }
+.sheet.rooms .rms[data-rows="4"] { gap: calc(20 * var(--u)); padding: calc(4 * var(--u)) calc(36 * var(--u)) calc(24 * var(--u)); }
 .rm {
   flex: none; height: calc(54 * var(--u)); padding: 0 calc(18 * var(--u)); border: 0; border-radius: calc(27 * var(--u)); display: flex; align-items: center; gap: calc(14 * var(--u));
   background: transparent; font: inherit; font-size: calc(20 * var(--u)); font-weight: 600; color: rgba(255, 255, 255, 0.92); text-align: left; white-space: nowrap; cursor: pointer;
@@ -2247,6 +2403,13 @@ html[data-mode="night"] .scrim.page > .sheet.audio {
 .scrim.page .sheet.audio .au-main,
 html[data-mode="night"] .scrim.page .sheet.audio .au-main {
   padding-top: 0;
+}
+
+/* Rooms picker sits under the clock, like the Q1 layout (grid starts at 164). */
+.sheet.rooms,
+.scrim.page > .sheet.rooms,
+html[data-mode="night"] .scrim.page > .sheet.rooms {
+  padding-top: calc(156 * var(--u));
 }
 
 /* Movie Now Playing (v2.9.78): the music screen's frame with the movie's backdrop, logo, year and runtime, and a status-only progress bar. */

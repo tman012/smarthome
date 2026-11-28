@@ -1,10 +1,11 @@
-import { store, withOverlays } from './store.js';
+import { store, withOverlays, subscribe } from './store.js';
 import { ms, esc } from './util.js';
 import { SECURITY_CAMERAS, pickCameras, homeCameras } from './layout.js';
 import { pillStates } from './summary.js';
 import { load } from './lazy.js';
 import { roomList, currentRoom, showRoom, justLeftRoom } from './home.js';
 import { openSheet, sheetHeader, closeSheet, sheetOpen, backRow, bindBack } from './sheet.js';
+import { roomStyle, iconSvg, lightsOn, colsFor, rowsFor, accentVars, BULB } from './roomstyle.js';
 
 // The menu's buttons, in order. Video opens Video Home (Movies, TV, Sports, Live TV). Home opens the
 // Climate and Cameras hub. The menu button itself is labeled Menu, not Home, so this Home label is unique
@@ -40,12 +41,67 @@ export function panelStates(ents, lights) {
   };
 }
 
+function roomCard(r, ents, cur) {
+  const st = roomStyle(r);
+  const on = lightsOn(r, ents);
+  const sel = !!(cur && cur.key === r.key);
+  const badge = on ? `<span class="rm-badge">${BULB}<span>${on}</span></span>` : '';
+  return `<button type="button" class="rm${sel ? ' sel' : ''}${on ? ' on' : ''}" role="option" aria-selected="${sel}" data-room="${esc(r.key)}" style="${accentVars(st.accent)}"><i class="rm-edge" aria-hidden="true"></i>${badge}<span class="rm-wrap">${iconSvg(st.icon)}</span><span class="rm-name">${esc(r.name)}</span></button>`;
+}
+
+function paintRooms(rms) {
+  const list = roomList();
+  const ents = withOverlays();
+  const cur = currentRoom();
+  const n = list.length;
+  const cols = colsFor(n);
+  const rows = rowsFor(n);
+  rms.style.setProperty('--cols', String(cols));
+  rms.dataset.n = String(n);
+  rms.dataset.rows = String(rows);
+  const keys = list.map((r) => r.key).join('|');
+  if (rms.dataset.keys !== keys) {
+    rms.dataset.keys = keys;
+    rms.innerHTML = list.map((r) => roomCard(r, ents, cur)).join('');
+    return;
+  }
+  for (const r of list) {
+    const el = rms.querySelector(`.rm[data-room="${r.key}"]`);
+    if (!el) continue;
+    const on = lightsOn(r, ents);
+    const sel = !!(cur && cur.key === r.key);
+    el.classList.toggle('on', on > 0);
+    el.classList.toggle('sel', sel);
+    el.setAttribute('aria-selected', sel ? 'true' : 'false');
+    let badge = el.querySelector('.rm-badge');
+    if (on > 0) {
+      if (!badge) {
+        badge = document.createElement('span');
+        badge.className = 'rm-badge';
+        badge.innerHTML = `${BULB}<span></span>`;
+        const wrap = el.querySelector('.rm-wrap');
+        el.insertBefore(badge, wrap);
+      }
+      const num = badge.querySelector('span');
+      if (num) num.textContent = String(on);
+    } else if (badge) {
+      badge.remove();
+    }
+  }
+}
+
 // The rooms: Kitchen and the others from rooms.json and Home Assistant's areas. Picking one shows its wall plate.
 export function openRooms() {
-  const list = roomList(); const cur = currentRoom();
-  const html = `${backRow('Rooms')}<div class="rms" role="listbox" aria-label="Rooms">${list.map((r) => `<button type="button" class="rm${cur && cur.key === r.key ? ' sel' : ''}" role="option" aria-selected="${!!cur && cur.key === r.key}" data-room="${esc(r.key)}">${ms('door_front', 26, 0)}<span>${esc(r.name)}</span></button>`).join('')}</div>`;
-  const sheet = openSheet({ cls: 'rooms', label: 'Rooms', html, page: true });
+  let unsub = () => {};
+  const sheet = openSheet({
+    cls: 'rooms', label: 'Rooms', page: true,
+    html: `${backRow('Rooms')}<div class="rms" role="listbox" aria-label="Rooms"></div>`,
+    onClose: () => unsub(),
+  });
   bindBack(sheet);
+  const rms = sheet.el.querySelector('.rms');
+  paintRooms(rms);
+  unsub = subscribe(() => { if (sheet.el.isConnected) paintRooms(rms); });
   sheet.el.addEventListener('click', (e) => {
     const el = e.target.closest('.rm[data-room]');
     if (!el) return;

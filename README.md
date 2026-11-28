@@ -275,6 +275,15 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.86: Rooms picker with per-room icons and a lights-on badge
+
+The Rooms list uses a dark glass card for each room, with its own icon and accent color, a colored
+left edge, and a larger centered name under a centered icon. When any of that room's shown lights are
+on, the icon has a glow ring and a count badge sits at the top-right. Known rooms keep a fixed look;
+a new Home Assistant area uses a mapped `area.icon` when we have a matching shape, otherwise a door
+and muted steel. The grid grows from two to three to four columns so eleven rooms still fit on the
+1280×800 panel. The count follows existing live state and is not polled on its own.
+
 ## v2.9.85: Home hub Cameras tile uses the first real still
 
 The Cameras tile tries enabled cameras in Settings order, up to six, once when the hub opens, and

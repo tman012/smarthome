@@ -592,11 +592,41 @@ test('Rooms lists Kitchen and the other rooms; picking one shows its plate, Home
     const { ctx, page, errors } = await open(s, { path: '/' });
     await openPill(page, 'rooms');
     await page.waitForSelector('.sheet.rooms .rm');
-    const rooms = await page.$$eval('.sheet.rooms .rm', (els) => els.map((e) => [e.dataset.room, e.lastElementChild.textContent, e.classList.contains('sel')]));
+    const rooms = await page.$$eval('.sheet.rooms .rm', (els) => els.map((e) => [e.dataset.room, (e.querySelector('.rm-name') || e.lastElementChild).textContent, e.classList.contains('sel')]));
     assert.deepEqual(rooms[0].slice(0, 2), ['kitchen', 'Kitchen']);
     assert.ok(rooms.length > 3 && rooms.every((r) => !r[2]), 'nothing is selected while Home shows');
     const sh = await box(page, '.sheet.rooms');
     assert.ok(Math.abs(sh.cx - 640) <= 1 && Math.abs(sh.cy - 400) <= 1, 'centered');
+    const layout = await page.$$eval('.sheet.rooms .rm', (els) => els.map((e) => {
+      const r = e.getBoundingClientRect();
+      const wrap = e.querySelector('.rm-wrap');
+      const name = e.querySelector('.rm-name');
+      const wr = wrap ? wrap.getBoundingClientRect() : r;
+      const nr = name ? name.getBoundingClientRect() : r;
+      return {
+        key: e.dataset.room,
+        overflow: r.right > 1280.5 || r.bottom > 800.5 || r.left < -0.5 || r.top < -0.5,
+        iconOff: Math.abs((wr.left + wr.width / 2) - (r.left + r.width / 2)),
+        nameOff: Math.abs((nr.left + nr.width / 2) - (r.left + r.width / 2)),
+        iconAbove: wr.bottom <= nr.top + 1,
+        hasIcon: !!wrap,
+        hasName: !!name,
+      };
+    }));
+    assert.ok(layout.every((c) => c.hasIcon && c.hasName), 'each card has a centered icon and name');
+    for (const c of layout) {
+      assert.ok(!c.overflow, `${c.key} overflows the 1280x800 panel`);
+      assert.ok(c.iconOff <= 3, `${c.key} icon is not centered (${c.iconOff})`);
+      assert.ok(c.nameOff <= 4, `${c.key} name is not centered (${c.nameOff})`);
+      assert.ok(c.iconAbove, `${c.key} icon is not above the name`);
+    }
+    const onCards = await page.$$eval('.sheet.rooms .rm.on', (els) => els.map((e) => ({
+      key: e.dataset.room,
+      badge: (e.querySelector('.rm-badge span') || {}).textContent || '',
+    })));
+    for (const c of onCards) {
+      assert.ok(/^[1-9]\d*$/.test(c.badge), `${c.key} on-card is missing a lights-on count`);
+    }
     await page.click(`.sheet.rooms .rm[data-room="${rooms[2][0]}"]`);
     await page.waitForSelector('.sheet', { state: 'detached' });
     await page.waitForSelector('#rv:not([hidden]) .gang[data-id]');

@@ -40,6 +40,32 @@ export function projectorShowCall(show) {
   return null;
 }
 
+// Service calls to start the show. If a single-mode automation is already running, Home Assistant
+// silently drops a new trigger, so cancel that run (turn_off, then turn_on) before triggering.
+// A disabled automation (state off) is left alone and this returns [].
+export function projectorStartJobs(entities = {}) {
+  const show = projectorShow(entities);
+  const trigger = projectorShowCall(show);
+  if (!show || !trigger) return [];
+  const v = entities[show.id];
+  if (show.domain === 'automation' && v && v.state === 'off') return [];
+  if (!projectorShowRunning(show, entities)) return [trigger];
+  if (show.domain === 'automation') {
+    return [
+      { id: show.id, domain: 'automation', service: 'turn_off', data: {} },
+      { id: show.id, domain: 'automation', service: 'turn_on', data: {} },
+      trigger,
+    ];
+  }
+  if (show.domain === 'script') {
+    return [
+      { id: show.id, domain: 'script', service: 'turn_off', data: {} },
+      trigger,
+    ];
+  }
+  return [trigger];
+}
+
 // Chip tap: start the Christmas Projector show when the plug is off; turn the plug off when it is already on, like the other switch chips.
 export function projectorAction(entities = {}) {
   const v = entities[PROJECTOR_SWITCH];

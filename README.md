@@ -275,6 +275,10 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.100: Holiday Projector retriggers a stuck show
+
+- Tapping the Holiday Projector chip (when the plug is off) and turning the Outdoor master on still call `automation.trigger` with `skip_condition: true` on "Christmas Projector - Start Show". If that automation is already running (`mode: single`), Home Assistant drops a new trigger, so SmartHome now turns the automation off and back on to cancel the stuck run, then triggers it. A disabled automation is left disabled.
+
 ## v2.9.99: no Brightness, Speed or Intensity sliders
 
 - The Brightness, Speed and Intensity sliders are gone from the Christmas Lights Outdoor card. Indoor did not have these sliders. Switches and Controllers move up into the space. Indoor tile dimmers are unchanged.

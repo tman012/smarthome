@@ -487,14 +487,26 @@ if (typeof window !== 'undefined' && window.__SMARTHOME_TEST) {
 }
 
 // --- actions (each one a single allowlisted service call; optimistic state through the store overlay) ---
-function startProjectorShow(ents) {
-  const show = X.projectorShow(ents);
-  const job = X.projectorShowCall(show);
-  if (!job) return;
-  const prev = ents[job.id] || {};
-  const attrs = { ...(prev.attrs || {}), last_triggered: new Date().toISOString() };
-  if (job.domain === 'script') call(job.id, job.domain, job.service, job.data, { state: 'on', attrs });
-  else call(job.id, job.domain, job.service, job.data, { state: prev.state || 'on', attrs: { ...attrs, current: 1 } });
+async function startProjectorShow(ents) {
+  const jobs = X.projectorStartJobs(ents);
+  if (!jobs.length) return;
+  const last = jobs[jobs.length - 1];
+  const prev = ents[last.id] || {};
+  const attrs = { ...(prev.attrs || {}), last_triggered: new Date().toISOString(), ...(last.domain === 'automation' ? { current: 1 } : {}) };
+  for (let i = 0; i < jobs.length; i++) {
+    const job = jobs[i];
+    const isLast = i === jobs.length - 1;
+    const opt = isLast
+      ? { state: last.domain === 'script' ? 'on' : (prev.state || 'on'), attrs }
+      : {};
+    const ok = await call(job.id, job.domain, job.service, job.data, opt);
+    if (!ok) {
+      if (jobs.some((j) => j.service === 'turn_off') && job.service === 'turn_off') {
+        await call(job.id, job.domain, 'turn_on', {}, { state: 'on' });
+      }
+      return;
+    }
+  }
 }
 
 function setOn(id, on) {

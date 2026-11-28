@@ -236,6 +236,18 @@ test('Holiday Projector stays in the Outdoor master; on starts the show automati
   assert.deepEqual(X.projectorAction(e), { id: 'switch.holliday_projector', domain: 'switch', service: 'turn_off', data: {} }, 'a tap while the plug is on turns it off');
   e['switch.holliday_projector'].state = 'off';
   assert.deepEqual(X.projectorAction(e), X.projectorShowCall(show), 'a tap while the plug is off starts the show');
+  const trigger = X.projectorShowCall(show);
+  e['automation.christmas_projector_start_show'].attrs.current = 1;
+  assert.deepEqual(X.projectorStartJobs(e), [
+    { id: 'automation.christmas_projector_start_show', domain: 'automation', service: 'turn_off', data: {} },
+    { id: 'automation.christmas_projector_start_show', domain: 'automation', service: 'turn_on', data: {} },
+    trigger,
+  ], 'a stuck single-mode run is cancelled before a new trigger');
+  e['automation.christmas_projector_start_show'].attrs.current = 0;
+  assert.deepEqual(X.projectorStartJobs(e), [trigger], 'an idle automation is only triggered');
+  e['automation.christmas_projector_start_show'].state = 'off';
+  assert.deepEqual(X.projectorStartJobs(e), [], 'a disabled automation is not enabled or triggered');
+  e['automation.christmas_projector_start_show'].state = 'on';
   const scriptEnts = { 'script.start_show': { id: 'script.start_show', domain: 'script', name: 'Christmas Projector - Start Show', state: 'on', attrs: {} } };
   const sc = X.projectorShow(scriptEnts);
   assert.equal(sc && sc.domain, 'script');

@@ -256,9 +256,11 @@ export function call(id, domain, service, data, optimistic = {}, { mode = 'now',
     timers.delete(key);
     const ok = send ? await send(r.data) : await post({ domain, service, entity_id: id, ...(r.data && Object.keys(r.data).length ? { data: r.data } : {}) });
     finish(id, ok);
+    return ok;
   };
-  if (mode === 'now' || delay <= 0) fire(); else r.t = setTimeout(fire, delay);
   notify('entity', id);
+  if (mode === 'now' || delay <= 0) return fire();
+  r.t = setTimeout(fire, delay);
 }
 
 // Drops the throttled or debounced calls for `id` that have not been sent yet, so a value dragged past zero cannot land after the off.

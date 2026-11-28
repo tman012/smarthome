@@ -1,6 +1,6 @@
 import { store, withOverlays, call, callMulti, cancelPending, subscribe, servicePost } from './store.js';
 import { roomChoices, resolveRoom, plateGangs } from './rooms.js';
-import { isDead, levelOf, fracOf, levelAt, actionFor, fanStops, stopCount, fullOnAction, wholeView, readoutOf, ledVars } from './paddle.js';
+import { isDead, levelOf, fracOf, levelAt, actionFor, fanStops, stopCount, fullOnAction, wholeView, readoutOf, d5LedVars } from './paddle.js';
 import { toggle, remember } from './actions.js';
 import { TIMING } from './levels.js';
 import { climateText, climateName, findClimate } from './summary.js';
@@ -69,7 +69,7 @@ function build(root) {
 
 const gangHtml = (g, v) => {
   const slider = g.kind === 'light' ? g.dimmer : !!fanStops(v, g.speeds);
-  const ro = slider ? '<span class="ro" aria-hidden="true"><span class="num"></span><span class="pct">%</span><span class="word"></span></span>' : '';
+  const ro = slider ? '<span class="ro" aria-hidden="true"><span class="num"></span><span class="pct" data-t="%">%</span><span class="word"></span></span>' : '';
   return `<div class="gang${slider ? '' : ' ns'}" data-id="${esc(g.id)}" data-kind="${g.kind}">
   <button type="button" class="slot" role="switch" aria-checked="false" aria-label="${esc(g.label)}"><i class="tz"></i><span class="pd">${ro}<i class="led"></i></span></button>
   ${slider ? `<div class="sl" role="slider" tabindex="0" aria-label="${esc(g.label)}" aria-valuemin="${g.kind === 'light' ? 1 : 0}" aria-valuemax="${g.kind === 'light' ? 100 : stopCount(g, v) - 1}" aria-valuenow="0"><div class="tr"><i class="fi"></i><i class="tab"></i></div></div>` : ''}
@@ -118,7 +118,7 @@ function rebuildPlate(ents) {
 // The fill reaches the tab's center, tucked under it, and is empty at zero. `m` is the track and knob size in px.
 
 function applyLed(el, frac, on) {
-  const vars = ledVars(frac, on);
+  const vars = d5LedVars(frac, on);
   for (const [k, val] of Object.entries(vars)) el.style.setProperty(k, val);
 }
 
@@ -135,7 +135,11 @@ function paintReadout(r, v, level, lit) {
   r.ro.classList.toggle('pct-only', info.kind === 'pct');
   if (info.kind === 'word') {
     if (r.word && r.word.textContent !== info.text) r.word.textContent = info.text;
-  } else if (r.num && r.num.textContent !== info.text) r.num.textContent = info.text;
+    if (r.word && r.word.getAttribute('data-t') !== info.text) r.word.setAttribute('data-t', info.text);
+  } else if (r.num) {
+    if (r.num.textContent !== info.text) r.num.textContent = info.text;
+    if (r.num.getAttribute('data-t') !== info.text) r.num.setAttribute('data-t', info.text);
+  }
   applyLed(r.ro, info.frac || 0, on && !empty);
 }
 

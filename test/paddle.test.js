@@ -184,3 +184,19 @@ test('LED intensity variables are an ice-blue tight halo that tracks level, and 
   assert.ok(blur(low) < blur(mid) && blur(mid) < blur(hi), 'the halo grows with level but stays tight');
   assert.ok(blur(hi) <= 4, `tight halo, got ${hi['--halo']}`);
 });
+
+test('D5 paddle LED variables are a blue core with a white halo that tracks level, and go dark when off', () => {
+  const off = P.d5LedVars(0.45, false);
+  assert.equal(off['--led-glow'], 'transparent');
+  const low = P.d5LedVars(0.01, true);
+  const mid = P.d5LedVars(0.45, true);
+  const hi = P.d5LedVars(1, true);
+  assert.match(low['--led-glow'], /^rgba\(255,255,255,/);
+  assert.match(hi['--led-core'], /^rgb\(/);
+  const rgb = hi['--led-core'].match(/rgb\((\d+),(\d+),(\d+)\)/).slice(1).map(Number);
+  assert.ok(rgb[2] > rgb[0] && rgb[2] > rgb[1], 'core is blue, not ice-white');
+  assert.ok(rgb[0] < 80, 'core is not a pale ice fill');
+  const blur = (s) => Number(String(s['--halo']).replace('px', ''));
+  assert.ok(blur(low) < blur(mid) && blur(mid) < blur(hi), 'the white halo grows with level');
+  assert.ok(Number(String(hi['--stroke']).replace('px', '')) > 0, 'white outline is present');
+});

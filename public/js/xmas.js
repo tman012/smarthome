@@ -301,10 +301,11 @@ function syncLive() {
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopLive(); else syncLive(); });
 
-// A WS2815-style tape: dark flexible PCB, closely spaced square 5050 packages across the full bar width.
-// One package per LED in the live frame, spaced edge to edge (trailing unused dark LEDs are dropped so
-// the active strip fills the bar). Colors are boosted so dim effects stay vivid. Off, or no stream, is
-// unlit packages on the tape. Square housings stay muted gray; only the round lens glows.
+// A WS2815-style tape: dark flexible PCB, large square 5050 packages that fill the bar height and run
+// edge to edge. Trailing unused dark LEDs are dropped, then the active frame is sampled evenly across
+// those packages so the first and last packages map to the first and last active LEDs. Colors are
+// boosted so dim effects stay vivid. Off, or no stream, is unlit packages. Square housings stay muted
+// gray; only the round lens glows, with a tight halo around the dot.
 function boostLive(f) {
   const out = new Uint8Array(f.length);
   const inv = 1 / 1.35;
@@ -335,6 +336,19 @@ function liveCount(f) {
     n--;
   }
   return Math.max(1, n);
+}
+function sampleLive(f, nSrc, i, nDst) {
+  if (nSrc <= 0) return [0, 0, 0];
+  if (nDst <= 1 || nSrc === 1) return [f[0], f[1], f[2]];
+  const a = Math.floor((i * nSrc) / nDst);
+  const b = i === nDst - 1 ? nSrc : Math.max(a + 1, Math.floor(((i + 1) * nSrc) / nDst));
+  let best = -1; let r = 0; let g = 0; let bl = 0;
+  for (let k = a; k < b; k++) {
+    const R = f[k * 3]; const G = f[k * 3 + 1]; const B = f[k * 3 + 2];
+    const lum = R + G + B;
+    if (lum > best) { best = lum; r = R; g = G; bl = B; }
+  }
+  return [r, g, bl];
 }
 function smdRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -367,17 +381,18 @@ function drawLive() {
   ctx.fillRect(0, 0, w, Math.max(1, Math.round(h * 0.07)));
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   ctx.fillRect(0, h - Math.max(1, Math.round(h * 0.08)), w, Math.max(1, Math.round(h * 0.08)));
-  const f = liveFrame; const boosted = (f && (liveEs || livePreview)) ? boostLive(f) : null;
-  if (boosted) liveN = liveCount(boosted);
-  const n = Math.max(1, liveN || Math.max(80, Math.round(w / Math.max(6, h * 0.22))));
-  const pad = Math.max(dpr, 1);
-  const span = Math.max(1, w - pad * 2);
-  const pkg = Math.max(3, Math.min(Math.round(h * 0.42), Math.floor((span / n) * 0.78)));
+  const pkg = Math.max(6, Math.round(h * 0.52));
+  const pad = Math.max(dpr, Math.round(pkg * 0.08));
+  const span = Math.max(pkg, w - pad * 2);
+  const n = Math.max(8, Math.round(span / (pkg * 1.38)));
   const step = n > 1 ? (span - pkg) / (n - 1) : 0;
   const x0 = pad + pkg / 2;
   const cy = h / 2;
-  const rad = Math.max(0.75, pkg * 0.12);
-  const lr = Math.max(1.1, pkg * 0.28);
+  const rad = Math.max(1, pkg * 0.12);
+  const lr = pkg * 0.32;
+  const f = liveFrame; const boosted = (f && (liveEs || livePreview)) ? boostLive(f) : null;
+  const nSrc = boosted ? liveCount(boosted) : 0;
+  if (nSrc) liveN = nSrc;
   for (let i = 0; i < n; i++) {
     const x = x0 + i * step;
     const left = x - pkg / 2; const top = cy - pkg / 2;
@@ -392,8 +407,9 @@ function drawLive() {
       ctx.fillRect(Math.round(x - step / 2), Math.round(h * 0.16), 1, Math.round(h * 0.68));
     }
     let R = 0; let G = 0; let B = 0; let lit = false;
-    if (boosted && i < liveN) {
-      R = boosted[i * 3]; G = boosted[i * 3 + 1]; B = boosted[i * 3 + 2];
+    if (boosted && nSrc) {
+      const c = sampleLive(boosted, nSrc, i, n);
+      R = c[0]; G = c[1]; B = c[2];
       lit = R + G + B > 18;
     }
     // Square 5050 housing is always a muted off-white/gray package. It never fills with the LED color or white.

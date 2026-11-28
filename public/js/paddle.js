@@ -179,6 +179,36 @@ export function ledVars(frac, on) {
   };
 }
 
+// D5 paddle readout: medium blue digit core, white glowing outline and a tight white halo.
+export function d5LedVars(frac, on) {
+  if (!on) {
+    return {
+      '--led-core': '#5e656c', '--led-glow': 'transparent',
+      '--core-blur': '0px', '--halo': '0px',
+      '--stroke': '0px', '--stroke-sm': '0px', '--under': '0px',
+    };
+  }
+  const t = 0.55 + 0.45 * Math.sqrt(Math.max(0.02, clamp(frac, 0, 1)));
+  const r = Math.round(36 + 18 * t);
+  const g = Math.round(108 + 36 * t);
+  const b = Math.round(228 + 20 * t);
+  const glowA = (0.88 + 0.12 * t).toFixed(2);
+  const coreBlur = (1.8 + 0.8 * t).toFixed(1);
+  const halo = (6.0 + 2.4 * t).toFixed(1);
+  const stroke = (1.05 + 0.2 * t).toFixed(2);
+  const strokeSm = (0.85 + 0.15 * t).toFixed(2);
+  const under = (2.0 + 0.3 * t).toFixed(2);
+  return {
+    '--led-core': `rgb(${r},${g},${b})`,
+    '--led-glow': `rgba(255,255,255,${glowA})`,
+    '--core-blur': `${coreBlur}px`,
+    '--halo': `${halo}px`,
+    '--stroke': `${stroke}px`,
+    '--stroke-sm': `${strokeSm}px`,
+    '--under': `${under}px`,
+  };
+}
+
 function ghostLightPct(v) {
   const b = v && v.attrs && Number(v.attrs.brightness);
   if (!Number.isFinite(b) || b <= 0) return null;

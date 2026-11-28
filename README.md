@@ -275,12 +275,17 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.93: D5 dimmer readout and large live LED packages
+
+- Every dimmer and fan paddle uses the D5 readout: a medium blue digit core with a white glowing outline and a tight white halo, drawn directly on the white paddle, with no box. Fan words (LOW / MED / MED HI / HIGH) use the same treatment.
+- The Outdoor live LED tape goes back to large 5050 packages that fill the height of the 44 px bar and run from edge to edge. Trailing unused dark LEDs in the live frame are dropped, then the active length is sampled evenly across those packages so the first and last packages map to the first and last active LEDs. Square housings stay muted gray; only the round lens glows, with a tight halo around the dot.
+
 ## v2.9.92: Christmas live LED tape and slim Outdoor Preset bar
 
 - Outdoor on Christmas Lights, top to bottom: the header, a slim Preset pill (48 px, no Preset label) that opens the same centered popup, the live LED tape, the house power control and Brightness / Speed / Intensity sliders, then Switches and Controllers. The old tall preset block at the bottom is gone.
 - The live LED preview is drawn as a WS2815 tape: a dark flexible PCB with closely spaced square 5050 packages across the full width of the bar. The square housing stays a muted off-white/gray package; only the round lens fills with color, with a bright core and a colored halo that bleeds out. Unlit lenses stay dark. When the Garage is off, the tape is unlit packages.
 - The Garage strip has 1157 LEDs. WLED's live feed already covers the whole strip (every 2nd LED, 578 colors, ESP32 cap 1024). The previous preview averaged those samples (and the preset's 7-LED spacing) into 160 muddy, dim dots. Downsampling now keeps the brightest LED in each bucket, the client stretches the frame across the bar, and colors are boosted so the effect reads vividly.
-- Dimmer paddles keep the v2.9.91 ice-blue readout (no dark window).
+- Dimmer paddles in this build kept the v2.9.91 ice-blue readout (no dark window). Superseded by the D5 readout in v2.9.93.
 
 ## v2.9.91: seasonal Home wallpaper (Unsplash)
 

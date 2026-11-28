@@ -233,7 +233,7 @@ export function renderXmas(el, entities, settings) {
   cfgNow = (settings && settings.christmas) || {};
   lay = X.roomLayout(entities, cfgNow);
   const ids = [...lay.outdoor, ...lay.indoor, ...lay.outSw, ...lay.inSw].map((c) => c.id);
-  watch = new Set([...ids, ...ids.map((id) => X.masterOf(id, entities)), ...ids.map((id) => (entities[id] && entities[id].preset) || ''), X.PRESET_ENTITY, X.SPEED_ENTITY, X.INTENSITY_ENTITY]);
+  watch = new Set([...ids, ...ids.map((id) => X.masterOf(id, entities)), ...ids.map((id) => (entities[id] && entities[id].preset) || ''), X.PRESET_ENTITY, X.masterOf(X.PRIMARY, entities), X.PRIMARY, X.SPEED_ENTITY, X.INTENSITY_ENTITY]);
   const sigOf = (tag, list) => list.map((c) => `${tag}:${c.id}:${nm(c, entities[c.id])}:${X.dims(entities[c.id]) ? 1 : 0}`);
   const next = [...sigOf('o', lay.outdoor), ...sigOf('i', lay.indoor), ...sigOf('os', lay.outSw), ...sigOf('is', lay.inSw),
     `${!!entities[X.PRESET_ENTITY]}${!!entities[X.SPEED_ENTITY]}${!!entities[X.INTENSITY_ENTITY]}`].join('|');
@@ -558,7 +558,10 @@ function openPresets() {
 // --- input ---
 function pctAt(s, x) {
   const r = s.tr.getBoundingClientRect();
-  return Math.max(0, Math.min(100, ((x - r.left) / Math.max(1, r.width)) * 100));
+  const pad = s.th ? s.th.getBoundingClientRect().width / 2 : 10;
+  const left = r.left + pad;
+  const w = Math.max(1, r.width - pad * 2);
+  return Math.max(0, Math.min(100, ((x - left) / w) * 100));
 }
 
 // A press counts as on the knob if it lands in a 44 CSS-px box around the thumb's center.

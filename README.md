@@ -275,6 +275,11 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.96: full slider knobs, live Garage preset on the pill
+
+- Brightness, Speed, Intensity and Indoor tile sliders keep a full-circle knob at 0% and at 100%. The knob center travels between one radius and (track width minus one radius), so the scrolling card no longer clips it into a half circle.
+- The Outdoor preset pill shows `select.garage_preset`'s current state whenever it is a real preset, and “Select Preset” only when that select is empty, unknown or unavailable. When the Garage Main light comes on, the server re-reads the select (read-only) so the pill updates live without a reload.
+
 ## v2.9.95: no All On chip, speed/intensity off at 0%, knob-only sliders
 
 - The All On chip is gone from the Switches row. The Outdoor and Indoor header buttons are the master switches.

@@ -134,7 +134,10 @@ export function includedPresets(options, cfg = {}) {
 // Home Assistant still says unknown. '' means no highlight.
 export function activePreset(state, options, picked = '') {
   const opts = uniqueOptions(options);
-  if (typeof state === 'string' && opts.includes(state)) return state;
+  const raw = typeof state === 'string' ? state : '';
+  const missing = !raw.trim() || raw === 'unknown' || raw === 'unavailable';
+  // Show Home Assistant's current preset whenever it is a real value; the placeholder is only for empty, unknown or unavailable.
+  if (!missing) return raw;
   if (picked && opts.includes(picked) && (state === 'unknown' || state === '' || state == null)) return picked;
   return '';
 }

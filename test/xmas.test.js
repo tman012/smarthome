@@ -69,7 +69,8 @@ test('presets keep exact strings, show a duplicate once, and drop the excluded o
 test('no highlight while the preset is unknown; a pick or a reported preset lights it', () => {
   assert.equal(X.activePreset('unknown', OPTIONS, ''), '');
   assert.equal(X.activePreset('unavailable', OPTIONS, 'Blue Bliss'), '');
-  assert.equal(X.activePreset('Not an option', OPTIONS, ''), '');
+  assert.equal(X.activePreset('', OPTIONS, ''), '');
+  assert.equal(X.activePreset('Not an option', OPTIONS, ''), 'Not an option', 'a reported state is shown even if it is not in the last options list');
   assert.equal(X.activePreset('unknown', OPTIONS, 'Blue Bliss'), 'Blue Bliss');
   assert.equal(X.activePreset('Ants ', OPTIONS, 'Blue Bliss'), 'Ants ', 'Home Assistant wins over the local pick');
   assert.equal(X.activePreset('unknown', OPTIONS, 'Gone'), '');

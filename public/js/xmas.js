@@ -258,7 +258,7 @@ export function leaveXmas() {
 
 // --- live LED peek (Garage): a read-only stream from the server's shared WLED websocket; connected only while this room is open,
 // the page is visible and the Garage is on. Dark dots when it is off or the stream is down. No polling. ---
-let liveEs = null; let liveFrame = null; let liveRaf = 0; let liveAt = 0; let liveRo = null;
+let liveEs = null; let liveFrame = null; let liveRaf = 0; let liveAt = 0; let liveRo = null; let liveN = 0;
 const LIVE_GAP = 60;
 function liveWanted() {
   const cv = host && host.isConnected ? host.querySelector('.xlv canvas') : null;
@@ -302,8 +302,9 @@ function syncLive() {
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopLive(); else syncLive(); });
 
 // A WS2815-style tape: dark flexible PCB, closely spaced square 5050 packages across the full bar width.
-// The live feed is resampled to that count (WLED already sends every n-th LED on a long strip). Colors are
-// boosted so dim or spaced-out effects stay vivid. Off, or no stream, is unlit packages on the tape.
+// One package per LED in the live frame, spaced edge to edge (trailing unused dark LEDs are dropped so
+// the active strip fills the bar). Colors are boosted so dim effects stay vivid. Off, or no stream, is
+// unlit packages on the tape. Square housings stay muted gray; only the round lens glows.
 function boostLive(f) {
   const out = new Uint8Array(f.length);
   const inv = 1 / 1.35;
@@ -326,15 +327,14 @@ function boostLive(f) {
   }
   return any ? out : null;
 }
-function sampleLive(f, nSrc, i, nDst) {
-  const a = Math.floor((i * nSrc) / nDst); const b = Math.max(a + 1, Math.floor(((i + 1) * nSrc) / nDst));
-  let best = -1; let r = 0; let g = 0; let bl = 0;
-  for (let k = a; k < b; k++) {
-    const R = f[k * 3]; const G = f[k * 3 + 1]; const B = f[k * 3 + 2];
-    const lum = R + G + B;
-    if (lum > best) { best = lum; r = R; g = G; bl = B; }
+function liveCount(f) {
+  let n = Math.floor(f.length / 3);
+  while (n > 1) {
+    const i = (n - 1) * 3;
+    if (f[i] + f[i + 1] + f[i + 2] > 18) break;
+    n--;
   }
-  return [r, g, bl];
+  return Math.max(1, n);
 }
 function smdRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -367,17 +367,17 @@ function drawLive() {
   ctx.fillRect(0, 0, w, Math.max(1, Math.round(h * 0.07)));
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   ctx.fillRect(0, h - Math.max(1, Math.round(h * 0.08)), w, Math.max(1, Math.round(h * 0.08)));
-  const pkg = Math.max(6, Math.round(h * 0.52));
-  const pad = Math.max(dpr, Math.round(pkg * 0.08));
-  const span = Math.max(pkg, w - pad * 2);
-  const n = Math.max(8, Math.round(span / (pkg * 1.38)));
+  const f = liveFrame; const boosted = (f && liveEs) ? boostLive(f) : null;
+  if (boosted) liveN = liveCount(boosted);
+  const n = Math.max(1, liveN || Math.max(80, Math.round(w / Math.max(6, h * 0.22))));
+  const pad = Math.max(dpr, 1);
+  const span = Math.max(1, w - pad * 2);
+  const pkg = Math.max(3, Math.min(Math.round(h * 0.42), Math.floor(span / n)));
   const step = n > 1 ? (span - pkg) / (n - 1) : 0;
   const x0 = pad + pkg / 2;
   const cy = h / 2;
-  const rad = Math.max(1, pkg * 0.12);
-  const lr = pkg * 0.32;
-  const f = liveFrame; const boosted = (f && liveEs) ? boostLive(f) : null;
-  const nSrc = boosted ? Math.floor(f.length / 3) : 0;
+  const rad = Math.max(0.75, pkg * 0.12);
+  const lr = Math.max(1.1, pkg * 0.28);
   for (let i = 0; i < n; i++) {
     const x = x0 + i * step;
     const left = x - pkg / 2; const top = cy - pkg / 2;
@@ -390,9 +390,8 @@ function drawLive() {
       ctx.fillRect(Math.round(x - step / 2), Math.round(h * 0.16), 1, Math.round(h * 0.68));
     }
     let R = 0; let G = 0; let B = 0; let lit = false;
-    if (boosted) {
-      const c = sampleLive(boosted, nSrc, i, n);
-      R = c[0]; G = c[1]; B = c[2];
+    if (boosted && i < liveN) {
+      R = boosted[i * 3]; G = boosted[i * 3 + 1]; B = boosted[i * 3 + 2];
       lit = R + G + B > 18;
     }
     // Square 5050 housing is always a muted off-white/gray package. It never fills with the LED color or white.
@@ -407,13 +406,12 @@ function drawLive() {
     ctx.lineWidth = Math.max(1, pkg * 0.04);
     smdRect(ctx, left, top, pkg, pkg, rad);
     ctx.stroke();
-    // The round lens is what lights: saturated color, a bright core, and a halo that bleeds off the lens.
+    // Only the round lens glows. A tight halo stays around the dot so the square housing is not tinted.
     if (lit) {
-      const glowR = Math.max(lr * 2.8, step * 0.9);
-      const glow = ctx.createRadialGradient(x, cy, lr * 0.2, x, cy, glowR);
-      glow.addColorStop(0, 'rgba(' + R + ',' + G + ',' + B + ',0.95)');
-      glow.addColorStop(0.35, 'rgba(' + R + ',' + G + ',' + B + ',0.55)');
-      glow.addColorStop(0.7, 'rgba(' + R + ',' + G + ',' + B + ',0.22)');
+      const glowR = Math.min(lr * 1.45, pkg * 0.38);
+      const glow = ctx.createRadialGradient(x, cy, lr * 0.35, x, cy, glowR);
+      glow.addColorStop(0, 'rgba(' + R + ',' + G + ',' + B + ',0.7)');
+      glow.addColorStop(0.55, 'rgba(' + R + ',' + G + ',' + B + ',0.28)');
       glow.addColorStop(1, 'rgba(' + R + ',' + G + ',' + B + ',0)');
       ctx.fillStyle = glow;
       ctx.beginPath(); ctx.arc(x, cy, glowR, 0, Math.PI * 2); ctx.fill();

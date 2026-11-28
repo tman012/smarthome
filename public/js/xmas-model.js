@@ -75,16 +75,9 @@ export function candidatesFrom(entities = {}) {
     if (!wled && (PART_RE.test(id) || (!kasa && !HOLIDAY_RE.test(`${id} ${nameOf(v, id)}`)))) continue;
     out.push({ id, name: nameOf(v, id), kind: wled ? 'wled' : id.startsWith('light.') ? 'light' : 'plug', available: v.state !== 'unavailable', defZone: 'indoor', defOn: false, ...(v.main ? { main: v.main } : {}) });
   }
-  // The name the room and Settings both show. A plug that powers a controller is named after it: "Office Power"; a controller
-  // with several plugs gets "Deck Power" for the plug whose own name has no number and "Deck 1", "Deck 2" for the numbered ones.
-  const per = new Map();
-  for (const c of out) if (c.power) per.set(c.power, (per.get(c.power) || 0) + 1);
-  for (const c of out) {
-    c.label = c.name;
-    if (!c.power || !c.powers) continue;
-    const n = (c.name.match(/(\d+)\s*$/) || [])[1];
-    c.label = per.get(c.power) > 1 && n ? `${c.powers} ${n}` : `${c.powers} Power`;
-  }
+  // The name the room and Settings both show is the switch's own name (the Home Assistant friendly name).
+  // Nothing is appended — no hardcoded " Power" suffix.
+  for (const c of out) c.label = c.name;
   return out;
 }
 

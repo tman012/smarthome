@@ -191,7 +191,7 @@ test('discovery is dynamic: any WLED controller or Kasa switch is offered, disab
   assert.equal(X.masterOf('light.new_strip', e), 'light.new_strip_main');
 });
 
-test('plug names say what they power; outdoor plugs are never Controllers; controller presets read their own select', () => {
+test('plug names use the switch\'s own name; outdoor plugs are never Controllers; controller presets read their own select', () => {
   const e = ents();
   e['switch.deck_lights'] = plug('switch.deck_lights', 'Deck Lights', 'off');
   e['switch.deck_1'] = plug('switch.deck_1', 'Deck Lights Deck 1', 'off');
@@ -201,10 +201,10 @@ test('plug names say what they power; outdoor plugs are never Controllers; contr
   e['light.office_4'] = light('light.office_4', 'Office', 'unavailable');
   e['switch.foyer_foyer_christmas_tree'] = plug('switch.foyer_foyer_christmas_tree', 'Unknown', 'on');
   const by = Object.fromEntries(X.candidatesFrom(e).map((c) => [c.id, c.label]));
-  assert.equal(by['switch.deck_lights'], 'Deck Power');
-  assert.equal(by['switch.deck_1'], 'Deck 1');
-  assert.equal(by['switch.deck_2'], 'Deck 2');
-  assert.equal(by['switch.office_christmas_lights'], 'Office Power');
+  assert.equal(by['switch.deck_lights'], 'Deck Lights');
+  assert.equal(by['switch.deck_1'], 'Deck Lights Deck 1');
+  assert.equal(by['switch.deck_2'], 'Deck Lights Deck 2');
+  assert.equal(by['switch.office_christmas_lights'], 'Office Windows');
   const lay = X.roomLayout(e, { entities: { 'switch.foyer_foyer_christmas_tree': { on: true } } });
   assert.ok(lay.outdoor.every((c) => c.kind === 'wled'), 'Controllers hold only WLED controllers');
   assert.ok(lay.outSw.some((c) => c.id === 'switch.foyer_foyer_christmas_tree'), 'an outdoor plug goes to the Switches row');

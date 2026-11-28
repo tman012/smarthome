@@ -1,5 +1,5 @@
 // Christmas Lights room (X3): an Outdoor glass panel (the house icon button as the header, a slim Preset bar, the live LED tape,
-// Brightness / Speed / Intensity, then Switches and Controllers) and an Indoor panel (tree icon header, then tiles). Each card
+// then Switches and Controllers) and an Indoor panel (tree icon header, then tiles). Each card
 // scrolls inside its frame. The Outdoor and Indoor buttons are master switches for every enabled switch in that section, never
 // controllers. The Preset bar opens
 // a centered popup. State comes from the store's live events; nothing polls. The Outdoor preset pill follows the Garage WLED controller's current preset (via the shared live websocket), and a pick on this panel is still sent to Home Assistant exactly as it spells the name.
@@ -64,7 +64,6 @@ const isDead = (v) => !v || v.state === 'unavailable';
 // The entity that says on or off for a configured light: its Main light when it has one (see xmas-model masterOf).
 const mid = (id, ents) => X.masterOf(id, ents);
 const nm = (c, v) => String(c.label || (v && (v.full || v.fname || v.name)) || c.name || c.id).trim();
-const outLights = (ents) => lay.outdoor.map((c) => mid(c.id, ents)).filter((id) => X.dims(ents[id]) && !isDead(ents[id]));
 const outIds = (ents) => [...lay.outdoor, ...lay.outSw].map((c) => mid(c.id, ents)).filter((id) => !isDead(ents[id]));
 const swIds = (key) => (key === 'in' ? lay.inSw : lay.outSw).map((c) => c.id);
 const outAll = (ents) => [...lay.outdoor, ...lay.outSw].map((c) => mid(c.id, ents));
@@ -79,10 +78,6 @@ function setLed(el, pct, on) {
   if (n.textContent !== t) n.textContent = t;
   el.classList.toggle('ghost', !on);
   for (const [k, val] of Object.entries(ledVars(Math.max(0.01, pct / 100), on))) el.style.setProperty(k, val);
-}
-
-function sliderHtml(key, label, id = '') {
-  return `<div class="xs" data-xs="${key}"${id ? ` data-id="${esc(id)}"` : ''}><div class="xs-top"><span class="xs-lab">${esc(label)}</span>${ledHtml()}</div><div class="xtr" role="slider" tabindex="0" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="100"><i class="xfi"></i><i class="xrail"><i class="xth"></i></i></div></div>`;
 }
 
 // Chip rows: a fixed tall chip (60 px) so two-line names fit. The card itself scrolls if the rows overflow.
@@ -124,16 +119,12 @@ function build(ents) {
   html += `<svg class="xgar" viewBox="0 0 280 14" aria-hidden="true"><path d="M4 8 Q70 2 140 8 Q210 14 276 8" fill="none" stroke="rgba(255,220,160,.28)" stroke-width="1.1"/>${dots}</svg>`;
   html += `<div class="xrow${(out.length || oSw.length) && (ind.length || iSw.length) ? '' : ' one'}">`;
   if (out.length || oSw.length) {
-    const hasBri = out.some((c) => X.dims(ents[c.id]));
-    const hasSpd = !!ents[X.SPEED_ENTITY] && out.some((c) => c.id === X.PRIMARY);
-    const hasInt = !!ents[X.INTENSITY_ENTITY] && out.some((c) => c.id === X.PRIMARY);
     const hasPre = !!ents[X.PRESET_ENTITY] && out.some((c) => c.id === X.PRIMARY);
     const hasLive = out.some((c) => c.id === X.PRIMARY);
     const g = chipRows(oSw.length, out.length);
     const chipNames = out.map((c) => nm(c, ents[c.id]));
     html += `<section class="xp xo" aria-label="Outdoor"><div class="xp-scroll"><div class="xpw-head"><div class="xpw-col"><button type="button" class="xpw" data-xpw="out" aria-label="Outdoor" aria-pressed="false">${ICO.house}</button><div class="xpw-lab">Outdoor</div></div></div>
-${hasPre ? `<button type="button" class="xpre" data-xpre aria-haspopup="dialog" aria-label="Select Preset"><span class="xpre-n"></span><i class="xpre-chev">${CHEV}</i></button>` : ''}${hasLive ? '<div class="xlv" aria-hidden="true"><canvas></canvas></div>' : ''}<div class="xo-top">
-<div class="xsls">${hasBri ? sliderHtml('bri', 'Brightness') : ''}${hasSpd ? sliderHtml('spd', 'Speed') : ''}${hasInt ? sliderHtml('int', 'Intensity') : ''}</div></div>
+${hasPre ? `<button type="button" class="xpre" data-xpre aria-haspopup="dialog" aria-label="Select Preset"><span class="xpre-n"></span><i class="xpre-chev">${CHEV}</i></button>` : ''}${hasLive ? '<div class="xlv" aria-hidden="true"><canvas></canvas></div>' : ''}
 ${oSw.length ? `<div class="xsub xsub-p">Switches</div>${switchRow(oSw, 'out', g.colsSw, g.h, ents)}` : ''}
 ${out.length ? `<div class="xsub xsub-p">Controllers</div>
 <div class="xcg" style="--cols:${g.colsCh};--ch:${g.h}">${out.map((c, i) => `<button type="button" class="xc" data-xid="${esc(c.id)}" aria-pressed="false" aria-label="${esc(chipNames[i])}"><i class="xc-led"></i><span class="xc-t"><b>${esc(chipNames[i])}</b><i class="xc-p"></i></span></button>`).join('')}</div>` : ''}
@@ -173,15 +164,6 @@ function setSlider(s, pct, on) {
 
 function sliderValue(key, ents) {
   if (drag && drag.armed && drag.key === key) return { pct: drag.pct, on: true };
-  if (key === 'bri') { const ids = lay.outdoor.map((c) => mid(c.id, ents)); const p = X.outdoorBrightness(ids, ents, mid(X.PRIMARY, ents)); return { pct: p, on: p > 0 }; }
-  if (key === 'spd' || key === 'int') {
-    // Display only: when the Garage is off (or nothing is on) show 0% and an empty fill, like Brightness. Do not write the number entities.
-    const ids = lay.outdoor.map((c) => mid(c.id, ents));
-    if (X.outdoorBrightness(ids, ents, mid(X.PRIMARY, ents)) <= 0) return { pct: 0, on: false };
-    const v = ents[key === 'spd' ? X.SPEED_ENTITY : X.INTENSITY_ENTITY];
-    const n = v ? Number(v.state) : NaN;
-    return { pct: Number.isFinite(n) ? X.pctOf255(n) : 0, on: Number.isFinite(n) };
-  }
   const id = mid(key.slice(5), ents); const v = ents[id];
   const p = X.briPct(v);
   return { pct: p || 0, on: p > 0 };
@@ -236,12 +218,12 @@ export function renderXmas(el, entities, settings) {
   lay = X.roomLayout(entities, cfgNow);
   const ids = [...lay.outdoor, ...lay.indoor, ...lay.outSw, ...lay.inSw].map((c) => c.id);
   const show = X.projectorShow(entities);
-  watch = new Set([...ids, ...ids.map((id) => X.masterOf(id, entities)), ...ids.map((id) => (entities[id] && entities[id].preset) || ''), X.PRESET_ENTITY, X.masterOf(X.PRIMARY, entities), X.PRIMARY, X.SPEED_ENTITY, X.INTENSITY_ENTITY, show && show.id]);
+  watch = new Set([...ids, ...ids.map((id) => X.masterOf(id, entities)), ...ids.map((id) => (entities[id] && entities[id].preset) || ''), X.PRESET_ENTITY, X.masterOf(X.PRIMARY, entities), X.PRIMARY, show && show.id]);
   watch.delete('');
   watch.delete(undefined);
   const sigOf = (tag, list) => list.map((c) => `${tag}:${c.id}:${nm(c, entities[c.id])}:${X.dims(entities[c.id]) ? 1 : 0}`);
   const next = [...sigOf('o', lay.outdoor), ...sigOf('i', lay.indoor), ...sigOf('os', lay.outSw), ...sigOf('is', lay.inSw),
-    `${!!entities[X.PRESET_ENTITY]}${!!entities[X.SPEED_ENTITY]}${!!entities[X.INTENSITY_ENTITY]}`].join('|');
+    `${!!entities[X.PRESET_ENTITY]}`].join('|');
   if (next !== sig || !host.firstChild) { if (!drag) { sig = next; build(entities); } }
   paintXmas();
 }
@@ -523,17 +505,6 @@ function setOn(id, on) {
 
 function sendSlider(key, pct, final) {
   const ents = withOverlays();
-  if (key === 'bri') {
-    const p = Math.max(1, Math.round(pct));
-    for (const id of outLights(ents)) call(id, 'light', 'turn_on', { brightness_pct: p }, { state: 'on', attrs: { brightness: Math.round(p * 2.55) } }, { mode: 'throttle', delay: final ? 0 : SEND_MS });
-    return;
-  }
-  if (key === 'spd' || key === 'int') {
-    const id = key === 'spd' ? X.SPEED_ENTITY : X.INTENSITY_ENTITY;
-    const value = X.to255(pct);
-    call(id, 'number', 'set_value', { value }, { state: String(value) }, { mode: 'throttle', delay: final ? 0 : SEND_MS });
-    return;
-  }
   const id = mid(key.slice(5), ents);
   const p = Math.max(1, Math.round(pct));
   call(id, 'light', 'turn_on', { brightness_pct: p }, { state: 'on', attrs: { brightness: Math.round(p * 2.55) } }, { mode: 'throttle', delay: final ? 0 : SEND_MS });
@@ -631,7 +602,7 @@ export function wireXmas(el) {
     const key = box.dataset.xs === 'tile' ? `tile:${box.dataset.id}` : box.dataset.xs;
     const s = sliderOf.get(key);
     if (!s || !onKnob(s, e.clientX, e.clientY)) return;
-    const floor = key === 'spd' || key === 'int' ? 0 : 1;
+    const floor = 1;
     // Do not preventDefault or capture yet: a vertical move must be able to scroll the card.
     drag = { key, pid: e.pointerId, pct: 0, floor, x0: e.clientX, y0: e.clientY, armed: false, tr };
   });

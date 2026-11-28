@@ -275,6 +275,10 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.99: no Brightness, Speed or Intensity sliders
+
+- The Brightness, Speed and Intensity sliders are gone from the Christmas Lights Outdoor card. Indoor did not have these sliders. Switches and Controllers move up into the space. Indoor tile dimmers are unchanged.
+
 ## v2.9.98: Holiday Projector status dot, no last-run text
 
 - The Holiday Projector chip no longer shows the automation's last triggered time. It uses the same red/green status LED as the other switch chips, green when `switch.holliday_projector` is on and red when it is off.

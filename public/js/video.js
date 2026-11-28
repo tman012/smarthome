@@ -10,6 +10,7 @@ import { panelStates } from './sidebar.js';
 import { store, withOverlays, subscribe } from './store.js';
 import { climateGlance } from './summary.js';
 import { homeCameras } from './layout.js';
+import { firstCameraStill } from './camstill.js';
 
 const LS_HOME = 'sh.media.home';
 const LS_VIDEO = 'sh.video.home';
@@ -159,17 +160,26 @@ function paintClimateTile(root, entities) {
   glance.innerHTML = g.items.map((it) => `<span class="hub-glance-item"><em>${esc(it.temp)}</em><small>${esc(it.name)}</small></span>`).join('');
 }
 
-function setCameraPhoto(root, entities, settings) {
+async function setCameraPhoto(root, entities, settings) {
   const img = root.querySelector('.hub-tile-photo');
   if (!img) return;
-  const id = homeCameras(entities, settings)[0];
-  if (!id) return;
   const tile = img.closest('.hub-tile');
-  const okLoad = () => { if (img.naturalWidth) { img.hidden = false; img.classList.add('in'); if (tile) tile.classList.add('has-photo'); } };
-  img.addEventListener('load', okLoad);
-  img.addEventListener('error', () => { img.removeAttribute('src'); if (tile) tile.classList.remove('has-photo'); });
-  img.src = `/api/camera/${encodeURIComponent(id)}`;
-  if (img.complete) okLoad();
+  const hit = await firstCameraStill(homeCameras(entities, settings));
+  if (!root.isConnected || !hit.id || !hit.response) return;
+  let href = '';
+  try {
+    const blob = await hit.response.blob();
+    if (!blob || blob.size < 512) return;
+    href = URL.createObjectURL(blob);
+  } catch { return; }
+  if (!root.isConnected) { URL.revokeObjectURL(href); return; }
+  const clear = () => { if (href) { URL.revokeObjectURL(href); href = ''; } };
+  img.addEventListener('load', () => {
+    if (img.naturalWidth) { img.hidden = false; img.classList.add('in'); if (tile) tile.classList.add('has-photo'); }
+    else clear();
+  }, { once: true });
+  img.addEventListener('error', () => { clear(); img.removeAttribute('src'); if (tile) tile.classList.remove('has-photo'); }, { once: true });
+  img.src = href;
 }
 
 function pillsHtml(list, lib) {

@@ -275,6 +275,12 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.85: Home hub Cameras tile uses the first real still
+
+The Cameras tile tries enabled cameras in Settings order, up to six, once when the hub opens, and
+uses the first JPEG or PNG still. Cameras that 404 or error (placeholders) are skipped. The navy
+fallback is used only when none work. Nothing is polled.
+
 ## v2.9.84: Home hub Climate and Cameras tiles
 
 The Home hub's two tiles use the same glass language as Video Home (hairline, sheen, upright Ember label),

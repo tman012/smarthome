@@ -287,3 +287,97 @@ test('live LED peek server: private LAN host from the device registry, frame par
   assert.ok(made[0].closed && made[0].sent.includes('{"lv":false}'));
   live.attach(r3, s3); assert.equal(made.length, 2); r3.fire();
 });
+
+// v2.9.91: seasonal Home wallpaper (lib/wallpaper.js). Fake Unsplash only; no network.
+test('wallpaper: themes by date (ET), masked key, key never in a client response, and a tiny API budget', async () => {
+  const W = require('../lib/wallpaper');
+  const th = (s) => W.themeFor(new Date(s));
+  assert.equal(th('2026-12-01T17:00:00Z'), 'christmas');
+  assert.equal(th('2026-12-26T17:00:00Z'), 'christmas');
+  assert.equal(th('2026-12-27T17:00:00Z'), 'newyear');
+  assert.equal(th('2026-01-02T17:00:00Z'), 'newyear');
+  assert.equal(th('2026-01-20T17:00:00Z'), 'winter');
+  assert.equal(th('2026-04-10T17:00:00Z'), 'spring');
+  assert.equal(th('2026-07-20T17:00:00Z'), 'summer');
+  assert.equal(th('2026-09-20T17:00:00Z'), 'fall');
+  assert.equal(th('2026-10-20T17:00:00Z'), 'halloween');
+  assert.equal(th('2026-11-20T17:00:00Z'), 'thanksgiving');
+  assert.equal(th('2026-12-01T04:30:00Z'), 'thanksgiving', '11:30 PM ET on Nov 30 is still November');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wp-'));
+  const KEY = 'AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcd';
+  const calls = [];
+  const photo = (i) => ({ id: `ph${i}abcd`, width: 4000, height: 2600, urls: { raw: `https://images.unsplash.com/photo-${i}` }, links: { download_location: `https://api.unsplash.com/photos/ph${i}abcd/download` }, user: { name: `Artist ${i}`, username: `artist${i}` } });
+  const get = async (url, headers) => {
+    calls.push(url);
+    if (url.startsWith('https://api.unsplash.com/search/photos')) return { status: 200, headers: {}, body: Buffer.from(JSON.stringify({ results: Array.from({ length: 12 }, (_, i) => photo(i)) })) };
+    if (url.startsWith('https://images.unsplash.com/')) return { status: 200, headers: {}, body: Buffer.alloc(30000, 7) };
+    if (url.includes('/download')) return { status: 200, headers: {}, body: Buffer.from('{}') };
+    if (url.includes('/topics')) return { status: headers.Authorization === `Client-ID ${KEY}` ? 200 : 401, headers: {}, body: Buffer.from('[]') };
+    return { status: 404, headers: {}, body: Buffer.alloc(0) };
+  };
+  let t = new Date('2026-12-05T15:00:00Z');
+  const w = W.createWallpaper({ dataDir: dir, envKey: '', get, now: () => t });
+  assert.equal(await w.current(), null, 'no key: the usual background');
+  assert.deepEqual(w.status(), { hasKey: false, masked: '', source: '' });
+  assert.equal(w.setKey('short').ok, false);
+  const saved = w.setKey(KEY);
+  assert.equal(saved.masked, '\u2022'.repeat(10) + 'abcd');
+  assert.ok(!JSON.stringify(saved).includes(KEY.slice(0, 12)), 'the key is never in a response');
+  assert.equal(fs.statSync(path.join(dir, 'unsplash.json')).mode & 0o777, 0o600);
+  assert.equal((await w.test('')).ok, true);
+  const a = await w.current();
+  assert.equal(a.theme, 'christmas');
+  assert.equal(calls.filter((c) => c.includes('/search/photos')).length, 3, 'one search per theme query');
+  const again = await w.current();
+  assert.equal(again.id, a.id, 'same slot, same photo, no new calls');
+  assert.equal(calls.filter((c) => c.includes('/search/photos')).length, 3);
+  assert.ok(w.imageFile(a.id).endsWith(`${a.id}.jpg`));
+  assert.equal(w.imageFile('nope1234'), '');
+  await w.shown(a.id); await w.shown(a.id);
+  assert.equal(calls.filter((c) => c.includes('/download')).length, 1, 'download ping once per photo');
+  t = new Date('2026-12-05T23:30:00Z'); // next slot (16-23 ET starts 4 PM)
+  const b = await w.current();
+  assert.notEqual(b.id, a.id, 'a new photo each slot');
+  assert.equal(calls.filter((c) => c.includes('/search/photos')).length, 3, 'the theme pool is reused');
+  assert.ok(calls.filter((c) => c.startsWith('https://api.unsplash.com')).length <= 6, 'API calls stay tiny');
+  assert.ok(!fs.existsSync(path.join(dir, `${a.id}.jpg`)) || w.imageFile(a.id), 'old photos are pruned to current and previous');
+  const saved2 = W.createWallpaper({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'wp-')), envKey: KEY, get, now: () => t });
+  assert.equal(saved2.status().source, 'env');
+  const down = W.createWallpaper({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'wp-')), envKey: KEY, get: async () => ({ status: 500, headers: {}, body: Buffer.alloc(0) }), now: () => t });
+  assert.equal(await down.current(), null, 'API failure: the usual background');
+  const { cleanChristmas: _c, clean } = require('../lib/settings');
+  assert.deepEqual(clean({ wallpaper: { on: false, scrim: 500 } }).wallpaper, { on: false, scrim: 90 });
+  assert.deepEqual(clean({}).wallpaper, { on: true, scrim: 55 });
+});
+
+test('wallpaper API: key from .env is masked in Settings, saved keys are never echoed, test endpoint, wallpaper setting persists', async () => {
+  const { startStack } = require('./helpers');
+  const { makeStateFixtures, withLiveShape } = require('../lib/state-fixture');
+  const KEY = 'ZyXwVuTsRqPoNmLkJiHgFeDcBa9876543210_-wxyz';
+  const NEWKEY = 'QqWwEeRrTtYyUuIiOoPpAaSsDdFfGgHh1234567890';
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sh-wp-'));
+  const fake = { key: () => KEY, status: () => ({ hasKey: true, masked: '\u2022'.repeat(10) + KEY.slice(-4), source: 'env' }), current: async () => null, msToNextSlot: () => 60000, imageFile: () => '', shown: async () => {}, test: async (k) => ({ ok: !!k, status: k ? 200 : 0, message: k ? 'Works' : 'No key' }), setKey: (k) => ({ ok: true, hasKey: !!k, masked: '\u2022'.repeat(10) + String(k).slice(-4), source: 'saved' }) };
+  const s = await startStack({ dataDir, pin: '', appOptions: { seedSettings: false, wallpaper: fake }, mockOptions: { fixtures: withLiveShape(makeStateFixtures()), simulate: false } });
+  try {
+    const get = await s.req({ path: '/api/settings' });
+    assert.equal(get.json.catalog.wallpaper.masked, '\u2022'.repeat(10) + KEY.slice(-4));
+    assert.ok(!JSON.stringify(get.json).includes(KEY.slice(0, 20)), 'the key is not in the Settings response');
+    assert.deepEqual(get.json.settings.wallpaper, { on: true, scrim: 55 });
+    const hdr = { Origin: `http://127.0.0.1:${s.port}`, Host: `127.0.0.1:${s.port}` };
+    const meta = await s.req({ path: '/api/wallpaper' });
+    assert.equal(meta.json.on, false, 'no photo yet: the usual background');
+    const foreign = await s.req({ method: 'POST', path: '/api/wallpaper/key', headers: { Origin: 'http://evil.example', Host: `127.0.0.1:${s.port}` }, body: { key: NEWKEY } });
+    assert.equal(foreign.status, 403);
+    const put = await s.req({ method: 'POST', path: '/api/wallpaper/key', headers: hdr, body: { key: NEWKEY } });
+    assert.equal(put.status, 200);
+    assert.ok(!JSON.stringify(put.json).includes(NEWKEY.slice(0, 20)), 'a saved key is never echoed');
+    const tst = await s.req({ method: 'POST', path: '/api/wallpaper/test', headers: hdr, body: { key: NEWKEY } });
+    assert.equal(tst.json.ok, true);
+    assert.ok(!JSON.stringify(tst.json).includes(NEWKEY.slice(0, 20)));
+    const save = await s.req({ method: 'POST', path: '/api/settings', headers: hdr, body: { wallpaper: { on: false, scrim: 70 } } });
+    assert.deepEqual(save.json.settings.wallpaper, { on: false, scrim: 70 });
+    const other = await s.req({ method: 'POST', path: '/api/settings', headers: hdr, body: { idle: { timeout: 20 } } });
+    assert.deepEqual(other.json.settings.wallpaper, { on: false, scrim: 70 }, 'other saves keep the wallpaper setting');
+    assert.equal(s.mock.calls.length, 0);
+  } finally { await s.close(); }
+});

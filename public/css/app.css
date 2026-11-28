@@ -70,6 +70,15 @@ body {
   background: linear-gradient(180deg, rgba(28, 30, 36, 0.5) 0%, rgba(30, 26, 22, 0.4) 30%, rgba(30, 20, 10, 0.22) 55%, rgba(20, 10, 0, 0.22) 100%);
 }
 
+/* Seasonal Home wallpaper (public/js/wallpaper.js): a photo over the usual background on the Home screen only, under a scrim. */
+.wps { position: fixed; inset: 0; z-index: 0; background: #1c1612 center / cover no-repeat; opacity: 0; pointer-events: none; transition: opacity 1.4s ease; --scrim: 0.55; }
+.wps::after {
+  content: ''; position: absolute; inset: 0;
+  background: radial-gradient(ellipse 52% 46% at 50% 50%, rgba(10, 8, 6, calc(var(--scrim) * 0.5)) 0%, rgba(10, 8, 6, 0) 100%), linear-gradient(180deg, rgba(14, 11, 9, calc(var(--scrim) * 0.9)) 0%, rgba(14, 11, 9, calc(var(--scrim) * 0.55)) 38%, rgba(10, 8, 6, calc(var(--scrim) * 0.8)) 100%), rgba(10, 8, 6, calc(var(--scrim) * 0.28));
+}
+body[data-view="home"] .wps.on { opacity: 1; }
+.wps-c { position: absolute; z-index: 1; right: calc(14 * var(--u)); bottom: calc(8 * var(--u)); font-size: calc(10 * var(--u)); letter-spacing: 0.02em; color: rgba(255, 255, 255, 0.34); text-align: right; }
+
 .page {
   position: fixed;
   top: 0; left: 0; right: 0;

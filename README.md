@@ -275,6 +275,15 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.91: seasonal Home wallpaper (Unsplash)
+
+- The Home screen shows a calm landscape photo for the season: Christmas (Dec 1-26), New Year (Dec 27-Jan 2), winter, Valentine's (Feb 1-14), spring, summer, July 4 (Jul 1-4), fall, Halloween (Oct) and Thanksgiving (Nov). Dates use America/New_York. Other views keep the usual background. No key, the setting off, or any API failure means the usual background.
+- Rotation: three photos a day (slots start at 12 AM, 8 AM and 4 PM ET). The server decides lazily when a client asks; the client schedules one fetch at the next slot boundary (no polling).
+- API budget (Unsplash demo limit is 50/hour): one search per theme query (3) when a theme pool is older than 14 days, one `download_location` ping per displayed photo (3/day max), one `/topics` call per Test press. A hard cap of 30 calls per rolling hour is persisted in `data/wallpaper/usage.json`, and failures back off for 30 minutes. Photo bytes come from images.unsplash.com and are cached in `data/wallpaper/` (current and previous only), then served locally from `/api/wallpaper/img/<id>.jpg`.
+- Key: `UNSPLASH_ACCESS_KEY` in `.env`, or saved from Settings > Wallpaper (`data/unsplash.json`, 0600, wins). The browser only ever sees a masked form (dots plus the last 4 characters).
+- Settings > Wallpaper: Seasonal wallpaper on/off, Scrim strength (20-90%), and the Unsplash API Key with Save and Test.
+- A scrim (vertical gradient, a soft center vignette and a flat tint) keeps the clock, temperature and date readable; a very small faint "Photo by <name> / Unsplash" sits in the bottom-right corner.
+
 ## v2.9.90: Kasa switch rows, All On, true on/off dots, controller presets, dynamic discovery
 
 Each section of the Christmas Lights room has a Switches row above its controllers: the Kasa plugs

@@ -3,7 +3,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
-const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', home: 'Home Screen', idle: 'Idle', weather: 'Weather', media: 'Media' };
+const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', wallpaper: 'Wallpaper', home: 'Home Screen', idle: 'Idle', weather: 'Weather', media: 'Media' };
 const WHOLE_LABEL = 'Whole Room';
 let spotify = { configured: false, connected: false, need: [] };
 const CARD_LABEL = { temp: 'Indoor temperature', hourly: 'Hourly forecast', daily: 'Five-day forecast', avail: 'Now Available' };
@@ -190,6 +190,46 @@ function renderWeather() {
   return `<section class="card"><div class="row"><span class="lab">Weather</span><select data-weather aria-label="Weather">${opts}</select></div></section>`;
 }
 
+// Wallpaper: the seasonal Unsplash photo behind Home (on or off, scrim strength) and the Unsplash access key. The key is never sent
+// back in full: the server gives a masked form, and the field stays empty until a new key is pasted.
+function ensureWallpaper() {
+  const w = state.wallpaper && typeof state.wallpaper === 'object' ? state.wallpaper : {};
+  state.wallpaper = { on: w.on !== false, scrim: Number.isFinite(Number(w.scrim)) ? Math.min(90, Math.max(20, Math.round(Number(w.scrim)))) : 55 };
+  return state.wallpaper;
+}
+
+function renderWallpaper() {
+  const w = ensureWallpaper();
+  const k = catalog.wallpaper || { hasKey: false, masked: '' };
+  return `<section class="card"><div class="row"><span class="lab">Seasonal wallpaper</span>${sw(w.on, ' data-wp-on aria-label="Seasonal wallpaper"')}</div><div class="row"><span class="lab">Scrim</span><input class="rng" type="range" min="20" max="90" step="5" value="${w.scrim}" data-wp-scrim aria-label="Scrim strength"> <span class="unit" data-wp-scrim-v>${w.scrim}%</span></div></section>`
+    + `<section class="card"><h2>Unsplash</h2><div class="row"><span class="lab">API Key</span><input class="txt key" type="password" autocomplete="off" spellcheck="false" maxlength="120" value="" placeholder="${esc(k.hasKey ? k.masked : 'Access Key')}" data-wp-key aria-label="Unsplash access key"><button type="button" class="pill" data-wp-save>Save</button><button type="button" class="pill" data-wp-test>Test</button><span class="unit" data-wp-msg aria-live="polite"></span></div></section>`;
+}
+
+async function wallpaperPost(url, key) {
+  try {
+    const res = await fetch(url, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }) });
+    if (res.status === 401) { location.replace(`/pin.html?next=${encodeURIComponent('/settings#wallpaper')}`); return null; }
+    return await res.json().catch(() => null);
+  } catch { return null; }
+}
+
+async function wallpaperAction(kind, btn) {
+  const input = $('[data-wp-key]'); const msg = $('[data-wp-msg]');
+  const typed = input ? input.value.trim() : '';
+  if (btn.disabled) return;
+  btn.disabled = true;
+  if (msg) msg.textContent = '';
+  if (kind === 'test') {
+    const j = await wallpaperPost('/api/wallpaper/test', typed);
+    if (msg) msg.textContent = j && j.message ? j.message : 'Unreachable';
+  } else if (typed) {
+    const j = await wallpaperPost('/api/wallpaper/key', typed);
+    if (j && j.ok) { catalog.wallpaper = { hasKey: j.hasKey, masked: j.masked, source: j.source }; paint(); const m2 = $('[data-wp-msg]'); if (m2) m2.textContent = 'Saved'; return; }
+    if (msg) msg.textContent = 'Invalid key';
+  }
+  btn.disabled = false;
+}
+
 function renderSpotify() {
   if (!spotify.configured) return '';
   return `<section class="card"><button type="button" class="row act" data-spotify-reconnect>Reconnect Spotify</button></section>`;
@@ -236,7 +276,7 @@ async function loadSpotify() {
 
 function paint() {
   const page = $('#page');
-  const html = { rooms: renderRooms, cameras: renderCameras, christmas: renderChristmas, climate: renderClimate, home: renderHome, idle: renderIdle, weather: renderWeather, media: renderMedia }[section]();
+  const html = { rooms: renderRooms, cameras: renderCameras, christmas: renderChristmas, wallpaper: renderWallpaper, climate: renderClimate, home: renderHome, idle: renderIdle, weather: renderWeather, media: renderMedia }[section]();
   page.innerHTML = html;
   $('#title').textContent = TITLES[section] || 'Settings';
   for (const a of $$('[data-nav]')) a.classList.toggle('on', a.dataset.nav === section);
@@ -423,6 +463,12 @@ function applyDomChange(t) {
     return true;
   }
   const music = t.closest && t.closest('[data-idle-music]');
+  if (t.matches && t.matches('[data-wp-on]')) { ensureWallpaper().on = !!t.checked; return true; }
+  if (t.matches && t.matches('[data-wp-scrim]')) {
+    ensureWallpaper().scrim = Math.min(90, Math.max(20, Math.round(Number(t.value) || 55)));
+    const v = $('[data-wp-scrim-v]'); if (v) v.textContent = `${state.wallpaper.scrim}%`;
+    return true;
+  }
   if (music) { state.idle.music = music.checked; return true; }
   const live = t.closest && t.closest('[data-idle-live]');
   if (live) { state.idle.liveGames = live.checked; return true; }
@@ -576,6 +622,8 @@ async function loadTeams() {
 document.addEventListener('click', (e) => {
   const nav = e.target.closest && e.target.closest('[data-nav]');
   if (nav) { e.preventDefault(); show(nav.dataset.nav); return; }
+  const wps = e.target.closest && e.target.closest('[data-wp-save], [data-wp-test]');
+  if (wps) { e.preventDefault(); wallpaperAction(wps.matches('[data-wp-test]') ? 'test' : 'save', wps); return; }
   const rec = e.target.closest && e.target.closest('[data-spotify-reconnect]');
   if (rec) { e.preventDefault(); reconnectSpotify(rec); return; }
   const mv = e.target.closest && e.target.closest('[data-move]');
@@ -592,7 +640,7 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('change', (e) => { if (applyDomChange(e.target)) queueSave(); });
 document.addEventListener('input', (e) => {
-  if (e.target && e.target.matches && e.target.matches('[data-interval], [data-idle-timeout]')) {
+  if (e.target && e.target.matches && e.target.matches('[data-interval], [data-idle-timeout], [data-wp-scrim]')) {
     if (applyDomChange(e.target)) queueSave();
   }
 });

@@ -75,11 +75,11 @@ function readOverlay() {
   return {
     leftName: text(left, '.glo-name'),
     rightName: text(right, '.glo-name'),
-    leftScore: text(left, '.glo-score'),
-    rightScore: text(right, '.glo-score'),
+    leftScore: text(root, '.glo-score-wrap.away .glo-score'),
+    rightScore: text(root, '.glo-score-wrap.home .glo-score'),
     dash: text(root, '.glo-dash'),
-    leftBall: !!(left && left.querySelector('.glo-ball')),
-    rightBall: !!(right && right.querySelector('.glo-ball')),
+    leftBall: !!(root.querySelector('.glo-score-wrap.away .glo-ball')),
+    rightBall: !!(root.querySelector('.glo-score-wrap.home .glo-ball')),
     clock: text(root, '.glo-clock'),
     tv: text(root, '.glo-tv'),
     down: text(root, '.glo-down'),
@@ -87,6 +87,24 @@ function readOverlay() {
     bar: !!root.querySelector('.glo-bar'),
     liveText: live ? live.textContent.trim() : '',
     liveDisplayed: !!(liveCs && liveCs.display !== 'none'),
+    logoScoreGap: (() => {
+      const leftLogo = root.querySelector('.glo-team.away .glo-logo');
+      const rightLogo = root.querySelector('.glo-team.home .glo-logo');
+      const leftScore = root.querySelector('.glo-score-wrap.away');
+      const rightScore = root.querySelector('.glo-score-wrap.home');
+      const back = document.querySelector('#glo .hub-back');
+      const lr = leftLogo && leftLogo.getBoundingClientRect();
+      const rr = rightLogo && rightLogo.getBoundingClientRect();
+      const ls = leftScore && leftScore.getBoundingClientRect();
+      const rs = rightScore && rightScore.getBoundingClientRect();
+      const br = back && back.getBoundingClientRect();
+      return {
+        leftGap: (lr && ls) ? (ls.left - lr.right) : 0,
+        rightGap: (rr && rs) ? (rr.left - rs.right) : 0,
+        leftClearOfBack: !!(lr && br && lr.top >= br.bottom - 1),
+        rightClearOfBack: !!(rr && br && rr.top >= br.bottom - 1),
+      };
+    })(),
     infoBelow: (() => {
       const match = root.querySelector('.glo-match');
       const info = root.querySelector('.glo-info');
@@ -116,6 +134,10 @@ test('live overlay: scores sit with each team, a dash between them, and the ball
     assert.equal(layout.play, 'D. Williams rush left for 9 yards to the PSU 45');
     assert.equal(layout.bar, true);
     assert.equal(layout.infoBelow, true);
+    assert.ok(layout.logoScoreGap.leftGap >= 56, JSON.stringify(layout.logoScoreGap));
+    assert.ok(layout.logoScoreGap.rightGap >= 56, JSON.stringify(layout.logoScoreGap));
+    assert.equal(layout.logoScoreGap.leftClearOfBack, true, JSON.stringify(layout.logoScoreGap));
+    assert.equal(layout.logoScoreGap.rightClearOfBack, true, JSON.stringify(layout.logoScoreGap));
     assert.equal(layout.liveText, 'LIVE');
     assert.equal(layout.liveDisplayed, false, 'LIVE stays hidden on the overlay, as before');
     await ctx.close();

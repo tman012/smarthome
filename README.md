@@ -275,6 +275,10 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.102: Game Day team blocks sit wider
+
+- On the full-screen live Game Day card, each team's logo, name, record, conference record and timeout pips sit farther out toward the screen edges, with clear space between the logo and the score. The scores and en dash stay centered, and the football icon still sits beside the team that has the ball.
+
 ## v2.9.101: Game Day live scores sit with each team
 
 - On the full-screen live Game Day card, each team's score sits inward beside its logo, with an en dash between them (for example 0 – 7). A football icon marks the team that has the ball and is hidden when possession is unknown. Clock, quarter and network, then down and distance, then the last play, sit under the scores. The down and last-play lines hide when those fields are empty. Logos, background art, records, timeout pips, the win-probability bar, and the LIVE badge stay as they were. After the game, the scores and Final clock remain and the live-only lines go away.

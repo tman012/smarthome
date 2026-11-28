@@ -289,13 +289,14 @@ function overlayTeam(t, side, g) {
   return `<div class="glo-id"${color}>${logo}<i class="gc-acc"></i><b class="glo-name">${rank}${esc(t.name || '')}</b>${recs(t)}${timeouts(t, g.state)}</div>`;
 }
 
-function overlayScore(t, g, lost, inwardBall) {
+function overlayScore(t, g, lost, inwardBall, side) {
   const show = g.state === 'in' || g.state === 'post';
   if (!show) return '';
   const score = `<b class="glo-score${lost}">${esc(t.score || '0')}</b>`;
   const ball = teamHasBall(t, g) ? ballHtml() : '';
   const inner = inwardBall === 'after' ? `${score}${ball}` : `${ball}${score}`;
-  return `<div class="glo-score-wrap">${inner}</div>`;
+  const cls = side ? ` ${side}` : '';
+  return `<div class="glo-score-wrap${cls}">${inner}</div>`;
 }
 
 function overlayHtml(g, other) {
@@ -317,9 +318,11 @@ function overlayHtml(g, other) {
   return `${watermark(s.left, s.leftSide, g)}${watermark(s.right, s.rightSide, g)}
     ${live}
     <div class="glo-match">
-      <div class="glo-team ${s.leftSide}">${overlayTeam(s.left, s.leftSide, g)}${overlayScore(s.left, g, lostLeft, 'after')}</div>
+      <div class="glo-team ${s.leftSide}">${overlayTeam(s.left, s.leftSide, g)}</div>
+      ${overlayScore(s.left, g, lostLeft, 'after', 'away')}
       ${dash}
-      <div class="glo-team ${s.rightSide}">${overlayScore(s.right, g, lostRight, 'before')}${overlayTeam(s.right, s.rightSide, g)}</div>
+      ${overlayScore(s.right, g, lostRight, 'before', 'home')}
+      <div class="glo-team ${s.rightSide}">${overlayTeam(s.right, s.rightSide, g)}</div>
     </div>
     ${info}
     ${g.state === 'in' ? barHtml(g) : ''}

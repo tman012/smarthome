@@ -855,10 +855,12 @@ body.game-spot .hc {
 .glo > .glo-panel > .gc-live { position: absolute; left: 50%; top: calc(52 * var(--u)); transform: translateX(-50%); z-index: 2; }
 .glo-clock { font-family: 'Amazon Ember Display', 'Amazon Ember', sans-serif; font-size: calc(44 * var(--u)); font-weight: 300; letter-spacing: 0; font-feature-settings: 'tnum'; color: rgba(255, 255, 255, 0.94); }
 .glo-tv { font-size: calc(36 * var(--u)); font-weight: 500; letter-spacing: 0.1em; color: rgba(255, 255, 255, 0.72); }
-.glo-match { position: relative; z-index: 1; width: 100%; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; column-gap: calc(20 * var(--u)); }
-.glo-team { display: flex; align-items: center; gap: calc(18 * var(--u)); min-width: 0; }
-.glo-team.away { grid-column: 1; justify-content: flex-end; }
-.glo-team.home { grid-column: 3; justify-content: flex-start; }
+.glo-match { position: relative; z-index: 1; width: 100%; display: grid; grid-template-columns: auto minmax(calc(56 * var(--u)), 1fr) auto auto auto minmax(calc(56 * var(--u)), 1fr) auto; align-items: center; column-gap: calc(24 * var(--u)); }
+.glo-team { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.glo-team.away { grid-column: 1; }
+.glo-team.home { grid-column: 7; }
+.glo-score-wrap.away { grid-column: 3; }
+.glo-score-wrap.home { grid-column: 5; }
 .glo-id { display: flex; flex-direction: column; align-items: center; text-align: center; gap: calc(8 * var(--u)); }
 .glo-logo { width: calc(168 * var(--u)); height: calc(168 * var(--u)); object-fit: contain; display: block; }
 .glo-logo.ph { background: rgba(255, 255, 255, 0.06); border-radius: calc(16 * var(--u)); }
@@ -866,7 +868,7 @@ body.game-spot .hc {
 .glo-score-wrap { display: flex; align-items: center; gap: calc(14 * var(--u)); flex: none; }
 .glo-score { font-family: 'Amazon Ember Display', 'Amazon Ember', sans-serif; font-size: calc(148 * var(--u)); font-weight: 300; font-feature-settings: 'tnum'; letter-spacing: 0; line-height: 0.85; font-kerning: normal; }
 .glo-score.lost { opacity: 0.6; }
-.glo-dash { grid-column: 2; font-family: 'Amazon Ember Display', 'Amazon Ember', sans-serif; font-size: calc(100 * var(--u)); font-weight: 300; line-height: 0.85; color: rgba(255, 255, 255, 0.88); padding: 0 calc(8 * var(--u)); }
+.glo-dash { grid-column: 4; font-family: 'Amazon Ember Display', 'Amazon Ember', sans-serif; font-size: calc(100 * var(--u)); font-weight: 300; line-height: 0.85; color: rgba(255, 255, 255, 0.88); padding: 0 calc(8 * var(--u)); }
 .glo-ball { width: calc(56 * var(--u)); height: calc(35 * var(--u)); flex: none; display: block; }
 .glo-ball svg { width: 100%; height: 100%; display: block; }
 .glo-info { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: calc(12 * var(--u)); margin-top: calc(24 * var(--u)); width: 100%; }

@@ -252,12 +252,13 @@ export const xmasBusy = () => !!drag;
 export function leaveXmas() {
   if (sheet) { try { sheet.close(true); } catch { /* gone */ } sheet = null; }
   drag = null;
+  if (liveRo) { try { liveRo.disconnect(); } catch { /* gone */ } liveRo = null; }
   stopLive();
 }
 
 // --- live LED peek (Garage): a read-only stream from the server's shared WLED websocket; connected only while this room is open,
 // the page is visible and the Garage is on. Dark dots when it is off or the stream is down. No polling. ---
-let liveEs = null; let liveFrame = null; let liveRaf = 0; let liveAt = 0;
+let liveEs = null; let liveFrame = null; let liveRaf = 0; let liveAt = 0; let liveRo = null;
 const LIVE_GAP = 60;
 function liveWanted() {
   const cv = host && host.isConnected ? host.querySelector('.xlv canvas') : null;
@@ -272,6 +273,19 @@ function stopLive() {
   if (liveRaf) { cancelAnimationFrame(liveRaf); liveRaf = 0; }
   drawLive();
 }
+function watchLiveSize() {
+  const el = host && host.isConnected ? host.querySelector('.xlv') : null;
+  if (!el) {
+    if (liveRo) { try { liveRo.disconnect(); } catch { /* gone */ } liveRo = null; }
+    return;
+  }
+  if (typeof ResizeObserver !== 'function') return;
+  if (!liveRo) liveRo = new ResizeObserver(() => {
+    if (!liveRaf) liveRaf = requestAnimationFrame(() => { liveRaf = 0; drawLive(); });
+  });
+  liveRo.disconnect();
+  liveRo.observe(el);
+}
 function syncLive() {
   const want = liveWanted();
   if (want && !liveEs && typeof EventSource === 'function') {
@@ -283,6 +297,7 @@ function syncLive() {
     liveEs.addEventListener('down', () => { liveFrame = null; drawLive(); });
   } else if (!want && liveEs) stopLive();
   else if (!want) drawLive();
+  watchLiveSize();
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopLive(); else syncLive(); });
 
@@ -290,14 +305,26 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) stopL
 // The live feed is resampled to that count (WLED already sends every n-th LED on a long strip). Colors are
 // boosted so dim or spaced-out effects stay vivid. Off, or no stream, is unlit packages on the tape.
 function boostLive(f) {
-  let maxC = 0;
-  for (let i = 0; i < f.length; i++) if (f[i] > maxC) maxC = f[i];
-  if (maxC <= 8) return null;
-  const scale = 255 / maxC;
-  const inv = 1 / 1.55;
   const out = new Uint8Array(f.length);
-  for (let i = 0; i < f.length; i++) out[i] = Math.round(255 * Math.pow((f[i] * scale) / 255, inv));
-  return out;
+  const inv = 1 / 1.35;
+  let any = false;
+  for (let i = 0; i < f.length; i += 3) {
+    let r = f[i]; let g = f[i + 1]; let b = f[i + 2];
+    const mx = Math.max(r, g, b);
+    if (mx <= 8) continue;
+    any = true;
+    const nrm = 255 / mx;
+    r *= nrm; g *= nrm; b *= nrm;
+    const mn = Math.min(r, g, b);
+    if (255 - mn > 0.5) {
+      const s = 255 / (255 - mn);
+      r = (r - mn) * s; g = (g - mn) * s; b = (b - mn) * s;
+    }
+    out[i] = Math.round(255 * Math.pow(Math.min(1, r / 255), inv));
+    out[i + 1] = Math.round(255 * Math.pow(Math.min(1, g / 255), inv));
+    out[i + 2] = Math.round(255 * Math.pow(Math.min(1, b / 255), inv));
+  }
+  return any ? out : null;
 }
 function sampleLive(f, nSrc, i, nDst) {
   const a = Math.floor((i * nSrc) / nDst); const b = Math.max(a + 1, Math.floor(((i + 1) * nSrc) / nDst));
@@ -321,9 +348,11 @@ function smdRect(ctx, x, y, w, h, r) {
 function drawLive() {
   const cv = host && host.isConnected ? host.querySelector('.xlv canvas') : null;
   if (!cv) return;
-  const box = cv.parentNode.getBoundingClientRect();
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const w = Math.max(1, Math.round(box.width * dpr)); const h = Math.max(1, Math.round(box.height * dpr));
+  const el = cv.parentNode;
+  const dpr = window.devicePixelRatio || 1;
+  const cssW = el.clientWidth; const cssH = el.clientHeight;
+  if (cssW < 2 || cssH < 2) return;
+  const w = Math.max(1, Math.round(cssW * dpr)); const h = Math.max(1, Math.round(cssH * dpr));
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   const ctx = cv.getContext('2d');
   const pcb = ctx.createLinearGradient(0, 0, 0, h);
@@ -339,18 +368,18 @@ function drawLive() {
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
   ctx.fillRect(0, h - Math.max(1, Math.round(h * 0.08)), w, Math.max(1, Math.round(h * 0.08)));
   const pkg = Math.max(6, Math.round(h * 0.52));
-  const inset = Math.max(2, Math.round(pkg * 0.4));
-  const inner = Math.max(pkg, w - inset * 2);
-  const n = Math.max(8, Math.round(inner / (pkg * 1.42)));
-  const step = inner / n;
-  const x0 = (w - inner) / 2;
+  const pad = Math.max(dpr, Math.round(pkg * 0.08));
+  const span = Math.max(pkg, w - pad * 2);
+  const n = Math.max(8, Math.round(span / (pkg * 1.38)));
+  const step = n > 1 ? (span - pkg) / (n - 1) : 0;
+  const x0 = pad + pkg / 2;
   const cy = h / 2;
   const rad = Math.max(1, pkg * 0.12);
   const lr = pkg * 0.32;
   const f = liveFrame; const boosted = (f && liveEs) ? boostLive(f) : null;
   const nSrc = boosted ? Math.floor(f.length / 3) : 0;
   for (let i = 0; i < n; i++) {
-    const x = x0 + (i + 0.5) * step;
+    const x = x0 + i * step;
     const left = x - pkg / 2; const top = cy - pkg / 2;
     const pw = Math.max(1, pkg * 0.16); const ph = Math.max(1, pkg * 0.2);
     ctx.fillStyle = 'rgba(150, 96, 42, 0.4)';
@@ -380,10 +409,11 @@ function drawLive() {
     ctx.stroke();
     // The round lens is what lights: saturated color, a bright core, and a halo that bleeds off the lens.
     if (lit) {
-      const glowR = Math.max(lr * 2.1, step * 0.62);
-      const glow = ctx.createRadialGradient(x, cy, lr * 0.55, x, cy, glowR);
-      glow.addColorStop(0, 'rgba(' + R + ',' + G + ',' + B + ',0.5)');
-      glow.addColorStop(0.4, 'rgba(' + R + ',' + G + ',' + B + ',0.22)');
+      const glowR = Math.max(lr * 2.8, step * 0.9);
+      const glow = ctx.createRadialGradient(x, cy, lr * 0.2, x, cy, glowR);
+      glow.addColorStop(0, 'rgba(' + R + ',' + G + ',' + B + ',0.95)');
+      glow.addColorStop(0.35, 'rgba(' + R + ',' + G + ',' + B + ',0.55)');
+      glow.addColorStop(0.7, 'rgba(' + R + ',' + G + ',' + B + ',0.22)');
       glow.addColorStop(1, 'rgba(' + R + ',' + G + ',' + B + ',0)');
       ctx.fillStyle = glow;
       ctx.beginPath(); ctx.arc(x, cy, glowR, 0, Math.PI * 2); ctx.fill();

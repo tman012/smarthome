@@ -33,6 +33,8 @@ test('allowed calls the UI needs validate and build a single-entity payload', ()
     ['fan', 'set_direction', 'fan.a', { direction: 'forward' }],
     ['scene', 'turn_on', 'scene.a'],
     ['script', 'turn_on', 'script.a'],
+    ['automation', 'trigger', 'automation.christmas_projector_start_show', { skip_condition: true }],
+    ['automation', 'trigger', 'automation.a'],
   ];
   for (const [d, sv, id, data] of cases) {
     const r = call(d, sv, id, data);

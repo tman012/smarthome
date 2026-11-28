@@ -74,6 +74,13 @@ test('no highlight while the preset is unknown; a pick or a reported preset ligh
   assert.equal(X.activePreset('unknown', OPTIONS, 'Blue Bliss'), 'Blue Bliss');
   assert.equal(X.activePreset('Ants ', OPTIONS, 'Blue Bliss'), 'Ants ', 'Home Assistant wins over the local pick');
   assert.equal(X.activePreset('unknown', OPTIONS, 'Gone'), '');
+  assert.equal(X.activePreset('unknown', OPTIONS, 'Blue Bliss', { garageOn: false, wled: { name: 'Ants ', ps: 11, at: 1 } }), '', 'off Garage is always Select Preset');
+  assert.equal(X.activePreset('unknown', OPTIONS, '', { garageOn: true, wled: { name: 'Ants ', ps: 11, pl: -1, at: 5 } }), 'Ants ');
+  assert.equal(X.activePreset('unknown', OPTIONS, 'Blue Bliss', { garageOn: true, wled: { name: 'Ripple', ps: -1, pl: -1, at: 5 }, pickedAt: 0 }), 'Blue Bliss', 'ps -1 keeps the last SmartHome pick');
+  assert.equal(X.activePreset('unknown', OPTIONS, 'Blue Bliss', { garageOn: true, wled: { name: 'Ripple', ps: -1, pl: -1, at: 5 }, pickedAt: 9 }), 'Blue Bliss');
+  assert.equal(X.activePreset('unknown', OPTIONS, 'Blue Bliss', { garageOn: true, wled: { name: 'Ants ', ps: 11, pl: -1, at: 20 }, pickedAt: 9 }), 'Ants ', 'a later WLED preset wins over a stale pick');
+  assert.equal(X.activePreset('unknown', OPTIONS, 'Blue Bliss', { garageOn: true, wled: { name: 'Ants ', ps: 11, pl: -1, at: 5 }, pickedAt: 20 }), 'Blue Bliss', 'a just-made pick shows immediately');
+  assert.equal(X.activePreset('unknown', OPTIONS, '', { garageOn: true, wled: { name: 'Ripple', ps: -1, pl: -1, at: 5 } }), 'Ripple', 'effect name when no preset and no pick');
 });
 
 test('levels: 0-255 to percent and back, outdoor brightness follows Garage', () => {
@@ -205,6 +212,38 @@ test('Outdoor and Indoor buttons are master switches for every enabled switch in
   assert.deepEqual(X.buttonSwitches(e, off, 'outdoor').map((c) => c.id), ['switch.office_christmas_lights']);
 });
 
+test('Holiday Projector stays in the Outdoor master; on starts the show automation, off turns the plug off', () => {
+  const e = ents();
+  e['switch.holliday_projector'] = plug('switch.holliday_projector', 'Holliday Projector ', 'on');
+  e['automation.christmas_projector_start_show'] = {
+    id: 'automation.christmas_projector_start_show', domain: 'automation', name: 'Christmas Projector - Start Show', state: 'on',
+    attrs: { last_triggered: '2026-11-27T21:50:00.291230+00:00', current: 0, mode: 'single' },
+  };
+  e['automation.other'] = { id: 'automation.other', domain: 'automation', name: 'After 11PM - Enforce Holiday Switches Off (Debounced)', state: 'on', attrs: {} };
+  const cfg = { entities: { 'switch.holliday_projector': { on: true, zone: 'outdoor' } } };
+  assert.ok(X.buttonSwitches(e, cfg, 'outdoor').some((c) => c.id === 'switch.holliday_projector'), 'still in the Outdoor master');
+  assert.equal(X.anyOn(['switch.holliday_projector'], e), true, "the plug still counts toward the master's any-on glow");
+  const show = X.projectorShow(e);
+  assert.equal(show && show.id, 'automation.christmas_projector_start_show');
+  assert.equal(show.domain, 'automation');
+  assert.deepEqual(X.projectorShowCall(show), { id: 'automation.christmas_projector_start_show', domain: 'automation', service: 'trigger', data: { skip_condition: true } });
+  assert.equal(X.projectorShowRunning(show, e), false);
+  e['automation.christmas_projector_start_show'].attrs.current = 1;
+  assert.equal(X.projectorShowRunning(show, e), true);
+  assert.deepEqual(X.masterAction('switch.holliday_projector', true, e), X.projectorShowCall(show));
+  assert.deepEqual(X.masterAction('switch.holliday_projector', false, e), { id: 'switch.holliday_projector', domain: 'switch', service: 'turn_off', data: {} });
+  assert.deepEqual(X.masterAction('switch.deck_lights', true, e), { id: 'switch.deck_lights', domain: 'switch', service: 'turn_on', data: {} });
+  assert.equal(X.formatLastTriggered('2026-11-27T21:50:00.291230+00:00', Date.parse('2026-11-28T09:13:00-05:00')), 'Nov 27, 4:50 PM');
+  assert.equal(X.formatLastTriggered('2026-11-28T16:50:00-05:00', Date.parse('2026-11-28T18:00:00-05:00')), '4:50 PM');
+  const scriptEnts = { 'script.start_show': { id: 'script.start_show', domain: 'script', name: 'Christmas Projector - Start Show', state: 'on', attrs: {} } };
+  const sc = X.projectorShow(scriptEnts);
+  assert.equal(sc && sc.domain, 'script');
+  assert.deepEqual(X.projectorShowCall(sc), { id: 'script.start_show', domain: 'script', service: 'turn_on', data: {} });
+  assert.equal(X.projectorShowRunning(sc, scriptEnts), true);
+  scriptEnts['script.start_show'].state = 'off';
+  assert.equal(X.projectorShowRunning(sc, scriptEnts), false);
+});
+
 test('plug names use the switch\'s own name; outdoor plugs are never Controllers; controller presets read their own select', () => {
   const e = ents();
   e['switch.deck_lights'] = plug('switch.deck_lights', 'Deck Lights', 'off');
@@ -291,7 +330,8 @@ test('live LED peek server: private LAN host from the device registry, frame par
   assert.equal(kept[slot * 3 + 2], 0);
   const made = [];
   class FakeWs { constructor(url) { this.url = url; this.sent = []; this.readyState = 1; made.push(this); } send(m) { this.sent.push(m); } close() { this.closed = true; this.readyState = 3; } }
-  const live = createWledLive({ resolveHost: () => '192.168.1.103', WebSocketImpl: FakeWs, now: (() => { let t = 0; return () => (t += 100); })() });
+  const fetchImpl = async () => ({ ok: false, status: 404, json: async () => ({}) });
+  const live = createWledLive({ resolveHost: () => '192.168.1.103', WebSocketImpl: FakeWs, fetchImpl, now: (() => { let t = 0; return () => (t += 100); })() });
   const mkRes = () => ({ out: [], writeHead() {}, write(s) { this.out.push(s); }, end() {} });
   const mkReq = () => { const l = {}; return { on: (e, f) => { l[e] = f; }, fire: () => l.close && l.close() }; };
   const [r1, r2, r3] = [mkReq(), mkReq(), mkReq()]; const [s1, s2, s3] = [mkRes(), mkRes(), mkRes()];
@@ -308,6 +348,52 @@ test('live LED peek server: private LAN host from the device registry, frame par
   r2.fire(); assert.equal(live.upstream(), false, 'closed when the last viewer leaves');
   assert.ok(made[0].closed && made[0].sent.includes('{"lv":false}'));
   live.attach(r3, s3); assert.equal(made.length, 2); r3.fire();
+
+  const { parseState, namesFromPresets, resolveName } = require('../lib/wled-live');
+  assert.equal(parseState({ state: 1 }), null, 'non-state JSON is ignored');
+  assert.deepEqual(parseState({ on: false, bri: 255, ps: -1, pl: -1, seg: [{ fx: 79 }] }), { on: false, ps: -1, pl: -1, fx: 79 });
+  assert.deepEqual(parseState({ state: { on: true, ps: 11, pl: -1, seg: [{ fx: 79 }] }, info: {} }), { on: true, ps: 11, pl: -1, fx: 79 });
+  const names = namesFromPresets({ 0: {}, 11: { n: 'Ants ' }, 4: { n: 'Ripple Twinkles' } });
+  assert.equal(names['11'], 'Ants ');
+  assert.ok(!names['0']);
+  assert.equal(resolveName({ ps: 11, pl: -1, fx: 79 }, names, { 79: 'Ripple' }), 'Ants ');
+  assert.equal(resolveName({ ps: 4, pl: 11, fx: 79 }, names, { 79: 'Ripple' }), 'Ants ', 'playlist id wins');
+  assert.equal(resolveName({ ps: -1, pl: -1, fx: 79 }, names, { 79: 'Ripple' }), 'Ripple');
+  assert.equal(resolveName({ ps: 99, pl: -1, fx: 79 }, names, { 79: 'Ripple' }), '', 'unknown id has no name yet');
+
+  const fetches = [];
+  const http = {
+    '/json/state': { on: true, ps: 11, pl: -1, seg: [{ fx: 79 }] },
+    '/presets.json': { 0: {}, 11: { n: 'Ants ' } },
+    '/json/eff': Array.from({ length: 80 }, (_, i) => (i === 79 ? 'Ripple' : 'E' + i)),
+  };
+  const fetchOk = async (url, opts) => {
+    assert.equal(opts && opts.method, 'GET');
+    const path = new URL(url).pathname;
+    fetches.push(path);
+    const body = http[path];
+    if (!body) return { ok: false, status: 404, json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => body };
+  };
+  const made2 = [];
+  class FakeWs2 { constructor(url) { this.url = url; this.sent = []; this.readyState = 1; made2.push(this); } send(m) { this.sent.push(m); } close() { this.closed = true; this.readyState = 3; } }
+  const live2 = createWledLive({ resolveHost: () => '192.168.1.103', WebSocketImpl: FakeWs2, fetchImpl: fetchOk, now: () => 1000 });
+  const r4 = mkReq(); const s4 = mkRes();
+  live2.attach(r4, s4);
+  made2[0].onopen();
+  await new Promise((res) => setImmediate(res));
+  await new Promise((res) => setImmediate(res));
+  assert.ok(fetches.includes('/json/state'));
+  assert.ok(fetches.includes('/presets.json'));
+  assert.ok(!fetches.some((u) => u !== '/json/state' && u !== '/presets.json' && u !== '/json/eff'), 'only read-only GETs');
+  const stateEv = s4.out.filter((x) => x.startsWith('event: state'));
+  assert.ok(stateEv.length, 'viewers get a state event');
+  assert.ok(stateEv.some((x) => x.includes('"name":"Ants "') && x.includes('"ps":11')), 'pill can show the mapped preset name');
+  made2[0].onmessage({ data: JSON.stringify({ on: true, ps: -1, pl: -1, seg: [{ fx: 79 }] }) });
+  await new Promise((res) => setImmediate(res));
+  await new Promise((res) => setImmediate(res));
+  assert.ok(s4.out.some((x) => x.startsWith('event: state') && x.includes('"name":"Ripple"') && x.includes('"ps":-1')));
+  r4.fire();
 });
 
 // v2.9.91: seasonal Home wallpaper (lib/wallpaper.js). Fake Unsplash only; no network.

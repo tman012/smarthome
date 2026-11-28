@@ -275,6 +275,11 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.97: Garage preset from WLED, Holiday Projector starts the show
+
+- The Outdoor preset pill reads the Garage controller (192.168.1.103) directly. The shared live websocket already carries the current preset id (`ps`) and playlist id (`pl`); the server maps those to names from a cached `GET /presets.json` (refreshed when an id is unknown). If no preset is active (`ps` and `pl` are -1), the pill keeps the last preset picked in SmartHome, or shows the current effect name. "Select Preset" appears only when the Garage is off or its state cannot be read. A pick in SmartHome still goes through Home Assistant and shows on the pill immediately.
+- The Holiday Projector button (Outdoor Switches, or an Indoor tile if it is placed there) is no longer a plug toggle. It triggers the Home Assistant automation "Christmas Projector - Start Show" (`automation.trigger`). Its chip shows the automation's last triggered time and has no red/green switch LED. It stays in the Outdoor master: turning the section on starts that show; turning the section off still turns the projector plug off. The plug's on/off still lights the master when any switch is on.
+
 ## v2.9.96: full slider knobs, live Garage preset on the pill
 
 - Brightness, Speed, Intensity and Indoor tile sliders keep a full-circle knob at 0% and at 100%. The knob center travels between one radius and (track width minus one radius), so the scrolling card no longer clips it into a half circle.

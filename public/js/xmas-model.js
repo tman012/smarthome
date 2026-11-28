@@ -8,6 +8,66 @@ export const PRIMARY = 'light.garage';
 export const SPEED_ENTITY = 'number.garage_speed';
 export const INTENSITY_ENTITY = 'number.garage_intensity';
 export const ZONES = ['indoor', 'outdoor'];
+export const PROJECTOR_SWITCH = 'switch.holliday_projector';
+export const PROJECTOR_SHOW_NAME = 'Christmas Projector - Start Show';
+
+export const isProjectorSwitch = (id) => id === PROJECTOR_SWITCH;
+
+function entityTitle(v) {
+  return String((v && (v.full || v.fname || v.name)) || '').trim();
+}
+
+// The Holiday Projector button starts this Home Assistant automation (or script), found by its friendly name.
+export function projectorShow(entities = {}) {
+  for (const [id, v] of Object.entries(entities || {})) {
+    if (!(id.startsWith('automation.') || id.startsWith('script.'))) continue;
+    if (entityTitle(v) === PROJECTOR_SHOW_NAME) return { id, domain: id.split('.')[0] };
+  }
+  return null;
+}
+
+export function projectorShowRunning(show, entities = {}) {
+  if (!show || !entities[show.id]) return false;
+  const v = entities[show.id];
+  if (show.domain === 'script') return v.state === 'on';
+  return Number(v.attrs && v.attrs.current) > 0;
+}
+
+export function projectorShowCall(show) {
+  if (!show) return null;
+  if (show.domain === 'script') return { id: show.id, domain: 'script', service: 'turn_on', data: {} };
+  if (show.domain === 'automation') return { id: show.id, domain: 'automation', service: 'trigger', data: { skip_condition: true } };
+  return null;
+}
+
+// Last-triggered time for the Holiday Projector chip, in the house timezone, American English. '' if there is none.
+export function formatLastTriggered(iso, now = Date.now()) {
+  if (typeof iso !== 'string' || !iso) return '';
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return '';
+  const tz = 'America/New_York';
+  const part = (ms, opts) => {
+    const out = { hour: '', minute: '', dayPeriod: '', month: '', day: '', year: '' };
+    for (const pt of new Intl.DateTimeFormat('en-US', { timeZone: tz, ...opts }).formatToParts(new Date(ms))) {
+      if (pt.type in out) out[pt.type] = pt.value;
+    }
+    return out;
+  };
+  const clock = (ms) => { const p = part(ms, { hour: 'numeric', minute: '2-digit', hour12: true }); return p.hour + ':' + p.minute + ' ' + p.dayPeriod; };
+  const dayKey = (ms) => { const p = part(ms, { year: 'numeric', month: 'numeric', day: 'numeric' }); return p.year + '-' + p.month + '-' + p.day; };
+  const t = clock(d.getTime());
+  if (dayKey(d.getTime()) === dayKey(now)) return t;
+  const p = part(d.getTime(), { month: 'short', day: 'numeric' });
+  return p.month + ' ' + p.day + ', ' + t;
+}
+
+// Outdoor/Indoor master: turning on starts the Christmas Projector show instead of flipping the plug; turning off still
+// turns the projector plug off. The plug's on/off is unchanged and still counts toward the master's "any on" glow.
+export function masterAction(id, turningOn, entities = {}) {
+  if (isProjectorSwitch(id) && turningOn) return projectorShowCall(projectorShow(entities));
+  const domain = String(id || '').startsWith('switch.') ? 'switch' : 'light';
+  return { id, domain, service: turningOn ? 'turn_on' : 'turn_off', data: {} };
+}
 
 // From the read-only inventory of Nov 28, 2026. `on` is the default before Settings says otherwise.
 // Unavailable controllers and the plug named "Unknown" start off.
@@ -130,13 +190,32 @@ export function includedPresets(options, cfg = {}) {
   return uniqueOptions(options).filter((o) => !ex.has(o));
 }
 
-// The highlighted preset: what Home Assistant reports when it is one of the options; else the last pick on this panel while
-// Home Assistant still says unknown. '' means no highlight.
-export function activePreset(state, options, picked = '') {
+// The name in the Outdoor preset pill. When the Garage is off, this is '' ("Select Preset" in the UI). When it is on, the
+// source of truth is the Garage controller itself: a WLED preset or playlist name from the live websocket, or, if no preset
+// is active (ps and pl are -1), the last pick made on this panel, or the current effect name. A pick on this panel shows
+// immediately until a newer WLED state arrives. Home Assistant's select is only a fallback when WLED has not spoken yet.
+export function activePreset(state, options, picked = '', extra = {}) {
   const opts = uniqueOptions(options);
   const raw = typeof state === 'string' ? state : '';
   const missing = !raw.trim() || raw === 'unknown' || raw === 'unavailable';
-  // Show Home Assistant's current preset whenever it is a real value; the placeholder is only for empty, unknown or unavailable.
+  const garageOn = extra && typeof extra === 'object' && 'garageOn' in extra ? extra.garageOn : null;
+  if (garageOn === false) return '';
+  const wled = extra && typeof extra === 'object' ? extra.wled : null;
+  const pickedAt = (extra && Number(extra.pickedAt)) || 0;
+  const wledAt = (wled && Number(wled.at)) || 0;
+  const wledName = wled && typeof wled.name === 'string' && wled.name.trim() ? wled.name : '';
+  const ps = wled ? Number(wled.ps) : NaN;
+  const pl = wled ? Number(wled.pl) : NaN;
+  const hasId = (Number.isFinite(pl) && pl >= 0) || (Number.isFinite(ps) && ps >= 0);
+  const pickOk = !!(picked && opts.includes(picked));
+  if (garageOn === true) {
+    if (pickOk && pickedAt && pickedAt >= wledAt) return picked;
+    if (hasId && wledName) return wledName;
+    if (pickOk) return picked;
+    if (wledName) return wledName;
+    if (!missing) return raw;
+    return '';
+  }
   if (!missing) return raw;
   if (picked && opts.includes(picked) && (state === 'unknown' || state === '' || state == null)) return picked;
   return '';

@@ -2,7 +2,7 @@
 // Brightness / Speed / Intensity, then Switches and Controllers) and an Indoor panel (tree icon header, then tiles). Each card
 // scrolls inside its frame. The Outdoor and Indoor buttons are master switches for every enabled switch in that section, never
 // controllers. The Preset bar opens
-// a centered popup. State comes from the store's live events; nothing polls. Preset names go to Home Assistant exactly as it spells them.
+// a centered popup. State comes from the store's live events; nothing polls. The Outdoor preset pill follows the Garage WLED controller's current preset (via the shared live websocket), and a pick on this panel is still sent to Home Assistant exactly as it spells the name.
 import { withOverlays, call, cancelPending } from './store.js';
 import { ledVars } from './paddle.js';
 import { esc } from './util.js';
@@ -52,7 +52,7 @@ export function xmasRoom(entities = {}, settings = {}) {
 
 let host = null;
 let sig = '';
-let picked = '';
+let picked = ''; let pickedAt = 0; let wledSnap = null;
 let lay = { outdoor: [], indoor: [], outSw: [], inSw: [] };
 let watch = new Set();
 let drag = null;
@@ -92,11 +92,17 @@ function chipRows(nSw, nCh) {
   return { colsSw, colsCh, h: 60 };
 }
 
-// The Switches row: the Kasa plugs that power the controllers, as glass toggle chips. The section header button is the master switch.
+// The Switches row: the Kasa plugs that power the controllers, as glass toggle chips. The Holiday Projector is an action
+// chip (starts the show automation), not a plug toggle, and has no red/green status LED. The section header button is the master switch.
 function switchRow(list, key, cols, h, ents) {
   if (!list.length) return '';
   const names = list.map((c) => nm(c, ents[c.id]));
-  const chips = list.map((c, i) => `<button type="button" class="xc xsw" data-xid="${esc(c.id)}" aria-pressed="false" aria-label="${esc(names[i])}"><i class="xc-led"></i><span>${esc(names[i])}</span></button>`).join('');
+  const chips = list.map((c, i) => {
+    if (X.isProjectorSwitch(c.id)) {
+      return `<button type="button" class="xc xsw xproj" data-xid="${esc(c.id)}" aria-pressed="false" aria-label="${esc(names[i])}"><span class="xc-t"><b>${esc(names[i])}</b><i class="xc-when"></i></span></button>`;
+    }
+    return `<button type="button" class="xc xsw" data-xid="${esc(c.id)}" aria-pressed="false" aria-label="${esc(names[i])}"><i class="xc-led"></i><span>${esc(names[i])}</span></button>`;
+  }).join('');
   return `<div class="xcg xswg" style="--cols:${cols};--ch:${h}">${chips}</div>`;
 }
 
@@ -149,7 +155,8 @@ ${ind.length ? `<div class="xtg" style="--cols:${t.cols};--th:${t.th}">${ind.map
       const v = ents[c.id];
       const dim = X.dims(v);
       const cool = c.id.startsWith('light.');
-      return `<div class="xt${cool ? ' cool' : ''}${dim ? ' dim' : ''}" data-xid="${esc(c.id)}" role="button" tabindex="0" aria-pressed="false"><i class="xig"></i><i class="xico">${ICO[iconFor(c.id, nm(c, v))]}</i><span class="xnm">${esc(nm(c, v))}</span>${dim ? `${ledHtml('xt-led')}<div class="xs xs-t" data-xs="tile" data-id="${esc(c.id)}"><div class="xtr" role="slider" tabindex="0" aria-label="${esc(nm(c, v))}" aria-valuemin="1" aria-valuemax="100"><i class="xfi"></i><i class="xrail"><i class="xth"></i></i></div></div>` : ''}</div>`;
+      const proj = X.isProjectorSwitch(c.id);
+      return `<div class="xt${cool ? ' cool' : ''}${dim ? ' dim' : ''}${proj ? ' xproj' : ''}" data-xid="${esc(c.id)}" role="button" tabindex="0" aria-pressed="false"><i class="xig"></i><i class="xico">${ICO[iconFor(c.id, nm(c, v))]}</i><span class="xnm">${esc(nm(c, v))}</span>${proj ? '<i class="xt-when"></i>' : ''}${dim ? `${ledHtml('xt-led')}<div class="xs xs-t" data-xs="tile" data-id="${esc(c.id)}"><div class="xtr" role="slider" tabindex="0" aria-label="${esc(nm(c, v))}" aria-valuemin="1" aria-valuemax="100"><i class="xfi"></i><i class="xrail"><i class="xth"></i></i></div></div>` : ''}</div>`;
     }).join('')}</div>` : ''}</div></section>`;
   }
   html += '</div>';
@@ -200,6 +207,22 @@ export function paintXmas() {
     pw.setAttribute('aria-pressed', String(on));
   }
   for (const el of host.querySelectorAll('[data-xid]')) {
+    if (X.isProjectorSwitch(el.dataset.xid)) {
+      const show = X.projectorShow(ents);
+      const running = X.projectorShowRunning(show, ents);
+      const when = X.formatLastTriggered(show && ents[show.id] && ents[show.id].attrs && ents[show.id].attrs.last_triggered);
+      el.classList.toggle('on', running);
+      el.classList.toggle('na', !show);
+      el.setAttribute('aria-pressed', String(running));
+      const label = nm({ id: el.dataset.xid }, ents[el.dataset.xid]);
+      el.setAttribute('aria-label', when ? `${label}, ${when}` : label);
+      const whenEl = el.querySelector('.xc-when, .xt-when');
+      if (whenEl) {
+        if (whenEl.textContent !== when) whenEl.textContent = when;
+        whenEl.hidden = !when;
+      }
+      continue;
+    }
     const v = ents[mid(el.dataset.xid, ents)];
     const on = !!v && v.state === 'on';
     el.classList.toggle('on', on);
@@ -216,7 +239,7 @@ export function paintXmas() {
   const pre = host.querySelector('[data-xpre]');
   if (pre) {
     const v = ents[X.PRESET_ENTITY];
-    const act = X.activePreset(v && v.state, v && v.attrs && v.attrs.options, picked);
+    const act = X.activePreset(v && v.state, v && v.attrs && v.attrs.options, picked, presetExtra(ents));
     const n = pre.querySelector('.xpre-n');
     const text = act || 'Select Preset';
     if (n.textContent !== text) n.textContent = text;
@@ -233,7 +256,10 @@ export function renderXmas(el, entities, settings) {
   cfgNow = (settings && settings.christmas) || {};
   lay = X.roomLayout(entities, cfgNow);
   const ids = [...lay.outdoor, ...lay.indoor, ...lay.outSw, ...lay.inSw].map((c) => c.id);
-  watch = new Set([...ids, ...ids.map((id) => X.masterOf(id, entities)), ...ids.map((id) => (entities[id] && entities[id].preset) || ''), X.PRESET_ENTITY, X.masterOf(X.PRIMARY, entities), X.PRIMARY, X.SPEED_ENTITY, X.INTENSITY_ENTITY]);
+  const show = X.projectorShow(entities);
+  watch = new Set([...ids, ...ids.map((id) => X.masterOf(id, entities)), ...ids.map((id) => (entities[id] && entities[id].preset) || ''), X.PRESET_ENTITY, X.masterOf(X.PRIMARY, entities), X.PRIMARY, X.SPEED_ENTITY, X.INTENSITY_ENTITY, show && show.id]);
+  watch.delete('');
+  watch.delete(undefined);
   const sigOf = (tag, list) => list.map((c) => `${tag}:${c.id}:${nm(c, entities[c.id])}:${X.dims(entities[c.id]) ? 1 : 0}`);
   const next = [...sigOf('o', lay.outdoor), ...sigOf('i', lay.indoor), ...sigOf('os', lay.outSw), ...sigOf('is', lay.inSw),
     `${!!entities[X.PRESET_ENTITY]}${!!entities[X.SPEED_ENTITY]}${!!entities[X.INTENSITY_ENTITY]}`].join('|');
@@ -287,6 +313,10 @@ function syncLive() {
     liveEs.addEventListener('led', (e) => {
       try { const s = atob(e.data); const f = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) f[i] = s.charCodeAt(i); liveFrame = f; } catch { return; }
       if (!liveRaf) liveRaf = requestAnimationFrame(() => { liveRaf = 0; const n = performance.now(); if (n - liveAt >= LIVE_GAP) { liveAt = n; drawLive(); } else liveRaf = requestAnimationFrame(() => { liveRaf = 0; liveAt = performance.now(); drawLive(); }); });
+    });
+    liveEs.addEventListener('state', (e) => {
+      try { wledSnap = { ...JSON.parse(e.data), at: Date.now() }; } catch { return; }
+      paintXmas();
     });
     liveEs.addEventListener('down', () => { liveFrame = null; drawLive(); });
   } else if (!want && liveEs) stopLive();
@@ -496,6 +526,16 @@ if (typeof window !== 'undefined' && window.__SMARTHOME_TEST) {
 }
 
 // --- actions (each one a single allowlisted service call; optimistic state through the store overlay) ---
+function startProjectorShow(ents) {
+  const show = X.projectorShow(ents);
+  const job = X.projectorShowCall(show);
+  if (!job) return;
+  const prev = ents[job.id] || {};
+  const attrs = { ...(prev.attrs || {}), last_triggered: new Date().toISOString() };
+  if (job.domain === 'script') call(job.id, job.domain, job.service, job.data, { state: 'on', attrs });
+  else call(job.id, job.domain, job.service, job.data, { state: prev.state || 'on', attrs: { ...attrs, current: 1 } });
+}
+
 function setOn(id, on) {
   const domain = id.startsWith('switch.') ? 'switch' : 'light';
   if (!on) cancelPending(id);
@@ -521,10 +561,15 @@ function sendSlider(key, pct, final) {
 }
 
 // --- preset popup ---
+function presetExtra(ents) {
+  const v = ents[X.masterOf(X.PRIMARY, ents)] || ents[X.PRIMARY];
+  return { garageOn: !!v && v.state === 'on', wled: wledSnap, pickedAt };
+}
+
 function presetState(ents) {
   const v = ents[X.PRESET_ENTITY];
   const options = (v && v.attrs && v.attrs.options) || [];
-  return { list: X.includedPresets(options, cfgNow), act: X.activePreset(v && v.state, options, picked) };
+  return { list: X.includedPresets(options, cfgNow), act: X.activePreset(v && v.state, options, picked, presetExtra(ents)) };
 }
 
 function paintSheet(ents) {
@@ -549,6 +594,7 @@ function openPresets() {
     const option = h.list[Number(b.dataset.xi)];
     if (typeof option !== 'string') return;
     picked = option;
+    pickedAt = Date.now();
     call(X.PRESET_ENTITY, 'select', 'select_option', { option }, { state: option });
     paintXmas();
     h.close();
@@ -625,7 +671,11 @@ export function wireXmas(el) {
       const ids = X.buttonSwitches(ents, cfgNow, zone).map((c) => mid(c.id, ents)).filter((id) => !isDead(ents[id]));
       if (ids.length) {
         const on = X.anyOn(ids, ents);
-        for (const id of ids) setOn(id, !on);
+        const turningOn = !on;
+        for (const id of ids) {
+          if (X.isProjectorSwitch(id) && turningOn) startProjectorShow(ents);
+          else setOn(id, turningOn);
+        }
         paintXmas();
       }
       return;
@@ -633,6 +683,11 @@ export function wireXmas(el) {
     if (e.target.closest('[data-xpre]')) { openPresets(); return; }
     const t = e.target.closest('[data-xid]');
     if (t) {
+      if (X.isProjectorSwitch(t.dataset.xid)) {
+        startProjectorShow(ents);
+        paintXmas();
+        return;
+      }
       const id = mid(t.dataset.xid, ents);
       const v = ents[id];
       if (isDead(v)) return;

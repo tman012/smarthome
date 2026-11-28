@@ -275,6 +275,12 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.92: Christmas live LED tape and readable paddle dimmer readouts
+
+- The live LED preview under Outdoor on Christmas Lights is drawn as a WS2815 tape: a dark flexible PCB with closely spaced square 5050 packages across the full width of the bar, each with a cream housing and a round lens. Lit LEDs have a bright core and a soft bloom; unlit LEDs show the unlit package. When the Garage is off, the tape stays in that clean dim state.
+- The Garage strip has 1157 LEDs. WLED's live feed already covers the whole strip (every 2nd LED, 578 colors, ESP32 cap 1024). The previous preview averaged those samples (and the preset's 7-LED spacing) into 160 muddy, dim dots. Downsampling now keeps the brightest LED in each bucket, the client stretches the frame across the bar, and colors are boosted so the effect reads vividly.
+- Dimmer percentages on the white Lutron-style paddles (every room) sit in a small recessed dark LED window with larger, heavier ice-blue digits and a clearly readable % sign. Off is a dim unlit readout in the same window.
+
 ## v2.9.91: seasonal Home wallpaper (Unsplash)
 
 - The Home screen shows a calm landscape photo for the season: Christmas (Dec 1-26), New Year (Dec 27-Jan 2), winter, Valentine's (Feb 1-14), spring, summer, July 4 (Jul 1-4), fall, Halloween (Oct) and Thanksgiving (Nov). Dates use America/New_York. Other views keep the usual background. No key, the setting off, or any API failure means the usual background.

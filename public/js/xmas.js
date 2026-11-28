@@ -131,7 +131,7 @@ function build(ents) {
     const hasInt = !!ents[X.INTENSITY_ENTITY] && out.some((c) => c.id === X.PRIMARY);
     const hasPre = !!ents[X.PRESET_ENTITY] && out.some((c) => c.id === X.PRIMARY);
     const hasLive = out.some((c) => c.id === X.PRIMARY);
-    const g = chipRows(oSw.length, out.length, hasLive ? 242 : 286);
+    const g = chipRows(oSw.length, out.length, hasLive ? 230 : 286);
     const chipNames = out.map((c) => nm(c, ents[c.id]));
     const lead = (cls) => (cls ? 'xsub xsub-c' : 'xsub xsub-p');
     html += `<section class="xp xo" aria-label="Outdoor"><div class="xgh"><i class="xdot"></i>Outdoor</div>
@@ -288,7 +288,38 @@ function syncLive() {
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopLive(); else syncLive(); });
 
-// A thin glowing strip: a dim socket per dot, the live color over it, and a soft light band behind from the same colors.
+// A WS2815-style tape: dark flexible PCB, closely spaced square 5050 packages across the full bar width.
+// The live feed is resampled to that count (WLED already sends every n-th LED on a long strip). Colors are
+// boosted so dim or spaced-out effects stay vivid. Off, or no stream, is unlit packages on the tape.
+function boostLive(f) {
+  let maxC = 0;
+  for (let i = 0; i < f.length; i++) if (f[i] > maxC) maxC = f[i];
+  if (maxC <= 8) return null;
+  const scale = 255 / maxC;
+  const inv = 1 / 1.55;
+  const out = new Uint8Array(f.length);
+  for (let i = 0; i < f.length; i++) out[i] = Math.round(255 * Math.pow((f[i] * scale) / 255, inv));
+  return out;
+}
+function sampleLive(f, nSrc, i, nDst) {
+  const a = Math.floor((i * nSrc) / nDst); const b = Math.max(a + 1, Math.floor(((i + 1) * nSrc) / nDst));
+  let best = -1; let r = 0; let g = 0; let bl = 0;
+  for (let k = a; k < b; k++) {
+    const R = f[k * 3]; const G = f[k * 3 + 1]; const B = f[k * 3 + 2];
+    const lum = R + G + B;
+    if (lum > best) { best = lum; r = R; g = G; bl = B; }
+  }
+  return [r, g, bl];
+}
+function smdRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
 function drawLive() {
   const cv = host && host.isConnected ? host.querySelector('.xlv canvas') : null;
   if (!cv) return;
@@ -297,26 +328,85 @@ function drawLive() {
   const w = Math.max(1, Math.round(box.width * dpr)); const h = Math.max(1, Math.round(box.height * dpr));
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   const ctx = cv.getContext('2d');
-  ctx.clearRect(0, 0, w, h);
-  const f = liveFrame; const on = !!f && liveEs;
-  const n = on ? f.length / 3 : Math.max(60, Math.min(160, Math.floor(box.width / 4)));
-  const step = w / n; const cy = h / 2; const r = Math.max(1, Math.min(step * 0.36, h * 0.26));
-  if (on) {
-    const tiny = document.createElement('canvas'); tiny.width = n; tiny.height = 1;
-    const tc = tiny.getContext('2d'); const img = tc.createImageData(n, 1);
-    for (let i = 0; i < n; i++) { img.data[i * 4] = f[i * 3]; img.data[i * 4 + 1] = f[i * 3 + 1]; img.data[i * 4 + 2] = f[i * 3 + 2]; img.data[i * 4 + 3] = 255; }
-    tc.putImageData(img, 0, 0);
-    ctx.save(); ctx.globalAlpha = 0.34; ctx.imageSmoothingEnabled = true; ctx.drawImage(tiny, 0, 0, n, 1, 0, cy - h * 0.34, w, h * 0.68); ctx.restore();
-  }
+  const pcb = ctx.createLinearGradient(0, 0, 0, h);
+  pcb.addColorStop(0, '#1a1814');
+  pcb.addColorStop(0.12, '#0e1210');
+  pcb.addColorStop(0.5, '#0a0e0c');
+  pcb.addColorStop(0.88, '#0e1210');
+  pcb.addColorStop(1, '#161410');
+  ctx.fillStyle = pcb;
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = 'rgba(255,255,255,0.06)';
+  ctx.fillRect(0, 0, w, Math.max(1, Math.round(h * 0.07)));
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.fillRect(0, h - Math.max(1, Math.round(h * 0.08)), w, Math.max(1, Math.round(h * 0.08)));
+  const pkg = Math.max(6, Math.round(h * 0.52));
+  const inset = Math.max(2, Math.round(pkg * 0.4));
+  const inner = Math.max(pkg, w - inset * 2);
+  const n = Math.max(8, Math.round(inner / (pkg * 1.42)));
+  const step = inner / n;
+  const x0 = (w - inner) / 2;
+  const cy = h / 2;
+  const rad = Math.max(1, pkg * 0.12);
+  const lr = pkg * 0.32;
+  const f = liveFrame; const boosted = (f && liveEs) ? boostLive(f) : null;
+  const nSrc = boosted ? Math.floor(f.length / 3) : 0;
   for (let i = 0; i < n; i++) {
-    const x = (i + 0.5) * step;
-    ctx.beginPath(); ctx.arc(x, cy, r, 0, Math.PI * 2);
-    if (on) {
-      const R = f[i * 3]; const G = f[i * 3 + 1]; const B = f[i * 3 + 2];
-      const lit = R + G + B > 24;
-      ctx.fillStyle = lit ? `rgb(${R},${G},${B})` : 'rgba(255,255,255,0.07)';
-    } else ctx.fillStyle = 'rgba(255,255,255,0.07)';
+    const x = x0 + (i + 0.5) * step;
+    const left = x - pkg / 2; const top = cy - pkg / 2;
+    const pw = Math.max(1, pkg * 0.16); const ph = Math.max(1, pkg * 0.2);
+    ctx.fillStyle = 'rgba(150, 96, 42, 0.4)';
+    ctx.fillRect(x - pkg / 2 - pw * 1.15, cy - ph / 2, pw, ph);
+    ctx.fillRect(x + pkg / 2 + pw * 0.15, cy - ph / 2, pw, ph);
+    if (i && i % 5 === 0) {
+      ctx.fillStyle = 'rgba(255,255,255,0.05)';
+      ctx.fillRect(Math.round(x - step / 2), Math.round(h * 0.16), 1, Math.round(h * 0.68));
+    }
+    let R = 0; let G = 0; let B = 0; let lit = false;
+    if (boosted) {
+      const c = sampleLive(boosted, nSrc, i, n);
+      R = c[0]; G = c[1]; B = c[2];
+      lit = R + G + B > 18;
+    }
+    if (lit) {
+      const glowR = step * 0.9;
+      const glow = ctx.createRadialGradient(x, cy, lr * 0.15, x, cy, glowR);
+      glow.addColorStop(0, 'rgba(' + R + ',' + G + ',' + B + ',0.9)');
+      glow.addColorStop(0.35, 'rgba(' + R + ',' + G + ',' + B + ',0.4)');
+      glow.addColorStop(1, 'rgba(' + R + ',' + G + ',' + B + ',0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.arc(x, cy, glowR, 0, Math.PI * 2); ctx.fill();
+    }
+    smdRect(ctx, left, top, pkg, pkg, rad);
+    const house = ctx.createLinearGradient(left, top, left, top + pkg);
+    house.addColorStop(0, '#f4f2ea');
+    house.addColorStop(0.45, '#e6e3d8');
+    house.addColorStop(1, '#cfcabc');
+    ctx.fillStyle = house;
     ctx.fill();
+    ctx.beginPath(); ctx.arc(x, cy, lr, 0, Math.PI * 2);
+    if (lit) {
+      const wr = Math.min(255, R + 80); const wg = Math.min(255, G + 80); const wb = Math.min(255, B + 80);
+      const lens = ctx.createRadialGradient(x - lr * 0.25, cy - lr * 0.3, lr * 0.08, x, cy, lr);
+      lens.addColorStop(0, 'rgb(' + wr + ',' + wg + ',' + wb + ')');
+      lens.addColorStop(0.45, 'rgb(' + R + ',' + G + ',' + B + ')');
+      lens.addColorStop(1, 'rgb(' + Math.round(R * 0.42) + ',' + Math.round(G * 0.42) + ',' + Math.round(B * 0.42) + ')');
+      ctx.fillStyle = lens;
+      ctx.fill();
+      ctx.beginPath(); ctx.arc(x - lr * 0.18, cy - lr * 0.22, lr * 0.26, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.78)';
+      ctx.fill();
+    } else {
+      const lens = ctx.createRadialGradient(x - lr * 0.2, cy - lr * 0.25, 0, x, cy, lr);
+      lens.addColorStop(0, '#3c3c3a');
+      lens.addColorStop(0.65, '#1c1c1a');
+      lens.addColorStop(1, '#121211');
+      ctx.fillStyle = lens;
+      ctx.fill();
+      ctx.beginPath(); ctx.arc(x - lr * 0.2, cy - lr * 0.25, lr * 0.16, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.14)';
+      ctx.fill();
+    }
   }
 }
 

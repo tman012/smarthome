@@ -267,6 +267,14 @@ test('live LED peek server: private LAN host from the device registry, frame par
   assert.equal(parseFrame(px(10)).length, 30);
   assert.equal(parseFrame(px(300)).length, 160 * 3, 'downsampled to at most 160 dots');
   assert.equal(parseFrame(new Uint8Array([1, 2, 3, 4, 5, 6])), null, 'not a live frame');
+  const sparse = px(320);
+  for (let i = 0; i < 320; i++) { sparse[2 + i * 3] = 0; sparse[3 + i * 3] = 0; sparse[4 + i * 3] = 0; }
+  sparse[2 + 10 * 3] = 255;
+  const kept = parseFrame(sparse);
+  const slot = Math.floor((10 * 160) / 320);
+  assert.equal(kept[slot * 3], 255, 'a single lit LED is not averaged away');
+  assert.equal(kept[slot * 3 + 1], 0);
+  assert.equal(kept[slot * 3 + 2], 0);
   const made = [];
   class FakeWs { constructor(url) { this.url = url; this.sent = []; this.readyState = 1; made.push(this); } send(m) { this.sent.push(m); } close() { this.closed = true; this.readyState = 3; } }
   const live = createWledLive({ resolveHost: () => '192.168.1.103', WebSocketImpl: FakeWs, now: (() => { let t = 0; return () => (t += 100); })() });

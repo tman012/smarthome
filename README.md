@@ -275,6 +275,17 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.87: LED readout in the paddles, a 1% light floor, and named fan speeds
+
+Each dimmer and fan paddle shows a small ice-blue LED readout just above the status LED, in the
+same size and tight halo as the L4b mockup. The number (or LOW / MED / MED HI / HIGH on a fan)
+updates live while the slider is dragged, and when the device is off the last value stays as a
+faint unlit ghost if Home Assistant still has it. Dragging a light all the way down sends
+`brightness_pct` 1 and leaves it on; Off stays the paddle itself. Fan sliders start at the lowest
+named speed, not Off, and those four names snap to the fan's real percentage steps (25 / 50 / 75 /
+100 on a 12-step Kitchen or Emma fan; fewer names when the fan has fewer steps). Whole Room shows
+its level too. This is on every room plate.
+
 ## v2.9.86: Rooms picker with per-room icons and a lights-on badge
 
 The Rooms list uses a dark glass card for each room, with its own icon and accent color, a colored

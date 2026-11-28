@@ -1,6 +1,6 @@
 'use strict';
 // The Home wall plate in a real browser at 1280x800: what is on the screen and nothing else, paddles that toggle on a tap anywhere,
-// the side slider (dragging from zero turns a device on, dragging to zero turns it off), the fan's four stops, unavailable devices,
+// the side slider (dragging from zero turns a device on; the bottom is 1% and never off), the fan's Low/Med/Med Hi/High stops, unavailable devices,
 // v2.9.7: Home is its own screen (the indoor temperature, the clock and weather, the date); the menu button opens a popup of big
 // buttons; a room's plate shows from Rooms or with ?room=. Mock Home Assistant only.
 // Skipped without playwright-core or Chrome.
@@ -294,7 +294,7 @@ test('a tap that turns a paddle on always goes to full, whatever the last level 
   } finally { await s.close(); }
 });
 
-test('the slider: dragging up from zero turns a light on at that brightness, dragging to zero turns it off, and nothing lands after the off', { skip }, async () => {
+test('the slider: dragging up from zero turns a light on at that brightness, dragging to the bottom leaves it on at 1%', { skip }, async () => {
   const s = await stack();
   try {
     const { ctx, page, errors } = await open(s);
@@ -320,10 +320,12 @@ test('the slider: dragging up from zero turns a light on at that brightness, dra
     await drag(page, TABLE, 0.6, 0);
     await sleep(600);
     const all = svc(s, TABLE);
-    assert.equal(all.at(-1).service, 'turn_off', 'dragging to zero turns it off');
-    assert.equal(all.filter((c) => c.service === 'turn_off').length, 1);
-    assert.equal(state(s, TABLE), 'off', 'a throttled value did not turn it back on');
-    await page.waitForFunction((g) => document.querySelector(g).classList.contains('off'), gang(TABLE));
+    assert.equal(all.at(-1).service, 'turn_on', 'dragging to the bottom leaves it on');
+    assert.equal(all.at(-1).data.brightness_pct, 1, 'the bottom is 1%');
+    assert.equal(state(s, TABLE), 'on');
+    await page.waitForFunction((g) => document.querySelector(g).classList.contains('on'), gang(TABLE));
+    const ro = await page.$eval(`${gang(TABLE)} .ro .num`, (e) => e.textContent);
+    assert.equal(ro, '1');
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await s.close(); }
@@ -412,7 +414,7 @@ test('2, 3, 4 and 5-gang plates (Whole Room plus the room switches) are big, cen
   } finally { await s.close(); }
 });
 
-test('a fast flick to zero cancels the brightness that had not been sent yet', { skip }, async () => {
+test('a fast flick to the bottom leaves the light on at 1% and cancels a higher value that had not been sent yet', { skip }, async () => {
   const s = await stack();
   try {
     const { ctx, page } = await open(s);
@@ -423,13 +425,14 @@ test('a fast flick to zero cancels the brightness that had not been sent yet', {
     await page.mouse.move(t.cx, t.b);
     await page.mouse.up();
     await sleep(600);
-    assert.equal(last(s, ISLAND).service, 'turn_off');
-    assert.equal(state(s, ISLAND), 'off');
+    assert.equal(last(s, ISLAND).service, 'turn_on');
+    assert.equal(last(s, ISLAND).data.brightness_pct, 1, 'the bottom is 1%, never off');
+    assert.equal(state(s, ISLAND), 'on');
     await ctx.close();
   } finally { await s.close(); }
 });
 
-test('a tap on the track jumps to that level, including a tap at the bottom that turns the light off', { skip }, async () => {
+test('a tap on the track jumps to that level, including a tap at the bottom that sets 1% and leaves the light on', { skip }, async () => {
   const s = await stack();
   try {
     const { ctx, page } = await open(s);
@@ -440,7 +443,8 @@ test('a tap on the track jumps to that level, including a tap at the bottom that
     assert.ok(pct > 40 && pct < 60, `the middle of the track is about half (${pct})`);
     await page.mouse.click(t.cx, t.b - 2);
     await settle(s, ISLAND, 2);
-    assert.equal(last(s, ISLAND).service, 'turn_off');
+    assert.equal(last(s, ISLAND).service, 'turn_on');
+    assert.equal(last(s, ISLAND).data.brightness_pct, 1, 'a tap at the bottom is 1%, never off');
     await page.mouse.click(t.cx + 25, t.cy);
     await settle(s, ISLAND, 3);
     assert.equal(last(s, ISLAND).service, 'turn_on', 'the hit area is 64 wide: a tap beside the 22px track still counts');
@@ -448,7 +452,7 @@ test('a tap on the track jumps to that level, including a tap at the bottom that
   } finally { await s.close(); }
 });
 
-test('the fan slider has four stops: Off, Low, Medium, High; Off turns it off and a stop from off turns it on', { skip }, async () => {
+test('the fan slider has four stops: Low, Med, Med Hi, High; the bottom is Low, not Off', { skip }, async () => {
   const s = await stack();
   try {
     const { ctx, page } = await open(s);
@@ -456,7 +460,7 @@ test('the fan slider has four stops: Off, Low, Medium, High; Off turns it off an
     const t = await box(page, `${gang(FAN)} .tr`);
     const tab = await tabPx(page, FAN);
     const at = (i) => t.b - tab / 2 - (i / 3) * (t.h - tab);
-    const steps = [[1, 33], [2, 67], [3, 100]];
+    const steps = [[0, 25], [1, 50], [2, 75], [3, 100]];
     let n = 0;
     for (const [i, pct] of steps) {
       await page.mouse.click(t.cx, at(i));
@@ -467,13 +471,12 @@ test('the fan slider has four stops: Off, Low, Medium, High; Off turns it off an
     }
     await drag(page, FAN, 1, 0);
     await sleep(300);
-    assert.equal(last(s, FAN).service, 'turn_off');
-    assert.equal(state(s, FAN), 'off');
-    await page.waitForFunction((g) => document.querySelector(g).classList.contains('off'), gang(FAN));
-    await page.mouse.click(t.cx, at(1));
-    await settle(s, FAN, n + 3);
-    assert.deepEqual([last(s, FAN).service, state(s, FAN)], ['set_percentage', 'on'], 'dragging up from Off turns it on');
-    assert.equal(await page.$eval(`${gang(FAN)} .sl`, (e) => e.getAttribute('aria-valuenow')), '1');
+    assert.equal(last(s, FAN).service, 'set_percentage');
+    assert.equal(last(s, FAN).data.percentage, 25, 'the bottom is Low, not Off');
+    assert.equal(state(s, FAN), 'on');
+    await page.waitForFunction((g) => document.querySelector(g).classList.contains('on'), gang(FAN));
+    assert.equal(await page.$eval(`${gang(FAN)} .sl`, (e) => e.getAttribute('aria-valuenow')), '0');
+    assert.equal(await page.$eval(`${gang(FAN)} .ro .word`, (e) => e.textContent), 'LOW');
     await ctx.close();
   } finally { await s.close(); }
 });

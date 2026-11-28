@@ -2,31 +2,80 @@ import { snapPct, pctOf } from './levels.js';
 import { clamp } from './util.js';
 
 // What a paddle and its slider mean, as pure functions (no DOM, no network). The slider reads 0..1 from the bottom of the track.
+// A light slider's bottom is 1% (never off). A fan slider's bottom is the lowest named speed (never off). Off is the paddle itself.
 
-export const FAN_STOPS = ['off', 'low', 'medium', 'high'];
-const FAN_SHARE = { low: 1 / 3, medium: 2 / 3, high: 1 };
+export const FAN_SPEEDS = ['low', 'medium', 'medium_high', 'high'];
+export const FAN_LABELS = { low: 'LOW', medium: 'MED', medium_high: 'MED HI', high: 'HIGH' };
+const LEGACY_SPEEDS = ['off', 'low', 'medium', 'high'];
 
-export const isDead = (v) => !v || v.state === 'unavailable' || v.state === 'unknown';
+const alias = {
+  off: 'off', low: 'low', med: 'medium', medium: 'medium',
+  mhi: 'medium_high', 'med hi': 'medium_high', 'med_hi': 'medium_high',
+  medhi: 'medium_high', 'medium high': 'medium_high', medium_high: 'medium_high',
+  hi: 'high', high: 'high',
+};
 
-// The stops of a fan slider, bottom to top: Off first, then Low, Medium and High as speeds (snapped to the fan's own step) or,
-// for a fan with only preset modes, the first presets in order. A fan with neither has no slider (null).
+const canon = (n) => alias[String(n || '').trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ')] || String(n || '').trim();
+const sameList = (a, b) => Array.isArray(a) && a.length === b.length && a.every((x, i) => x === b[i]);
+
+// Names a rooms.json list asked for, minus Off. The legacy Off/Low/Medium/High list is treated as "use the fan's own steps".
+export function requestedSpeeds(names) {
+  if (!names || !names.length) return null;
+  if (sameList(names, LEGACY_SPEEDS) || sameList(names, FAN_SPEEDS)) return null;
+  const out = names.map(canon).filter((n) => n && n !== 'off');
+  return out.length ? out : null;
+}
+
+const labelOf = (n) => FAN_LABELS[n] || String(n).replace(/_/g, ' ').toUpperCase();
+
+// How many named speeds a fan with `nSteps` can honestly show, and the labels from lowest to highest.
+export function speedNamesFor(nSteps, want) {
+  if (want && want.length) return want;
+  const n = Math.max(1, Math.round(Number(nSteps) || 1));
+  if (n >= 4) return FAN_SPEEDS.slice();
+  if (n === 3) return ['low', 'medium', 'high'];
+  if (n === 2) return ['low', 'high'];
+  return ['high'];
+}
+
+// The stops of a fan slider, bottom to top: Low, Medium, Medium High and High as speeds (snapped to the fan's own step) or,
+// for a fan with only preset modes, the first presets in order. A fan with neither, or only one stop, has no slider (null).
 export function fanStops(v, names = null) {
   const a = (v && v.attrs) || {};
   const caps = a.caps || {};
-  const want = names && names.length >= 2 ? names : FAN_STOPS;
-  const stops = [{ name: 'off' }];
+  const want = requestedSpeeds(names);
   const presets = Array.isArray(a.preset_modes) ? a.preset_modes.filter((p) => typeof p === 'string') : [];
+  const stops = [];
   if (caps.speed || (!v && !presets.length)) {
     const step = Number(a.percentage_step) > 0 ? Number(a.percentage_step) : 1;
-    for (const n of want) if (FAN_SHARE[n]) stops.push({ name: n, pct: n === 'high' ? 100 : snapPct(FAN_SHARE[n] * 100, step) });
+    const nSteps = Math.max(1, Math.round(100 / step));
+    const labels = speedNamesFor(nSteps, want);
+    for (let i = 0; i < labels.length; i++) {
+      const n = labels[i];
+      const share = (i + 1) / labels.length;
+      const pct = (i === labels.length - 1) ? 100 : snapPct(share * 100, step);
+      stops.push({ name: n, pct, label: labelOf(n) });
+    }
   } else if (presets.length) {
     const named = presets.filter((p) => p !== 'auto');
-    for (const p of (named.length ? named : presets).slice(0, want.length - 1)) stops.push({ name: p, preset: p });
+    const list = want && want.length ? want : (named.length ? named : presets);
+    for (const p of list.slice(0, 4)) {
+      const key = canon(p);
+      stops.push({ name: key, preset: want ? undefined : p, label: want ? labelOf(key) : String(p).toUpperCase(), ...(want ? {} : {}) });
+      if (want) {
+        // Custom speed names on a preset-only fan still set a preset if one matches; otherwise they cannot be sent as a percentage.
+        const match = (named.length ? named : presets).find((x) => canon(x) === key || String(x).toLowerCase() === String(p).toLowerCase());
+        if (match) stops[stops.length - 1].preset = match;
+      }
+    }
   }
   return stops.length >= 2 ? stops : null;
 }
 
-// Where a device sits on its slider: a light's brightness percent (0 when off), a fan's stop index (0 when off).
+export const isDead = (v) => !v || v.state === 'unavailable' || v.state === 'unknown';
+
+// Where a device sits on its slider: a light's brightness percent (0 when off), a fan's stop index (0 is the lowest speed, and also
+// where the knob rests when the fan is off).
 export function levelOf(gang, v) {
   if (isDead(v) || v.state !== 'on') return 0;
   if (gang.kind === 'switch') return 1;
@@ -35,33 +84,39 @@ export function levelOf(gang, v) {
   if (!stops) return 0;
   const a = v.attrs || {};
   const preset = typeof a.preset_mode === 'string' ? stops.findIndex((s) => s.preset === a.preset_mode) : -1;
-  if (preset > 0) return preset;
+  if (preset >= 0) return preset;
   const pct = Number(a.percentage);
-  if (!Number.isFinite(pct) || pct <= 0) return 1;
+  if (!Number.isFinite(pct) || pct <= 0) return 0;
   let best = 0;
-  stops.forEach((s, i) => { if (s.pct && (!best || Math.abs(s.pct - pct) < Math.abs(stops[best].pct - pct))) best = i; });
-  return best || 1;
+  let bestD = Infinity;
+  stops.forEach((s, i) => {
+    if (s.pct == null) return;
+    const d = Math.abs(s.pct - pct);
+    if (d < bestD) { bestD = d; best = i; }
+  });
+  return best;
 }
 
 export const stopCount = (gang, v) => (gang.kind === 'fan' ? (fanStops(v, gang.speeds) || []).length : 0);
 
-// Level -> 0..1 along the track.
+// Level -> 0..1 along the track. A light at 1% sits just above empty; off (level 0) is empty at the bottom.
 export function fracOf(gang, v, level) {
   if (gang.kind === 'light') return clamp(level, 0, 100) / 100;
   const n = stopCount(gang, v);
   return n > 1 ? clamp(level, 0, n - 1) / (n - 1) : 0;
 }
 
-// 0..1 along the track -> a level. The bottom of a light track is 0 (off) and every step above it is at least 1 percent; a fan
-// snaps to the nearest stop.
+// 0..1 along the track -> a level. The bottom of a light track is 1 percent (never off). A fan snaps to the nearest named speed
+// (the bottom is the lowest speed, never off).
 export function levelAt(gang, v, frac) {
   const f = clamp(frac, 0, 1);
-  if (gang.kind === 'light') return Math.round(f * 100);
+  if (gang.kind === 'light') return Math.max(1, Math.round(f * 100));
   const n = stopCount(gang, v);
   return n > 1 ? Math.round(f * (n - 1)) : 0;
 }
 
-// The service call that puts a device at `level`: 0 (or Off) turns it off, anything above turns it on at that level.
+// The service call that puts a device at `level`. For a light, 0 (the paddle, not the slider) turns it off; anything above turns it
+// on at that percent. For a fan, every slider level is a speed; Off is not a stop.
 export function actionFor(gang, v, level) {
   if (gang.kind === 'switch') {
     if (level <= 0) return { domain: 'switch', service: 'turn_off', data: {}, optimistic: { state: 'off' } };
@@ -73,8 +128,8 @@ export function actionFor(gang, v, level) {
     return { domain: 'light', service: 'turn_on', data: { brightness_pct: p }, optimistic: { state: 'on', attrs: { brightness: Math.max(1, Math.round(p * 2.55)) } } };
   }
   const stops = fanStops(v, gang.speeds);
-  const s = stops && stops[level];
-  if (!s || s.name === 'off') return { domain: 'fan', service: 'turn_off', data: {}, optimistic: { state: 'off' } };
+  const s = stops && stops[clamp(level, 0, (stops ? stops.length : 1) - 1)];
+  if (!s) return { domain: 'fan', service: 'turn_on', data: {}, optimistic: { state: 'on' } };
   if (s.preset) return { domain: 'fan', service: 'set_preset_mode', data: { preset_mode: s.preset }, optimistic: { state: 'on', attrs: { preset_mode: s.preset } } };
   return { domain: 'fan', service: 'set_percentage', data: { percentage: s.pct }, optimistic: { state: 'on', attrs: { percentage: s.pct, preset_mode: null } } };
 }
@@ -104,4 +159,69 @@ export function wholeView(gang, ents) {
   const bri = on.filter((v) => v.attrs && v.attrs.caps && v.attrs.caps.dim && Number(v.attrs.brightness) > 0);
   const brightness = bri.length ? Math.round(bri.reduce((s, v) => s + Number(v.attrs.brightness), 0) / bri.length) : (on.length ? 255 : 0);
   return { id: gang && gang.id, domain: 'light', state: on.length ? 'on' : 'off', attrs: { caps: { dim }, brightness } };
+}
+
+// Tight ice-blue LED variables for the in-paddle readout. `frac` is 0..1 of the level; off is a faint unlit ghost (CSS).
+export function ledVars(frac, on) {
+  if (!on) return { '--led-core': '#6a7178', '--led-glow': 'transparent', '--core-blur': '0px', '--halo': '0px' };
+  const t = 0.55 + 0.45 * Math.sqrt(Math.max(0.02, clamp(frac, 0, 1)));
+  const r = Math.round(170 + (247 - 170) * t);
+  const g = Math.round(210 + (252 - 210) * t);
+  const b = Math.round(240 + (255 - 240) * t);
+  const glowA = (0.70 + 0.22 * t).toFixed(2);
+  const coreBlur = (0.8 + 0.6 * t).toFixed(1);
+  const halo = (2.0 + 1.2 * t).toFixed(1);
+  return {
+    '--led-core': `rgb(${r},${g},${b})`,
+    '--led-glow': `rgba(56,150,255,${glowA})`,
+    '--core-blur': `${coreBlur}px`,
+    '--halo': `${halo}px`,
+  };
+}
+
+function ghostLightPct(v) {
+  const b = v && v.attrs && Number(v.attrs.brightness);
+  if (!Number.isFinite(b) || b <= 0) return null;
+  return Math.max(1, pctOf(b));
+}
+
+function ghostFanIndex(v, stops) {
+  const a = (v && v.attrs) || {};
+  if (typeof a.preset_mode === 'string') {
+    const i = stops.findIndex((s) => s.preset === a.preset_mode);
+    if (i >= 0) return i;
+  }
+  const pct = Number(a.percentage);
+  if (!Number.isFinite(pct) || pct <= 0) return 0;
+  let best = 0;
+  let bestD = Infinity;
+  stops.forEach((s, i) => {
+    if (s.pct == null) return;
+    const d = Math.abs(s.pct - pct);
+    if (d < bestD) { bestD = d; best = i; }
+  });
+  return best;
+}
+
+// What the in-paddle LED should read. When `level` is passed (a live drag), that value is shown. When off, a faint ghost of the
+// last brightness or speed is used when Home Assistant still has it.
+export function readoutOf(gang, v, level = null) {
+  const on = !!(v && v.state === 'on' && !isDead(v));
+  if (gang.kind === 'light') {
+    const pct = level != null ? clamp(Math.round(level), 1, 100) : (on ? Math.max(1, pctOf(v.attrs && v.attrs.brightness)) : ghostLightPct(v));
+    if (pct == null) return { on, kind: 'pct', text: '', unit: '%', frac: 0 };
+    const shownOn = on || level != null;
+    return { on: shownOn && on, kind: 'pct', text: String(pct), unit: '%', frac: pct / 100, level: pct };
+  }
+  if (gang.kind === 'fan') {
+    const stops = fanStops(v, gang.speeds);
+    if (!stops) return { on: false, kind: 'word', text: '', unit: '', frac: 0 };
+    const i = level != null
+      ? clamp(Math.round(level), 0, stops.length - 1)
+      : (on ? levelOf(gang, v) : ghostFanIndex(v, stops));
+    const s = stops[i] || stops[0];
+    const frac = s.pct ? s.pct / 100 : (i + 1) / stops.length;
+    return { on, kind: 'word', text: s.label || labelOf(s.name), unit: '', frac, level: i };
+  }
+  return { on: false, kind: 'pct', text: '', unit: '', frac: 0 };
 }

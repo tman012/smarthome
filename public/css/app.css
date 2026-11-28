@@ -913,7 +913,59 @@ body[data-view="room"] .dte { display: none; }
    at least 70 px tall at 1280x800. It is invisible. */
 .tz { position: absolute; left: 0; right: 0; top: calc(194 * var(--us)); height: max(calc(70 * var(--u)), calc(50 * var(--us))); z-index: 2; cursor: pointer; }
 .tz:active ~ .pd, .tz[data-pr] ~ .pd { transform: scale(0.992); transition-duration: 0s; }
-.led { position: absolute; z-index: 1; left: calc(34 * var(--us)); margin-left: calc(-8 * var(--us)); bottom: calc(10 * var(--us)); width: calc(16 * var(--us)); height: calc(4.5 * var(--us)); border-radius: calc(3 * var(--us)); background: rgba(150, 150, 150, 0.6); pointer-events: none; }
+.led { position: absolute; z-index: 1; left: 50%; margin-left: calc(-8 * var(--us)); bottom: calc(10 * var(--us)); width: calc(16 * var(--us)); height: calc(4.5 * var(--us)); border-radius: calc(3 * var(--us)); background: rgba(150, 150, 150, 0.6); pointer-events: none; }
+/* L4b: small ice-blue LED readout just above the status LED. Glow is a tight text-shadow, not a filter. */
+.ro {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  z-index: 2; pointer-events: none;
+  bottom: calc(24 * var(--us)); top: auto;
+  width: calc(96 * var(--us));
+  display: flex; align-items: baseline; justify-content: center;
+  gap: calc(0.6 * var(--us));
+  background: none; padding: 0;
+}
+.ro .num {
+  font-family: 'Amazon Ember Display', 'Amazon Ember', sans-serif;
+  font-weight: 300; font-feature-settings: 'tnum';
+  letter-spacing: 0.03em; line-height: 1;
+  font-size: calc(18 * var(--us));
+  color: var(--led-core);
+  text-shadow:
+    0 0 0.45px #fff,
+    0 0 0.6px var(--led-core),
+    0 0 var(--core-blur, 1.2px) var(--led-glow),
+    0 0 var(--halo, 2.8px) var(--led-glow);
+}
+.ro .pct {
+  font-family: 'Amazon Ember', sans-serif;
+  font-weight: 500; letter-spacing: 0.02em; line-height: 1;
+  font-size: calc(9 * var(--us));
+  color: var(--led-core);
+  text-shadow:
+    0 0 0.4px #fff,
+    0 0 0.6px var(--led-core),
+    0 0 var(--core-blur, 1.2px) var(--led-glow),
+    0 0 var(--halo, 2.8px) var(--led-glow);
+}
+.ro .word {
+  font-family: 'Amazon Ember', sans-serif;
+  font-weight: 500; letter-spacing: 0.12em; line-height: 1;
+  font-size: calc(11 * var(--us));
+  color: var(--led-core);
+  white-space: nowrap; text-align: center;
+  text-shadow:
+    0 0 0.35px #fff,
+    0 0 0.6px var(--led-core),
+    0 0 var(--core-blur, 1.2px) var(--led-glow),
+    0 0 var(--halo, 2.8px) var(--led-glow);
+}
+.ro.word-only .num, .ro.word-only .pct { display: none; }
+.ro.pct-only .word { display: none; }
+.ro.empty { visibility: hidden; }
+.gang.off .ro .num, .gang.off .ro .pct, .gang.off .ro .word {
+  color: #5e656c; text-shadow: none; opacity: 0.26;
+}
+.gang.na .ro { visibility: hidden; }
 .gang.on .led { background: #7ee38a; box-shadow: 0 0 4px rgba(126, 227, 138, 0.8); }
 .gang.off .led { background: #ff5a4f; box-shadow: 0 0 4px rgba(255, 90, 79, 0.75); }
 .gang.na .led { background: rgba(150, 150, 150, 0.6); box-shadow: none; }

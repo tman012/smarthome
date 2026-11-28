@@ -1,6 +1,6 @@
 import { store, withOverlays, call, callMulti, cancelPending, subscribe, servicePost } from './store.js';
 import { roomChoices, resolveRoom, plateGangs } from './rooms.js';
-import { isDead, levelOf, fracOf, levelAt, actionFor, fanStops, stopCount, fullOnAction, wholeView } from './paddle.js';
+import { isDead, levelOf, fracOf, levelAt, actionFor, fanStops, stopCount, fullOnAction, wholeView, readoutOf, ledVars } from './paddle.js';
 import { toggle, remember } from './actions.js';
 import { TIMING } from './levels.js';
 import { climateText, climateName, findClimate } from './summary.js';
@@ -68,9 +68,10 @@ function build(root) {
 
 const gangHtml = (g, v) => {
   const slider = g.kind === 'light' ? g.dimmer : !!fanStops(v, g.speeds);
+  const ro = slider ? '<span class="ro" aria-hidden="true"><span class="num"></span><span class="pct">%</span><span class="word"></span></span>' : '';
   return `<div class="gang${slider ? '' : ' ns'}" data-id="${esc(g.id)}" data-kind="${g.kind}">
-  <button type="button" class="slot" role="switch" aria-checked="false" aria-label="${esc(g.label)}"><i class="tz"></i><span class="pd"><i class="led"></i></span></button>
-  ${slider ? `<div class="sl" role="slider" tabindex="0" aria-label="${esc(g.label)}" aria-valuemin="0" aria-valuemax="${g.kind === 'light' ? 100 : stopCount(g, v) - 1}" aria-valuenow="0"><div class="tr"><i class="fi"></i><i class="tab"></i></div></div>` : ''}
+  <button type="button" class="slot" role="switch" aria-checked="false" aria-label="${esc(g.label)}"><i class="tz"></i><span class="pd">${ro}<i class="led"></i></span></button>
+  ${slider ? `<div class="sl" role="slider" tabindex="0" aria-label="${esc(g.label)}" aria-valuemin="${g.kind === 'light' ? 1 : 0}" aria-valuemax="${g.kind === 'light' ? 100 : stopCount(g, v) - 1}" aria-valuenow="0"><div class="tr"><i class="fi"></i><i class="tab"></i></div></div>` : ''}
   <div class="gl">${esc(g.label)}</div>
 </div>`;
 };
@@ -83,13 +84,38 @@ function rebuildPlate(ents) {
     const g = gangs.find((x) => x.id === el.dataset.id);
     rows.set(el.dataset.id, {
       g, el, slot: el.querySelector('.slot'), sl: el.querySelector('.sl'), tr: el.querySelector('.tr'),
-      tab: el.querySelector('.tab'), fi: el.querySelector('.fi'), drag: null, hold: false, unlock: 0, slAt: -1e9, cls: '', lvl: -1,
+      tab: el.querySelector('.tab'), fi: el.querySelector('.fi'), ro: el.querySelector('.ro'),
+      num: el.querySelector('.ro .num'), pct: el.querySelector('.ro .pct'), word: el.querySelector('.ro .word'),
+      drag: null, hold: false, unlock: 0, slAt: -1e9, cls: '', lvl: -1, roKey: '',
     });
   }
 }
 
 // The tab and the blue fill move by transform alone (translate3d and scaleY from the slot's bottom), so a drag never asks for layout.
 // The fill reaches the tab's center, tucked under it, and is empty at zero. `m` is the track and knob size in px.
+
+function applyLed(el, frac, on) {
+  const vars = ledVars(frac, on);
+  for (const [k, val] of Object.entries(vars)) el.style.setProperty(k, val);
+}
+
+function paintReadout(r, v, level, lit) {
+  if (!r.ro) return;
+  const info = readoutOf(r.g, v, level);
+  const on = lit != null ? !!lit : info.on;
+  const key = `${on ? '1' : '0'}|${info.kind}|${info.text}|${on ? info.frac : 0}`;
+  if (r.roKey === key) return;
+  r.roKey = key;
+  const empty = !info.text;
+  r.ro.classList.toggle('empty', empty);
+  r.ro.classList.toggle('word-only', info.kind === 'word');
+  r.ro.classList.toggle('pct-only', info.kind === 'pct');
+  if (info.kind === 'word') {
+    if (r.word && r.word.textContent !== info.text) r.word.textContent = info.text;
+  } else if (r.num && r.num.textContent !== info.text) r.num.textContent = info.text;
+  applyLed(r.ro, info.frac || 0, on && !empty);
+}
+
 function setPos(r, f, m, grow = 1) {
   const up = f * (m.h - m.tab);
   r.fi.style.transform = `scaleY(${f > 0 ? ((up + m.tab / 2) / m.h).toFixed(4) : 0})`;
@@ -102,6 +128,7 @@ function place(r, v, level) {
   setPos(r, fracOf(r.g, v, level), measure(r));
   r.sl.setAttribute('aria-valuenow', String(level));
   r.sl.classList.toggle('lo', level <= 0);
+  paintReadout(r, v, v && v.state === 'on' ? level : null, v && v.state === 'on');
 }
 
 const held = (r) => !!r && (!!r.drag || r.hold);
@@ -211,6 +238,7 @@ function previewMembers(r, level) {
       m.el.classList.add(m.cls);
       m.slot.setAttribute('aria-checked', String(lit));
     }
+    if (m.g.kind === 'light') paintReadout(m, v, lit ? lv : null, lit);
   }
 }
 
@@ -266,7 +294,9 @@ function sendWhole(r, level, { send } = {}) {
 const levelFrom = (d, y) => levelAt(d.r.g, d.v, (d.rect.bottom - y - d.tab / 2) / Math.max(1, d.rect.height - d.tab));
 
 function pump(d) {
-  if (d.timer || d.ended || d.level <= 0 || d.level === d.sentLevel) return;
+  const r0 = d.r;
+  if (d.timer || d.ended || d.level === d.sentLevel) return;
+  if (r0.g.kind !== 'fan' && d.level <= 0) return;
   const wait = d.lastSent + SEND_MS - performance.now();
   if (wait > 0) { d.timer = setTimeout(() => { d.timer = 0; pump(d); }, wait); return; }
   d.sentLevel = d.level;
@@ -302,6 +332,8 @@ function frame(d) {
     r.el.classList.add(r.cls);
   }
   if (r.g.whole) previewMembers(r, level);
+  const liveOn = r.g.kind === 'fan' ? true : level > 0;
+  paintReadout(r, d.v, r.g.kind === 'light' ? Math.max(1, level) : level, liveOn);
   if (d.moved) pump(d);
 }
 
@@ -318,9 +350,11 @@ function release(r, y) {
   const f = fracOf(r.g, d.v, d.level);
   r.el.classList.remove('dragging');
   setPos(r, f, d, 1);
+  if (r.g.kind !== 'fan' && d.level <= 0) d.level = 1;
   r.sl.setAttribute('aria-valuenow', String(d.level));
   r.sl.classList.toggle('lo', d.level <= 0);
   r.lvl = `${d.level}|${stopCount(r.g, d.v)}`;
+  paintReadout(r, d.v, d.level, r.g.kind === 'fan' ? true : d.level > 0);
   const id = r.g.id;
   const unlock = () => {
     r.unlock = 0;
@@ -466,7 +500,11 @@ function wirePlate() {
     e.preventDefault();
     const dir = e.key === 'ArrowUp' || e.key === 'ArrowRight' ? 1 : -1;
     const now = levelOf(r.g, v);
-    const level = r.g.kind === 'light' ? Math.max(0, Math.min(100, now + dir * 10)) : Math.max(0, Math.min(stopCount(r.g, v) - 1, now + dir));
+    const on = v.state === 'on';
+    if (!on && dir < 0) return;
+    let level;
+    if (r.g.kind === 'light') level = Math.max(1, Math.min(100, (on ? now : 0) + dir * 10));
+    else level = Math.max(0, Math.min(stopCount(r.g, v) - 1, (on ? now : -1) + dir));
     if (r.g.whole) { sendWhole(r, level); return; }
     const a = actionFor(r.g, v, level);
     if (a.service === 'turn_off') cancelPending(r.g.id);

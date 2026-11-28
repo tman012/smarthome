@@ -275,6 +275,11 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.98: Holiday Projector status dot, no last-run text
+
+- The Holiday Projector chip no longer shows the automation's last triggered time. It uses the same red/green status LED as the other switch chips, green when `switch.holliday_projector` is on and red when it is off.
+- A tap still starts the Christmas Projector - Start Show automation when the plug is off. When the plug is already on, a tap turns the plug off, like the other switch chips. It stays in the Outdoor master: turning the section on starts that show; turning the section off still turns the projector plug off.
+
 ## v2.9.97: Garage preset from WLED, Holiday Projector starts the show
 
 - The Outdoor preset pill reads the Garage controller (192.168.1.103) directly. The shared live websocket already carries the current preset id (`ps`) and playlist id (`pl`); the server maps those to names from a cached `GET /presets.json` (refreshed when an id is unknown). If no preset is active (`ps` and `pl` are -1), the pill keeps the last preset picked in SmartHome, or shows the current effect name. "Select Preset" appears only when the Garage is off or its state cannot be read. A pick in SmartHome still goes through Home Assistant and shows on the pill immediately.

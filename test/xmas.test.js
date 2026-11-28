@@ -233,8 +233,9 @@ test('Holiday Projector stays in the Outdoor master; on starts the show automati
   assert.deepEqual(X.masterAction('switch.holliday_projector', true, e), X.projectorShowCall(show));
   assert.deepEqual(X.masterAction('switch.holliday_projector', false, e), { id: 'switch.holliday_projector', domain: 'switch', service: 'turn_off', data: {} });
   assert.deepEqual(X.masterAction('switch.deck_lights', true, e), { id: 'switch.deck_lights', domain: 'switch', service: 'turn_on', data: {} });
-  assert.equal(X.formatLastTriggered('2026-11-27T21:50:00.291230+00:00', Date.parse('2026-11-28T09:13:00-05:00')), 'Nov 27, 4:50 PM');
-  assert.equal(X.formatLastTriggered('2026-11-28T16:50:00-05:00', Date.parse('2026-11-28T18:00:00-05:00')), '4:50 PM');
+  assert.deepEqual(X.projectorAction(e), { id: 'switch.holliday_projector', domain: 'switch', service: 'turn_off', data: {} }, 'a tap while the plug is on turns it off');
+  e['switch.holliday_projector'].state = 'off';
+  assert.deepEqual(X.projectorAction(e), X.projectorShowCall(show), 'a tap while the plug is off starts the show');
   const scriptEnts = { 'script.start_show': { id: 'script.start_show', domain: 'script', name: 'Christmas Projector - Start Show', state: 'on', attrs: {} } };
   const sc = X.projectorShow(scriptEnts);
   assert.equal(sc && sc.domain, 'script');

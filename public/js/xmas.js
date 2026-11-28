@@ -92,17 +92,13 @@ function chipRows(nSw, nCh) {
   return { colsSw, colsCh, h: 60 };
 }
 
-// The Switches row: the Kasa plugs that power the controllers, as glass toggle chips. The Holiday Projector is an action
-// chip (starts the show automation), not a plug toggle, and has no red/green status LED. The section header button is the master switch.
+// The Switches row: the Kasa plugs that power the controllers, as glass toggle chips. The Holiday Projector chip uses the
+// same red/green LED (the plug's on/off). A tap starts the show automation when the plug is off, and turns the plug off
+// when it is already on. The section header button is the master switch.
 function switchRow(list, key, cols, h, ents) {
   if (!list.length) return '';
   const names = list.map((c) => nm(c, ents[c.id]));
-  const chips = list.map((c, i) => {
-    if (X.isProjectorSwitch(c.id)) {
-      return `<button type="button" class="xc xsw xproj" data-xid="${esc(c.id)}" aria-pressed="false" aria-label="${esc(names[i])}"><span class="xc-t"><b>${esc(names[i])}</b><i class="xc-when"></i></span></button>`;
-    }
-    return `<button type="button" class="xc xsw" data-xid="${esc(c.id)}" aria-pressed="false" aria-label="${esc(names[i])}"><i class="xc-led"></i><span>${esc(names[i])}</span></button>`;
-  }).join('');
+  const chips = list.map((c, i) => `<button type="button" class="xc xsw" data-xid="${esc(c.id)}" aria-pressed="false" aria-label="${esc(names[i])}"><i class="xc-led"></i><span>${esc(names[i])}</span></button>`).join('');
   return `<div class="xcg xswg" style="--cols:${cols};--ch:${h}">${chips}</div>`;
 }
 
@@ -155,8 +151,7 @@ ${ind.length ? `<div class="xtg" style="--cols:${t.cols};--th:${t.th}">${ind.map
       const v = ents[c.id];
       const dim = X.dims(v);
       const cool = c.id.startsWith('light.');
-      const proj = X.isProjectorSwitch(c.id);
-      return `<div class="xt${cool ? ' cool' : ''}${dim ? ' dim' : ''}${proj ? ' xproj' : ''}" data-xid="${esc(c.id)}" role="button" tabindex="0" aria-pressed="false"><i class="xig"></i><i class="xico">${ICO[iconFor(c.id, nm(c, v))]}</i><span class="xnm">${esc(nm(c, v))}</span>${proj ? '<i class="xt-when"></i>' : ''}${dim ? `${ledHtml('xt-led')}<div class="xs xs-t" data-xs="tile" data-id="${esc(c.id)}"><div class="xtr" role="slider" tabindex="0" aria-label="${esc(nm(c, v))}" aria-valuemin="1" aria-valuemax="100"><i class="xfi"></i><i class="xrail"><i class="xth"></i></i></div></div>` : ''}</div>`;
+      return `<div class="xt${cool ? ' cool' : ''}${dim ? ' dim' : ''}" data-xid="${esc(c.id)}" role="button" tabindex="0" aria-pressed="false"><i class="xig"></i><i class="xico">${ICO[iconFor(c.id, nm(c, v))]}</i><span class="xnm">${esc(nm(c, v))}</span>${dim ? `${ledHtml('xt-led')}<div class="xs xs-t" data-xs="tile" data-id="${esc(c.id)}"><div class="xtr" role="slider" tabindex="0" aria-label="${esc(nm(c, v))}" aria-valuemin="1" aria-valuemax="100"><i class="xfi"></i><i class="xrail"><i class="xth"></i></i></div></div>` : ''}</div>`;
     }).join('')}</div>` : ''}</div></section>`;
   }
   html += '</div>';
@@ -207,22 +202,6 @@ export function paintXmas() {
     pw.setAttribute('aria-pressed', String(on));
   }
   for (const el of host.querySelectorAll('[data-xid]')) {
-    if (X.isProjectorSwitch(el.dataset.xid)) {
-      const show = X.projectorShow(ents);
-      const running = X.projectorShowRunning(show, ents);
-      const when = X.formatLastTriggered(show && ents[show.id] && ents[show.id].attrs && ents[show.id].attrs.last_triggered);
-      el.classList.toggle('on', running);
-      el.classList.toggle('na', !show);
-      el.setAttribute('aria-pressed', String(running));
-      const label = nm({ id: el.dataset.xid }, ents[el.dataset.xid]);
-      el.setAttribute('aria-label', when ? `${label}, ${when}` : label);
-      const whenEl = el.querySelector('.xc-when, .xt-when');
-      if (whenEl) {
-        if (whenEl.textContent !== when) whenEl.textContent = when;
-        whenEl.hidden = !when;
-      }
-      continue;
-    }
     const v = ents[mid(el.dataset.xid, ents)];
     const on = !!v && v.state === 'on';
     el.classList.toggle('on', on);
@@ -684,7 +663,11 @@ export function wireXmas(el) {
     const t = e.target.closest('[data-xid]');
     if (t) {
       if (X.isProjectorSwitch(t.dataset.xid)) {
-        startProjectorShow(ents);
+        const id = mid(t.dataset.xid, ents);
+        const v = ents[id];
+        if (isDead(v)) return;
+        if (v.state === 'on') setOn(id, false);
+        else startProjectorShow(ents);
         paintXmas();
         return;
       }

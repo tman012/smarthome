@@ -40,25 +40,11 @@ export function projectorShowCall(show) {
   return null;
 }
 
-// Last-triggered time for the Holiday Projector chip, in the house timezone, American English. '' if there is none.
-export function formatLastTriggered(iso, now = Date.now()) {
-  if (typeof iso !== 'string' || !iso) return '';
-  const d = new Date(iso);
-  if (!Number.isFinite(d.getTime())) return '';
-  const tz = 'America/New_York';
-  const part = (ms, opts) => {
-    const out = { hour: '', minute: '', dayPeriod: '', month: '', day: '', year: '' };
-    for (const pt of new Intl.DateTimeFormat('en-US', { timeZone: tz, ...opts }).formatToParts(new Date(ms))) {
-      if (pt.type in out) out[pt.type] = pt.value;
-    }
-    return out;
-  };
-  const clock = (ms) => { const p = part(ms, { hour: 'numeric', minute: '2-digit', hour12: true }); return p.hour + ':' + p.minute + ' ' + p.dayPeriod; };
-  const dayKey = (ms) => { const p = part(ms, { year: 'numeric', month: 'numeric', day: 'numeric' }); return p.year + '-' + p.month + '-' + p.day; };
-  const t = clock(d.getTime());
-  if (dayKey(d.getTime()) === dayKey(now)) return t;
-  const p = part(d.getTime(), { month: 'short', day: 'numeric' });
-  return p.month + ' ' + p.day + ', ' + t;
+// Chip tap: start the Christmas Projector show when the plug is off; turn the plug off when it is already on, like the other switch chips.
+export function projectorAction(entities = {}) {
+  const v = entities[PROJECTOR_SWITCH];
+  if (v && v.state === 'on') return { id: PROJECTOR_SWITCH, domain: 'switch', service: 'turn_off', data: {} };
+  return projectorShowCall(projectorShow(entities));
 }
 
 // Outdoor/Indoor master: turning on starts the Christmas Projector show instead of flipping the plug; turning off still

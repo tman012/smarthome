@@ -275,6 +275,13 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.94: master Outdoor/Indoor buttons, full-width sliders, scrolling cards
+
+- The Outdoor and Indoor icon buttons are master switches for every switch enabled in that section in Settings (Outdoor: the Switches row; Indoor: enabled indoor switches and non-controller light tiles). Newly enabled switches are included automatically. A tap turns them all off if any are on, or all on if they are off. The button glows when any of them is on. WLED controllers are never included. The separate per-button assignment lists are gone.
+- Brightness, Speed and Intensity are left-aligned and run the full width of the Outdoor card, matching the Preset pill and the live LED strip.
+- Each card scrolls vertically inside its rounded frame when the content overflows, so Outdoor can reach every Controller at 1280×800. The icon button scrolls with the content.
+- Switch and controller chips are taller (60 px) so two-line names fit without truncation where possible.
+
 ## v2.9.93: D5 dimmer readout and large live LED packages
 
 - Every dimmer and fan paddle uses the D5 readout: a medium blue digit core with a white glowing outline and a tight white halo, drawn directly on the white paddle, with no box. Fan words (LOW / MED / MED HI / HIGH) use the same treatment.

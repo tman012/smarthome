@@ -1,6 +1,7 @@
 // Christmas Lights room (X3): an Outdoor glass panel (the house icon button as the header, a slim Preset bar, the live LED tape,
-// Brightness / Speed / Intensity, then Switches and Controllers) and an Indoor panel (tree icon header, then tiles). The Outdoor
-// and Indoor buttons toggle only the Kasa switches assigned to them in Settings, never controllers. The Preset bar opens
+// Brightness / Speed / Intensity, then Switches and Controllers) and an Indoor panel (tree icon header, then tiles). Each card
+// scrolls inside its frame. The Outdoor and Indoor buttons are master switches for every enabled switch in that section, never
+// controllers. The Preset bar opens
 // a centered popup. State comes from the store's live events; nothing polls. Preset names go to Home Assistant exactly as it spells them.
 import { withOverlays, call, cancelPending } from './store.js';
 import { ledVars } from './paddle.js';
@@ -84,17 +85,11 @@ function sliderHtml(key, label, id = '') {
   return `<div class="xs" data-xs="${key}"${id ? ` data-id="${esc(id)}"` : ''}><div class="xs-top"><span class="xs-lab">${esc(label)}</span>${ledHtml()}</div><div class="xtr" role="slider" tabindex="0" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="100"><i class="xfi"></i><i class="xrail"><i class="xth"></i></i></div></div>`;
 }
 
-// Chip rows share the Outdoor panel's height: the row height shrinks (34 to 46 px) as the Switches and Controllers rows grow.
-function chipRows(nSw, nCh, avail = 214) {
+// Chip rows: a fixed tall chip (60 px) so two-line names fit. The card itself scrolls if the rows overflow.
+function chipRows(nSw, nCh) {
   const colsSw = nSw ? (nSw + 1 <= 4 ? nSw + 1 : 4) : 0;
   const colsCh = nCh ? (nCh <= 9 ? 3 : 4) : 0;
-  const rowsSw = nSw ? Math.ceil((nSw + 1) / colsSw) : 0;
-  const rowsCh = nCh ? Math.ceil(nCh / colsCh) : 0;
-  const labels = (nSw ? 28 : 0) + (nCh ? 28 : 0) + (nSw && nCh ? 14 : 0);
-  const gaps = (rowsSw ? (rowsSw - 1) * 8 : 0) + (rowsCh ? (rowsCh - 1) * 8 : 0);
-  const rows = Math.max(1, rowsSw + rowsCh);
-  const h = Math.max(34, Math.min(46, Math.floor((avail - labels - gaps) / rows)));
-  return { colsSw, colsCh, h };
+  return { colsSw, colsCh, h: 60 };
 }
 
 // The Switches row: the Kasa plugs that power the controllers, as glass toggle chips, with All On first.
@@ -132,30 +127,30 @@ function build(ents) {
     const hasInt = !!ents[X.INTENSITY_ENTITY] && out.some((c) => c.id === X.PRIMARY);
     const hasPre = !!ents[X.PRESET_ENTITY] && out.some((c) => c.id === X.PRIMARY);
     const hasLive = out.some((c) => c.id === X.PRIMARY);
-    const g = chipRows(oSw.length, out.length, 334 - (hasPre ? 58 : 0) - (hasLive ? 56 : 0));
+    const g = chipRows(oSw.length, out.length);
     const chipNames = out.map((c) => nm(c, ents[c.id]));
-    html += `<section class="xp xo" aria-label="Outdoor"><div class="xpw-head"><div class="xpw-col"><button type="button" class="xpw" data-xpw="out" aria-label="Outdoor" aria-pressed="false">${ICO.house}</button><div class="xpw-lab">Outdoor</div></div></div>
-${hasPre ? `<button type="button" class="xpre" data-xpre aria-haspopup="dialog" aria-label="Select Preset"><span class="xpre-n"></span><i class="xpre-chev">${CHEV}</i></button>` : ''}${hasLive ? '<div class="xlv" aria-hidden="true"><canvas></canvas></div>' : ''}<div class="xo-top"><div class="xpw-col" aria-hidden="true"></div>
+    html += `<section class="xp xo" aria-label="Outdoor"><div class="xp-scroll"><div class="xpw-head"><div class="xpw-col"><button type="button" class="xpw" data-xpw="out" aria-label="Outdoor" aria-pressed="false">${ICO.house}</button><div class="xpw-lab">Outdoor</div></div></div>
+${hasPre ? `<button type="button" class="xpre" data-xpre aria-haspopup="dialog" aria-label="Select Preset"><span class="xpre-n"></span><i class="xpre-chev">${CHEV}</i></button>` : ''}${hasLive ? '<div class="xlv" aria-hidden="true"><canvas></canvas></div>' : ''}<div class="xo-top">
 <div class="xsls">${hasBri ? sliderHtml('bri', 'Brightness') : ''}${hasSpd ? sliderHtml('spd', 'Speed') : ''}${hasInt ? sliderHtml('int', 'Intensity') : ''}</div></div>
 ${oSw.length ? `<div class="xsub xsub-p">Switches</div>${switchRow(oSw, 'out', g.colsSw, g.h, ents)}` : ''}
 ${out.length ? `<div class="xsub xsub-p">Controllers</div>
 <div class="xcg" style="--cols:${g.colsCh};--ch:${g.h}">${out.map((c, i) => `<button type="button" class="xc" data-xid="${esc(c.id)}" aria-pressed="false" aria-label="${esc(chipNames[i])}"><i class="xc-led"></i><span class="xc-t"><b>${esc(chipNames[i])}</b><i class="xc-p"></i></span></button>`).join('')}</div>` : ''}
-</section>`;
+</div></section>`;
   }
   if (ind.length || iSw.length) {
     const ic = iSw.length ? (iSw.length + 1 <= 4 ? iSw.length + 1 : 3) : 0;
     const irows = iSw.length ? Math.ceil((iSw.length + 1) / ic) : 0;
-    const ih = irows > 1 ? 40 : 44;
+    const ih = 60;
     const swBlock = iSw.length ? 18 + 8 + irows * ih + (irows - 1) * 8 + 14 : 0;
     const t = tileGrid(Math.max(1, ind.length), 560, 510 - swBlock);
-    html += `<section class="xp xi" aria-label="Indoor"><div class="xpw-head"><div class="xpw-col"><button type="button" class="xpw" data-xpw="in" aria-label="Indoor" aria-pressed="false">${ICO.tree}</button><div class="xpw-lab">Indoor</div></div></div>
+    html += `<section class="xp xi" aria-label="Indoor"><div class="xp-scroll"><div class="xpw-head"><div class="xpw-col"><button type="button" class="xpw" data-xpw="in" aria-label="Indoor" aria-pressed="false">${ICO.tree}</button><div class="xpw-lab">Indoor</div></div></div>
 ${iSw.length ? `<div class="xsub xsub-i">Switches</div>${switchRow(iSw, 'in', ic, ih, ents)}` : ''}
 ${ind.length ? `<div class="xtg" style="--cols:${t.cols};--th:${t.th}">${ind.map((c) => {
       const v = ents[c.id];
       const dim = X.dims(v);
       const cool = c.id.startsWith('light.');
       return `<div class="xt${cool ? ' cool' : ''}${dim ? ' dim' : ''}" data-xid="${esc(c.id)}" role="button" tabindex="0" aria-pressed="false"><i class="xig"></i><i class="xico">${ICO[iconFor(c.id, nm(c, v))]}</i><span class="xnm">${esc(nm(c, v))}</span>${dim ? `${ledHtml('xt-led')}<div class="xs xs-t" data-xs="tile" data-id="${esc(c.id)}"><div class="xtr" role="slider" tabindex="0" aria-label="${esc(nm(c, v))}" aria-valuemin="1" aria-valuemax="100"><i class="xfi"></i><i class="xrail"><i class="xth"></i></i></div></div>` : ''}</div>`;
-    }).join('')}</div>` : ''}</section>`;
+    }).join('')}</div>` : ''}</div></section>`;
   }
   html += '</div>';
   host.innerHTML = html;

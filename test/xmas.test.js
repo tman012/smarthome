@@ -87,8 +87,8 @@ test('levels: 0-255 to percent and back, outdoor brightness follows Garage', () 
 
 test('settings: christmas block defaults, cleans, keeps exact preset strings, and matches the panel cleaner', () => {
   assert.deepEqual(defaults().christmas, { entities: {}, presets: { exclude: [] } });
-  const raw = { entities: { 'light.garage': { on: false, zone: 'indoor', extra: 1 }, 'switch.deck_1': { zone: 'sideways' }, 'camera.x': { on: true }, 'light.ok': { on: true } }, presets: { exclude: ['Ants ', 'Ants ', 'Ravens', '', 'x'.repeat(121), 'bad\nline', 7] } };
-  const want = { entities: { 'light.garage': { on: false, zone: 'indoor' }, 'light.ok': { on: true } }, presets: { exclude: ['Ants ', 'Ravens'] } };
+  const raw = { entities: { 'light.garage': { on: false, zone: 'indoor', extra: 1, button: true }, 'switch.deck_1': { zone: 'sideways', button: 'yes' }, 'camera.x': { on: true }, 'light.ok': { on: true } }, presets: { exclude: ['Ants ', 'Ants ', 'Ravens', '', 'x'.repeat(121), 'bad\nline', 7] } };
+  const want = { entities: { 'light.garage': { on: false, zone: 'indoor', button: true }, 'light.ok': { on: true } }, presets: { exclude: ['Ants ', 'Ravens'] } };
   assert.deepEqual(clean({ christmas: raw }).christmas, want);
   assert.deepEqual(cleanChristmas(raw), want);
   assert.deepEqual(X.cleanChristmas(raw), want);
@@ -189,6 +189,21 @@ test('discovery is dynamic: any WLED controller or Kasa switch is offered, disab
   assert.ok(on.outdoor.some((c) => c.id === 'light.new_strip'));
   assert.ok(on.outSw.some((c) => c.id === 'switch.porch_plug'));
   assert.equal(X.masterOf('light.new_strip', e), 'light.new_strip_main');
+});
+
+test('Outdoor and Indoor buttons only toggle assigned Kasa switches, never controllers; new switches default off', () => {
+  const e = ents();
+  e['switch.deck_lights'] = plug('switch.deck_lights', 'Deck Lights', 'off');
+  e['switch.office_christmas_lights'] = plug('switch.office_christmas_lights', 'Office Windows', 'off');
+  assert.equal(X.choiceFor({ id: 'switch.porch_plug', defOn: false, defZone: 'outdoor' }, {}).button, false);
+  const cfg = { entities: { 'switch.deck_lights': { on: true, zone: 'outdoor', button: true }, 'switch.office_christmas_lights': { on: true, zone: 'outdoor', button: false }, 'switch.family_room_tree': { on: true, zone: 'indoor', button: true }, 'light.garage': { on: true, zone: 'outdoor', button: true } } };
+  assert.deepEqual(X.buttonSwitches(e, cfg, 'outdoor').map((c) => c.id), ['switch.deck_lights']);
+  assert.deepEqual(X.buttonSwitches(e, cfg, 'indoor').map((c) => c.id), ['switch.family_room_tree']);
+  assert.ok(!X.buttonSwitches(e, cfg, 'outdoor').some((c) => c.id === 'light.garage' || c.kind === 'wled'));
+  assert.deepEqual(X.buttonSwitches(e, {}, 'outdoor'), []);
+  const saved = X.cleanChristmas({ entities: { 'switch.deck_lights': { on: true, zone: 'outdoor', button: true } } });
+  assert.equal(saved.entities['switch.deck_lights'].button, true);
+  assert.equal(cleanChristmas({ entities: { 'switch.deck_lights': { on: true, zone: 'outdoor', button: false } } }).entities['switch.deck_lights'].button, false);
 });
 
 test('plug names use the switch\'s own name; outdoor plugs are never Controllers; controller presets read their own select', () => {

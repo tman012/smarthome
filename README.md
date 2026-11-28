@@ -281,6 +281,9 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - The Outdoor live LED tape goes back to large 5050 packages that fill the height of the 44 px bar and run from edge to edge. Trailing unused dark LEDs in the live frame are dropped, then the active length is sampled evenly across those packages so the first and last packages map to the first and last active LEDs. Square housings stay muted gray; only the round lens glows, with a tight halo around the dot.
 - Live lens colors are pushed to full value and (except near-white) full saturation, then drawn with a white-hot core, a larger saturated fill, and a stronger additive colored glow so the preview matches how bright the physical strip looks.
 - Christmas Lights switches use the switch's own name (the Home Assistant friendly name). The leftover hardcoded " Power" suffix is gone, in the room and in Settings.
+- The Outdoor and Indoor text headers are the glowing icon buttons (house + Outdoor, tree + Indoor), centered at the top of each card. The sliders stay where they were; the left-side slot next to them is left open.
+- Those buttons toggle only the Kasa switches assigned to them in Settings (Outdoor button / Indoor button, every discovered switch, default off) — never WLED controllers. The glow follows whether any assigned switch is on.
+- The Outdoor preset pill shows muted “Select Preset” when the Garage preset is empty, unknown or unavailable, or when there is no current preset.
 
 ## v2.9.92: Christmas live LED tape and slim Outdoor Preset bar
 

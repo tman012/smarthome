@@ -1,5 +1,6 @@
-// Christmas Lights room (X3): an Outdoor glass panel (a slim Preset bar under the header, the live LED tape, house power,
-// Brightness / Speed / Intensity, then Switches and Controllers) and an Indoor panel of glowing tiles. The Preset bar opens
+// Christmas Lights room (X3): an Outdoor glass panel (the house icon button as the header, a slim Preset bar, the live LED tape,
+// Brightness / Speed / Intensity, then Switches and Controllers) and an Indoor panel (tree icon header, then tiles). The Outdoor
+// and Indoor buttons toggle only the Kasa switches assigned to them in Settings, never controllers. The Preset bar opens
 // a centered popup. State comes from the store's live events; nothing polls. Preset names go to Home Assistant exactly as it spells them.
 import { withOverlays, call, cancelPending } from './store.js';
 import { ledVars } from './paddle.js';
@@ -131,10 +132,10 @@ function build(ents) {
     const hasInt = !!ents[X.INTENSITY_ENTITY] && out.some((c) => c.id === X.PRIMARY);
     const hasPre = !!ents[X.PRESET_ENTITY] && out.some((c) => c.id === X.PRIMARY);
     const hasLive = out.some((c) => c.id === X.PRIMARY);
-    const g = chipRows(oSw.length, out.length, 406 - (hasPre ? 58 : 0) - (hasLive ? 56 : 0));
+    const g = chipRows(oSw.length, out.length, 334 - (hasPre ? 58 : 0) - (hasLive ? 56 : 0));
     const chipNames = out.map((c) => nm(c, ents[c.id]));
-    html += `<section class="xp xo" aria-label="Outdoor"><div class="xgh"><i class="xdot"></i>Outdoor</div>
-${hasPre ? `<button type="button" class="xpre" data-xpre aria-haspopup="dialog" aria-label="Preset"><span class="xpre-n"></span><i class="xpre-chev">${CHEV}</i></button>` : ''}${hasLive ? '<div class="xlv" aria-hidden="true"><canvas></canvas></div>' : ''}<div class="xo-top"><div class="xpw-col"><button type="button" class="xpw" data-xpw aria-label="Outdoor" aria-pressed="false">${ICO.house}</button><div class="xpw-lab">Outdoor</div></div>
+    html += `<section class="xp xo" aria-label="Outdoor"><div class="xpw-head"><div class="xpw-col"><button type="button" class="xpw" data-xpw="out" aria-label="Outdoor" aria-pressed="false">${ICO.house}</button><div class="xpw-lab">Outdoor</div></div></div>
+${hasPre ? `<button type="button" class="xpre" data-xpre aria-haspopup="dialog" aria-label="Select Preset"><span class="xpre-n"></span><i class="xpre-chev">${CHEV}</i></button>` : ''}${hasLive ? '<div class="xlv" aria-hidden="true"><canvas></canvas></div>' : ''}<div class="xo-top"><div class="xpw-col" aria-hidden="true"></div>
 <div class="xsls">${hasBri ? sliderHtml('bri', 'Brightness') : ''}${hasSpd ? sliderHtml('spd', 'Speed') : ''}${hasInt ? sliderHtml('int', 'Intensity') : ''}</div></div>
 ${oSw.length ? `<div class="xsub xsub-p">Switches</div>${switchRow(oSw, 'out', g.colsSw, g.h, ents)}` : ''}
 ${out.length ? `<div class="xsub xsub-p">Controllers</div>
@@ -146,8 +147,8 @@ ${out.length ? `<div class="xsub xsub-p">Controllers</div>
     const irows = iSw.length ? Math.ceil((iSw.length + 1) / ic) : 0;
     const ih = irows > 1 ? 40 : 44;
     const swBlock = iSw.length ? 18 + 8 + irows * ih + (irows - 1) * 8 + 14 : 0;
-    const t = tileGrid(Math.max(1, ind.length), 560, 582 - swBlock);
-    html += `<section class="xp xi" aria-label="Indoor"><div class="xgh"><i class="xdot"></i>Indoor</div>
+    const t = tileGrid(Math.max(1, ind.length), 560, 510 - swBlock);
+    html += `<section class="xp xi" aria-label="Indoor"><div class="xpw-head"><div class="xpw-col"><button type="button" class="xpw" data-xpw="in" aria-label="Indoor" aria-pressed="false">${ICO.tree}</button><div class="xpw-lab">Indoor</div></div></div>
 ${iSw.length ? `<div class="xsub xsub-i">Switches</div>${switchRow(iSw, 'in', ic, ih, ents)}` : ''}
 ${ind.length ? `<div class="xtg" style="--cols:${t.cols};--th:${t.th}">${ind.map((c) => {
       const v = ents[c.id];
@@ -193,9 +194,10 @@ export function paintXmas() {
     const { pct, on } = sliderValue(key, ents);
     setSlider(s, pct, on);
   }
-  const pw = host.querySelector('[data-xpw]');
-  if (pw) {
-    const on = X.anyOn(outAll(ents), ents);
+  for (const pw of host.querySelectorAll('[data-xpw]')) {
+    const zone = pw.dataset.xpw === 'in' ? 'indoor' : 'outdoor';
+    const ids = X.buttonSwitches(ents, cfgNow, zone).map((c) => mid(c.id, ents));
+    const on = X.anyOn(ids, ents);
     pw.classList.toggle('on', on);
     pw.setAttribute('aria-pressed', String(on));
   }
@@ -225,8 +227,9 @@ export function paintXmas() {
     const v = ents[X.PRESET_ENTITY];
     const act = X.activePreset(v && v.state, v && v.attrs && v.attrs.options, picked);
     const n = pre.querySelector('.xpre-n');
-    const text = act || '\u2014';
+    const text = act || 'Select Preset';
     if (n.textContent !== text) n.textContent = text;
+    pre.setAttribute('aria-label', text);
     pre.classList.toggle('set', !!act);
     for (const [k, val] of Object.entries(ledVars(1, !!act))) n.style.setProperty(k, val);
   }
@@ -608,10 +611,15 @@ export function wireXmas(el) {
       paintXmas();
       return;
     }
-    if (e.target.closest('[data-xpw]')) {
-      const on = X.anyOn(outAll(ents), ents);
-      for (const id of outIds(ents)) setOn(id, !on);
-      paintXmas();
+    const pw = e.target.closest('[data-xpw]');
+    if (pw) {
+      const zone = pw.dataset.xpw === 'in' ? 'indoor' : 'outdoor';
+      const ids = X.buttonSwitches(ents, cfgNow, zone).map((c) => mid(c.id, ents)).filter((id) => !isDead(ents[id]));
+      if (ids.length) {
+        const on = X.anyOn(ids, ents);
+        for (const id of ids) setOn(id, !on);
+        paintXmas();
+      }
       return;
     }
     if (e.target.closest('[data-xpre]')) { openPresets(); return; }

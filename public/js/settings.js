@@ -100,14 +100,22 @@ function renderChristmas() {
   const presets = pre.length
     ? `<section class="card"><div class="row pre-head"><span class="lab">Outdoor Presets<span class="sub">${n} of ${pre.length} included</span></span><button type="button" class="pill" data-xall="1">All</button><button type="button" class="pill" data-xall="0">None</button></div><div class="pre-list">${pre.map((p, i) => `<div class="row"><span class="lab pre-name">${esc(p.option)}</span>${sw(!!p.on, ` data-xpre="${i}" aria-label="${esc(p.option)}"`)}</div>`).join('')}</div></section>`
     : `<section class="card"><p class="empty">No presets</p></section>`;
-  return lights + presets;
+  const isPlug = (e) => !!(e && (e.kind === 'plug' || e.power || String(e.id || '').startsWith('switch.')) && !String(e.id || '').startsWith('light.'));
+  const btnRow = (e, label) => `<div class="row"><span class="lab">${esc(e.name)}</span>${sw(!!e.button, ` data-xbtn="${esc(e.id)}" aria-label="${esc(e.name)} ${label}"`)}</div>`;
+  const btnGroup = (title, list, gap) => (list.length ? `<h2${gap ? ' class="h2-gap"' : ''}>${title}</h2>${list.map((e) => btnRow(e, title)).join('')}` : '');
+  const outBtn = ents.filter((e) => isPlug(e) && e.zone === 'outdoor');
+  const inBtn = ents.filter((e) => isPlug(e) && e.zone === 'indoor');
+  const buttons = (outBtn.length || inBtn.length)
+    ? `<section class="card">${btnGroup('Outdoor button', outBtn, false)}${btnGroup('Indoor button', inBtn, outBtn.length > 0)}</section>`
+    : '';
+  return lights + buttons + presets;
 }
 
 function setXmasEntity(id, patch) {
   const e = ((catalog.christmas && catalog.christmas.entities) || []).find((c) => c.id === id);
   if (!e) return false;
   Object.assign(e, patch);
-  ensureXmas().entities[id] = { on: !!e.on, zone: e.zone === 'outdoor' ? 'outdoor' : 'indoor' };
+  ensureXmas().entities[id] = { on: !!e.on, zone: e.zone === 'outdoor' ? 'outdoor' : 'indoor', button: !!e.button };
   paint();
   return true;
 }
@@ -340,6 +348,7 @@ const roomOf = (key) => (catalog.rooms || []).find((r) => r.key === key);
 function applyDomChange(t) {
   if (!state || !catalog) return false;
   if (t.matches && t.matches('[data-xon]')) return setXmasEntity(t.dataset.xon, { on: !!t.checked });
+  if (t.matches && t.matches('[data-xbtn]')) return setXmasEntity(t.dataset.xbtn, { button: !!t.checked });
   if (t.matches && t.matches('[data-xpre]')) {
     const p = ((catalog.christmas && catalog.christmas.presets) || [])[Number(t.dataset.xpre)];
     if (!p) return false;

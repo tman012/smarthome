@@ -2546,6 +2546,10 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
 .xo { width: calc(600 * var(--u)); display: flex; flex-direction: column; padding: 0 calc(28 * var(--u)) calc(18 * var(--u)); }
 .xi { width: calc(592 * var(--u)); display: flex; flex-direction: column; padding: 0 calc(16 * var(--u)) calc(16 * var(--u)); }
 .xi > .xgh { margin: 0 calc(-16 * var(--u)); }
+.xo > .xpw-head { margin: 0 calc(-28 * var(--u)); }
+.xi > .xpw-head { margin: 0 calc(-16 * var(--u)); }
+.xpw-head { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: calc(10 * var(--u)) 0 calc(12 * var(--u)); }
+.xpw-head::after { content: ''; position: absolute; left: calc(18 * var(--u)); right: calc(18 * var(--u)); bottom: 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent); }
 .xsub-i { margin-top: calc(14 * var(--u)); }
 .xrow.one .xo, .xrow.one .xi { width: calc(760 * var(--u)); }
 .xgh { position: relative; flex: none; height: calc(54 * var(--u)); display: flex; align-items: center; justify-content: center; gap: calc(10 * var(--u)); font-size: calc(24 * var(--u)); font-weight: 700; letter-spacing: -0.3px; color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45); }
@@ -2589,7 +2593,8 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
 .xled .ledp { font-family: 'Amazon Ember', sans-serif; font-weight: 500; letter-spacing: 0.02em; line-height: 1; color: var(--led-core); text-shadow: 0 0 0.4px #fff, 0 0 0.6px var(--led-core), 0 0 var(--core-blur, 1.2px) var(--led-glow), 0 0 var(--halo, 2.8px) var(--led-glow); }
 .xs .xled .ledn { font-size: calc(22 * var(--u)); }
 .xs .xled .ledp { font-size: calc(11 * var(--u)); }
-.xled.ghost .ledn, .xled.ghost .ledp, .xpre:not(.set) .xpre-n { color: #5e656c; text-shadow: none; opacity: 0.26; }
+.xled.ghost .ledn, .xled.ghost .ledp { color: #5e656c; text-shadow: none; opacity: 0.26; }
+.xpre:not(.set) .xpre-n { color: rgba(255, 255, 255, 0.5); text-shadow: none; opacity: 1; font-weight: 500; }
 
 .xcg { flex: none; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: calc(8 * var(--u)); margin-top: calc(10 * var(--u)); }
 .xc, .xpk {

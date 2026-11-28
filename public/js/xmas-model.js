@@ -84,7 +84,15 @@ export function candidatesFrom(entities = {}) {
 // Settings for one entity, with the inventory default filling in what Settings never saved.
 export function choiceFor(cand, cfg) {
   const e = (cfg && cfg.entities && cfg.entities[cand.id]) || {};
-  return { on: typeof e.on === 'boolean' ? e.on : cand.defOn, zone: ZONES.includes(e.zone) ? e.zone : cand.defZone };
+  return { on: typeof e.on === 'boolean' ? e.on : cand.defOn, zone: ZONES.includes(e.zone) ? e.zone : cand.defZone, button: e.button === true };
+}
+
+// Kasa plugs the Outdoor or Indoor icon button may toggle. Only those the user turned on for that button in Settings
+// (newly discovered plugs default off). Never WLED controllers.
+export const isPlug = (c) => !!(c && (c.kind === 'plug' || c.power || String(c.id || '').startsWith('switch.')));
+export function buttonSwitches(entities = {}, cfg = {}, zone = 'outdoor') {
+  const want = zone === 'indoor' ? 'indoor' : 'outdoor';
+  return candidatesFrom(entities).filter((c) => isPlug(c) && !String(c.id).startsWith('light.') && choiceFor(c, cfg).zone === want && choiceFor(c, cfg).button);
 }
 
 // What the room shows, in the inventory order. Kasa plugs that power a WLED controller go to their section's Switches row, and so
@@ -193,6 +201,7 @@ export function cleanChristmas(raw) {
     const o = {};
     if (typeof e.on === 'boolean') o.on = e.on;
     if (ZONES.includes(e.zone)) o.zone = e.zone;
+    if (typeof e.button === 'boolean') o.button = e.button;
     if (Object.keys(o).length) entities[id] = o;
     if (Object.keys(entities).length >= 120) break;
   }

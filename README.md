@@ -275,6 +275,10 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.101: Game Day live scores sit with each team
+
+- On the full-screen live Game Day card, each team's score sits inward beside its logo, with an en dash between them (for example 0 – 7). A football icon marks the team that has the ball and is hidden when possession is unknown. Clock, quarter and network, then down and distance, then the last play, sit under the scores. The down and last-play lines hide when those fields are empty. Logos, background art, records, timeout pips, the win-probability bar, and the LIVE badge stay as they were. After the game, the scores and Final clock remain and the live-only lines go away.
+
 ## v2.9.100: Holiday Projector retriggers a stuck show
 
 - Tapping the Holiday Projector chip (when the plug is off) and turning the Outdoor master on still call `automation.trigger` with `skip_condition: true` on "Christmas Projector - Start Show". If that automation is already running (`mode: single`), Home Assistant drops a new trigger, so SmartHome now turns the automation off and back on to cancel the stuck run, then triggers it. A disabled automation is left disabled.

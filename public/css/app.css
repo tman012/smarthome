@@ -849,29 +849,35 @@ body.game-spot .hc {
 
 .glo { position: fixed; inset: 0; z-index: 32; background: #111318; color: #fff; }
 .glo[hidden] { display: none !important; }
-.glo-panel { position: relative; width: 100%; height: 100%; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: calc(36 * var(--u)) calc(48 * var(--u)) calc(40 * var(--u)); }
+.glo-panel { position: relative; width: 100%; height: 100%; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: calc(108 * var(--u)) calc(48 * var(--u)) calc(40 * var(--u)); }
 .glo .gc-bg { width: 58%; top: -8%; opacity: 0.08; }
-.glo-top { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: calc(18 * var(--u)); margin-bottom: calc(20 * var(--u)); }
+.glo-top { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: calc(22 * var(--u)); margin-bottom: calc(20 * var(--u)); }
+.glo > .glo-panel > .gc-live { position: absolute; left: 50%; top: calc(52 * var(--u)); transform: translateX(-50%); z-index: 2; }
 .glo-clock { font-family: 'Amazon Ember Display', 'Amazon Ember', sans-serif; font-size: calc(44 * var(--u)); font-weight: 300; letter-spacing: 0; font-feature-settings: 'tnum'; color: rgba(255, 255, 255, 0.94); }
 .glo-tv { font-size: calc(36 * var(--u)); font-weight: 500; letter-spacing: 0.1em; color: rgba(255, 255, 255, 0.72); }
-.glo-match { position: relative; z-index: 1; width: 100%; display: grid; grid-template-columns: 1fr auto auto 1fr; align-items: center; gap: calc(24 * var(--u)) calc(28 * var(--u)); }
-.glo-team { display: flex; flex-direction: column; align-items: center; text-align: center; gap: calc(10 * var(--u)); }
-.glo-team.away { grid-column: 1; }
-.glo-team.home { grid-column: 4; }
-.glo-logo { width: calc(200 * var(--u)); height: calc(200 * var(--u)); object-fit: contain; display: block; }
+.glo-match { position: relative; z-index: 1; width: 100%; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; column-gap: calc(20 * var(--u)); }
+.glo-team { display: flex; align-items: center; gap: calc(18 * var(--u)); min-width: 0; }
+.glo-team.away { grid-column: 1; justify-content: flex-end; }
+.glo-team.home { grid-column: 3; justify-content: flex-start; }
+.glo-id { display: flex; flex-direction: column; align-items: center; text-align: center; gap: calc(8 * var(--u)); }
+.glo-logo { width: calc(168 * var(--u)); height: calc(168 * var(--u)); object-fit: contain; display: block; }
 .glo-logo.ph { background: rgba(255, 255, 255, 0.06); border-radius: calc(16 * var(--u)); }
-.glo-name { font-size: calc(44 * var(--u)); font-weight: 500; letter-spacing: calc(-0.4 * var(--u)); line-height: 1.1; }
-.glo-score { font-family: 'Amazon Ember Display', 'Amazon Ember', sans-serif; font-size: calc(152 * var(--u)); font-weight: 300; font-feature-settings: 'tnum'; letter-spacing: 0; line-height: 0.9; font-kerning: normal; }
+.glo-name { font-size: calc(40 * var(--u)); font-weight: 500; letter-spacing: calc(-0.4 * var(--u)); line-height: 1.1; }
+.glo-score-wrap { display: flex; align-items: center; gap: calc(14 * var(--u)); flex: none; }
+.glo-score { font-family: 'Amazon Ember Display', 'Amazon Ember', sans-serif; font-size: calc(148 * var(--u)); font-weight: 300; font-feature-settings: 'tnum'; letter-spacing: 0; line-height: 0.85; font-kerning: normal; }
 .glo-score.lost { opacity: 0.6; }
-.glo-match .glo-score:nth-of-type(1) { grid-column: 2; }
-.glo-match .glo-score:nth-of-type(2) { grid-column: 3; }
-.glo-down { position: relative; z-index: 1; margin-top: calc(22 * var(--u)); font-size: calc(48 * var(--u)); font-weight: 400; color: rgba(255, 255, 255, 0.88); text-align: center; }
-.glo-bar { position: relative; z-index: 1; width: min(760px, 80%); margin-top: calc(28 * var(--u)); }
+.glo-dash { grid-column: 2; font-family: 'Amazon Ember Display', 'Amazon Ember', sans-serif; font-size: calc(100 * var(--u)); font-weight: 300; line-height: 0.85; color: rgba(255, 255, 255, 0.88); padding: 0 calc(8 * var(--u)); }
+.glo-ball { width: calc(56 * var(--u)); height: calc(35 * var(--u)); flex: none; display: block; }
+.glo-ball svg { width: 100%; height: 100%; display: block; }
+.glo-info { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: calc(12 * var(--u)); margin-top: calc(24 * var(--u)); width: 100%; }
+.glo-clock-row { display: flex; align-items: center; justify-content: center; gap: calc(22 * var(--u)); }
+.glo-down { position: relative; z-index: 1; margin-top: 0; font-size: calc(48 * var(--u)); font-weight: 400; color: rgba(255, 255, 255, 0.88); text-align: center; }
+.glo-bar { position: relative; z-index: 1; width: min(760px, 80%); margin-top: calc(24 * var(--u)); }
 .glo-bar-lab { text-align: center; font-size: calc(26 * var(--u)); font-weight: 400; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(255, 255, 255, 0.58); margin-bottom: calc(8 * var(--u)); }
 .glo-bar-row { display: flex; align-items: center; gap: calc(12 * var(--u)); font-size: calc(36 * var(--u)); font-weight: 400; font-feature-settings: 'tnum'; color: rgba(255, 255, 255, 0.86); }
 .glo-bar-track { flex: 1; height: calc(18 * var(--u)); display: flex; border-radius: 99px; overflow: hidden; }
 .glo-bar-track i { display: block; height: 100%; transition: width 0.6s ease; }
-.glo-play { position: relative; z-index: 1; width: min(960px, 88%); margin-top: calc(28 * var(--u)); font-size: calc(44 * var(--u)); font-weight: 400; color: rgba(255, 255, 255, 0.86); text-align: center; }
+.glo-play { position: relative; z-index: 1; width: min(960px, 88%); margin-top: 0; font-size: calc(36 * var(--u)); font-weight: 400; color: rgba(255, 255, 255, 0.86); text-align: center; }
 .glo-play p { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-wrap: balance; }
 .glo-swap { position: absolute; right: calc(28 * var(--u)); bottom: calc(28 * var(--u) + var(--safe-b)); z-index: 2; width: calc(72 * var(--u)); height: calc(72 * var(--u)); padding: calc(8 * var(--u)); border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.1); cursor: pointer; }
 .glo-swap img { width: 100%; height: 100%; object-fit: contain; }

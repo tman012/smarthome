@@ -1,6 +1,6 @@
 'use strict';
 // Caches the app shell only. API, SSE, camera and media responses are never touched.
-const VERSION = 'smarthome-shell-v134';
+const VERSION = 'smarthome-shell-v135';
 const SHELL = [
   '/', '/index.html', '/manifest.webmanifest', '/css/app.css',
   '/js/app.js', '/js/idle.js', '/js/store.js', '/js/actions.js', '/js/layout.js', '/js/wx.js', '/js/forecast.js', '/js/avail.js', '/js/games.js', '/js/header.js', '/js/cameras.js', '/js/camstream.js', '/js/sidebar.js', '/js/sheet.js', '/js/sheets.js', '/js/nest.js', '/js/dial.js', '/js/controls.js', '/js/levels.js', '/js/rooms.js', '/js/roomstyle.js', '/js/home.js', '/js/paddle.js', '/js/mode.js', '/js/summary.js', '/js/lists.js', '/js/security.js', '/js/audio.js', '/js/art.js', '/js/playing.js', '/js/nowplaying.js', '/js/moviepl.js', '/js/nowkit.js', '/js/aumenu.js', '/js/library.js', '/js/playto.js', '/js/volstep.js', '/js/aicons.js', '/js/livetv.js', '/js/vendor/hls.min.js', '/js/media.js', '/js/video.js', '/js/camstill.js', '/js/sports.js',

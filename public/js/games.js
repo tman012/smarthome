@@ -273,13 +273,29 @@ function lastPlayHtml(g) {
   return `<div class="glo-play" style="--play-speed:${speed}s"><p>${esc(g.lastPlay)}</p></div>`;
 }
 
+
+function teamHasBall(t, g) {
+  return !!(g && g.state === 'in' && g.possession && t && String(g.possession) === String(t.id));
+}
+
+function ballHtml() {
+  return `<span class="glo-ball" aria-hidden="true"><svg viewBox="0 0 64 40"><ellipse cx="32" cy="20" rx="29" ry="17.2" fill="#f4efe4"/><path d="M11.2 12.6c-2.4 2.2-3.7 4.7-3.7 7.4s1.3 5.2 3.7 7.4" fill="none" stroke="#1c1a17" stroke-width="1.5" stroke-linecap="round"/><path d="M52.8 12.6c2.4 2.2 3.7 4.7 3.7 7.4s-1.3 5.2-3.7 7.4" fill="none" stroke="#1c1a17" stroke-width="1.5" stroke-linecap="round"/><path d="M20 20h24" fill="none" stroke="#1c1a17" stroke-width="1.7" stroke-linecap="round"/><path d="M26.2 15.4v9.2M32 15.1v9.8M37.8 15.4v9.2" fill="none" stroke="#1c1a17" stroke-width="1.55" stroke-linecap="round"/></svg></span>`;
+}
+
 function overlayTeam(t, side, g) {
   const logo = logoImg('glo-logo', t, g);
   const color = t.color ? ` style="--gc:${esc(t.color)}"` : '';
-  const lost = g.state === 'post' && t.winner === false ? ' lost' : '';
   const rank = t.rank ? `<span class="gc-rank">${esc(String(t.rank))}</span> ` : '';
-  const hasBall = g.state === 'in' && g.possession && String(g.possession) === String(t.id);
-  return `<div class="glo-team ${side}"${color}>${logo}<i class="gc-acc"></i><b class="glo-name">${rank}${esc(t.name || '')}</b>${recs(t)}${timeouts(t, g.state)}${hasBall ? `<i class="gc-poss" aria-hidden="true">•</i>` : ''}</div>`;
+  return `<div class="glo-id"${color}>${logo}<i class="gc-acc"></i><b class="glo-name">${rank}${esc(t.name || '')}</b>${recs(t)}${timeouts(t, g.state)}</div>`;
+}
+
+function overlayScore(t, g, lost, inwardBall) {
+  const show = g.state === 'in' || g.state === 'post';
+  if (!show) return '';
+  const score = `<b class="glo-score${lost}">${esc(t.score || '0')}</b>`;
+  const ball = teamHasBall(t, g) ? ballHtml() : '';
+  const inner = inwardBall === 'after' ? `${score}${ball}` : `${ball}${score}`;
+  return `<div class="glo-score-wrap">${inner}</div>`;
 }
 
 function overlayHtml(g, other) {
@@ -293,17 +309,20 @@ function overlayHtml(g, other) {
   const swap = other && other.us
     ? `<button type="button" class="glo-swap" data-slot="${esc(other.slot)}" aria-label="${esc(other.us.name || 'Other game')}">${(other.us.logo || logoFallbackSrc(other.us, other)) ? logoImg('', other.us, other) : esc(other.us.name || '')}</button>`
     : '';
+  const showScores = g.state === 'in' || g.state === 'post';
+  const dash = showScores ? `<span class="glo-dash" aria-hidden="true">–</span>` : '';
+  const clockRow = (clock || tv) ? `<div class="glo-clock-row">${clock}${tv}</div>` : '';
+  const play = g.state === 'in' ? lastPlayHtml(g) : '';
+  const info = (clockRow || down || play) ? `<div class="glo-info">${clockRow}${down}${play}</div>` : '';
   return `${watermark(s.left, s.leftSide, g)}${watermark(s.right, s.rightSide, g)}
-    <div class="glo-top">${live}${clock}${tv}</div>
+    ${live}
     <div class="glo-match">
-      ${overlayTeam(s.left, s.leftSide, g)}
-      <b class="glo-score${lostLeft}">${esc(s.left.score || '0')}</b>
-      <b class="glo-score${lostRight}">${esc(s.right.score || '0')}</b>
-      ${overlayTeam(s.right, s.rightSide, g)}
+      <div class="glo-team ${s.leftSide}">${overlayTeam(s.left, s.leftSide, g)}${overlayScore(s.left, g, lostLeft, 'after')}</div>
+      ${dash}
+      <div class="glo-team ${s.rightSide}">${overlayScore(s.right, g, lostRight, 'before')}${overlayTeam(s.right, s.rightSide, g)}</div>
     </div>
-    ${down}
+    ${info}
     ${g.state === 'in' ? barHtml(g) : ''}
-    ${g.state === 'in' ? lastPlayHtml(g) : ''}
     ${swap}`;
 }
 

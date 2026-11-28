@@ -1,6 +1,6 @@
-// Christmas Lights room (X3): an Outdoor glass panel (house power, Brightness / Speed / Intensity, controller chips, a Preset
-// button that opens a centered popup) and an Indoor panel of glowing tiles. State comes from the store's live events; nothing
-// polls. Preset names go to Home Assistant exactly as it spells them.
+// Christmas Lights room (X3): an Outdoor glass panel (a slim Preset bar under the header, the live LED tape, house power,
+// Brightness / Speed / Intensity, then Switches and Controllers) and an Indoor panel of glowing tiles. The Preset bar opens
+// a centered popup. State comes from the store's live events; nothing polls. Preset names go to Home Assistant exactly as it spells them.
 import { withOverlays, call, cancelPending } from './store.js';
 import { ledVars } from './paddle.js';
 import { esc } from './util.js';
@@ -131,16 +131,14 @@ function build(ents) {
     const hasInt = !!ents[X.INTENSITY_ENTITY] && out.some((c) => c.id === X.PRIMARY);
     const hasPre = !!ents[X.PRESET_ENTITY] && out.some((c) => c.id === X.PRIMARY);
     const hasLive = out.some((c) => c.id === X.PRIMARY);
-    const g = chipRows(oSw.length, out.length, hasLive ? 230 : 286);
+    const g = chipRows(oSw.length, out.length, 406 - (hasPre ? 58 : 0) - (hasLive ? 56 : 0));
     const chipNames = out.map((c) => nm(c, ents[c.id]));
-    const lead = (cls) => (cls ? 'xsub xsub-c' : 'xsub xsub-p');
     html += `<section class="xp xo" aria-label="Outdoor"><div class="xgh"><i class="xdot"></i>Outdoor</div>
-${hasLive ? '<div class="xlv" aria-hidden="true"><canvas></canvas></div>' : ''}<div class="xo-top"><div class="xpw-col"><button type="button" class="xpw" data-xpw aria-label="Outdoor" aria-pressed="false">${ICO.house}</button><div class="xpw-lab">Outdoor</div></div>
+${hasPre ? `<button type="button" class="xpre" data-xpre aria-haspopup="dialog" aria-label="Preset"><span class="xpre-n"></span><i class="xpre-chev">${CHEV}</i></button>` : ''}${hasLive ? '<div class="xlv" aria-hidden="true"><canvas></canvas></div>' : ''}<div class="xo-top"><div class="xpw-col"><button type="button" class="xpw" data-xpw aria-label="Outdoor" aria-pressed="false">${ICO.house}</button><div class="xpw-lab">Outdoor</div></div>
 <div class="xsls">${hasBri ? sliderHtml('bri', 'Brightness') : ''}${hasSpd ? sliderHtml('spd', 'Speed') : ''}${hasInt ? sliderHtml('int', 'Intensity') : ''}</div></div>
-${oSw.length ? `<div class="${lead(true)}">Switches</div>${switchRow(oSw, 'out', g.colsSw, g.h, ents)}` : ''}
-${out.length ? `<div class="${lead(!oSw.length)}">Controllers</div>
+${oSw.length ? `<div class="xsub xsub-p">Switches</div>${switchRow(oSw, 'out', g.colsSw, g.h, ents)}` : ''}
+${out.length ? `<div class="xsub xsub-p">Controllers</div>
 <div class="xcg" style="--cols:${g.colsCh};--ch:${g.h}">${out.map((c, i) => `<button type="button" class="xc" data-xid="${esc(c.id)}" aria-pressed="false" aria-label="${esc(chipNames[i])}"><i class="xc-led"></i><span class="xc-t"><b>${esc(chipNames[i])}</b><i class="xc-p"></i></span></button>`).join('')}</div>` : ''}
-${hasPre ? `<div class="xsub ${oSw.length || out.length ? 'xsub-p' : 'xsub-c'}">Preset</div><button type="button" class="xpre" data-xpre aria-haspopup="dialog" aria-label="Preset"><span class="xpre-n"></span><i class="xpre-chev">${CHEV}</i></button>` : ''}
 </section>`;
   }
   if (ind.length || iSw.length) {

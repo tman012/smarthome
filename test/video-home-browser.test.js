@@ -195,6 +195,33 @@ test('the menu is Home, Music, Video and Rooms; Video Home has tiles, genre pill
     assert.equal(await page.$eval('.sheet.hub.homehub .hub-back span', (e) => e.textContent), 'Home');
     assert.equal(await page.$eval('.sheet.hub.homehub .hub-back', (e) => getComputedStyle(e).fontStyle), 'normal');
     assert.deepEqual(await page.$$eval('.sheet.hub.homehub [data-hub]', (b) => b.map((x) => [x.dataset.hub, x.querySelector('b').textContent])), [['climate', 'Climate'], ['cameras', 'Cameras']]);
+    assert.equal(await page.$eval('.sheet.hub.homehub .hub-tile b', (e) => getComputedStyle(e).fontStyle), 'normal');
+    assert.equal(await page.$eval('.sheet.hub.homehub .hub-tile-cameras b', (e) => getComputedStyle(e).fontStyle), 'normal');
+    const glance = await page.$$eval('.sheet.hub.homehub [data-climate-glance] .hub-glance-item', (els) => els.map((el) => [el.querySelector('em').textContent, el.querySelector('small').textContent]));
+    assert.deepEqual(glance, [['74°', 'Main Floor'], ['72°', 'Second Floor']]);
+    assert.equal(await page.$eval('.sheet.hub.homehub [data-hub="climate"]', (e) => e.dataset.mode), 'heat');
+    assert.ok(await page.$('.sheet.hub.homehub [data-hub="cameras"] .hub-tile-photo'));
+    const layout = await page.evaluate(() => {
+      const sheet = document.querySelector('.sheet.hub.homehub');
+      const back = sheet.querySelector('.hub-back');
+      const tiles = [...sheet.querySelectorAll('.hub-tile')];
+      const sr = sheet.getBoundingClientRect();
+      const headerBottom = back.getBoundingClientRect().bottom;
+      const box = tiles.reduce((a, el) => {
+        const r = el.getBoundingClientRect();
+        return { top: Math.min(a.top, r.top), bottom: Math.max(a.bottom, r.bottom), left: Math.min(a.left, r.left), right: Math.max(a.right, r.right) };
+      }, { top: Infinity, bottom: -Infinity, left: Infinity, right: -Infinity });
+      return {
+        above: box.top - headerBottom,
+        below: sr.bottom - box.bottom,
+        left: box.left - sr.left,
+        right: sr.right - box.right,
+        fontStyle: [...sheet.querySelectorAll('.hub-tile b')].map((b) => getComputedStyle(b).fontStyle),
+      };
+    });
+    assert.deepEqual(layout.fontStyle, ['normal', 'normal']);
+    assert.ok(Math.abs(layout.above - layout.below) <= 2, `vertical centering ${layout.above} vs ${layout.below}`);
+    assert.ok(Math.abs(layout.left - layout.right) <= 2, `horizontal centering ${layout.left} vs ${layout.right}`);
     await page.waitForSelector('.scrim.in .sheet.hub.homehub');
     await new Promise((r) => setTimeout(r, 250));
     await shot(page, 'home-hub.png');

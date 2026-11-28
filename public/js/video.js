@@ -2,12 +2,14 @@
 // backdrop at movie-card resolution, a clearLogo (no year), four professional tiles, and a fixed set of genre pills
 // from the Plex movie library. The last good backdrop, logo and genres are cached so a slow or down Luma still paints.
 // The Home hub groups Climate and Cameras. Back on either hub returns one level, to the Home screen.
-import { esc } from './util.js';
+import { esc, ms } from './util.js';
 import { openSheet, svg, backRow, bindBack } from './sheet.js';
 import { load } from './lazy.js';
 import { openCameras } from './cameras.js';
 import { panelStates } from './sidebar.js';
-import { store, withOverlays } from './store.js';
+import { store, withOverlays, subscribe } from './store.js';
+import { climateGlance } from './summary.js';
+import { homeCameras } from './layout.js';
 
 const LS_HOME = 'sh.media.home';
 const LS_VIDEO = 'sh.video.home';
@@ -138,6 +140,36 @@ function markSvg(text, cls) {
 
 function tileHtml(t) {
   return `<button type="button" class="hub-tile" data-hub="${t.key}"><span class="hub-ic ${t.cls}">${markSvg(t.mark, t.cls)}</span><b>${esc(t.name)}</b></button>`;
+}
+
+function homeTileHtml(t) {
+  const icon = t.key === 'climate' ? ms('thermostat', 36) : ms('videocam', 36);
+  const photo = t.key === 'cameras' ? '<img class="hub-tile-photo" alt="" decoding="async" hidden>' : '';
+  const glance = t.key === 'climate' ? '<span class="hub-glance" data-climate-glance></span>' : '';
+  return `<button type="button" class="hub-tile hub-tile-${t.key}" data-hub="${t.key}"><span class="hub-ic ${t.cls}">${photo}<span class="hub-tile-wash" aria-hidden="true"></span><span class="hub-tile-body"><span class="hub-tile-ic" aria-hidden="true">${icon}</span>${glance}</span></span><b>${esc(t.name)}</b></button>`;
+}
+
+function paintClimateTile(root, entities) {
+  const tile = root.querySelector('[data-hub="climate"]');
+  const glance = root.querySelector('[data-climate-glance]');
+  if (!tile || !glance) return;
+  const g = climateGlance(entities);
+  if (g.mode) tile.dataset.mode = g.mode;
+  else delete tile.dataset.mode;
+  glance.innerHTML = g.items.map((it) => `<span class="hub-glance-item"><em>${esc(it.temp)}</em><small>${esc(it.name)}</small></span>`).join('');
+}
+
+function setCameraPhoto(root, entities, settings) {
+  const img = root.querySelector('.hub-tile-photo');
+  if (!img) return;
+  const id = homeCameras(entities, settings)[0];
+  if (!id) return;
+  const tile = img.closest('.hub-tile');
+  const okLoad = () => { if (img.naturalWidth) { img.hidden = false; img.classList.add('in'); if (tile) tile.classList.add('has-photo'); } };
+  img.addEventListener('load', okLoad);
+  img.addEventListener('error', () => { img.removeAttribute('src'); if (tile) tile.classList.remove('has-photo'); });
+  img.src = `/api/camera/${encodeURIComponent(id)}`;
+  if (img.complete) okLoad();
 }
 
 function pillsHtml(list, lib) {
@@ -319,18 +351,25 @@ export function openVideoHome() {
 }
 
 export function openHomeHub() {
-  const st = panelStates(withOverlays(), store.lights);
+  const ents = withOverlays();
+  const st = panelStates(ents, store.lights);
   const tiles = HOME_TILES.filter((t) => st[t.key] && !st[t.key].hidden);
   const html = `
     <div class="hub-bg hub-bg-home" data-hub-bg><img src="/img/wallpaper-blur.jpg" alt="" decoding="async"></div>
     <i class="hub-scr" aria-hidden="true"></i>
     <i class="hub-scr-side" aria-hidden="true"></i>
     ${backRow('Home')}
-    <div class="hub-tiles">${tiles.map(tileHtml).join('')}</div>`;
+    <div class="hub-tiles">${tiles.map(homeTileHtml).join('')}</div>`;
   const sheet = openSheet({ cls: 'hub homehub', label: 'Home', html, page: true });
   bindBack(sheet);
   const img = sheet.el.querySelector('[data-hub-bg] img');
   if (img) showImg(img);
+  paintClimateTile(sheet.el, ents);
+  setCameraPhoto(sheet.el, ents, store.settings);
+  const off = subscribe((type) => {
+    if (!sheet.el.isConnected) { off(); return; }
+    if (type === 'snapshot' || type === 'entity' || type === 'settings') paintClimateTile(sheet.el, withOverlays());
+  });
   sheet.el.addEventListener('click', (e) => {
     const t = e.target.closest('[data-hub]');
     if (!t) return;

@@ -310,3 +310,25 @@ test('Spotify counts as a player only when no listed device already shows its tr
   e['media_player.family_room_echo'] = { ...e['media_player.family_room_echo'], state: 'idle' };
   assert.equal(S.pillStates(e, []).audio.value, 'Idle');
 });
+
+test('the Home hub Climate glance lists each floor temperature and a mode from the live action or HVAC mode', () => {
+  const g = S.climateGlance(live());
+  assert.deepEqual(g.items.map((it) => [it.name, it.temp]), [['Main Floor', '74°'], ['Second Floor', '72°']]);
+  assert.equal(g.mode, 'heat');
+
+  const cooling = live();
+  cooling['climate.main_floor'].attrs.hvac_action = 'cooling';
+  cooling['climate.main_floor'].state = 'cool';
+  assert.equal(S.climateGlance(cooling).mode, 'cool');
+
+  const auto = live();
+  auto['climate.main_floor'].state = 'heat_cool';
+  auto['climate.upstairs'].state = 'heat_cool';
+  auto['climate.main_floor'].attrs.hvac_action = 'idle';
+  auto['climate.upstairs'].attrs.hvac_action = 'idle';
+  assert.equal(S.climateGlance(auto).mode, 'auto');
+
+  const empty = S.climateGlance({});
+  assert.deepEqual(empty.items, []);
+  assert.equal(empty.mode, '');
+});

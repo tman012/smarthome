@@ -275,6 +275,12 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.84: Home hub Climate and Cameras tiles
+
+The Home hub's two tiles use the same glass language as Video Home (hairline, sheen, upright Ember label),
+filled with a mode gradient and the current floor temperatures for Climate, and a still from the first
+camera (or a navy fallback) for Cameras. The pair is centered in the area under the header.
+
 ## v2.9.83: rooms, Whole Room, cameras and thermostats from Home Assistant, arranged in Settings
 
 Rooms are Home Assistant areas; Settings only arranges them. See `HA_HARDCODE_AUDIT.md` for the full list of what was hardcoded.

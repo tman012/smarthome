@@ -1954,7 +1954,6 @@ html[data-mode="night"] .md-lay .tv-card { background: rgb(36, 29, 22); }
   transform: translateX(-50%);
   display: flex; align-items: flex-start; justify-content: center; gap: calc(24 * var(--u));
 }
-.sheet.hub.homehub .hub-tiles { top: calc(400 * var(--u)); transform: translateX(-50%); }
 .hub-tile {
   width: calc(200 * var(--u)); padding: 0; border: 0; background: none; text-align: left;
   -webkit-tap-highlight-color: transparent; transition: transform 0.12s ease;
@@ -2030,6 +2029,120 @@ html[data-mode="night"] .md-lay .tv-card { background: rgb(36, 29, 22); }
   left: 0; right: 0; top: 0;
   height: calc(120 * var(--u));
   margin: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: calc(32 * var(--u));
+  font-style: normal;
+  letter-spacing: 0.02em;
+  text-align: center;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
+}
+
+/* Home hub tiles: the Video Home glass language, filled with a mode gradient or a camera still,
+   vertically and horizontally centered in the area under the header. Labels stay upright. */
+.sheet.hub.homehub .hub-tiles {
+  left: 0; right: 0;
+  top: calc(48 * var(--u) + var(--safe-t) + 44 * var(--u));
+  bottom: 0;
+  transform: none;
+  display: flex; align-items: center; justify-content: center;
+  gap: calc(28 * var(--u));
+}
+.sheet.hub.homehub .hub-tile {
+  position: relative;
+  width: calc(440 * var(--u));
+}
+.sheet.hub.homehub .hub-tile .hub-ic,
+.sheet.hub.homehub .hub-ic-climate,
+.sheet.hub.homehub .hub-ic-cameras {
+  position: relative;
+  width: 100%;
+  height: calc(248 * var(--u));
+  border-radius: calc(12 * var(--u));
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  overflow: hidden;
+  color: #fff;
+}
+.sheet.hub.homehub .hub-ic-climate {
+  background:
+    radial-gradient(80% 70% at 80% 0%, rgba(255, 200, 120, 0.35), transparent 55%),
+    linear-gradient(165deg, #C9843A 0%, #8A4A16 48%, #3A1C0C 100%);
+}
+.sheet.hub.homehub .hub-tile[data-mode="cool"] .hub-ic-climate {
+  background:
+    radial-gradient(80% 70% at 80% 0%, rgba(160, 220, 255, 0.28), transparent 55%),
+    linear-gradient(165deg, #3A8EC8 0%, #1A4E86 48%, #0B1C36 100%);
+}
+.sheet.hub.homehub .hub-tile[data-mode="auto"] .hub-ic-climate {
+  background:
+    radial-gradient(70% 80% at 0% 100%, rgba(201, 132, 58, 0.4), transparent 55%),
+    radial-gradient(70% 80% at 100% 0%, rgba(58, 142, 200, 0.4), transparent 55%),
+    linear-gradient(165deg, #3A5A72 0%, #1C2834 100%);
+}
+.sheet.hub.homehub .hub-tile[data-mode="off"] .hub-ic-climate,
+.sheet.hub.homehub .hub-tile[data-mode="fan"] .hub-ic-climate,
+.sheet.hub.homehub .hub-tile[data-mode="dry"] .hub-ic-climate {
+  background:
+    radial-gradient(80% 70% at 50% 0%, rgba(200, 210, 220, 0.16), transparent 55%),
+    linear-gradient(165deg, #4A4E56 0%, #1C1E24 100%);
+}
+.sheet.hub.homehub .hub-ic-cameras {
+  background:
+    radial-gradient(80% 70% at 20% 0%, rgba(120, 160, 255, 0.28), transparent 55%),
+    linear-gradient(165deg, #3D5DB4 0%, #1A2A66 48%, #0B1228 100%);
+}
+.sheet.hub.homehub .hub-tile-photo {
+  position: absolute; inset: 0; z-index: 0;
+  width: 100%; height: 100%; object-fit: cover;
+  opacity: 0; transition: opacity 0.35s ease;
+}
+.sheet.hub.homehub .hub-tile-photo.in { opacity: 1; }
+.sheet.hub.homehub .hub-tile-wash {
+  position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.04) 28%, rgba(0, 0, 0, 0) 48%, rgba(8, 10, 14, 0.58) 100%);
+}
+.sheet.hub.homehub .hub-tile-body {
+  position: absolute; left: 0; right: 0; top: 0;
+  bottom: calc(72 * var(--u));
+  z-index: 2; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: calc(14 * var(--u));
+}
+.sheet.hub.homehub .hub-tile-ic {
+  color: #fff;
+  filter: drop-shadow(0 1px 8px rgba(0, 0, 0, 0.45));
+  line-height: 1;
+}
+.sheet.hub.homehub .hub-tile-ic .ms { font-size: calc(36 * var(--u)) !important; }
+.sheet.hub.homehub .hub-tile-cameras .hub-tile-ic .ms { font-size: calc(56 * var(--u)) !important; opacity: 0.92; }
+.sheet.hub.homehub .hub-tile-cameras.has-photo .hub-tile-ic { display: none; }
+.sheet.hub.homehub .hub-glance {
+  display: flex; align-items: flex-end; justify-content: center;
+  gap: calc(48 * var(--u));
+}
+.sheet.hub.homehub .hub-glance-item {
+  display: flex; flex-direction: column; align-items: center; gap: calc(4 * var(--u));
+  min-width: calc(120 * var(--u));
+}
+.sheet.hub.homehub .hub-glance-item em {
+  font-family: 'Amazon Ember Display', 'Amazon Ember', sans-serif;
+  font-size: calc(64 * var(--u)); font-weight: 300; font-style: normal;
+  letter-spacing: 0; line-height: 1; font-feature-settings: 'tnum';
+  color: #fff;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.45);
+}
+.sheet.hub.homehub .hub-glance-item small {
+  font-family: 'Amazon Ember', sans-serif;
+  font-size: calc(16 * var(--u)); font-weight: 500; font-style: normal;
+  letter-spacing: 0.04em; line-height: 1.15;
+  color: rgba(255, 255, 255, 0.82);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
+}
+.sheet.hub.homehub .hub-tile b {
+  position: absolute;
+  left: 0; right: 0; bottom: 0; z-index: 3;
+  height: calc(72 * var(--u)); margin: 0;
   display: flex; align-items: center; justify-content: center;
   font-size: calc(32 * var(--u));
   font-style: normal;

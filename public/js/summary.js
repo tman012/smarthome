@@ -31,6 +31,36 @@ export function climateName(v) {
   return trimmed || raw;
 }
 
+// The Home hub Climate tile: each visible thermostat's current temperature and the tile's mode
+// (from an active heating or cooling action, else a shared HVAC mode). No network of its own.
+export function climateGlance(entities) {
+  const taken = [];
+  const items = [];
+  for (const cfg of CLIMATE_PILLS) {
+    const id = findClimate(entities || {}, cfg, taken);
+    if (!id) continue;
+    taken.push(id);
+    const v = entities[id];
+    const temp = climateText(v);
+    if (!temp) continue;
+    items.push({ id, name: cfg.name || climateName(v), temp, state: v.state, action: (v.attrs && v.attrs.hvac_action) || '' });
+  }
+  const actions = items.map((it) => it.action);
+  let mode = 'off';
+  if (actions.includes('cooling')) mode = 'cool';
+  else if (actions.includes('heating')) mode = 'heat';
+  else {
+    const states = items.map((it) => it.state);
+    if (states.includes('cool')) mode = 'cool';
+    else if (states.includes('heat')) mode = 'heat';
+    else if (states.some((s) => s === 'heat_cool' || s === 'auto')) mode = 'auto';
+    else if (states.includes('fan_only')) mode = 'fan';
+    else if (states.includes('dry')) mode = 'dry';
+    else if (states[0]) mode = states[0];
+  }
+  return { items, mode: items.length ? mode : '' };
+}
+
 const ofDomain = (entities, domain) => Object.values(entities).filter((v) => v.domain === domain && !isGroup(v));
 
 // Lights or fans: the ones that are on, leaving out groups that duplicate their members and anything unavailable.

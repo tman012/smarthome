@@ -87,7 +87,7 @@ function sliderHtml(key, label, id = '') {
 
 // Chip rows: a fixed tall chip (60 px) so two-line names fit. The card itself scrolls if the rows overflow.
 function chipRows(nSw, nCh) {
-  const colsSw = nSw ? (nSw + 1 <= 4 ? nSw + 1 : 4) : 0;
+  const colsSw = nSw ? (nSw + 1 <= 3 ? nSw + 1 : 3) : 0;
   const colsCh = nCh ? (nCh <= 9 ? 3 : 4) : 0;
   return { colsSw, colsCh, h: 60 };
 }

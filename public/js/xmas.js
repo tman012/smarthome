@@ -43,7 +43,7 @@ export function iconFor(id, name) {
 // The synthetic room for the Rooms list, or null when Settings turned every Christmas entity off.
 export function xmasRoom(entities = {}, settings = {}) {
   const lay = X.roomLayout(entities, (settings && settings.christmas) || {});
-  const ids = [...lay.outdoor, ...lay.indoor].map((c) => c.id);
+  const ids = [...lay.outdoor, ...lay.indoor, ...lay.outSw, ...lay.inSw].map((c) => c.id);
   if (!ids.length) return null;
   return { key: X.XMAS_KEY, name: X.XMAS_NAME, switches: ids.map((entity) => ({ entity })), scene: null, whole: null, xmas: true };
 }
@@ -51,7 +51,7 @@ export function xmasRoom(entities = {}, settings = {}) {
 let host = null;
 let sig = '';
 let picked = '';
-let lay = { outdoor: [], indoor: [] };
+let lay = { outdoor: [], indoor: [], outSw: [], inSw: [] };
 let watch = new Set();
 let drag = null;
 let sheet = null;
@@ -59,9 +59,13 @@ let cfgNow = {};
 const sliderOf = new Map();
 
 const isDead = (v) => !v || v.state === 'unavailable';
-const nm = (c, v) => String((v && (v.full || v.fname || v.name)) || c.name || c.id).trim();
-const outLights = (ents) => lay.outdoor.filter((c) => X.dims(ents[c.id]) && !isDead(ents[c.id])).map((c) => c.id);
-const outIds = (ents) => lay.outdoor.filter((c) => !isDead(ents[c.id])).map((c) => c.id);
+// The entity that says on or off for a configured light: its Main light when it has one (see xmas-model masterOf).
+const mid = (id, ents) => X.masterOf(id, ents);
+const nm = (c, v) => String(c.label || (v && (v.full || v.fname || v.name)) || c.name || c.id).trim();
+const outLights = (ents) => lay.outdoor.map((c) => mid(c.id, ents)).filter((id) => X.dims(ents[id]) && !isDead(ents[id]));
+const outIds = (ents) => [...lay.outdoor, ...lay.outSw].map((c) => mid(c.id, ents)).filter((id) => !isDead(ents[id]));
+const swIds = (key) => (key === 'in' ? lay.inSw : lay.outSw).map((c) => c.id);
+const outAll = (ents) => [...lay.outdoor, ...lay.outSw].map((c) => mid(c.id, ents));
 
 function ledHtml(cls = '') {
   return `<span class="xled ledrow ${cls}"><span class="ledn"></span><span class="ledp">%</span></span>`;
@@ -79,11 +83,25 @@ function sliderHtml(key, label, id = '') {
   return `<div class="xs" data-xs="${key}"${id ? ` data-id="${esc(id)}"` : ''}><div class="xs-top"><span class="xs-lab">${esc(label)}</span>${ledHtml()}</div><div class="xtr" role="slider" tabindex="0" aria-label="${esc(label)}" aria-valuemin="0" aria-valuemax="100"><i class="xfi"></i><i class="xrail"><i class="xth"></i></i></div></div>`;
 }
 
-function chipGrid(n) {
-  const cols = n <= 9 ? 3 : 4;
-  const rows = Math.max(1, Math.ceil(n / cols));
-  const h = Math.max(30, Math.min(46, Math.floor((154 - (rows - 1) * 8) / rows)));
-  return { cols, h };
+// Chip rows share the Outdoor panel's height: the row height shrinks (34 to 46 px) as the Switches and Controllers rows grow.
+function chipRows(nSw, nCh, avail = 214) {
+  const colsSw = nSw ? (nSw + 1 <= 4 ? nSw + 1 : 4) : 0;
+  const colsCh = nCh ? (nCh <= 9 ? 3 : 4) : 0;
+  const rowsSw = nSw ? Math.ceil((nSw + 1) / colsSw) : 0;
+  const rowsCh = nCh ? Math.ceil(nCh / colsCh) : 0;
+  const labels = (nSw ? 28 : 0) + (nCh ? 28 : 0) + (nSw && nCh ? 14 : 0);
+  const gaps = (rowsSw ? (rowsSw - 1) * 8 : 0) + (rowsCh ? (rowsCh - 1) * 8 : 0);
+  const rows = Math.max(1, rowsSw + rowsCh);
+  const h = Math.max(34, Math.min(46, Math.floor((avail - labels - gaps) / rows)));
+  return { colsSw, colsCh, h };
+}
+
+// The Switches row: the Kasa plugs that power the controllers, as glass toggle chips, with All On first.
+function switchRow(list, key, cols, h, ents) {
+  if (!list.length) return '';
+  const names = list.map((c) => nm(c, ents[c.id]));
+  const chips = list.map((c, i) => `<button type="button" class="xc xsw" data-xid="${esc(c.id)}" aria-pressed="false" aria-label="${esc(names[i])}"><i class="xc-led"></i><span>${esc(names[i])}</span></button>`).join('');
+  return `<div class="xcg xswg" style="--cols:${cols};--ch:${h}"><button type="button" class="xc xsw xall" data-xall="${key}" aria-pressed="false"><i class="xc-led"></i><span>All On</span></button>${chips}</div>`;
 }
 
 // Indoor tiles fill the panel: the column count that gives the largest tiles, scrolling only past four short rows.
@@ -92,7 +110,7 @@ export function tileGrid(n, w = 560, h = 526, gap = 10) {
   for (let cols = 2; cols <= 5; cols++) {
     const rows = Math.max(1, Math.ceil(n / cols));
     const tw = (w - gap * (cols - 1)) / cols;
-    const th = Math.min(172, (h - gap * (rows - 1)) / rows);
+    const th = Math.min(196, (h - gap * (rows - 1)) / rows);
     const score = Math.min(tw * 0.95, th);
     if (score > best.score) best = { cols, tw, th, score };
   }
@@ -101,35 +119,44 @@ export function tileGrid(n, w = 560, h = 526, gap = 10) {
 }
 
 function build(ents) {
-  const out = lay.outdoor; const ind = lay.indoor;
+  const out = lay.outdoor; const ind = lay.indoor; const oSw = lay.outSw; const iSw = lay.inSw;
   sliderOf.clear();
   let html = '<div class="xbk" aria-hidden="true"><i style="--x:180;--y:120;--s:90;--c:rgba(255,70,70,.16)"></i><i style="--x:1100;--y:160;--s:110;--c:rgba(255,200,80,.14)"></i><i style="--x:640;--y:720;--s:140;--c:rgba(80,160,90,.12)"></i><i style="--x:980;--y:640;--s:80;--c:rgba(255,80,80,.12)"></i><i style="--x:240;--y:680;--s:100;--c:rgba(255,210,120,.13)"></i><i style="--x:820;--y:90;--s:70;--c:rgba(255,255,255,.08)"></i></div>';
   const dots = Array.from({ length: 11 }, (_, i) => `<circle cx="${10 + i * 26}" cy="${(4 + Math.sin(i * 0.7) * 3).toFixed(2)}" r="2.1" fill="${['#e8a0a0', '#f0d090', '#b8d8b0', '#f0d090', '#e8a0a0'][i % 5]}" opacity=".7"/>`).join('');
   html += `<svg class="xgar" viewBox="0 0 280 14" aria-hidden="true"><path d="M4 8 Q70 2 140 8 Q210 14 276 8" fill="none" stroke="rgba(255,220,160,.28)" stroke-width="1.1"/>${dots}</svg>`;
-  html += `<div class="xrow${out.length && ind.length ? '' : ' one'}">`;
-  if (out.length) {
+  html += `<div class="xrow${(out.length || oSw.length) && (ind.length || iSw.length) ? '' : ' one'}">`;
+  if (out.length || oSw.length) {
     const hasBri = out.some((c) => X.dims(ents[c.id]));
     const hasSpd = !!ents[X.SPEED_ENTITY] && out.some((c) => c.id === X.PRIMARY);
     const hasInt = !!ents[X.INTENSITY_ENTITY] && out.some((c) => c.id === X.PRIMARY);
     const hasPre = !!ents[X.PRESET_ENTITY] && out.some((c) => c.id === X.PRIMARY);
-    const g = chipGrid(out.length);
+    const hasLive = out.some((c) => c.id === X.PRIMARY);
+    const g = chipRows(oSw.length, out.length, hasLive ? 242 : 286);
     const chipNames = out.map((c) => nm(c, ents[c.id]));
+    const lead = (cls) => (cls ? 'xsub xsub-c' : 'xsub xsub-p');
     html += `<section class="xp xo" aria-label="Outdoor"><div class="xgh"><i class="xdot"></i>Outdoor</div>
-<div class="xo-top"><div class="xpw-col"><button type="button" class="xpw" data-xpw aria-label="Outdoor" aria-pressed="false">${ICO.house}</button><div class="xpw-lab">Outdoor</div></div>
+${hasLive ? '<div class="xlv" aria-hidden="true"><canvas></canvas></div>' : ''}<div class="xo-top"><div class="xpw-col"><button type="button" class="xpw" data-xpw aria-label="Outdoor" aria-pressed="false">${ICO.house}</button><div class="xpw-lab">Outdoor</div></div>
 <div class="xsls">${hasBri ? sliderHtml('bri', 'Brightness') : ''}${hasSpd ? sliderHtml('spd', 'Speed') : ''}${hasInt ? sliderHtml('int', 'Intensity') : ''}</div></div>
-<div class="xsub xsub-c">Controllers</div>
-<div class="xcg" style="--cols:${g.cols};--ch:${g.h}">${out.map((c, i) => `<button type="button" class="xc" data-xid="${esc(c.id)}" aria-pressed="false" aria-label="${esc(chipNames[i])}"><i class="xc-led"></i><span>${esc(X.chipLabel(chipNames[i], chipNames))}</span></button>`).join('')}</div>
-${hasPre ? `<div class="xsub xsub-p">Preset</div><button type="button" class="xpre" data-xpre aria-haspopup="dialog" aria-label="Preset"><span class="xpre-n"></span><i class="xpre-chev">${CHEV}</i></button>` : ''}
+${oSw.length ? `<div class="${lead(true)}">Switches</div>${switchRow(oSw, 'out', g.colsSw, g.h, ents)}` : ''}
+${out.length ? `<div class="${lead(!oSw.length)}">Controllers</div>
+<div class="xcg" style="--cols:${g.colsCh};--ch:${g.h}">${out.map((c, i) => `<button type="button" class="xc" data-xid="${esc(c.id)}" aria-pressed="false" aria-label="${esc(chipNames[i])}"><i class="xc-led"></i><span class="xc-t"><b>${esc(chipNames[i])}</b><i class="xc-p"></i></span></button>`).join('')}</div>` : ''}
+${hasPre ? `<div class="xsub ${oSw.length || out.length ? 'xsub-p' : 'xsub-c'}">Preset</div><button type="button" class="xpre" data-xpre aria-haspopup="dialog" aria-label="Preset"><span class="xpre-n"></span><i class="xpre-chev">${CHEV}</i></button>` : ''}
 </section>`;
   }
-  if (ind.length) {
-    const t = tileGrid(ind.length);
-    html += `<section class="xp xi" aria-label="Indoor"><div class="xgh"><i class="xdot"></i>Indoor</div><div class="xtg" style="--cols:${t.cols};--th:${t.th}">${ind.map((c) => {
+  if (ind.length || iSw.length) {
+    const ic = iSw.length ? (iSw.length + 1 <= 4 ? iSw.length + 1 : 3) : 0;
+    const irows = iSw.length ? Math.ceil((iSw.length + 1) / ic) : 0;
+    const ih = irows > 1 ? 40 : 44;
+    const swBlock = iSw.length ? 18 + 8 + irows * ih + (irows - 1) * 8 + 14 : 0;
+    const t = tileGrid(Math.max(1, ind.length), 560, 582 - swBlock);
+    html += `<section class="xp xi" aria-label="Indoor"><div class="xgh"><i class="xdot"></i>Indoor</div>
+${iSw.length ? `<div class="xsub xsub-i">Switches</div>${switchRow(iSw, 'in', ic, ih, ents)}` : ''}
+${ind.length ? `<div class="xtg" style="--cols:${t.cols};--th:${t.th}">${ind.map((c) => {
       const v = ents[c.id];
       const dim = X.dims(v);
       const cool = c.id.startsWith('light.');
       return `<div class="xt${cool ? ' cool' : ''}${dim ? ' dim' : ''}" data-xid="${esc(c.id)}" role="button" tabindex="0" aria-pressed="false"><i class="xig"></i><i class="xico">${ICO[iconFor(c.id, nm(c, v))]}</i><span class="xnm">${esc(nm(c, v))}</span>${dim ? `${ledHtml('xt-led')}<div class="xs xs-t" data-xs="tile" data-id="${esc(c.id)}"><div class="xtr" role="slider" tabindex="0" aria-label="${esc(nm(c, v))}" aria-valuemin="1" aria-valuemax="100"><i class="xfi"></i><i class="xrail"><i class="xth"></i></i></div></div>` : ''}</div>`;
-    }).join('')}</div></section>`;
+    }).join('')}</div>` : ''}</section>`;
   }
   html += '</div>';
   host.innerHTML = html;
@@ -150,13 +177,13 @@ function setSlider(s, pct, on) {
 
 function sliderValue(key, ents) {
   if (drag && drag.key === key) return { pct: drag.pct, on: true };
-  if (key === 'bri') { const ids = lay.outdoor.map((c) => c.id); const p = X.outdoorBrightness(ids, ents); return { pct: p, on: p > 0 }; }
+  if (key === 'bri') { const ids = lay.outdoor.map((c) => mid(c.id, ents)); const p = X.outdoorBrightness(ids, ents, mid(X.PRIMARY, ents)); return { pct: p, on: p > 0 }; }
   if (key === 'spd' || key === 'int') {
     const v = ents[key === 'spd' ? X.SPEED_ENTITY : X.INTENSITY_ENTITY];
     const n = v ? Number(v.state) : NaN;
     return { pct: Number.isFinite(n) ? X.pctOf255(n) : 0, on: Number.isFinite(n) };
   }
-  const id = key.slice(5); const v = ents[id];
+  const id = mid(key.slice(5), ents); const v = ents[id];
   const p = X.briPct(v);
   return { pct: p || 0, on: p > 0 };
 }
@@ -170,15 +197,29 @@ export function paintXmas() {
   }
   const pw = host.querySelector('[data-xpw]');
   if (pw) {
-    const on = X.anyOn(lay.outdoor.map((c) => c.id), ents);
+    const on = X.anyOn(outAll(ents), ents);
     pw.classList.toggle('on', on);
     pw.setAttribute('aria-pressed', String(on));
   }
   for (const el of host.querySelectorAll('[data-xid]')) {
-    const v = ents[el.dataset.xid];
+    const v = ents[mid(el.dataset.xid, ents)];
     const on = !!v && v.state === 'on';
     el.classList.toggle('on', on);
     el.classList.toggle('na', isDead(v));
+    el.setAttribute('aria-pressed', String(on));
+    const pl = el.querySelector('.xc-p');
+    if (pl) {
+      const txt = X.presetOf(el.dataset.xid, ents);
+      if (pl.textContent !== txt) pl.textContent = txt;
+      pl.hidden = !txt;
+      if (txt) for (const [k, val] of Object.entries(ledVars(1, true))) pl.style.setProperty(k, val);
+    }
+  }
+  for (const el of host.querySelectorAll('[data-xall]')) {
+    const ids = swIds(el.dataset.xall);
+    const on = X.allOn(ids, ents);
+    el.classList.toggle('on', on);
+    el.classList.toggle('na', !X.reachable(ids, ents).length);
     el.setAttribute('aria-pressed', String(on));
   }
   const pre = host.querySelector('[data-xpre]');
@@ -192,15 +233,17 @@ export function paintXmas() {
     for (const [k, val] of Object.entries(ledVars(1, !!act))) n.style.setProperty(k, val);
   }
   if (sheet && sheet.el.isConnected) paintSheet(ents);
+  syncLive();
 }
 
 export function renderXmas(el, entities, settings) {
   host = el;
   cfgNow = (settings && settings.christmas) || {};
   lay = X.roomLayout(entities, cfgNow);
-  const ids = [...lay.outdoor, ...lay.indoor].map((c) => c.id);
-  watch = new Set([...ids, X.PRESET_ENTITY, X.SPEED_ENTITY, X.INTENSITY_ENTITY]);
-  const next = [...lay.outdoor.map((c) => `o:${c.id}:${nm(c, entities[c.id])}:${X.dims(entities[c.id]) ? 1 : 0}`), ...lay.indoor.map((c) => `i:${c.id}:${nm(c, entities[c.id])}:${X.dims(entities[c.id]) ? 1 : 0}`),
+  const ids = [...lay.outdoor, ...lay.indoor, ...lay.outSw, ...lay.inSw].map((c) => c.id);
+  watch = new Set([...ids, ...ids.map((id) => X.masterOf(id, entities)), ...ids.map((id) => (entities[id] && entities[id].preset) || ''), X.PRESET_ENTITY, X.SPEED_ENTITY, X.INTENSITY_ENTITY]);
+  const sigOf = (tag, list) => list.map((c) => `${tag}:${c.id}:${nm(c, entities[c.id])}:${X.dims(entities[c.id]) ? 1 : 0}`);
+  const next = [...sigOf('o', lay.outdoor), ...sigOf('i', lay.indoor), ...sigOf('os', lay.outSw), ...sigOf('is', lay.inSw),
     `${!!entities[X.PRESET_ENTITY]}${!!entities[X.SPEED_ENTITY]}${!!entities[X.INTENSITY_ENTITY]}`].join('|');
   if (next !== sig || !host.firstChild) { if (!drag) { sig = next; build(entities); } }
   paintXmas();
@@ -211,6 +254,70 @@ export const xmasBusy = () => !!drag;
 export function leaveXmas() {
   if (sheet) { try { sheet.close(true); } catch { /* gone */ } sheet = null; }
   drag = null;
+  stopLive();
+}
+
+// --- live LED peek (Garage): a read-only stream from the server's shared WLED websocket; connected only while this room is open,
+// the page is visible and the Garage is on. Dark dots when it is off or the stream is down. No polling. ---
+let liveEs = null; let liveFrame = null; let liveRaf = 0; let liveAt = 0;
+const LIVE_GAP = 60;
+function liveWanted() {
+  const cv = host && host.isConnected ? host.querySelector('.xlv canvas') : null;
+  if (!cv || document.hidden) return false;
+  const ents = withOverlays();
+  const v = ents[mid(X.PRIMARY, ents)];
+  return !!v && v.state === 'on';
+}
+function stopLive() {
+  if (liveEs) { try { liveEs.close(); } catch { /* gone */ } liveEs = null; }
+  liveFrame = null;
+  if (liveRaf) { cancelAnimationFrame(liveRaf); liveRaf = 0; }
+  drawLive();
+}
+function syncLive() {
+  const want = liveWanted();
+  if (want && !liveEs && typeof EventSource === 'function') {
+    liveEs = new EventSource('/api/wled-live');
+    liveEs.addEventListener('led', (e) => {
+      try { const s = atob(e.data); const f = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) f[i] = s.charCodeAt(i); liveFrame = f; } catch { return; }
+      if (!liveRaf) liveRaf = requestAnimationFrame(() => { liveRaf = 0; const n = performance.now(); if (n - liveAt >= LIVE_GAP) { liveAt = n; drawLive(); } else liveRaf = requestAnimationFrame(() => { liveRaf = 0; liveAt = performance.now(); drawLive(); }); });
+    });
+    liveEs.addEventListener('down', () => { liveFrame = null; drawLive(); });
+  } else if (!want && liveEs) stopLive();
+  else if (!want) drawLive();
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopLive(); else syncLive(); });
+
+// A thin glowing strip: a dim socket per dot, the live color over it, and a soft light band behind from the same colors.
+function drawLive() {
+  const cv = host && host.isConnected ? host.querySelector('.xlv canvas') : null;
+  if (!cv) return;
+  const box = cv.parentNode.getBoundingClientRect();
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = Math.max(1, Math.round(box.width * dpr)); const h = Math.max(1, Math.round(box.height * dpr));
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const ctx = cv.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+  const f = liveFrame; const on = !!f && liveEs;
+  const n = on ? f.length / 3 : Math.max(60, Math.min(160, Math.floor(box.width / 4)));
+  const step = w / n; const cy = h / 2; const r = Math.max(1, Math.min(step * 0.36, h * 0.26));
+  if (on) {
+    const tiny = document.createElement('canvas'); tiny.width = n; tiny.height = 1;
+    const tc = tiny.getContext('2d'); const img = tc.createImageData(n, 1);
+    for (let i = 0; i < n; i++) { img.data[i * 4] = f[i * 3]; img.data[i * 4 + 1] = f[i * 3 + 1]; img.data[i * 4 + 2] = f[i * 3 + 2]; img.data[i * 4 + 3] = 255; }
+    tc.putImageData(img, 0, 0);
+    ctx.save(); ctx.globalAlpha = 0.34; ctx.imageSmoothingEnabled = true; ctx.drawImage(tiny, 0, 0, n, 1, 0, cy - h * 0.34, w, h * 0.68); ctx.restore();
+  }
+  for (let i = 0; i < n; i++) {
+    const x = (i + 0.5) * step;
+    ctx.beginPath(); ctx.arc(x, cy, r, 0, Math.PI * 2);
+    if (on) {
+      const R = f[i * 3]; const G = f[i * 3 + 1]; const B = f[i * 3 + 2];
+      const lit = R + G + B > 24;
+      ctx.fillStyle = lit ? `rgb(${R},${G},${B})` : 'rgba(255,255,255,0.07)';
+    } else ctx.fillStyle = 'rgba(255,255,255,0.07)';
+    ctx.fill();
+  }
 }
 
 // --- actions (each one a single allowlisted service call; optimistic state through the store overlay) ---
@@ -233,7 +340,7 @@ function sendSlider(key, pct, final) {
     call(id, 'number', 'set_value', { value }, { state: String(value) }, { mode: 'throttle', delay: final ? 0 : SEND_MS });
     return;
   }
-  const id = key.slice(5);
+  const id = mid(key.slice(5), ents);
   const p = Math.max(1, Math.round(pct));
   call(id, 'light', 'turn_on', { brightness_pct: p }, { state: 'on', attrs: { brightness: Math.round(p * 2.55) } }, { mode: 'throttle', delay: final ? 0 : SEND_MS });
 }
@@ -312,8 +419,16 @@ export function wireXmas(el) {
   el.addEventListener('click', (e) => {
     if (e.target.closest && e.target.closest('.xs')) return;
     const ents = withOverlays();
+    const all = e.target.closest('[data-xall]');
+    if (all) {
+      const ids = X.reachable(swIds(all.dataset.xall), ents);
+      const turnOff = X.allOn(ids, ents);
+      for (const id of ids) setOn(id, !turnOff);
+      paintXmas();
+      return;
+    }
     if (e.target.closest('[data-xpw]')) {
-      const on = X.anyOn(lay.outdoor.map((c) => c.id), ents);
+      const on = X.anyOn(outAll(ents), ents);
       for (const id of outIds(ents)) setOn(id, !on);
       paintXmas();
       return;
@@ -321,9 +436,10 @@ export function wireXmas(el) {
     if (e.target.closest('[data-xpre]')) { openPresets(); return; }
     const t = e.target.closest('[data-xid]');
     if (t) {
-      const v = ents[t.dataset.xid];
+      const id = mid(t.dataset.xid, ents);
+      const v = ents[id];
       if (isDead(v)) return;
-      setOn(t.dataset.xid, v.state !== 'on');
+      setOn(id, v.state !== 'on');
       paintXmas();
     }
   });

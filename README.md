@@ -275,6 +275,37 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.90: Kasa switch rows, All On, true on/off dots, controller presets, dynamic discovery
+
+Each section of the Christmas Lights room has a Switches row above its controllers: the Kasa plugs
+that power a WLED controller (and any other plug set to Outdoor), as glass toggle chips, with an All On
+chip first. All On lights only when every reachable switch is on; a tap turns them all on, or all off
+when they already are. Controllers holds only WLED controllers. A plug that powers a controller is named
+for it ("Office Power", "Deck Power", "Deck 1", "Deck 2"); an Indoor plug stays a tile. A plug is never both.
+Chips have a green dot when on, red when off, gray when unavailable.
+A WLED controller with a Main light (the master for all its segments) is on or off by that light, and
+brightness and the chip use it. The Main and the controller's Preset select come from the entity registry by
+device (`view.main`, `view.preset` in lib/model.js), never by entity id. A controller whose Main is gone or
+unavailable uses its own light. Each controller chip shows the preset it is on from its own Preset select, as a small LED line under its
+name; unknown, unavailable or empty shows nothing.
+Discovery is dynamic: every WLED device (its own light, `view.plat = 'wled'`) and every Kasa (tplink) switch is offered in
+Settings > Christmas Lights, grouped Outdoor and Indoor with exactly the names the room shows, each with an
+on/off switch and an Indoor/Outdoor choice. Items not in the built-in inventory start disabled and stay out of the room until enabled;
+saved choices are keyed by entity id and never rewritten. The model rebuilds on Home Assistant's registry events, no polling.
+
+Also in v2.9.90:
+- Live LED peek: a thin glowing strip right under the Outdoor header shows what the Garage WLED is doing. The server (`lib/wled-live.js`,
+  `GET /api/wled-live`) holds ONE read-only websocket to the controller's `/ws` (address from the device registry's configuration URL,
+  private LAN addresses only), sends `{"lv":true}`, downsamples the binary frames to at most 160 dots and relays them as SSE. It opens when the
+  first viewer connects and closes when the last leaves; the room connects only while it is open, the page is visible and the Garage is on
+  (dark dots otherwise). No polling, no service calls, no device state change.
+- The corner clock and outdoor temperature show on the Home screen only: no room, page (Rooms, Climate, Cameras, Video, Music), or player shows them. Room
+  titles sit at the top and a room's plate is as large as the screen allows (`fitPlate` in home.js); the Christmas Lights panels are taller. Pages hide the Home
+  screen's temperature and date instead of letting them show through.
+- Rooms list: the room names are about 27% smaller (38 to 28 px; 28 to 20 px with four rows); card and icon sizes are unchanged.
+- Climate: each thermostat's name shows again above its dial. Cause: v2.9.83 turned the Climate popup into a page and `.sheet.page .sh-head { display: none }`
+  hid every page header, including the per-thermostat `.sh-head` names inside `.nz`; the Home screen's temperature and "Main Floor" then showed through the translucent page.
+
 ## v2.9.89: full indoor tile names and shorter Deck chips
 
 Indoor tile names always have room for two centered lines, including tiles that also have a

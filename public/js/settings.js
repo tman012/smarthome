@@ -79,17 +79,21 @@ function ensureXmas() {
 
 function xmasRow(e) {
   const zone = (z, label) => `<button type="button" class="seg-b${e.zone === z ? ' on' : ''}" data-xzone="${z}" data-id="${esc(e.id)}" aria-pressed="${e.zone === z}">${label}</button>`;
-  const sub = [e.id, e.available ? '' : 'Unavailable'].filter(Boolean).join(' · ');
+  const sub = [e.id, e.powers ? `Powers ${e.powers}` : '', e.main ? `Main ${e.main}` : '', e.available ? '' : 'Unavailable'].filter(Boolean).join(' · ');
   return `<div class="row${e.on ? '' : ' is-off'}"><span class="lab">${esc(e.name)}<span class="sub">${esc(sub)}</span></span><span class="seg" role="group" aria-label="${esc(e.name)} location">${zone('indoor', 'Indoor')}${zone('outdoor', 'Outdoor')}</span>${sw(!!e.on, ` data-xon="${esc(e.id)}" aria-label="${esc(e.name)}"`)}</div>`;
 }
 
 function renderChristmas() {
   const x = catalog.christmas || { entities: [], presets: [] };
   const ents = x.entities || [];
-  const wled = ents.filter((e) => e.id.startsWith('light.'));
-  const plugs = ents.filter((e) => !e.id.startsWith('light.'));
+  // Exactly what the room can show, grouped by where it shows: controllers first, then switches (Kasa plugs), then other plugs.
+  const rank = (e) => (e.kind === 'wled' || (e.id.startsWith('light.') && !e.power) ? 0 : e.power ? 1 : 2);
+  const zoneList = (z) => ents.filter((e) => e.zone === z).sort((a, b) => rank(a) - rank(b));
+  const group = (title, list, gap) => (list.length ? `<h2${gap ? ' class="h2-gap"' : ''}>${title}</h2>${list.map(xmasRow).join('')}` : '');
+  const outd = zoneList('outdoor');
+  const ind = zoneList('indoor');
   const lights = ents.length
-    ? `<section class="card"><h2>WLED Controllers</h2>${wled.map(xmasRow).join('')}${plugs.length ? `<h2 class="h2-gap">Switches</h2>${plugs.map(xmasRow).join('')}` : ''}</section>`
+    ? `<section class="card">${group('Outdoor', outd, false)}${group('Indoor', ind, outd.length > 0)}</section>`
     : `<section class="card"><p class="empty">No Christmas lights</p></section>`;
   const pre = x.presets || [];
   const n = pre.filter((p) => p.on).length;

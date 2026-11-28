@@ -169,3 +169,22 @@ test('a playing media player carries when its position was last written (epoch m
   assert.equal(b.age, undefined);
   assert.equal(b.rp, undefined);
 });
+
+test('WLED registry siblings: a controller light carries its Main light and Preset select by device, not by id; Kasa switches are tagged', () => {
+  const st = (id, state, attributes = {}) => ({ entity_id: id, state, attributes, last_changed: '2026-11-28T00:00:00Z', last_updated: '2026-11-28T00:00:00Z', context: {} });
+  const reg = (entity_id, platform, original_name, device_id) => ({ entity_id, platform, original_name, device_id, area_id: null, disabled_by: null, hidden_by: null, entity_category: null, name: null });
+  const m = buildModel({
+    states: [st('light.office', 'on'), st('light.office_main', 'off'), st('light.office_segment_1', 'on'), st('select.office_preset', 'Snow'), st('light.office_4', 'on'), st('light.office_office_main', 'on'), st('switch.plug', 'off')],
+    areas: [], devices: [],
+    entities: [reg('light.office', 'wled', null, 'd1'), reg('light.office_main', 'wled', 'Main', 'd1'), reg('light.office_segment_1', 'wled', 'Segment 1', 'd1'), reg('select.office_preset', 'wled', 'Preset', 'd1'),
+      reg('light.office_4', 'wled', null, 'd2'), reg('light.office_office_main', 'wled', 'Main', 'd2'), reg('switch.plug', 'tplink', null, 'd3')],
+  });
+  const e = m.entities;
+  assert.equal(e['light.office'].main, 'light.office_main');
+  assert.equal(e['light.office'].preset, 'select.office_preset');
+  assert.equal(e['light.office'].plat, 'wled');
+  assert.equal(e['light.office_4'].main, 'light.office_office_main', 'by device: the id does not say');
+  assert.equal(e['light.office_main'].plat, undefined);
+  assert.equal(e['light.office_segment_1'].plat, undefined);
+  assert.equal(e['switch.plug'].plat, 'tplink');
+});

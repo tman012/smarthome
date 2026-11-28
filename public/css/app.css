@@ -869,6 +869,8 @@ body.game-spot .hc {
 @media (prefers-reduced-motion: reduce) {
 }
 body[data-view="room"] .dte { display: none; }
+/* The corner clock and outdoor temperature belong to the Home screen only: no room, page (Rooms, Climate, Cameras, Video, Music, hubs) or full-screen player shows them. */
+body[data-view="room"] .clk, html:has(.scrim.page) .clk, html:has(#npo:not([hidden])) .clk, html:has(#mpo:not([hidden])) .clk, html:has(#glo:not([hidden])) .clk { display: none; }
 .hb {
   position: fixed; z-index: 25; top: calc(28 * var(--u) + var(--safe-t)); left: calc(112 * var(--u) + var(--safe-l));
   height: calc(60 * var(--u)); padding: 0 calc(24 * var(--u)) 0 calc(16 * var(--u)); border: 0; border-radius: calc(30 * var(--u));
@@ -879,7 +881,7 @@ body[data-view="room"] .dte { display: none; }
 .hb:active, .hb[data-pr] { transform: scale(0.95); }
 .hb:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.85); outline-offset: 2px; }
 
-.rn { position: absolute; left: 0; right: 0; top: calc(104 * var(--u)); text-align: center; font-size: calc(32 * var(--u)); font-weight: 600; letter-spacing: calc(-0.6 * var(--u)); line-height: calc(40 * var(--u)); color: rgba(255, 255, 255, 0.9); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.25); pointer-events: none; }
+.rn { position: absolute; left: 0; right: 0; top: calc(26 * var(--u) + var(--safe-t)); text-align: center; font-size: calc(32 * var(--u)); font-weight: 600; letter-spacing: calc(-0.6 * var(--u)); line-height: calc(40 * var(--u)); color: rgba(255, 255, 255, 0.9); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.25); pointer-events: none; }
 
 .plate {
   --s: 1.35; --us: calc(var(--u) * var(--s)); --tab: calc(21 * var(--us));
@@ -1024,8 +1026,8 @@ body[data-view="room"] .dte { display: none; }
 html[data-mode="night"] .scrim.page:has(> .sheet.rooms) {
   background: rgba(8, 6, 5, 0.22);
 }
-html:has(.sheet.rooms) .hv,
-html:has(.sheet.rooms) .dte {
+html:has(.scrim.page) .hv,
+html:has(.scrim.page) .dte {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -1124,7 +1126,7 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
   z-index: 1;
   width: 100%;
   max-width: 100%;
-  font-size: calc(38 * var(--u));
+  font-size: calc(28 * var(--u));
   font-weight: 700;
   font-style: normal;
   letter-spacing: -0.4px;
@@ -1178,7 +1180,7 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
     rgba(22, 24, 28, 0.82);
 }
 .sheet.rooms .rm:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.85); outline-offset: 2px; }
-.sheet.rooms .rms[data-rows="4"] .rm-name { font-size: calc(28 * var(--u)); }
+.sheet.rooms .rms[data-rows="4"] .rm-name { font-size: calc(20 * var(--u)); }
 .sheet.rooms .rms[data-rows="4"] .rm-wrap { width: calc(64 * var(--u)); height: calc(64 * var(--u)); }
 .sheet.rooms .rms[data-rows="4"] .rm-wrap svg { width: calc(40 * var(--u)); height: calc(40 * var(--u)); }
 .sheet.rooms .rms[data-rows="4"] { gap: calc(20 * var(--u)); padding: calc(4 * var(--u)) calc(36 * var(--u)) calc(24 * var(--u)); }
@@ -2428,6 +2430,10 @@ html[data-mode="night"] .md-lay .tv-card { background: rgb(36, 29, 22); }
 .sheet.media.md-open { /* keep detail full-bleed */ }
 .md-libh .md-libback { display: none; }
 .sheet.page .sh-head { display: none; }
+/* Climate: each thermostat's name (its label from CLIMATE_PILLS, or the name set in Settings) is the .sh-head inside its own .nz.
+   The page rule above hid every .sh-head in a page, which took these names with it; they show again, centered above their dial. */
+.sheet.page.climate .nz > .sh-head { display: block; padding: 0 0 calc(10 * var(--n)); text-align: center; }
+.sheet.page.climate .nz > .sh-head b { display: block; font-size: calc(30 * var(--n)); font-weight: 600; line-height: 1.15; letter-spacing: 0.01em; color: rgba(255, 255, 255, 0.92); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet.audio .au-bar .au-rb[data-close] { display: none; }
 .sheet.media.md-open > .hub-back,
 .sheet.livetv:has([data-detail]:not([hidden])) > .hub-back,
@@ -2457,11 +2463,11 @@ html[data-mode="night"] .scrim.page .sheet.audio .au-main {
   padding-top: 0;
 }
 
-/* Rooms picker sits under the clock, like the Q1 layout (grid starts at 164). */
+/* Rooms picker: no clock above it any more, so the grid starts right under the back row. */
 .sheet.rooms,
 .scrim.page > .sheet.rooms,
 html[data-mode="night"] .scrim.page > .sheet.rooms {
-  padding-top: calc(156 * var(--u));
+  padding-top: calc(112 * var(--u));
 }
 
 /* Movie Now Playing (v2.9.78): the music screen's frame with the movie's backdrop, logo, year and runtime, and a status-only progress bar. */
@@ -2515,8 +2521,8 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
 .xv { position: absolute; inset: 0; }
 .xbk { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .xbk i { position: absolute; left: calc(var(--x) * var(--u)); top: calc(var(--y) * var(--u)); width: calc(var(--s) * var(--u)); height: calc(var(--s) * var(--u)); border-radius: 50%; background: radial-gradient(circle, var(--c) 0%, transparent 70%); }
-.xgar { position: absolute; left: 50%; top: calc(146 * var(--u)); width: calc(280 * var(--u)); height: calc(14 * var(--u)); transform: translateX(-50%); pointer-events: none; }
-.xrow { position: absolute; left: calc(36 * var(--u)); right: calc(36 * var(--u)); top: calc(170 * var(--u)); bottom: calc(20 * var(--u)); display: flex; justify-content: center; gap: calc(16 * var(--u)); }
+.xgar { position: absolute; left: 50%; top: calc(74 * var(--u)); width: calc(280 * var(--u)); height: calc(14 * var(--u)); transform: translateX(-50%); pointer-events: none; }
+.xrow { position: absolute; left: calc(36 * var(--u)); right: calc(36 * var(--u)); top: calc(98 * var(--u)); bottom: calc(20 * var(--u)); display: flex; justify-content: center; gap: calc(16 * var(--u)); }
 .xp {
   position: relative; flex: none; height: 100%; overflow: hidden;
   border: 1.5px solid rgba(255, 255, 255, 0.42); border-radius: calc(18 * var(--u));
@@ -2524,7 +2530,9 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
   box-shadow: 0 10px 22px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 .xo { width: calc(600 * var(--u)); display: flex; flex-direction: column; padding: 0 calc(28 * var(--u)) calc(18 * var(--u)); }
-.xi { width: calc(592 * var(--u)); }
+.xi { width: calc(592 * var(--u)); display: flex; flex-direction: column; padding: 0 calc(16 * var(--u)) calc(16 * var(--u)); }
+.xi > .xgh { margin: 0 calc(-16 * var(--u)); }
+.xsub-i { margin-top: calc(14 * var(--u)); }
 .xrow.one .xo, .xrow.one .xi { width: calc(760 * var(--u)); }
 .xgh { position: relative; flex: none; height: calc(54 * var(--u)); display: flex; align-items: center; justify-content: center; gap: calc(10 * var(--u)); font-size: calc(24 * var(--u)); font-weight: 700; letter-spacing: -0.3px; color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45); }
 .xgh::after { content: ''; position: absolute; left: calc(18 * var(--u)); right: calc(18 * var(--u)); bottom: 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent); }
@@ -2534,7 +2542,9 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
 .xsub-c { margin-top: auto; }
 .xsub-p { margin-top: calc(18 * var(--u)); }
 
-.xo-top { flex: none; display: flex; align-items: center; gap: calc(18 * var(--u)); margin-top: calc(16 * var(--u)); min-height: calc(176 * var(--u)); }
+.xlv { flex: none; height: calc(30 * var(--u)); margin: calc(12 * var(--u)) calc(-2 * var(--u)) 0; border-radius: calc(15 * var(--u)); background: rgba(8, 9, 11, 0.55); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(255, 255, 255, 0.08); overflow: hidden; }
+.xlv canvas { display: block; width: 100%; height: 100%; }
+.xo-top { flex: none; display: flex; align-items: center; gap: calc(18 * var(--u)); margin-top: calc(16 * var(--u)); min-height: calc(176 * var(--u)); margin-bottom: calc(12 * var(--u)); }
 .xpw-col { flex: none; width: calc(90 * var(--u)); display: flex; flex-direction: column; align-items: center; }
 .xpw {
   width: calc(78 * var(--u)); height: calc(78 * var(--u)); border-radius: 50%; padding: 0; display: grid; place-items: center; cursor: default;
@@ -2561,7 +2571,7 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
 .xtr:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.85); outline-offset: 4px; }
 
 .xled { display: inline-flex; align-items: baseline; justify-content: center; gap: 1px; }
-.xled .ledn, .xpre-n { font-family: 'Amazon Ember Display', 'Amazon Ember', sans-serif; font-weight: 300; font-feature-settings: 'tnum'; letter-spacing: 0.03em; line-height: 1; color: var(--led-core); text-shadow: 0 0 0.45px #fff, 0 0 0.6px var(--led-core), 0 0 var(--core-blur, 1.2px) var(--led-glow), 0 0 var(--halo, 2.8px) var(--led-glow); }
+.xled .ledn, .xpre-n, .xc-p { font-family: 'Amazon Ember Display', 'Amazon Ember', sans-serif; font-weight: 300; font-feature-settings: 'tnum'; letter-spacing: 0.03em; line-height: 1; color: var(--led-core); text-shadow: 0 0 0.45px #fff, 0 0 0.6px var(--led-core), 0 0 var(--core-blur, 1.2px) var(--led-glow), 0 0 var(--halo, 2.8px) var(--led-glow); }
 .xled .ledp { font-family: 'Amazon Ember', sans-serif; font-weight: 500; letter-spacing: 0.02em; line-height: 1; color: var(--led-core); text-shadow: 0 0 0.4px #fff, 0 0 0.6px var(--led-core), 0 0 var(--core-blur, 1.2px) var(--led-glow), 0 0 var(--halo, 2.8px) var(--led-glow); }
 .xs .xled .ledn { font-size: calc(22 * var(--u)); }
 .xs .xled .ledp { font-size: calc(11 * var(--u)); }
@@ -2577,14 +2587,23 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
 }
 .xc { height: calc(var(--ch) * var(--u)); padding: calc(4 * var(--u)) calc(8 * var(--u)); gap: calc(8 * var(--u)); font-size: calc(14 * var(--u)); font-weight: 600; line-height: 1.15; color: rgba(255, 255, 255, 0.62); }
 .xc span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.xc-led { flex: none; width: calc(8 * var(--u)); height: calc(8 * var(--u)); border-radius: 50%; background: #5e656c; }
+.xc .xc-t { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; text-align: center; gap: calc(2 * var(--u)); }
+.xc .xc-t b { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+.xc-p { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-style: normal; font-size: calc(11 * var(--u)); letter-spacing: 0.05em; }
+.xc-p[hidden] { display: none; }
+.xc-led { flex: none; width: calc(9 * var(--u)); height: calc(9 * var(--u)); border-radius: 50%; background: #e5564b; box-shadow: 0 0 4px rgba(229, 86, 75, 0.7); }
 .xc.on { color: #eaf6ff; border-color: rgba(150, 208, 255, 0.7); }
-.xc.on .xc-led { background: #dff1ff; box-shadow: 0 0 4px rgba(56, 150, 255, 0.95); }
+.xc.on .xc-led { background: #5fe08a; box-shadow: 0 0 5px rgba(95, 224, 138, 0.9); }
+.xc.na .xc-led { background: #5e656c; box-shadow: none; }
+.xswg { margin-top: calc(10 * var(--u)); }
+.xc.xsw.on { color: #fff3dc; border-color: rgba(255, 210, 150, 0.8); background: linear-gradient(180deg, rgba(255, 200, 120, 0.22), rgba(255, 160, 60, 0.07)), rgba(58, 40, 20, 0.62); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 0 0 1px rgba(255, 180, 80, 0.22), 0 0 14px rgba(255, 160, 60, 0.4); }
+.xc.xall { font-weight: 700; letter-spacing: 0.02em; }
+.xc.xall.on { border-color: rgba(255, 225, 175, 0.95); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 0 0 2px rgba(255, 180, 80, 0.3), 0 0 18px rgba(255, 160, 60, 0.55); }
 .xc.na, .xt.na { opacity: 0.4; }
 .xc:active, .xc[data-pr], .xpk:active, .xpk[data-pr], .xpre:active, .xpre[data-pr] { transform: scale(0.97); }
 
 .xpre {
-  position: relative; flex: none; margin-top: calc(10 * var(--u)); height: calc(86 * var(--u)); width: 100%; padding: 0 calc(52 * var(--u)); cursor: default; font: inherit;
+  position: relative; flex: none; margin-top: calc(10 * var(--u)); height: calc(72 * var(--u)); width: 100%; padding: 0 calc(52 * var(--u)); cursor: default; font: inherit;
   display: flex; align-items: center; justify-content: center; text-align: center;
   border: 1.5px solid rgba(150, 208, 255, 0.7); border-radius: calc(14 * var(--u));
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.03)), rgba(255, 255, 255, 0.04);
@@ -2596,7 +2615,7 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
 .xpre-chev { position: absolute; right: calc(16 * var(--u)); top: 50%; width: calc(22 * var(--u)); height: calc(22 * var(--u)); margin-top: calc(-11 * var(--u)); color: rgba(255, 255, 255, 0.7); }
 .xpre-chev svg { width: 100%; height: 100%; display: block; }
 
-.xtg { position: absolute; left: calc(16 * var(--u)); right: calc(16 * var(--u)); top: calc(66 * var(--u)); bottom: calc(16 * var(--u)); display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-auto-rows: calc(var(--th) * var(--u)); gap: calc(10 * var(--u)); align-content: start; overflow-y: auto; overscroll-behavior: contain; }
+.xtg { position: relative; flex: 1; min-height: 0; margin-top: calc(12 * var(--u)); display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-auto-rows: calc(var(--th) * var(--u)); gap: calc(10 * var(--u)); align-content: start; overflow-y: auto; overscroll-behavior: contain; }
 .xt {
   position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; cursor: default;
   padding: calc(8 * var(--u)) calc(8 * var(--u)) calc(10 * var(--u));

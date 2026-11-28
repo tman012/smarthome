@@ -11,6 +11,11 @@ export const ZONES = ['indoor', 'outdoor'];
 
 // From the read-only inventory of Nov 28, 2026. `on` is the default before Settings says otherwise.
 // Unavailable controllers and the plug named "Unknown" start off.
+// `power` marks a Kasa plug that powers a WLED controller (the controller's entity id). Evidence from the Nov 28, 2026 read-only
+// pass: the schedule automation switches these plugs together with the controllers, the five plugs were off while exactly those
+// five controllers were unavailable, and the area or name matches. Deck: the Deck Watchdog power-cycles Deck 1 and Deck 2 to
+// re-sync the Deck controller. Garage, both roofs, the wreath, Front Door, Mantel, TV Christmas Lights and Cabinet Light have no
+// Kasa plug in Home Assistant, so they have no switch here.
 export const CANDIDATES = [
   { id: 'light.garage', zone: 'outdoor', on: true, kind: 'wled' },
   { id: 'light.office', zone: 'outdoor', on: true, kind: 'wled' },
@@ -25,19 +30,19 @@ export const CANDIDATES = [
   { id: 'light.living_room_2', zone: 'indoor', on: false, kind: 'wled' },
   { id: 'light.mikey_s_room', zone: 'indoor', on: false, kind: 'wled' },
   { id: 'light.spare_bedroom', zone: 'indoor', on: false, kind: 'wled' },
-  { id: 'switch.deck_lights', zone: 'outdoor', on: true, kind: 'plug' },
-  { id: 'switch.deck_1', zone: 'outdoor', on: true, kind: 'plug' },
-  { id: 'switch.deck_2', zone: 'outdoor', on: true, kind: 'plug' },
+  { id: 'switch.deck_lights', zone: 'outdoor', on: true, kind: 'plug', power: 'light.deck' },
+  { id: 'switch.deck_1', zone: 'outdoor', on: true, kind: 'plug', power: 'light.deck' },
+  { id: 'switch.deck_2', zone: 'outdoor', on: true, kind: 'plug', power: 'light.deck' },
   { id: 'switch.family_room_tree', zone: 'indoor', on: true, kind: 'plug' },
   { id: 'switch.tv_stand', zone: 'indoor', on: true, kind: 'plug' },
   { id: 'switch.christmas_topper_mantel', zone: 'indoor', on: true, kind: 'plug' },
   { id: 'switch.living_room_christmas_lights', zone: 'indoor', on: true, kind: 'plug' },
   { id: 'switch.holliday_projector', zone: 'indoor', on: true, kind: 'plug' },
   { id: 'switch.foyer_rail', zone: 'indoor', on: true, kind: 'plug' },
-  { id: 'switch.office_christmas_lights', zone: 'indoor', on: true, kind: 'plug' },
-  { id: 'switch.living_room_windows', zone: 'indoor', on: true, kind: 'plug' },
-  { id: 'switch.spare_bedroom_windows', zone: 'indoor', on: true, kind: 'plug' },
-  { id: 'switch.mikey_room', zone: 'indoor', on: true, kind: 'plug' },
+  { id: 'switch.office_christmas_lights', zone: 'indoor', on: true, kind: 'plug', power: 'light.office_4' },
+  { id: 'switch.living_room_windows', zone: 'indoor', on: true, kind: 'plug', power: 'light.living_room_2' },
+  { id: 'switch.spare_bedroom_windows', zone: 'indoor', on: true, kind: 'plug', power: 'light.spare_bedroom' },
+  { id: 'switch.mikey_room', zone: 'indoor', on: true, kind: 'plug', power: 'light.mikey_s_room' },
   { id: 'switch.foyer_foyer_christmas_tree', zone: 'outdoor', on: false, kind: 'plug' },
 ];
 const BY_ID = new Map(CANDIDATES.map((c) => [c.id, c]));
@@ -57,12 +62,28 @@ export function candidatesFrom(entities = {}) {
   for (const c of CANDIDATES) {
     const v = entities[c.id];
     if (!v) continue;
-    out.push({ id: c.id, name: nameOf(v, c.id), kind: c.kind, available: v.state !== 'unavailable', defZone: c.zone, defOn: c.on });
+    const ctl = c.power ? entities[c.power] : null;
+    out.push({ id: c.id, name: nameOf(v, c.id), kind: c.kind, available: v.state !== 'unavailable', defZone: c.zone, defOn: c.on, ...(c.power ? { power: c.power, powers: ctl ? nameOf(ctl, c.power) : '' } : {}), ...(v.main ? { main: v.main } : {}) });
   }
+  // Discovery, not a list: every WLED controller (integration wled: its own light, whose Main light is its master) and every Kasa
+  // (tplink) switch Home Assistant has, plus any other light or plug whose name reads like holiday lights. Whatever the inventory
+  // above does not know is offered in Settings and starts disabled, so it is not in the room until someone enables it.
   for (const [id, v] of Object.entries(entities)) {
-    if (BY_ID.has(id) || !ENTITY_RE.test(id) || PART_RE.test(id) || isGroup(v) || v.hidden) continue;
-    if (!HOLIDAY_RE.test(`${id} ${nameOf(v, id)}`)) continue;
-    out.push({ id, name: nameOf(v, id), kind: id.startsWith('light.') ? 'light' : 'plug', available: v.state !== 'unavailable', defZone: 'indoor', defOn: false });
+    if (BY_ID.has(id) || !ENTITY_RE.test(id) || isGroup(v) || v.hidden) continue;
+    const wled = v.plat === 'wled' && id.startsWith('light.');
+    const kasa = v.plat === 'tplink' && id.startsWith('switch.');
+    if (!wled && (PART_RE.test(id) || (!kasa && !HOLIDAY_RE.test(`${id} ${nameOf(v, id)}`)))) continue;
+    out.push({ id, name: nameOf(v, id), kind: wled ? 'wled' : id.startsWith('light.') ? 'light' : 'plug', available: v.state !== 'unavailable', defZone: 'indoor', defOn: false, ...(v.main ? { main: v.main } : {}) });
+  }
+  // The name the room and Settings both show. A plug that powers a controller is named after it: "Office Power"; a controller
+  // with several plugs gets "Deck Power" for the plug whose own name has no number and "Deck 1", "Deck 2" for the numbered ones.
+  const per = new Map();
+  for (const c of out) if (c.power) per.set(c.power, (per.get(c.power) || 0) + 1);
+  for (const c of out) {
+    c.label = c.name;
+    if (!c.power || !c.powers) continue;
+    const n = (c.name.match(/(\d+)\s*$/) || [])[1];
+    c.label = per.get(c.power) > 1 && n ? `${c.powers} ${n}` : `${c.powers} Power`;
   }
   return out;
 }
@@ -73,18 +94,23 @@ export function choiceFor(cand, cfg) {
   return { on: typeof e.on === 'boolean' ? e.on : cand.defOn, zone: ZONES.includes(e.zone) ? e.zone : cand.defZone };
 }
 
-// What the room shows, in the inventory order. -> { outdoor: [cand], indoor: [cand] }
+// What the room shows, in the inventory order. Kasa plugs that power a WLED controller go to their section's Switches row, and so
+// does any other plug set to Outdoor; a WLED controller is a chip (Outdoor) or a tile (Indoor), an Indoor plug is a tile, never both.
+// -> { outdoor: [cand], indoor: [cand], outSw: [cand], inSw: [cand] }
 export function roomLayout(entities = {}, cfg = {}) {
-  const outdoor = []; const indoor = [];
+  const lay = { outdoor: [], indoor: [], outSw: [], inSw: [] };
   for (const c of candidatesFrom(entities)) {
     const ch = choiceFor(c, cfg);
     if (!ch.on) continue;
-    (ch.zone === 'outdoor' ? outdoor : indoor).push(c);
+    const out = ch.zone === 'outdoor';
+    // Controllers (WLED) are chips outdoors and tiles indoors; Kasa power plugs, and any other plug outdoors, are the Switches row.
+    if (c.power || (out && c.kind === 'plug')) (out ? lay.outSw : lay.inSw).push(c);
+    else (out ? lay.outdoor : lay.indoor).push(c);
   }
-  return { outdoor, indoor };
+  return lay;
 }
 
-export const hasRoom = (entities, cfg) => { const l = roomLayout(entities, cfg); return l.outdoor.length + l.indoor.length > 0; };
+export const hasRoom = (entities, cfg) => { const l = roomLayout(entities, cfg); return l.outdoor.length + l.indoor.length + l.outSw.length + l.inSw.length > 0; };
 
 // Home Assistant picks an option by its text, so two options with the same text are one choice. Order is Home Assistant's.
 export function uniqueOptions(options) {
@@ -116,14 +142,37 @@ export const to255 = (pct) => Math.max(0, Math.min(255, Math.round((Number(pct) 
 export const briPct = (v) => (v && v.state === 'on' ? Math.max(1, pctOf255(v.attrs && v.attrs.brightness != null ? v.attrs.brightness : 255)) : 0);
 export const dims = (v) => !!(v && v.domain === 'light' && v.attrs && v.attrs.caps && v.attrs.caps.dim);
 
+// A WLED controller with several segments has a separate Main light (entity registry: the device's light named "Main"; the model
+// carries it as `main`) that is the real power and master brightness for every segment. The light named for the controller is
+// segment 0 and stays on while the strip is off. When the Main light is reachable it is the entity that says on or off and that the
+// room controls; a controller whose Main is gone or unavailable uses its own light. Switches and other entities are their own.
+export function masterOf(id, entities = {}) {
+  const v = entities[id];
+  if (!v || !v.main) return id;
+  const m = entities[v.main];
+  return m && m.domain === 'light' && m.state !== 'unavailable' ? v.main : id;
+}
+
+// The preset a controller is on right now, from its own Preset select (the model carries it as `preset`). '' when Home Assistant
+// says unknown, unavailable or nothing: the chip then shows no line.
+export function presetOf(id, entities = {}) {
+  const v = entities[id];
+  const s = v && v.preset ? entities[v.preset] : null;
+  const st = s && typeof s.state === 'string' ? s.state.trim() : '';
+  return st && st !== 'unknown' && st !== 'unavailable' && st !== 'none' ? st : '';
+}
+
 // Outdoor brightness: Garage when it is shown and on, else the brightest shown outdoor light that is on. 0 when all are off.
-export function outdoorBrightness(ids, entities = {}) {
+export function outdoorBrightness(ids, entities = {}, primary = PRIMARY) {
   const lights = ids.filter((id) => dims(entities[id]));
-  const g = lights.includes(PRIMARY) ? entities[PRIMARY] : null;
+  const g = lights.includes(primary) ? entities[primary] : null;
   if (g && g.state === 'on') return briPct(g);
   return lights.reduce((m, id) => Math.max(m, briPct(entities[id])), 0);
 }
 
+// The Switches row's All On: lit only when every switch that can be reached is on; a tap turns them all on, or all off when they are.
+export const reachable = (ids, entities = {}) => ids.filter((id) => entities[id] && entities[id].state !== 'unavailable');
+export const allOn = (ids, entities = {}) => { const r = reachable(ids, entities); return r.length > 0 && r.every((id) => entities[id].state === 'on'); };
 export const anyOn = (ids, entities = {}) => ids.some((id) => entities[id] && entities[id].state === 'on');
 
 // Controller chips: drop a repeated device prefix shared with another shown name

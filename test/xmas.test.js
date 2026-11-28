@@ -121,6 +121,100 @@ test('Front Door is an outdoor default when the entity is present', () => {
   assert.ok(lay.outdoor.some((c) => c.id === 'light.front_door' && c.name === 'Front Door'));
 });
 
+test('Kasa power switches go to their section\'s Switches row, never also a tile or chip', () => {
+  const e = ents();
+  e['switch.office_christmas_lights'] = plug('switch.office_christmas_lights', 'Office Windows', 'off');
+  e['light.office_4'] = light('light.office_4', 'Office', 'unavailable');
+  e['switch.deck_1'] = plug('switch.deck_1', 'Deck Lights Deck 1', 'off');
+  e['switch.deck_lights'] = plug('switch.deck_lights', 'Deck Lights', 'off');
+  const lay = X.roomLayout(e, {});
+  assert.deepEqual(lay.inSw.map((c) => c.id), ['switch.office_christmas_lights']);
+  assert.deepEqual(lay.outSw.map((c) => c.id), ['switch.deck_lights', 'switch.deck_1']);
+  assert.ok(!lay.indoor.some((c) => c.id === 'switch.office_christmas_lights'));
+  assert.ok(!lay.outdoor.some((c) => c.id.startsWith('switch.deck')));
+  const c = X.candidatesFrom(e).find((x) => x.id === 'switch.office_christmas_lights');
+  assert.equal(c.powers, 'Office');
+  // Settings can move a power switch to the other section and turn it off.
+  const moved = X.roomLayout(e, { entities: { 'switch.office_christmas_lights': { zone: 'outdoor' }, 'switch.deck_1': { on: false } } });
+  assert.deepEqual(moved.outSw.map((x) => x.id), ['switch.deck_lights', 'switch.office_christmas_lights']);
+  assert.deepEqual(moved.inSw, []);
+});
+
+test('All On reflects every reachable switch on, and ignores unavailable ones', () => {
+  const e = { 'switch.a': plug('switch.a', 'A', 'on'), 'switch.b': plug('switch.b', 'B', 'on'), 'switch.c': plug('switch.c', 'C', 'unavailable') };
+  assert.equal(X.allOn(['switch.a', 'switch.b', 'switch.c'], e), true);
+  e['switch.b'].state = 'off';
+  assert.equal(X.allOn(['switch.a', 'switch.b'], e), false);
+  assert.equal(X.allOn([], e), false);
+  assert.deepEqual(X.reachable(['switch.a', 'switch.c'], e), ['switch.a']);
+});
+
+test('a discovered Kasa plug is offered (disabled until enabled); the Main light from the registry is the real on/off of a WLED controller', () => {
+  const e = ents();
+  e['switch.new_kasa'] = { ...plug('switch.new_kasa', 'New Plug', 'off'), plat: 'tplink' };
+  e['switch.gone_kasa'] = { ...plug('switch.gone_kasa', 'Gone Plug', 'unavailable'), plat: 'tplink' };
+  const by = Object.fromEntries(X.candidatesFrom(e).map((c) => [c.id, c]));
+  assert.equal(by['switch.new_kasa'].defOn, false, 'a newly discovered Kasa switch starts disabled');
+  assert.equal(by['switch.gone_kasa'].defOn, false);
+  // The Main is whatever the model says (registry, by device), not a guess from the id: Left Roof's is light.office_main.
+  e['light.garage'] = { ...light('light.garage', 'Garage', 'on'), main: 'light.garage_main' };
+  e['light.garage_main'] = light('light.garage_main', 'Garage Main', 'off');
+  e['light.office'] = { ...light('light.office', 'Left Roof', 'on'), main: 'light.office_main' };
+  e['light.office_main'] = light('light.office_main', 'Left Roof Main', 'unavailable');
+  e['light.office_4'] = { ...light('light.office_4', 'Office', 'on'), main: 'light.office_office_main' };
+  e['light.office_office_main'] = light('light.office_office_main', 'Office Main', 'on');
+  assert.equal(X.masterOf('light.garage', e), 'light.garage_main', 'Garage segment 0 is on while the strip (Main) is off');
+  assert.equal(X.masterOf('light.office', e), 'light.office', 'an unreachable Main falls back to the light itself');
+  assert.equal(X.masterOf('light.office_4', e), 'light.office_office_main', 'registry mapping, not the id');
+  assert.equal(X.masterOf('light.foyer', e), 'light.foyer', 'no Main: the light itself');
+  assert.equal(X.masterOf('switch.deck_1', e), 'switch.deck_1');
+  assert.equal(X.outdoorBrightness(['light.garage_main', 'light.office'], e, 'light.garage_main'), 100, 'Garage Main off: falls to the brightest light that is on');
+});
+
+test('discovery is dynamic: any WLED controller or Kasa switch is offered, disabled, and keeps a saved choice', () => {
+  const e = ents();
+  e['light.new_strip'] = { ...light('light.new_strip', 'Roofline', 'on'), plat: 'wled', main: 'light.new_strip_main' };
+  e['light.new_strip_main'] = light('light.new_strip_main', 'Roofline Main', 'on');
+  e['light.new_strip_segment_1'] = { ...light('light.new_strip_segment_1', 'Roofline Segment 1', 'on') };
+  e['switch.porch_plug'] = { ...plug('switch.porch_plug', 'Porch Plug', 'on'), plat: 'tplink' };
+  e['switch.porch_plug_led'] = { ...plug('switch.porch_plug_led', 'Porch Plug LED', 'on'), plat: 'tplink', hidden: true };
+  const by = Object.fromEntries(X.candidatesFrom(e).map((c) => [c.id, c]));
+  assert.equal(by['light.new_strip'].kind, 'wled');
+  assert.equal(by['light.new_strip'].main, 'light.new_strip_main');
+  assert.equal(by['light.new_strip'].defOn, false);
+  assert.equal(by['switch.porch_plug'].defOn, false);
+  assert.ok(!by['light.new_strip_main'] && !by['light.new_strip_segment_1'] && !by['switch.porch_plug_led'], 'Main, segments and hidden parts are not items');
+  assert.equal(X.roomLayout(e, {}).outdoor.concat(X.roomLayout(e, {}).indoor).some((c) => c.id === 'light.new_strip'), false, 'not in the room until enabled');
+  const on = X.roomLayout(e, { entities: { 'light.new_strip': { on: true, zone: 'outdoor' }, 'switch.porch_plug': { on: true, zone: 'outdoor' } } });
+  assert.ok(on.outdoor.some((c) => c.id === 'light.new_strip'));
+  assert.ok(on.outSw.some((c) => c.id === 'switch.porch_plug'));
+  assert.equal(X.masterOf('light.new_strip', e), 'light.new_strip_main');
+});
+
+test('plug names say what they power; outdoor plugs are never Controllers; controller presets read their own select', () => {
+  const e = ents();
+  e['switch.deck_lights'] = plug('switch.deck_lights', 'Deck Lights', 'off');
+  e['switch.deck_1'] = plug('switch.deck_1', 'Deck Lights Deck 1', 'off');
+  e['switch.deck_2'] = plug('switch.deck_2', 'Deck Lights Deck 2', 'off');
+  e['light.deck'] = light('light.deck', 'Deck', 'unavailable');
+  e['switch.office_christmas_lights'] = plug('switch.office_christmas_lights', 'Office Windows', 'off');
+  e['light.office_4'] = light('light.office_4', 'Office', 'unavailable');
+  e['switch.foyer_foyer_christmas_tree'] = plug('switch.foyer_foyer_christmas_tree', 'Unknown', 'on');
+  const by = Object.fromEntries(X.candidatesFrom(e).map((c) => [c.id, c.label]));
+  assert.equal(by['switch.deck_lights'], 'Deck Power');
+  assert.equal(by['switch.deck_1'], 'Deck 1');
+  assert.equal(by['switch.deck_2'], 'Deck 2');
+  assert.equal(by['switch.office_christmas_lights'], 'Office Power');
+  const lay = X.roomLayout(e, { entities: { 'switch.foyer_foyer_christmas_tree': { on: true } } });
+  assert.ok(lay.outdoor.every((c) => c.kind === 'wled'), 'Controllers hold only WLED controllers');
+  assert.ok(lay.outSw.some((c) => c.id === 'switch.foyer_foyer_christmas_tree'), 'an outdoor plug goes to the Switches row');
+  e['light.garage'] = { ...light('light.garage', 'Garage', 'on'), preset: 'select.garage_preset' };
+  e['select.garage_preset'] = { id: 'select.garage_preset', domain: 'select', state: 'Candy Cane', attrs: { options: ['Candy Cane'] } };
+  assert.equal(X.presetOf('light.garage', e), 'Candy Cane');
+  for (const st of ['unknown', 'unavailable', '', '  ']) { e['select.garage_preset'].state = st; assert.equal(X.presetOf('light.garage', e), '', st); }
+  assert.equal(X.presetOf('light.foyer', e), '');
+});
+
 test('room UI module: icon picks and indoor grid sizing (no DOM needed)', async () => {
   UI = await import(pathToFileURL(path.join(__dirname, '..', 'public', 'js', 'xmas.js')).href).catch(() => null);
   if (!UI) return; // the UI module imports browser-only store code in some runtimes
@@ -161,4 +255,35 @@ test('GET /api/settings has the Christmas catalog with live presets; POST keeps 
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8')).christmas.presets.exclude, ['Ants ', 'USA']);
     assert.equal(s.mock.calls.length, 0, 'no service calls');
   } finally { await s.close(); }
+});
+
+test('live LED peek server: private LAN host from the device registry, frame parsing, one shared upstream per viewer set', async () => {
+  const { createWledLive, parseFrame, hostOf } = require('../lib/wled-live');
+  const reg = { entities: [{ entity_id: 'light.garage', device_id: 'd1', platform: 'wled' }, { entity_id: 'light.x', device_id: 'd2', platform: 'wled' }], devices: [{ id: 'd1', configuration_url: 'http://192.168.1.103' }, { id: 'd2', configuration_url: 'http://example.com' }] };
+  assert.equal(hostOf(reg, 'light.garage'), '192.168.1.103');
+  assert.equal(hostOf(reg, 'light.x'), '', 'a public host is refused');
+  assert.equal(hostOf(reg, 'light.nope'), '');
+  const px = (n) => { const b = new Uint8Array(2 + n * 3); b[0] = 0x4c; b[1] = 1; for (let i = 0; i < n; i++) { b[2 + i * 3] = i % 256; b[3 + i * 3] = 10; b[4 + i * 3] = 20; } return b; };
+  assert.equal(parseFrame(px(10)).length, 30);
+  assert.equal(parseFrame(px(300)).length, 160 * 3, 'downsampled to at most 160 dots');
+  assert.equal(parseFrame(new Uint8Array([1, 2, 3, 4, 5, 6])), null, 'not a live frame');
+  const made = [];
+  class FakeWs { constructor(url) { this.url = url; this.sent = []; this.readyState = 1; made.push(this); } send(m) { this.sent.push(m); } close() { this.closed = true; this.readyState = 3; } }
+  const live = createWledLive({ resolveHost: () => '192.168.1.103', WebSocketImpl: FakeWs, now: (() => { let t = 0; return () => (t += 100); })() });
+  const mkRes = () => ({ out: [], writeHead() {}, write(s) { this.out.push(s); }, end() {} });
+  const mkReq = () => { const l = {}; return { on: (e, f) => { l[e] = f; }, fire: () => l.close && l.close() }; };
+  const [r1, r2, r3] = [mkReq(), mkReq(), mkReq()]; const [s1, s2, s3] = [mkRes(), mkRes(), mkRes()];
+  assert.equal(made.length, 0, 'nothing connects before a viewer');
+  live.attach(r1, s1); live.attach(r2, s2);
+  assert.equal(made.length, 1, 'two viewers share one upstream connection');
+  assert.equal(made[0].url, 'ws://192.168.1.103/ws');
+  made[0].onopen();
+  assert.deepEqual(made[0].sent, ['{"lv":true}']);
+  made[0].onmessage({ data: px(20).buffer });
+  made[0].onmessage({ data: '{"state":1}' });
+  assert.ok(s1.out.some((x) => x.startsWith('event: led')) && s2.out.some((x) => x.startsWith('event: led')));
+  r1.fire(); assert.equal(live.upstream(), true, 'still open for the other viewer');
+  r2.fire(); assert.equal(live.upstream(), false, 'closed when the last viewer leaves');
+  assert.ok(made[0].closed && made[0].sent.includes('{"lv":false}'));
+  live.attach(r3, s3); assert.equal(made.length, 2); r3.fire();
 });

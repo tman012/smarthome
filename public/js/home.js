@@ -77,6 +77,28 @@ const gangHtml = (g, v) => {
 </div>`;
 };
 
+// A room has no clock or temperature above it, so the plate is as large as the screen allows (width and height) and sits centered,
+// a little high, between the title row and the bottom edge. Switch labels hang below the plate, so their height is kept free.
+function fitPlate() {
+  const pl = els && els.plate;
+  if (!pl || pl.hidden || !pl.isConnected || !gangs.length) return;
+  pl.style.removeProperty('--s'); pl.style.removeProperty('top');
+  const cs = getComputedStyle(pl);
+  const base = parseFloat(cs.getPropertyValue('--s')) || 1.35;
+  const r = pl.getBoundingClientRect();
+  const u = Math.min(window.innerWidth * 0.00078125, window.innerHeight * 0.00125) || 1; // px per --u (see app.css)
+  const W = window.innerWidth / u; const H = window.innerHeight / u;
+  const w0 = r.width / u; const h0 = r.height / u;
+  const label = 44 + (gangs.length >= 6 ? 28 : 0);
+  const top0 = 72; const bottom = 28;
+  const s = Math.max(base, Math.min(2.1, (base * (W - 72)) / w0, (base * (H - top0 - bottom - label)) / h0));
+  const k = s / base;
+  if (k > 1.005) pl.style.setProperty('--s', s.toFixed(3));
+  const total = h0 * k + label;
+  pl.style.top = `${(top0 + Math.max(0, (H - top0 - bottom - total) * 0.42)).toFixed(1)}px`;
+  for (const row of rows.values()) row.lvl = -1;
+}
+
 function rebuildPlate(ents) {
   els.plate.dataset.n = String(gangs.length);
   els.plate.innerHTML = gangs.map((g) => gangHtml(g, g.whole ? wholeView(g, ents) : ents[g.id])).join('');
@@ -216,7 +238,7 @@ export function renderHome() {
   const next = `${room && current ? current.key : ''}|${gangs.map((g) => `${g.id},${g.kind},${g.label},${g.dimmer},${(g.speeds || []).join('/')},${stopCount(g, ents[g.id])},${(g.members || []).join('+')}`).join(';')}`;
   const name = room && current ? current.name : '';
   if (els.rn.textContent !== name) els.rn.textContent = name;
-  if (next !== sig) { sig = next; rebuildPlate(ents); }
+  if (next !== sig) { sig = next; rebuildPlate(ents); fitPlate(); }
   paintHome();
 }
 
@@ -423,7 +445,7 @@ function wirePlate() {
     d.level = -1;
     frame(d);
   };
-  window.addEventListener('resize', () => { for (const r of rows.values()) r.lvl = -1; schedule(); });
+  window.addEventListener('resize', () => { fitPlate(); for (const r of rows.values()) r.lvl = -1; schedule(); });
   els.plate.addEventListener('pointerdown', down);
   els.plate.addEventListener('pointermove', (e) => {
     const r = toRow(e);

@@ -381,3 +381,23 @@ test('the pictures of other players are untouched: no capture handling for a pla
     if (room.art) { const r = await rawGet(s.port, room.art); assert.ok([200, 404, 502].includes(r.status)); }
   } finally { await s.close(); }
 });
+
+test('the Foyer SHIELD gets the D-pad of its Android TV Remote entry, though the ADB entry it is shown by has none', () => {
+  const st = (m) => (id) => m[id];
+  const states = {
+    'media_player.shield': S('playing', { supported_features: 153529, app_name: 'VLC' }),
+    'media_player.android_tv_192_168_1_220': S('playing', { supported_features: 153529, hdmi_input: 'HDMI1' }),
+    'media_player.christmas_shield': S('on', { supported_features: 153529 }),
+    'remote.android_tv_192_168_1_220': S('unknown', {}),
+    'remote.christmas_shield': S('on', { current_activity: 'org.videolan.vlc' }),
+  };
+  const roster = ['media_player.shield', 'media_player.android_tv_192_168_1_220', 'media_player.christmas_shield'].map((id) => ({ id, source: 'Home Assistant', state: states[id].state === 'playing' ? 'playing' : '' }));
+  const p = TVC.profile('foyer', roster, st(states));
+  assert.equal(p.caps.dpad, true);
+  assert.equal(p.ctl.remote, 'remote.christmas_shield');
+  const up = TVC.plan(p, 'up');
+  assert.deepEqual(up.calls[0], { domain: 'remote', service: 'send_command', data: { entity_id: 'remote.christmas_shield', command: 'DPAD_UP', num_repeats: 1 } });
+  assert.equal(TVC.guard(p, up.calls[0]), true);
+  assert.equal(TVC.guard(p, { domain: 'remote', service: 'send_command', data: { entity_id: 'remote.family_room_shield', command: 'DPAD_UP', num_repeats: 1 } }), false, 'not the Family Room SHIELD');
+  assert.equal(TVC.plan(p, 'app', 'livetv'), null, 'no app row without the Family Room rig');
+});

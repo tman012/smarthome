@@ -33,8 +33,10 @@ test('a TV defaults to the room its name says, else its Home Assistant area; the
   assert.equal(d('plex:c', 'Living Room TV'), 'living_room');
   assert.equal(d('media_player.office_tv', 'Office TV'), 'office');
   assert.equal(d('plex:d', 'Backyard'), 'backyard');
-  assert.equal(d('media_player.christmas_shield', 'Christmas Shield', 'spare_bedroom'), '');
-  assert.equal(d('media_player.android_tv_192_168_1_220', 'Android TV', 'spare_bedroom'), '');
+  // the Foyer SHIELD (the holiday projector's): Cast, ADB capture and Android TV Remote entries are one TV in the Foyer
+  assert.equal(d('media_player.christmas_shield', 'Christmas Shield', 'spare_bedroom'), 'foyer');
+  assert.equal(d('media_player.android_tv_192_168_1_220', 'Android TV', 'spare_bedroom'), 'foyer');
+  assert.equal(d('media_player.shield', 'SHIELD'), 'foyer');
   assert.equal(d('media_player.googletv3056', 'googletv3056', ''), '');
   assert.equal(d('media_player.den_tv', 'Den TV', 'den'), 'den');
   assert.equal(d('media_player.spare_tv', 'Spare TV', 'spare_bedroom'), '');
@@ -110,7 +112,7 @@ test('/api/tvs: the rooms with their TV, what is playing, in order; the Settings
     const by = Object.fromEntries(r.json.rooms.map((c) => [c.room, c]));
     for (const k of ['family_room', 'living_room', 'master_bedroom', 'office']) assert.ok(by[k], k);
     assert.ok(!r.json.rooms.some((c) => c.room === 'spare_bedroom'));
-    assert.equal(r.json.playing, 2);
+    assert.equal(r.json.playing, 3, 'the Foyer SHIELD (the holiday projector\u2019s) is on its card now');
     const states = r.json.rooms.map((c) => c.state);
     assert.deepEqual(states, [...states].sort((a, b) => ({ playing: 0, paused: 1, off: 2 }[a] - { playing: 0, paused: 1, off: 2 }[b])), 'playing, then paused, then off');
     assert.equal(by.master_bedroom.title, 'The Grim Barbarity of Optics and Design');
@@ -129,7 +131,7 @@ test('/api/tvs: the rooms with their TV, what is playing, in order; the Settings
     r = await req(s.port, 'GET', '/api/settings');
     const tvs = r.json.catalog.tvs;
     assert.equal(tvs.find((t) => t.id === `plex:${SMART}`).room, 'master_bedroom');
-    assert.equal(tvs.find((t) => t.id === 'media_player.christmas_shield').room, 'none');
+    assert.equal(tvs.find((t) => t.id === 'media_player.christmas_shield').room, 'foyer');
     assert.ok(r.json.catalog.tvRooms.some((x) => x.key === 'backyard') && r.json.catalog.tvRooms.some((x) => x.key === 'master_bedroom'));
     // move the Office TV to the Living Room 
     const next = { ...r.json.settings, tvs: { ...r.json.settings.tvs, rooms: { 'media_player.test_office_tv': 'living_room' } } };
@@ -209,7 +211,7 @@ test('cards: a picture or a title is only taken from the same physical device, n
   assert.equal(fam.screen, '/api/media/media_player.android_tv_192_168_1_126?v=9', 'the Family Room SHIELD\u2019s own capture is kept apart from library art');
   assert.equal(fam.art, '');
   assert.equal(T.deviceKey({ id: 'media_player.shield_2' }), T.deviceKey({ id: 'media_player.android_tv_192_168_1_126' }));
-  assert.notEqual(T.deviceKey({ id: 'media_player.shield' }), T.deviceKey({ id: 'media_player.android_tv_192_168_1_220' }));
+  assert.notEqual(T.deviceKey({ id: 'media_player.android_tv_192_168_1_126' }), T.deviceKey({ id: 'media_player.android_tv_192_168_1_220' }));
   assert.equal(T.deviceKey({ id: 'a', dev: 'x' }), T.deviceKey({ id: 'b', dev: 'x' }), 'two entities of one Home Assistant device');
   // a title for the library only when it is a title
   for (const t of ['SV_SpecialDelivery_Win_Standard_H', 'Unknown Album', 'movie.mkv', 'a', '']) assert.equal(T.realTitle(t), false, t);
@@ -241,7 +243,7 @@ test('/api/tvs: Foyer keeps its file name and gets no other room\u2019s picture,
       await new Promise((r) => setTimeout(r, 50));
     }
     let r = await req(port, 'GET', '/api/settings');
-    r = await req(port, 'POST', '/api/settings', { ...r.json.settings, tvs: { ...r.json.settings.tvs, rooms: { 'media_player.foyer_cast_tv': 'foyer', 'media_player.office_capture_tv': 'office' } } });
+    r = await req(port, 'POST', '/api/settings', { ...r.json.settings, tvs: { ...r.json.settings.tvs, rooms: { 'media_player.foyer_cast_tv': 'foyer', 'media_player.office_capture_tv': 'office', 'media_player.shield': 'none', 'media_player.android_tv_192_168_1_220': 'none', 'media_player.christmas_shield': 'none' } } });
     assert.equal(r.status, 200);
     r = await req(port, 'GET', '/api/tvs');
     const by = Object.fromEntries(r.json.rooms.map((c) => [c.room, c]));
@@ -257,4 +259,26 @@ test('/api/tvs: Foyer keeps its file name and gets no other room\u2019s picture,
     assert.ok(!('screen' in by.foyer) && !('dev' in by.foyer), 'internal fields stay on the server');
     for (const c of r.json.rooms) if (c.room !== 'living_room' && c.art) assert.ok(!c.art.includes('living_capture'), `${c.room} has another room\u2019s picture`);
   } finally { await app.close(); await mock.close(); await plexSrv.close(); }
+});
+
+test('the Foyer SHIELD: Cast, ADB and Android TV Remote entries are one device; the card gets the ADB capture and the Cast title, and the Family Room SHIELD stays apart', () => {
+  const ids = ['media_player.shield', 'media_player.android_tv_192_168_1_220', 'media_player.christmas_shield'];
+  assert.equal(new Set(ids.map((id) => T.deviceKey({ id }))).size, 1);
+  assert.notEqual(T.deviceKey({ id: ids[0] }), T.deviceKey({ id: 'media_player.android_tv_192_168_1_126' }));
+  assert.deepEqual(T.groupMembers('media_player.christmas_shield'), ids);
+  assert.deepEqual(T.groupMembers('media_player.other'), ['media_player.other']);
+  const play = (o) => ({ title: '', sub: '', app: '', pos: 0, dur: 0, art: '', scr: false, ...o });
+  const [out] = T.cards({
+    rooms: [{ key: 'foyer', name: 'Foyer' }],
+    entries: [
+      { id: ids[2], room: 'foyer', state: 'playing', source: 'Home Assistant', dev: 'c', play: play({ app: 'VLC' }) },
+      { id: ids[1], room: 'foyer', state: 'playing', source: 'Home Assistant', dev: 'b', play: play({ app: 'VLC', art: '/api/media/media_player.android_tv_192_168_1_220?v=7', scr: true }) },
+      { id: ids[0], room: 'foyer', state: 'playing', source: 'Home Assistant', dev: 'a', play: play({ title: 'SV_SpecialDelivery_Win_Standard_H', sub: 'Unknown Album', app: 'VLC', dur: 120 }) },
+    ],
+  });
+  assert.equal(out.title, 'SV_SpecialDelivery_Win_Standard_H');
+  assert.equal(out.dur, 120);
+  assert.equal(out.screen, '/api/media/media_player.android_tv_192_168_1_220?v=7');
+  assert.equal(out.art, '');
+  assert.equal(out.ab, 'vlc');
 });

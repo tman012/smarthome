@@ -275,6 +275,12 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.113: the Foyer SHIELD is one device with the holiday projector's
+
+- `media_player.shield` (Cast, the VLC title), `media_player.android_tv_192_168_1_220` (the ADB screen capture) and `media_player.christmas_shield` (Android TV Remote) are one physical device (Taylor confirmed it). They default to the Foyer room (they were hidden), and the Foyer card takes the Cast title with the ADB capture. Settings can still move or clear any of them. The projector's switches and automation are not touched.
+- The Foyer remote uses the D-pad of any member's `remote.*` entity that is up (`remote.christmas_shield`); no new device behaviors, no app row (that stays Family Room only).
+- Routes: none added.
+
 ## v2.9.112: every TV card has a picture, and never another device's
 
 - Art order for a card that is on: the Plex session picture, the player's cover art, the library picture for an exact title (a real title only; a file name such as `SV_..._H`, `Unknown Album`, or a title equal to the app is never looked up), the same device's screen capture (shrunk to 640 px, last good frame kept on disk), the last good capture of that device (30 minutes, same app), then the app's own tile (VLC, NostalgiaTV, Live TV, YouTube, Plex; a TV icon for any other app). The tile sits under the picture on every TV card, the room page TV and the remote, so a card is never blank, also while a picture loads or fails.

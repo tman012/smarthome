@@ -3,7 +3,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
-const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', wallpaper: 'Wallpaper', home: 'Home Screen', idle: 'Idle', weather: 'Weather', media: 'Media', tvs: 'TVs' };
+const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', wallpaper: 'Wallpaper', home: 'Home Screen', idle: 'Idle', weather: 'Weather', media: 'Media', tvs: "TV's" };
 const WHOLE_LABEL = 'Main';
 let spotify = { configured: false, connected: false, need: [] };
 const CARD_LABEL = { temp: 'Indoor temperature', hourly: 'Hourly forecast', daily: 'Five-day forecast', avail: 'Now Available' };
@@ -130,12 +130,17 @@ function renderClimate() {
 
 function renderTvs() {
   const list = catalog.tvs || [];
-  if (!list.length) return `<section class="card"><p class="empty">No TVs</p></section>`;
+  if (!list.length) return `<section class="card"><p class="empty">No TV's</p></section>`;
   const STATE = { playing: 'Playing', paused: 'Paused', unavailable: 'Unavailable' };
+  const rooms = catalog.tvRooms || [];
   const rows = list.map((t) => {
     const cur = (state.tvs && state.tvs.names && state.tvs.names[t.id]) || '';
-    const meta = [t.source, STATE[t.state] || ''].filter(Boolean).join(' · ');
-    return `<div class="row"><input class="txt name" type="text" maxlength="40" value="${esc(cur)}" placeholder="${esc(t.def)}" data-tv-name="${esc(t.id)}" aria-label="${esc(t.def)} name"><span class="lab tv-meta">${esc(meta)}</span></div>`;
+    const sel = (state.tvs && state.tvs.rooms && state.tvs.rooms[t.id]) || t.room || 'none';
+    const opts = [{ key: 'none', name: 'Not shown' }, ...rooms];
+    if (!opts.some((r) => r.key === sel)) opts.push({ key: sel, name: sel });
+    const options = opts.map((r) => `<option value="${esc(r.key)}"${r.key === sel ? ' selected' : ''}>${esc(r.name)}</option>`).join('');
+    const meta = [t.source, STATE[t.state] || ''].filter(Boolean).join(' \u00b7 ');
+    return `<div class="row"><input class="txt name" type="text" maxlength="40" value="${esc(cur)}" placeholder="${esc(t.def)}" data-tv-name="${esc(t.id)}" aria-label="${esc(t.def)} name"><select data-tv-room="${esc(t.id)}" aria-label="${esc(t.def)} room">${options}</select><span class="lab tv-meta">${esc(meta)}</span></div>`;
   }).join('');
   return `<section class="card">${rows}</section>`;
 }
@@ -416,9 +421,17 @@ function applyDomChange(t) {
     const names = { ...((state.tvs && state.tvs.names) || {}) };
     const v = tvName.value.replace(/\s+/g, ' ').trim().slice(0, 40);
     if (v) names[id] = v; else delete names[id];
-    state.tvs = { names };
+    state.tvs = { ...state.tvs, names };
     const row = (catalog.tvs || []).find((x) => x.id === id);
     if (row) row.name = v;
+    return true;
+  }
+  const tvRoom = t.closest && t.closest('[data-tv-room]');
+  if (tvRoom) {
+    const id = tvRoom.dataset.tvRoom;
+    state.tvs = { ...state.tvs, rooms: { ...((state.tvs && state.tvs.rooms) || {}), [id]: tvRoom.value } };
+    const row = (catalog.tvs || []).find((x) => x.id === id);
+    if (row) row.room = tvRoom.value;
     return true;
   }
   const climateName = t.closest && t.closest('[data-climate-name]');

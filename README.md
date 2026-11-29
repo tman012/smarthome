@@ -275,6 +275,13 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.105: TV's in the Home hub
+
+- The Home hub has a third tile, **TV's**, next to Climate and Cameras. Its count line reads `N Playing` (rooms with a TV playing) or `All off`. It reads `/api/tvs` when the hub opens and again when a media player changes.
+- The **TV's** screen shows one card per room that has a TV, every TV drawn as the Family Room OLED on its stand: a room scene, the screen with the picture, an on-screen title, `SxxExx · Show` (or the second line), a progress bar, a state chip and the app. Playing rooms come first, then paused, then off. It refreshes from the existing media-player and Plex movie events (no timer); the progress bars count forward on the page.
+- `GET /api/tvs` builds the cards on the server from the Plex clients the owner plays on and the Home Assistant TVs (`lib/tvs.js`). A room with two TVs shows one card, filling in a title, a picture or a length from the other TV. The Plex picture is the token-free `/api/luma/img/plex` proxy and the Home Assistant picture is `/api/media/<entity>`.
+- **Settings > TV's** has a Room picker per TV (`tvs.rooms`, `{tvId: roomKey | "none"}`). Defaults come from the TV's own name (Master Bedroom TV and Smart TV: Master Bedroom; SHIELD and Family Room: Family Room; Living Room; Office; Backyard), else the Home Assistant area. The two Spare Bedroom holiday Shields default to **Not shown**. Master Bedroom and Backyard are added to the picker when Settings > Rooms has no such room.
+
 ## v2.9.103: room plates are Main and Fan, with All Lights
 
 - A room plate shows only the room's Main switch (the Settings whole-room group, labeled Main unless renamed) and a Fan switch for each fan on the plate. A room with no fan shows Main only. The Family Room carries `fan.family_room_ceiling_fan` through Settings (added to the room), although Home Assistant files it under Other.

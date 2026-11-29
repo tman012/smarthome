@@ -10,6 +10,7 @@ import { panelStates } from './sidebar.js';
 import { store, withOverlays, subscribe } from './store.js';
 import { climateGlance } from './summary.js';
 import { homeCameras } from './layout.js';
+import { fetchTvs } from './tvs.js';
 import { firstCameraStill } from './camstill.js';
 
 const LS_HOME = 'sh.media.home';
@@ -35,6 +36,7 @@ const TILES = [
 const HOME_TILES = [
   { key: 'climate', cls: 'hub-ic-climate', mark: 'climate', name: 'Climate' },
   { key: 'cameras', cls: 'hub-ic-cameras', mark: 'cameras', name: 'Cameras' },
+  { key: 'tvs', cls: 'hub-ic-tvs', mark: 'tvs', name: "TV's" },
 ];
 
 // Fixed order and labels from the Echo Show photo. Each maps to a real Plex movie-library genre.
@@ -144,9 +146,9 @@ function tileHtml(t) {
 }
 
 function homeTileHtml(t) {
-  const icon = t.key === 'climate' ? ms('thermostat', 36) : ms('videocam', 36);
+  const icon = t.key === 'climate' ? ms('thermostat', 36) : t.key === 'tvs' ? ms('tv', 36) : ms('videocam', 36);
   const photo = t.key === 'cameras' ? '<img class="hub-tile-photo" alt="" decoding="async" hidden>' : '';
-  const glance = t.key === 'climate' ? '<span class="hub-glance" data-climate-glance></span>' : '';
+  const glance = t.key === 'climate' ? '<span class="hub-glance" data-climate-glance></span>' : t.key === 'tvs' ? '<span class="hub-glance" data-tvs-glance></span>' : '';
   return `<button type="button" class="hub-tile hub-tile-${t.key}" data-hub="${t.key}"><span class="hub-ic ${t.cls}">${photo}<span class="hub-tile-wash" aria-hidden="true"></span><span class="hub-tile-body"><span class="hub-tile-ic" aria-hidden="true">${icon}</span>${glance}</span></span><b>${esc(t.name)}</b></button>`;
 }
 
@@ -158,6 +160,17 @@ function paintClimateTile(root, entities) {
   if (g.mode) tile.dataset.mode = g.mode;
   else delete tile.dataset.mode;
   glance.innerHTML = g.items.map((it) => `<span class="hub-glance-item"><em>${esc(it.temp)}</em><small>${esc(it.name)}</small></span>`).join('');
+}
+
+// The TV's tile counts the rooms with a TV playing. It reads /api/tvs when the hub opens and again when a media player changes.
+async function paintTvTile(root, maxAge) {
+  const glance = root.querySelector('[data-tvs-glance]');
+  if (!glance) return;
+  const j = await fetchTvs(maxAge);
+  if (!j || !root.isConnected) return;
+  glance.innerHTML = j.playing
+    ? `<span class="hub-glance-item"><em>${Number(j.playing) || 0}</em><small>Playing</small></span>`
+    : '<span class="hub-glance-item"><em class="txt">All off</em></span>';
 }
 
 async function setCameraPhoto(root, entities, settings) {
@@ -363,22 +376,24 @@ export function openVideoHome() {
 export function openHomeHub() {
   const ents = withOverlays();
   const st = panelStates(ents, store.lights);
-  const tiles = HOME_TILES.filter((t) => st[t.key] && !st[t.key].hidden);
+  const tiles = HOME_TILES.filter((t) => t.key === 'tvs' || (st[t.key] && !st[t.key].hidden));
   const html = `
     <div class="hub-bg hub-bg-home" data-hub-bg><img src="/img/wallpaper-blur.jpg" alt="" decoding="async"></div>
     <i class="hub-scr" aria-hidden="true"></i>
     <i class="hub-scr-side" aria-hidden="true"></i>
     ${backRow('Home')}
-    <div class="hub-tiles">${tiles.map(homeTileHtml).join('')}</div>`;
+    <div class="hub-tiles${tiles.length > 2 ? ' three' : ''}">${tiles.map(homeTileHtml).join('')}</div>`;
   const sheet = openSheet({ cls: 'hub homehub', label: 'Home', html, page: true });
   bindBack(sheet);
   const img = sheet.el.querySelector('[data-hub-bg] img');
   if (img) showImg(img);
   paintClimateTile(sheet.el, ents);
   setCameraPhoto(sheet.el, ents, store.settings);
-  const off = subscribe((type) => {
+  paintTvTile(sheet.el, 4000);
+  const off = subscribe((type, id) => {
     if (!sheet.el.isConnected) { off(); return; }
     if (type === 'snapshot' || type === 'entity' || type === 'settings') paintClimateTile(sheet.el, withOverlays());
+    if (type === 'entity' && typeof id === 'string' && id.startsWith('media_player.')) paintTvTile(sheet.el, 8000);
   });
   sheet.el.addEventListener('click', (e) => {
     const t = e.target.closest('[data-hub]');
@@ -386,6 +401,7 @@ export function openHomeHub() {
     const key = t.dataset.hub;
     if (key === 'climate') load('nest').then((m) => m.openThermostats()).catch((err) => console.error(err));
     else if (key === 'cameras') openCameras();
+    else if (key === 'tvs') import('./tvs.js').then((m) => m.openTvs()).catch((err) => console.error(err));
   });
   return sheet;
 }

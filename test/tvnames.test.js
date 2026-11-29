@@ -48,8 +48,8 @@ const plexOpts = () => ({
 
 test('settings keep a TV name by stable id; junk ids, empty names and markup are dropped', () => {
   const s = clean({ tvs: { names: { [`plex:${SMART}`]: '  Master  Bedroom <b>TV</b> ', 'media_player.chromecast': 'Den', 'light.x': 'No', 'plex:': 'No', 'plex:ok': '' } } });
-  assert.deepEqual(s.tvs, { names: { [`plex:${SMART}`]: 'Master Bedroom bTV/b', 'media_player.chromecast': 'Den' } });
-  assert.deepEqual(clean({}).tvs, { names: {} });
+  assert.deepEqual(s.tvs, { rooms: {}, names: { [`plex:${SMART}`]: 'Master Bedroom bTV/b', 'media_player.chromecast': 'Den' } });
+  assert.deepEqual(clean({}).tvs, { names: {}, rooms: {} });
 });
 
 test('the playing TV is in the Settings list under its own name, and the Now Playing room follows the saved name', async () => {

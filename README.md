@@ -282,6 +282,12 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - Tapping a tile's icon opens the near-full-screen color picker: a large HSV wheel with a draggable teardrop pin (`hs_color` through `light.turn_on`), a DONE pill, a mode pill (color wheel, warm-to-cool white as `color_temp_kelvin`; a mode a light lacks is not offered) and a vertical brightness control with its percent (`brightness_pct`, never below 1%). A brightness-only light opens the picker with brightness only; an on/off-only light does not open it. Service calls are throttled to one per 150 ms while dragging, and the pin, mode and level start from the live Home Assistant state.
 - Client only (`lib/settings.js` only changes the default Main label constant). New modules `alllights-model.js` (pure) and `alllights.js` (lazy popup code); Home and Settings are unchanged.
 
+## v2.9.104: Settings > TVs
+
+- A new **TVs** section in Settings lists every known TV with a name field, saved by the TV's stable id in `data/settings.json` (`tvs.names`). Plex TVs are `plex:<clientIdentifier>` (the Plex player's `machineIdentifier`): the owner's current sessions plus every TV in the owner's Plex watch history (phones, tablets and browsers are left out). Home Assistant TVs are their `media_player` entity id (device class `tv`, or a Shield, Google TV or TV by name; the Plex integration's per-user players are not listed). A TV that is playing is listed first.
+- A saved name replaces the TV's own name wherever it is shown: the movie Now Playing room pill and the Video Home pill (the room in `/api/plex/now`), and a Home Assistant TV's `name` in `/api/state`. A cleared field falls back to the name the TV reports. Names are plain text, one line, up to 40 characters.
+- Server: `lib/plex-lib.js` adds `tvs()` and a `tv` id on the now-playing session; `lib/app.js` applies the names and adds `catalog.tvs`; an older page that does not send `tvs` keeps the saved names.
+
 ## v2.9.102: Game Day team blocks sit wider
 
 - On the full-screen live Game Day card, each team's logo, name, record, conference record and timeout pips sit farther out toward the screen edges, with clear space between the logo and the score. The scores and en dash stay centered, and the football icon still sits beside the team that has the ball.

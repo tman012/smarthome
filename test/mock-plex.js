@@ -44,6 +44,9 @@ async function startMockPlex({ sessions = [], images = {} } = {}) {
     state.requests.push(`${req.method} ${u.pathname}`);
     if (req.headers['x-plex-token'] !== TOKEN) { res.writeHead(401); res.end(); return; }
     const json = (o) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+    if (u.pathname === '/accounts') { json({ MediaContainer: { Account: state.accounts || [] } }); return; }
+    if (u.pathname === '/devices') { json({ MediaContainer: { Device: state.devices || [] } }); return; }
+    if (u.pathname === '/status/sessions/history/all') { json({ MediaContainer: { Metadata: state.history || [] } }); return; }
     if (u.pathname === '/status/sessions') { json({ MediaContainer: { size: state.sessions.length, Metadata: state.sessions } }); return; }
     let m = u.pathname.match(/^\/library\/metadata\/(\d+)$/);
     if (m) {

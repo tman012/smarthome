@@ -3,7 +3,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
-const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', wallpaper: 'Wallpaper', home: 'Home Screen', idle: 'Idle', weather: 'Weather', media: 'Media' };
+const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', wallpaper: 'Wallpaper', home: 'Home Screen', idle: 'Idle', weather: 'Weather', media: 'Media', tvs: 'TVs' };
 const WHOLE_LABEL = 'Main';
 let spotify = { configured: false, connected: false, need: [] };
 const CARD_LABEL = { temp: 'Indoor temperature', hourly: 'Hourly forecast', daily: 'Five-day forecast', avail: 'Now Available' };
@@ -124,6 +124,18 @@ function renderClimate() {
     const def = (cl.defaults && cl.defaults[p.key]) || '';
     const opts = `<option value=""${cur.id ? '' : ' selected'}>Automatic</option>${list.map((e) => `<option value="${esc(e.id)}"${e.id === cur.id ? ' selected' : ''}>${esc(e.name)}</option>`).join('')}`;
     return `<div class="row"><input class="txt name" type="text" maxlength="40" value="${esc(cur.name)}" placeholder="${esc(def)}" data-climate-name="${esc(p.key)}" aria-label="${esc(def)} name"><select data-climate-id="${esc(p.key)}" aria-label="${esc(def)} thermostat">${opts}</select></div>`;
+  }).join('');
+  return `<section class="card">${rows}</section>`;
+}
+
+function renderTvs() {
+  const list = catalog.tvs || [];
+  if (!list.length) return `<section class="card"><p class="empty">No TVs</p></section>`;
+  const STATE = { playing: 'Playing', paused: 'Paused', unavailable: 'Unavailable' };
+  const rows = list.map((t) => {
+    const cur = (state.tvs && state.tvs.names && state.tvs.names[t.id]) || '';
+    const meta = [t.source, STATE[t.state] || ''].filter(Boolean).join(' · ');
+    return `<div class="row"><input class="txt name" type="text" maxlength="40" value="${esc(cur)}" placeholder="${esc(t.def)}" data-tv-name="${esc(t.id)}" aria-label="${esc(t.def)} name"><span class="lab tv-meta">${esc(meta)}</span></div>`;
   }).join('');
   return `<section class="card">${rows}</section>`;
 }
@@ -276,7 +288,7 @@ async function loadSpotify() {
 
 function paint() {
   const page = $('#page');
-  const html = { rooms: renderRooms, cameras: renderCameras, christmas: renderChristmas, wallpaper: renderWallpaper, climate: renderClimate, home: renderHome, idle: renderIdle, weather: renderWeather, media: renderMedia }[section]();
+  const html = { rooms: renderRooms, cameras: renderCameras, christmas: renderChristmas, wallpaper: renderWallpaper, climate: renderClimate, home: renderHome, idle: renderIdle, weather: renderWeather, media: renderMedia, tvs: renderTvs }[section]();
   page.innerHTML = html;
   $('#title').textContent = TITLES[section] || 'Settings';
   for (const a of $$('[data-nav]')) a.classList.toggle('on', a.dataset.nav === section);
@@ -396,6 +408,17 @@ function applyDomChange(t) {
     const c = (catalog.cameras || []).find((x) => x.id === camOn.dataset.camOn);
     if (c) c.on = camOn.checked;
     syncCamerasFromCatalog();
+    return true;
+  }
+  const tvName = t.closest && t.closest('[data-tv-name]');
+  if (tvName) {
+    const id = tvName.dataset.tvName;
+    const names = { ...((state.tvs && state.tvs.names) || {}) };
+    const v = tvName.value.replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (v) names[id] = v; else delete names[id];
+    state.tvs = { names };
+    const row = (catalog.tvs || []).find((x) => x.id === id);
+    if (row) row.name = v;
     return true;
   }
   const climateName = t.closest && t.closest('[data-climate-name]');

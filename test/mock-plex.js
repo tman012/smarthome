@@ -44,6 +44,7 @@ async function startMockPlex({ sessions = [], images = {} } = {}) {
     state.requests.push(`${req.method} ${u.pathname}`);
     if (req.headers['x-plex-token'] !== TOKEN) { res.writeHead(401); res.end(); return; }
     const json = (o) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+    if (u.pathname.startsWith('/player/playback/')) { (state.player = state.player || []).push({ cmd: u.pathname.split('/').pop(), target: req.headers['x-plex-target-client-identifier'] || '', type: u.searchParams.get('type') }); res.writeHead(200, { 'Content-Type': 'text/xml' }); res.end('<Response code="200" status="OK"/>'); return; }
     if (u.pathname === '/accounts') { json({ MediaContainer: { Account: state.accounts || [] } }); return; }
     if (u.pathname === '/devices') { json({ MediaContainer: { Device: state.devices || [] } }); return; }
     if (u.pathname === '/status/sessions/history/all') { json({ MediaContainer: { Metadata: state.history || [] } }); return; }
@@ -57,10 +58,10 @@ async function startMockPlex({ sessions = [], images = {} } = {}) {
       return;
     }
     const target = u.pathname === '/photo/:/transcode' ? (u.searchParams.get('url') || '') : u.pathname;
-    m = target.match(/^\/library\/metadata\/\d+\/(art|thumb|clearLogo)\/\d+$/);
+    m = target.match(/^\/library\/metadata\/(\d+)\/(art|thumb|clearLogo)\/\d+$/);
     if (m) {
-      const kind = m[1] === 'clearLogo' ? 'logo' : m[1];
-      const buf = img[kind];
+      const kind = m[2] === 'clearLogo' ? 'logo' : m[2];
+      const buf = (state.imgByRk && state.imgByRk[m[1]] && state.imgByRk[m[1]][kind]) || img[kind];
       res.writeHead(200, { 'Content-Type': Buffer.isBuffer(buf) && buf[0] === 0xff ? 'image/jpeg' : 'image/png', 'Content-Length': buf.length });
       res.end(buf);
       return;

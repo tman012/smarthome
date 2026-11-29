@@ -2880,3 +2880,88 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
 
 .htv .htv-chip { display: flex; }
 .htv .tvc-eq { display: inline-flex; }
+
+/* TV's remote (v2.9.107): the full-screen panel for one room's TV. */
+.sheet.hub.tvr { background: #0d0a07; }
+.tvr-body { position: absolute; inset: 0; z-index: 2; }
+.tvr-left { position: absolute; left: calc(60 * var(--u)); top: calc(108 * var(--u)); width: calc(760 * var(--u)); display: flex; flex-direction: column; align-items: center; }
+.tvr-body.solo .tvr-left { left: calc(260 * var(--u)); }
+.tvr-tv { --sw: calc(620 * var(--u)); --bz: calc(3 * var(--u)); --g: 226, 214, 196; position: relative; width: calc(var(--sw) + var(--bz) * 2); }
+.tvr-tv::before { content: ''; position: absolute; left: 50%; top: 46%; width: 150%; height: 170%; transform: translate(-50%, -50%); background: radial-gradient(closest-side, rgba(var(--g), 0.2), rgba(var(--g), 0.05) 58%, rgba(var(--g), 0)); pointer-events: none; }
+.tvr-tv > * { position: relative; }
+.tvr-np { width: calc(620 * var(--u)); margin-top: calc(26 * var(--u)); }
+.tvr-np .r1 { display: flex; align-items: center; justify-content: space-between; gap: calc(12 * var(--u)); }
+.tvr-np h1 { min-width: 0; font-size: calc(34 * var(--u)); font-weight: 600; line-height: 1.15; letter-spacing: 0.005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tvr-np h1.dim { color: rgba(255, 255, 255, 0.6); }
+.tvr-np .tvc-chip { flex: none; }
+.tvr-np .sub { font-size: calc(18 * var(--u)); color: rgba(255, 255, 255, 0.72); margin-top: calc(6 * var(--u)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tvr-np .r3 { margin-top: calc(12 * var(--u)); font-size: calc(15 * var(--u)); }
+.tvr-prog { width: calc(620 * var(--u)); margin-top: calc(16 * var(--u)); display: flex; align-items: center; gap: calc(14 * var(--u)); font-size: calc(15 * var(--u)); color: rgba(255, 255, 255, 0.8); font-feature-settings: 'tnum'; }
+.tvr-prog .bar { flex: 1; height: calc(6 * var(--u)); border-radius: calc(3 * var(--u)); background: rgba(255, 255, 255, 0.22); overflow: hidden; }
+.tvr-prog .bar i { display: block; width: 100%; height: 100%; background: #fff; transform-origin: 0 50%; }
+.tvr-vol { width: calc(620 * var(--u)); margin-top: calc(34 * var(--u)); display: flex; align-items: center; gap: calc(14 * var(--u)); }
+.tvr-vb { width: calc(56 * var(--u)); height: calc(56 * var(--u)); }
+.tvr-slide { position: relative; flex: 1; height: calc(56 * var(--u)); touch-action: none; cursor: pointer; }
+.tvr-gap { flex: 1; }
+.tvr-track { position: absolute; left: 0; right: 0; top: 50%; height: calc(10 * var(--u)); margin-top: calc(-5 * var(--u)); border-radius: calc(5 * var(--u)); background: rgba(255, 255, 255, 0.2); overflow: hidden; display: block; }
+.tvr-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: calc(5 * var(--u)); background: linear-gradient(90deg, #c8923f, #E8B058); display: block; }
+.tvr-knob { position: absolute; top: 50%; left: 0; width: calc(30 * var(--u)); height: calc(30 * var(--u)); margin: calc(-15 * var(--u)) 0 0 calc(-15 * var(--u)); border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55); }
+.tvr-db { min-width: calc(84 * var(--u)); text-align: right; font-size: calc(18 * var(--u)); font-weight: 600; font-feature-settings: 'tnum'; }
+.tvr-b {
+  appearance: none; -webkit-appearance: none; font: inherit; color: #fff; cursor: pointer; padding: 0; flex: none; display: grid; place-items: center; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.09); border: 1px solid rgba(255, 255, 255, 0.14); touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none;
+}
+.tvr-b:active, .tvr-b[data-pr] { transform: scale(0.92); background: rgba(255, 255, 255, 0.22); }
+.tvr-b.solid { background: #E8B058; border-color: #E8B058; color: #241608; }
+.tvr-b.solid:active, .tvr-b.solid[data-pr] { background: #F3C987; }
+.tvr-b.on { background: rgba(232, 176, 88, 0.2); border-color: rgba(232, 176, 88, 0.7); color: #F3C987; }
+.tvr-b.err { border-color: #ff6b5e; background: rgba(255, 107, 94, 0.22); }
+.tvr-b:disabled { opacity: 0.35; }
+.tvr-i { width: calc(28 * var(--u)); height: calc(28 * var(--u)); fill: currentColor; display: block; pointer-events: none; }
+.tvr-remote {
+  position: absolute; left: calc(896 * var(--u)); top: calc(22 * var(--u)); width: calc(348 * var(--u)); height: calc(756 * var(--u)); padding: calc(20 * var(--u)) 0; border-radius: calc(52 * var(--u));
+  background: linear-gradient(180deg, #26272c 0%, #18191d 100%); border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.1), 0 14px 24px rgba(0, 0, 0, 0.6);
+  display: flex; flex-direction: column; align-items: center; justify-content: space-evenly;
+}
+.tvr-pw { width: calc(68 * var(--u)); height: calc(68 * var(--u)); }
+.tvr-pw .tvr-i { width: calc(34 * var(--u)); height: calc(34 * var(--u)); }
+.tvr-dpad {
+  position: relative; flex: none; width: calc(266 * var(--u)); height: calc(266 * var(--u)); border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.12);
+  background: radial-gradient(circle at 50% 38%, #2b2c31 0%, #1a1b1f 62%, #111215 100%);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.08), 0 8px 18px rgba(0, 0, 0, 0.5);
+}
+.tvr-ar { position: absolute; width: calc(96 * var(--u)); height: calc(78 * var(--u)); border-radius: calc(40 * var(--u)); background: transparent; border: 0; }
+.tvr-ar .tvr-i { width: calc(32 * var(--u)); height: calc(32 * var(--u)); color: rgba(255, 255, 255, 0.85); }
+.tvr-ar.up { left: 50%; top: calc(6 * var(--u)); margin-left: calc(-48 * var(--u)); }
+.tvr-ar.down { left: 50%; bottom: calc(6 * var(--u)); margin-left: calc(-48 * var(--u)); }
+.tvr-ar.left { left: calc(6 * var(--u)); top: 50%; margin-top: calc(-48 * var(--u)); width: calc(78 * var(--u)); height: calc(96 * var(--u)); }
+.tvr-ar.right { right: calc(6 * var(--u)); top: 50%; margin-top: calc(-48 * var(--u)); width: calc(78 * var(--u)); height: calc(96 * var(--u)); }
+.tvr-ar:active, .tvr-ar[data-pr] { background: rgba(255, 255, 255, 0.14); transform: scale(0.94); }
+.tvr-ok {
+  position: absolute; left: 50%; top: 50%; width: calc(112 * var(--u)); height: calc(112 * var(--u)); margin: calc(-56 * var(--u)) 0 0 calc(-56 * var(--u)); font-size: calc(26 * var(--u)); font-weight: 700;
+  background: linear-gradient(160deg, #3a3b41, #202126); border: 1px solid rgba(255, 255, 255, 0.16); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.tvr-nav { width: calc(296 * var(--u)); display: flex; justify-content: space-between; }
+.tvr-nv { display: flex; flex-direction: column; align-items: center; }
+.tvr-nv span { margin-top: calc(7 * var(--u)); font-size: calc(13 * var(--u)); font-weight: 500; color: rgba(255, 255, 255, 0.7); }
+.tvr-rb { width: calc(62 * var(--u)); height: calc(62 * var(--u)); }
+.tvr-tr { display: flex; align-items: center; justify-content: center; gap: calc(22 * var(--u)); }
+.tvr-sm { width: calc(62 * var(--u)); height: calc(62 * var(--u)); }
+.tvr-big { width: calc(82 * var(--u)); height: calc(82 * var(--u)); }
+.tvr-big .tvr-i { width: calc(40 * var(--u)); height: calc(40 * var(--u)); }
+.tvr-apps { width: calc(316 * var(--u)); display: flex; justify-content: center; gap: calc(6 * var(--u)); }
+.tvr-app { flex: 1; min-width: 0; border-radius: 0; background: none; border: 0; display: flex; flex-direction: column; align-items: center; gap: calc(7 * var(--u)); }
+.tvr-app:active, .tvr-app[data-pr] { background: none; }
+.tvr-app > span:last-child { font-size: calc(13 * var(--u)); font-weight: 500; color: rgba(255, 255, 255, 0.78); white-space: nowrap; }
+.tvr-ab { width: calc(58 * var(--u)); height: calc(58 * var(--u)); border-radius: 22%; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: calc(28 * var(--u)); }
+.tvr-ab .tvr-i { width: calc(32 * var(--u)); height: calc(32 * var(--u)); }
+.tvr-ab.yt { background: #E52D27; }
+.tvr-ab.yt::after { content: ''; border-left: calc(20 * var(--u)) solid #fff; border-top: calc(12 * var(--u)) solid transparent; border-bottom: calc(12 * var(--u)) solid transparent; margin-left: calc(4 * var(--u)); }
+.tvr-ab.nt { background: linear-gradient(145deg, #3b6fe0, #1d3a8f); }
+.tvr-ab.tv { background: linear-gradient(145deg, #4a5058, #2a2d33); }
+.tvr-app:active .tvr-ab, .tvr-app[data-pr] .tvr-ab { transform: scale(0.92); }
+.tvc { cursor: pointer; }
+.tvc:active, .tvc[data-pr] { transform: scale(0.985); }
+/* A TV with few controls: a shorter remote, centered, instead of a tall one with gaps. */
+.tvr-remote.few { top: 50%; height: auto; padding: calc(44 * var(--u)) 0; gap: calc(40 * var(--u)); justify-content: center; transform: translateY(-50%); }

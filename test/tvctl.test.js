@@ -1,0 +1,354 @@
+'use strict';
+// TV's remote (v2.9.107): what each tap becomes, and that nothing else can get through. No device is touched: Home Assistant and Plex are
+// the in-process mocks (lib/mock-ha.js, test/mock-plex.js), which only record the calls.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('http');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { createApp } = require('../lib/app');
+const TVC = require('../lib/tvctl');
+const { startMockHa } = require('../lib/mock-ha');
+const { makeStateFixtures, withLiveShape } = require('../lib/state-fixture');
+const { startMockPlex, episodeSession } = require('./mock-plex');
+
+const req = (port, method, p, body, headers = {}) => new Promise((resolve, reject) => {
+  const data = body ? JSON.stringify(body) : '';
+  const r = http.request({ host: '127.0.0.1', port, path: p, method, headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data), Origin: `http://127.0.0.1:${port}`, Host: `127.0.0.1:${port}`, ...headers } }, (res) => {
+    const c = []; res.on('data', (d) => c.push(d)); res.on('end', () => { const text = Buffer.concat(c).toString(); resolve({ status: res.statusCode, text, json: (() => { try { return JSON.parse(text); } catch { return null; } })() }); });
+  });
+  r.on('error', reject); r.end(data);
+});
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---- the profiles and plans, from plain states ----
+const S = (state, attributes = {}) => ({ state, attributes });
+const FAM_STATES = {
+  'media_player.android_tv_192_168_1_126': S('playing', { supported_features: 153529 }),
+  'media_player.denon_avr_s760h': S('on', { volume_level: 0.27, is_volume_muted: false }),
+  'remote.family_room_shield': S('on', { current_activity: 'com.nostalgiatv' }),
+  'remote.harmony_hub': S('off', { current_activity: 'PowerOff' }),
+};
+const famProf = (over = {}) => TVC.profile('family_room', [], (id) => ({ ...FAM_STATES, ...over })[id]);
+
+test('Family Room: every control is the one command Taylor named', () => {
+  const p = famProf();
+  assert.equal(p.kind, 'harmony');
+  assert.deepEqual({ power: p.caps.power, on: p.caps.on, vol: p.caps.vol, db: p.caps.db, dpad: p.caps.dpad, pp: p.caps.pp, playing: p.caps.playing }, { power: true, on: true, vol: 'level', db: -53, dpad: true, pp: true, playing: true });
+  assert.deepEqual(p.caps.apps.map((a) => a.k), ['youtube', 'nostalgia', 'livetv']);
+  const one = (a, v) => { const x = TVC.plan(p, a, v); assert.ok(x, a); assert.equal(x.calls.length, 1, a); assert.ok(TVC.guard(p, x.calls[0]), `${a} passes the guard`); return x.calls[0]; };
+  // power: Harmony, activity SHIELD TV; off is turn_off. The state it toggles comes from the SHIELD and the Denon, never the hub.
+  assert.deepEqual(one('power', 'on'), { domain: 'remote', service: 'turn_on', data: { entity_id: 'remote.harmony_hub', activity: 'SHIELD TV' } });
+  assert.deepEqual(one('power', 'off'), { domain: 'remote', service: 'turn_off', data: { entity_id: 'remote.harmony_hub' } });
+  assert.equal(one('power').service, 'turn_off', 'on (by the SHIELD and the Denon) toggles to off, whatever the hub says');
+  const idle = famProf({ 'media_player.android_tv_192_168_1_126': S('off', { supported_features: 153529 }), 'media_player.denon_avr_s760h': S('off', { volume_level: 0.27 }) });
+  assert.equal(idle.caps.on, false);
+  assert.equal(TVC.plan(idle, 'power').calls[0].service, 'turn_on');
+  // volume and mute: Harmony to the Denon
+  assert.deepEqual(one('vol_up').data, { entity_id: 'remote.harmony_hub', device: 'Denon AV Receiver', command: 'VolumeUp', num_repeats: 1, delay_secs: 0.1 });
+  assert.equal(one('vol_down', 3).data.command, 'VolumeDown');
+  assert.equal(one('vol_down', 3).data.num_repeats, 3);
+  assert.equal(one('vol_up', 99).data.num_repeats, 5, 'a batch is at most five presses');
+  assert.deepEqual(one('mute').data, { entity_id: 'remote.harmony_hub', device: 'Denon AV Receiver', command: 'Mute' });
+  // direction keys: straight to the SHIELD
+  const keys = { up: 'DPAD_UP', down: 'DPAD_DOWN', left: 'DPAD_LEFT', right: 'DPAD_RIGHT', ok: 'DPAD_CENTER', back: 'BACK', home: 'HOME', menu: 'MENU' };
+  for (const [a, k] of Object.entries(keys)) assert.deepEqual(one(a).data, { entity_id: 'remote.family_room_shield', command: k, num_repeats: 1 }, a);
+  // transport: the SHIELD's media_player
+  assert.deepEqual(one('play_pause'), { domain: 'media_player', service: 'media_pause', data: { entity_id: 'media_player.android_tv_192_168_1_126' } });
+  assert.equal(TVC.plan(famProf({ 'media_player.android_tv_192_168_1_126': S('paused', { supported_features: 153529 }) }), 'play_pause').calls[0].service, 'media_play');
+  assert.equal(one('next').service, 'media_next_track');
+  assert.equal(one('prev').service, 'media_previous_track');
+  // apps: the SHIELD's remote with the activity
+  assert.deepEqual(one('app', 'nostalgia').data, { entity_id: 'remote.family_room_shield', activity: 'com.nostalgiatv' });
+  assert.equal(one('app', 'livetv').data.activity, 'com.tiviglass.iptv');
+  assert.equal(one('app', 'youtube').data.activity, 'https://www.youtube.com');
+  assert.equal(TVC.plan(p, 'app', 'plex'), null, 'Plex is not offered: its app is not in the SHIELD list');
+  assert.equal(TVC.plan(p, 'app', 'com.evil.app'), null);
+  // the slider is a target, not a call
+  assert.deepEqual(TVC.plan(p, 'vol_set', 0.4), { calls: [], volTo: 0.4 });
+  assert.equal(TVC.plan(p, 'vol_set', 5).volTo, 0.8, 'never past 0 dB');
+  assert.equal(TVC.plan(p, 'vol_set', 'x'), null);
+  // at 0 dB a step up does nothing
+  assert.equal(TVC.plan(famProf({ 'media_player.denon_avr_s760h': S('on', { volume_level: 0.8 }) }), 'vol_up').noop, true);
+});
+
+test('the guard lets only the fixed shapes through', () => {
+  const p = famProf();
+  const ok = { domain: 'remote', service: 'send_command', data: { entity_id: 'remote.harmony_hub', device: 'Denon AV Receiver', command: 'VolumeUp' } };
+  assert.equal(TVC.guard(p, ok), true);
+  for (const bad of [
+    { ...ok, data: { ...ok.data, device: 'Samsung TV' } },
+    { ...ok, data: { ...ok.data, command: 'PowerOff' } },
+    { ...ok, data: { ...ok.data, entity_id: 'remote.other' } },
+    { domain: 'remote', service: 'learn_command', data: { entity_id: 'remote.harmony_hub' } },
+    { domain: 'remote', service: 'send_command', data: { entity_id: 'remote.family_room_shield', command: 'POWER' } },
+    { domain: 'remote', service: 'send_command', data: { entity_id: 'remote.family_room_shield', command: 'HOME', device: 'x' } },
+    { domain: 'remote', service: 'turn_on', data: { entity_id: 'remote.harmony_hub', activity: 'Watch Ugoos' } },
+    { domain: 'remote', service: 'turn_on', data: { entity_id: 'remote.family_room_shield', activity: 'com.evil.app' } },
+    { domain: 'remote', service: 'turn_off', data: { entity_id: 'remote.family_room_shield' } },
+    { domain: 'homeassistant', service: 'restart', data: { entity_id: 'media_player.android_tv_192_168_1_126' } },
+    { domain: 'media_player', service: 'play_media', data: { entity_id: 'media_player.android_tv_192_168_1_126' } },
+    { domain: 'media_player', service: 'media_pause', data: { entity_id: 'media_player.kitchen_echo' } },
+    { domain: 'light', service: 'turn_off', data: { entity_id: 'light.family_room' } },
+  ]) assert.equal(TVC.guard(p, bad), false, JSON.stringify(bad));
+  assert.equal(TVC.plan(p, 'remote.send_command', 'x'), null);
+  assert.equal(TVC.plan(p, 'toString', 'x'), null);
+});
+
+test('another room shows only what its TV advertises', () => {
+  const st = (m) => (id) => m[id];
+  // an Office TV with pause, turn on and off: transport and power, nothing else
+  const off = TVC.profile('office', [{ id: 'media_player.office_tv', source: 'Home Assistant', state: '' }], st({ 'media_player.office_tv': S('off', { supported_features: 385 }) }));
+  assert.equal(off.kind, 'ha');
+  assert.deepEqual({ power: off.caps.power, vol: off.caps.vol, mute: off.caps.mute, dpad: off.caps.dpad, pp: off.caps.pp, prev: off.caps.prev, apps: off.caps.apps.length }, { power: true, vol: '', mute: false, dpad: false, pp: true, prev: false, apps: 0 });
+  assert.equal(TVC.plan(off, 'vol_up'), null);
+  assert.equal(TVC.plan(off, 'up'), null);
+  assert.equal(TVC.plan(off, 'app', 'youtube'), null);
+  assert.equal(TVC.plan(off, 'seek_fwd'), null);
+  assert.equal(TVC.plan(off, 'power', 'on').calls[0].service, 'turn_on');
+  // a Chromecast with the Android TV remote: D-pad and volume steps; a volume-set TV: a slider
+  const cc = TVC.profile('master_bedroom', [{ id: 'media_player.chromecast', source: 'Home Assistant', state: 'playing' }], st({
+    'media_player.chromecast': S('playing', { supported_features: 1465, volume_level: 0.3 }),
+    'remote.chromecast': S('on', { current_activity: 'x' }),
+  }));
+  assert.equal(cc.caps.dpad, true);
+  assert.equal(cc.caps.vol, 'step');
+  assert.deepEqual(TVC.plan(cc, 'vol_up', 2).calls.map((c) => c.service), ['volume_up', 'volume_up']);
+  assert.equal(TVC.plan(cc, 'vol_set', 0.5), null, 'a step-only TV has no slider');
+  assert.deepEqual(TVC.plan(cc, 'left').calls[0], { domain: 'remote', service: 'send_command', data: { entity_id: 'remote.chromecast', command: 'DPAD_LEFT', num_repeats: 1 } });
+  const lv = TVC.profile('x', [{ id: 'media_player.smart_tv', source: 'Home Assistant', state: '' }], st({ 'media_player.smart_tv': S('on', { supported_features: 397, volume_level: 0.3, is_volume_muted: false }) }));
+  assert.equal(lv.caps.vol, 'level');
+  assert.deepEqual(TVC.plan(lv, 'vol_set', 0.55).calls[0].data, { entity_id: 'media_player.smart_tv', volume_level: 0.55 });
+  assert.deepEqual(TVC.plan(lv, 'mute').calls[0].data, { entity_id: 'media_player.smart_tv', is_volume_muted: true });
+  // an unavailable TV takes nothing
+  const dead = TVC.profile('living_room', [{ id: 'media_player.living_room_tv', source: 'Home Assistant', state: 'unavailable' }], st({ 'media_player.living_room_tv': S('unavailable', { supported_features: 384 }) }));
+  assert.equal(TVC.plan(dead, 'power', 'on'), null);
+  // a Plex-only TV playing: Plex play/pause and the step buttons, plus its Home Assistant TV's own power and volume
+  const px = TVC.profile('master_bedroom', [
+    { id: 'plex:ac6bb-client', source: 'Plex', state: 'playing' },
+    { id: 'media_player.smart_tv', source: 'Home Assistant', state: '' },
+  ], st({ 'media_player.smart_tv': S('on', { supported_features: 397, volume_level: 0.3 }) }));
+  assert.equal(px.kind, 'plex');
+  assert.deepEqual({ pp: px.caps.pp, seek: px.caps.seek, prev: px.caps.prev, next: px.caps.next, power: px.caps.power, vol: px.caps.vol, dpad: px.caps.dpad }, { pp: true, seek: true, prev: false, next: false, power: true, vol: 'level', dpad: false });
+  assert.deepEqual(TVC.plan(px, 'play_pause'), { calls: [], plex: { client: 'ac6bb-client', cmd: 'pause' } });
+  assert.equal(TVC.plan(px, 'seek_back').plex.cmd, 'stepBack');
+  assert.equal(TVC.plan(px, 'seek_fwd').plex.cmd, 'stepForward');
+  assert.equal(TVC.plan(px, 'next'), null);
+  const bare = TVC.profile('backyard', [{ id: 'plex:by', source: 'Plex', state: 'paused' }], st({}));
+  assert.deepEqual({ kind: bare.kind, vol: bare.caps.vol, power: bare.caps.power, seek: bare.caps.seek }, { kind: 'plex', vol: '', power: false, seek: true });
+  assert.equal(TVC.plan(bare, 'play_pause').plex.cmd, 'play');
+});
+
+test('the slider walks the Denon to its target in Harmony batches and stops there', async () => {
+  let level = 0.27;
+  const sent = [];
+  const stepDb = 0.5; // what the hub does per press in this run; the runner learns it
+  const callHa = async (d, s, data) => { sent.push(data); const n = data.num_repeats; level = Math.round((level + (data.command === 'VolumeUp' ? 1 : -1) * n * stepDb / 100) * 1000) / 1000; };
+  const st = (id) => (id === 'media_player.denon_avr_s760h' ? { state: 'on', attributes: { volume_level: level } } : undefined);
+  const r = await TVC.runVolume({ callHa, st, target: 0.4, isCurrent: () => true, sleep: async () => {} });
+  assert.equal(r, 'done');
+  assert.ok(Math.abs(level - 0.4) < 0.0075, `level ${level}`);
+  assert.ok(sent.every((x) => x.command === 'VolumeUp' && x.device === 'Denon AV Receiver' && x.num_repeats >= 1 && x.num_repeats <= 10));
+  assert.ok(sent.length >= 2, 'more than one batch');
+  // down again
+  sent.length = 0;
+  await TVC.runVolume({ callHa, st, target: 0.3, isCurrent: () => true, sleep: async () => {} });
+  assert.ok(sent.every((x) => x.command === 'VolumeDown'));
+  assert.ok(Math.abs(level - 0.3) < 0.0075);
+  // a newer request ends the run at once
+  let n = 0;
+  sent.length = 0;
+  const r2 = await TVC.runVolume({ callHa, st, target: 0.7, isCurrent: () => (n += 1) <= 1, sleep: async () => {} });
+  assert.equal(r2, 'superseded');
+  assert.equal(sent.length, 1);
+  // a receiver that never moves is left alone after two tries
+  sent.length = 0;
+  const r3 = await TVC.runVolume({ callHa: async (d, s, data) => { sent.push(data); }, st: () => ({ state: 'on', attributes: { volume_level: 0.3 } }), target: 0.6, isCurrent: () => true, sleep: async () => {} });
+  assert.equal(r3, 'no change');
+  assert.equal(sent.length, 2);
+});
+
+// ---- the server, with mock Home Assistant and Plex ----
+const SMART = 'ac6bb0189a1e8331-com-plexapp-android';
+async function stack(opts = {}) {
+  const plex = await startMockPlex({ sessions: [episodeSession({ User: { title: 'tbosley02' }, thumb: '/library/metadata/5001/thumb/1', Player: { title: 'Smart TV', device: 'Smart TV', platform: 'Android', machineIdentifier: SMART, state: 'playing' } })] });
+  const fx = withLiveShape(makeStateFixtures());
+  const add = (entity_id, state, attributes) => fx.entities.push({ entity_id, area_id: null, device_id: null, disabled_by: null, hidden_by: null, entity_category: null, name: null, original_name: null, platform: 'fixture' }) && fx.states.push({ entity_id, state, attributes, last_changed: '2026-11-20T23:54:00+00:00', last_updated: '2026-11-20T23:54:00+00:00', context: { id: entity_id } });
+  add('media_player.android_tv_192_168_1_126', 'playing', { friendly_name: 'SHIELD ADB', device_class: 'tv', media_title: 'Snowpiercer', app_name: 'NostalgiaTV', supported_features: 153529 });
+  const den = fx.states.find((s) => s.entity_id === 'media_player.denon_avr_s760h');
+  den.state = 'on'; den.attributes.volume_level = 0.27;
+  const sh = fx.states.find((s) => s.entity_id === 'remote.family_room_shield');
+  sh.attributes = { ...sh.attributes, current_activity: 'com.nostalgiatv' };
+  const hub = fx.states.find((s) => s.entity_id === 'remote.harmony_hub');
+  hub.state = 'off';
+  const cc = fx.states.find((s) => s.entity_id === 'remote.chromecast'); cc.attributes = { ...cc.attributes, current_activity: 'x' };
+  const mock = await startMockHa({ simulate: false, fixtures: fx, harmonyStepDb: opts.stepDb || 0.5 });
+  const quiet = process.env.TVDBG ? console : { log() {}, warn() {}, error() {} };
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sh-tvctl-'));
+  const app = createApp({ haUrl: mock.url, haToken: mock.token, mock: true, hosts: [], pin: '', secret: '', log: quiet, plexUrl: plex.url, plexToken: plex.token, dataDir });
+  app.start();
+  const port = await app.listen(0, '127.0.0.1');
+  for (let i = 0; i < 100; i += 1) {
+    const ents = (await req(port, 'GET', '/api/state')).json;
+    if (ents && ents.entities && ents.entities['media_player.android_tv_192_168_1_126']) break;
+    await sleep(50);
+  }
+  const calls = () => mock.calls.filter((c) => c.domain === 'remote' || (c.domain === 'media_player' && c.data && /android_tv|chromecast|smart_tv|office_tv/.test(c.data.entity_id)));
+  return { plex, mock, port, calls, async close() { await app.close(); await mock.close(); await plex.close(); } };
+}
+const ctl = (s, room, action, value) => req(s.port, 'POST', '/api/tvs/control', value === undefined ? { room, action } : { room, action, value });
+
+test('/api/tvs/control: the Family Room taps go to Harmony and the SHIELD, and the state comes from the SHIELD and Denon', async () => {
+  const s = await stack();
+  try {
+    let r = await req(s.port, 'GET', '/api/tvs/control?room=family_room');
+    assert.equal(r.status, 200);
+    assert.equal(r.json.kind, 'harmony');
+    assert.equal(r.json.name, 'Family Room');
+    assert.equal(r.json.caps.on, true, 'on because the SHIELD and Denon are on, though the hub says off');
+    assert.equal(r.json.caps.db, -53);
+    assert.equal(r.json.card.state, 'playing');
+    assert.ok(!/token/i.test(r.text));
+    const before = s.mock.calls.length;
+    for (const [a, v] of [['up'], ['ok'], ['menu'], ['mute'], ['vol_up'], ['vol_down', 2], ['play_pause'], ['next'], ['app', 'youtube'], ['power', 'off'], ['power', 'on']]) {
+      await sleep(450); // the same slow tap inside 400 ms is taken once
+      r = await ctl(s, 'family_room', a, v);
+      assert.equal(r.status, 200, a);
+    }
+    const sent = s.mock.calls.slice(before).map((c) => `${c.domain}.${c.service} ${c.data.entity_id} ${c.data.command || c.data.activity || ''} ${c.data.device || ''}`.trim());
+    assert.deepEqual(sent, [
+      'remote.send_command remote.family_room_shield DPAD_UP',
+      'remote.send_command remote.family_room_shield DPAD_CENTER',
+      'remote.send_command remote.family_room_shield MENU',
+      'remote.send_command remote.harmony_hub Mute Denon AV Receiver',
+      'remote.send_command remote.harmony_hub VolumeUp Denon AV Receiver',
+      'remote.send_command remote.harmony_hub VolumeDown Denon AV Receiver',
+      'media_player.media_pause media_player.android_tv_192_168_1_126',
+      'media_player.media_next_track media_player.android_tv_192_168_1_126',
+      'remote.turn_on remote.family_room_shield https://www.youtube.com',
+      'remote.turn_off remote.harmony_hub',
+      'remote.turn_on remote.harmony_hub SHIELD TV',
+    ]);
+    // a second slow tap right away is taken once
+    const n1 = s.mock.calls.length;
+    await Promise.all([ctl(s, 'family_room', 'play_pause'), ctl(s, 'family_room', 'play_pause')]);
+    assert.equal(s.mock.calls.length - n1, 1);
+  } finally { await s.close(); }
+});
+
+test('/api/tvs/control: the slider moves the Denon by Harmony steps until the receiver reads the target', async () => {
+  const s = await stack({ stepDb: 0.5 });
+  try {
+    const r = await ctl(s, 'family_room', 'vol_set', 0.4);
+    assert.equal(r.status, 200);
+    let lvl = 0;
+    for (let i = 0; i < 80; i += 1) {
+      await sleep(100);
+      const j = (await req(s.port, 'GET', '/api/tvs/control?room=family_room')).json;
+      lvl = j.caps.level;
+      if (Math.abs(lvl - 0.4) < 0.0075 && s.mock.calls.length > 1) break;
+    }
+    assert.ok(Math.abs(lvl - 0.4) < 0.0075, `level ${lvl} mock ${s.mock.states.get('media_player.denon_avr_s760h').attributes.volume_level} calls ${JSON.stringify(s.mock.calls.slice(-3))}`);
+    const vols = s.mock.calls.filter((c) => c.domain === 'remote');
+    assert.ok(vols.length >= 2 && vols.every((c) => c.data.device === 'Denon AV Receiver' && c.data.command === 'VolumeUp' && c.data.entity_id === 'remote.harmony_hub'));
+    assert.ok(!s.mock.calls.some((c) => c.domain === 'media_player' && c.service === 'volume_set'), 'the receiver is never set directly');
+  } finally { await s.close(); }
+});
+
+test('/api/tvs/control: other rooms use their own TV or the Plex client, and show only what they have', async () => {
+  const s = await stack();
+  try {
+    // the Master Bedroom TV is playing on Plex: Plex play/pause and steps; its Home Assistant TV is the Chromecast with a D-pad
+    let r = await req(s.port, 'GET', '/api/tvs/control?room=master_bedroom');
+    assert.equal(r.status, 200);
+    assert.equal(r.json.kind, 'plex');
+    assert.equal(r.json.card.app, 'Plex');
+    assert.equal(r.json.caps.seek, true);
+    assert.equal(r.json.caps.apps.length, 0);
+    r = await ctl(s, 'master_bedroom', 'play_pause');
+    assert.equal(r.status, 200);
+    await ctl(s, 'master_bedroom', 'seek_fwd');
+    assert.deepEqual(s.plex.state.player.map((p) => [p.cmd, p.target, p.type]), [['pause', SMART, 'video'], ['stepForward', SMART, 'video']]);
+    assert.equal((await ctl(s, 'master_bedroom', 'next')).status, 400, 'Plex has no next');
+    assert.equal((await ctl(s, 'master_bedroom', 'app', 'youtube')).status, 400);
+    // the Office TV: pause, turn on and off only
+    r = await req(s.port, 'GET', '/api/tvs/control?room=office');
+    assert.equal(r.json.kind, 'ha');
+    assert.equal(r.json.caps.vol, '');
+    assert.equal(r.json.caps.dpad, false);
+    assert.equal((await ctl(s, 'office', 'vol_up')).status, 400);
+    assert.equal((await ctl(s, 'office', 'up')).status, 400);
+    const n = s.mock.calls.length;
+    assert.equal((await ctl(s, 'office', 'power', 'on')).status, 200);
+    assert.deepEqual(s.mock.calls.slice(n).map((c) => `${c.domain}.${c.service} ${c.data.entity_id}`), ['media_player.turn_on media_player.office_tv']);
+  } finally { await s.close(); }
+});
+
+test('/api/tvs/control: nothing else gets through', async () => {
+  const s = await stack();
+  try {
+    const n = s.mock.calls.length;
+    const bad = [
+      { room: 'family_room', action: 'remote.send_command', value: 'x' },
+      { room: 'family_room', action: 'send_command', command: 'PowerOff' },
+      { room: 'family_room', action: 'up; rm', value: 1 },
+      { room: 'family_room', action: 'app', value: 'com.evil.app' },
+      { room: 'family_room', action: 'app', value: { a: 1 } },
+      { room: 'family_room', action: 'vol_set', value: 'loud' },
+      { room: '../etc', action: 'up' },
+      { room: 'nowhere', action: 'up' },
+      { room: 'family_room' },
+      { action: 'up' },
+      { room: 'family_room', action: 'power', value: 'x'.repeat(40) },
+    ];
+    for (const b of bad) {
+      const r = await req(s.port, 'POST', '/api/tvs/control', b);
+      assert.ok(r.status === 400 || r.status === 404, JSON.stringify(b));
+    }
+    assert.equal(s.mock.calls.length, n, 'no call reached Home Assistant');
+    assert.equal(s.plex.state.player, undefined);
+    // wrong origin, GET with bad room, junk body
+    let r = await req(s.port, 'POST', '/api/tvs/control', { room: 'family_room', action: 'ok' }, { Origin: 'http://evil.example' });
+    assert.equal(r.status, 403);
+    r = await req(s.port, 'GET', '/api/tvs/control?room=' + encodeURIComponent('x y'));
+    assert.equal(r.status, 400);
+    r = await req(s.port, 'GET', '/api/tvs/control?room=nowhere');
+    assert.equal(r.status, 404);
+    // the general service whitelist still has no remote and no volume steps
+    r = await req(s.port, 'POST', '/api/service', { domain: 'remote', service: 'send_command', entity_id: 'remote.harmony_hub', data: { command: 'x' } });
+    assert.ok(r.status >= 400);
+    r = await req(s.port, 'POST', '/api/service', { domain: 'media_player', service: 'volume_up', entity_id: 'media_player.denon_avr_s760h' });
+    assert.ok(r.status >= 400);
+    assert.equal(s.mock.calls.length, n);
+  } finally { await s.close(); }
+});
+
+test('Plex player commands: four of them, to the client the session named, and nothing from outside', async () => {
+  const { createPlexLib } = require('../lib/plex-lib');
+  const srv = await startMockPlex({ sessions: [] });
+  const lib = createPlexLib({ url: srv.url, token: srv.token });
+  try {
+    assert.equal(await lib.control('client-1', 'pause'), true);
+    assert.equal(await lib.control('client-1', 'stepBack'), true);
+    assert.equal(await lib.control('client-1', 'stop'), false);
+    assert.equal(await lib.control('client 1/../x', 'pause'), false);
+    assert.equal(await lib.control('', 'play'), false);
+    assert.deepEqual(srv.state.player.map((p) => [p.cmd, p.target]), [['pause', 'client-1'], ['stepBack', 'client-1']]);
+  } finally { lib.close && lib.close(); await srv.close(); }
+});
+
+test("the remote's stylesheet follows the UI rules (no filter, small shadows, only transform and opacity move, every :active has its data-pr twin)", () => {
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'app.css'), 'utf8');
+  const block = css.slice(css.indexOf("/* TV's remote (v2.9.107)"));
+  assert.ok(block.length > 500);
+  assert.doesNotMatch(block, /backdrop-filter|(^|[^-\w])filter\s*:|will-change|transition|animation/);
+  for (const m of block.matchAll(/box-shadow\s*:\s*([^;}]+)/g)) for (const layer of m[1].split(/,(?![^(]*\))/)) {
+    const nums = (layer.match(/-?\d+(\.\d+)?px/g) || []).map((n) => parseFloat(n));
+    if (nums.length >= 3 && !/inset/.test(layer)) assert.ok(nums[2] <= 24, `blur in ${layer}`);
+  }
+  for (const m of block.matchAll(/([^{}]+?):active\b([^{]*)\{/g)) {
+    const sel = (m[1] + ':active' + m[2]).split(',').pop().trim().replace(/:active/, '[data-pr]');
+    assert.ok(block.includes(sel.replace(/:not\([^)]*\)/, '')), `${sel} is written too`);
+  }
+});

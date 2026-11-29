@@ -22,7 +22,7 @@ export function discoverRooms(groups, entities, shown = new Set()) {
 export const MAX_GANGS = 8;
 const LEGACY_GANGS = 4;
 export const DEFAULT_ROOM = 'kitchen';
-export const WHOLE_LABEL = 'Whole Room';
+export const WHOLE_LABEL = 'Main';
 
 export const slug = (s) => String(s == null ? '' : s).toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 
@@ -196,8 +196,9 @@ export function gangsOf(room, entities) {
 
 export const WHOLE_ROOM_ID = 'whole_room';
 
-// The gangs drawn on a room's plate: Whole Room first when it has members (by default every light on the plate), then the
-// room's own switches. Whole Room never controls fans.
+// The gangs drawn on a room's plate: Main (the room's whole-room group, by default every light on the plate) and the room's fans.
+// Individual lights are on the All Lights popup, not the plate. Main never controls fans. A room with no Main members keeps its
+// own switches so its plate is never empty.
 export function plateGangs(room, entities) {
   const gangs = gangsOf(room, entities);
   const members = room && room.whole ? room.whole.members : gangs.filter((g) => g.kind === 'light').map((g) => g.id);
@@ -211,5 +212,5 @@ export function plateGangs(room, entities) {
     speeds: null,
     whole: true,
     members,
-  }, ...gangs];
+  }, ...gangs.filter((g) => g.kind === 'fan')];
 }

@@ -177,16 +177,16 @@ test('the room name is the Home Assistant area name, and follows a rename', () =
   assert.deepEqual(labels(m), ['Island Lights', 'Kitchen Table Light', 'Kitchen Table Fan'], 'the room is now Galley, so a Kitchen prefix is Home Assistant\'s own wording and shows exactly');
 });
 
-test('the plate starts with Whole Room when a room has enabled lights, and Whole Room lists only those lights', () => {
+test('the plate is Main (every enabled light) plus the room\'s fans: individual lights live on All Lights, not on the plate', () => {
   const k = choices().find((r) => r.key === 'kitchen');
   const gangs = R.plateGangs(k, ents());
   assert.equal(gangs[0].id, R.WHOLE_ROOM_ID);
-  assert.equal(gangs[0].label, 'Whole Room');
+  assert.equal(gangs[0].label, 'Main');
   assert.equal(gangs[0].kind, 'light');
   assert.equal(gangs[0].whole, true);
   assert.equal(gangs[0].dimmer, true);
   assert.deepEqual(gangs[0].members, ['light.kitchen_island_lights', 'light.kitchen_table_light']);
-  assert.deepEqual(gangs.slice(1).map((g) => g.id), ['light.kitchen_island_lights', 'light.kitchen_table_light', 'fan.kitchen_table']);
+  assert.deepEqual(gangs.slice(1).map((g) => g.id), ['fan.kitchen_table'], 'Main, then the fan; no light paddles');
 });
 
 test('Whole Room is omitted when a room has no enabled lights, and a hidden light is not a member', () => {

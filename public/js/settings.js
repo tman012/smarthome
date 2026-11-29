@@ -4,7 +4,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
 const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', wallpaper: 'Wallpaper', home: 'Home Screen', idle: 'Idle', weather: 'Weather', media: 'Media' };
-const WHOLE_LABEL = 'Whole Room';
+const WHOLE_LABEL = 'Main';
 let spotify = { configured: false, connected: false, need: [] };
 const CARD_LABEL = { temp: 'Indoor temperature', hourly: 'Hourly forecast', daily: 'Five-day forecast', avail: 'Now Available' };
 const GAME_SLOTS = ['game1', 'game2'];

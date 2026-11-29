@@ -9,6 +9,7 @@ import { load } from './lazy.js';
 import { esc } from './util.js';
 import { svg, sheetOpen } from './sheet.js';
 import { initForecast, syncForecast } from './forecast.js';
+import { tileLights } from './alllights-model.js';
 import { xmasRoom, renderXmas, paintXmas, wireXmas, xmasWatches, xmasBusy, leaveXmas } from './xmas.js';
 
 const HOLD_MS = 500;
@@ -31,6 +32,8 @@ const rows = new Map();
 let els = null;
 let raf = 0;
 let screen = 'home';
+let pill = false; // the All Lights pill is under the plate
+let memberIds = new Set(); // lights inside Main: their changes repaint it
 
 const query = () => { try { return new URLSearchParams(location.search).get('room') || ''; } catch { return ''; } };
 
@@ -63,8 +66,8 @@ export function showHome() {
 
 function build(root) {
   root.innerHTML = `<section class="hv" id="hv" aria-label="Home"><div class="hs" id="hs"><button type="button" class="tp on" id="tp" hidden></button><div class="wxp off" id="wxHourly" aria-hidden="true"></div><div class="wxp off" id="wxDaily" aria-hidden="true"></div><div class="wxp na-wrap off" id="wxAvail" aria-hidden="true"></div><div class="wxp game-wrap off" id="wxGame1" aria-hidden="true"></div><div class="wxp game-wrap off" id="wxGame2" aria-hidden="true"></div></div></section>
-<section class="rv" id="rv" hidden><button type="button" class="hb" id="hb">${svg('back', 24)}<span>Home</span></button><div class="rn" id="rn"></div><div class="plate" id="plate" role="group" aria-label="Switches"></div><div class="xv" id="xv" hidden></div></section>`;
-  els = { hv: root.querySelector('#hv'), rv: root.querySelector('#rv'), rn: root.querySelector('#rn'), plate: root.querySelector('#plate'), xv: root.querySelector('#xv'), tp: root.querySelector('#tp'), hb: root.querySelector('#hb'), hourly: root.querySelector('#wxHourly'), daily: root.querySelector('#wxDaily'), avail: root.querySelector('#wxAvail'), game1: root.querySelector('#wxGame1'), game2: root.querySelector('#wxGame2') };
+<section class="rv" id="rv" hidden><button type="button" class="hb" id="hb">${svg('back', 24)}<span>Home</span></button><div class="rn" id="rn"></div><div class="plate" id="plate" role="group" aria-label="Switches"></div><button type="button" class="alp" id="alp" hidden>All Lights</button><div class="xv" id="xv" hidden></div></section>`;
+  els = { hv: root.querySelector('#hv'), rv: root.querySelector('#rv'), rn: root.querySelector('#rn'), plate: root.querySelector('#plate'), alp: root.querySelector('#alp'), xv: root.querySelector('#xv'), tp: root.querySelector('#tp'), hb: root.querySelector('#hb'), hourly: root.querySelector('#wxHourly'), daily: root.querySelector('#wxDaily'), avail: root.querySelector('#wxAvail'), game1: root.querySelector('#wxGame1'), game2: root.querySelector('#wxGame2') };
 }
 
 const gangHtml = (g, v) => {
@@ -90,8 +93,8 @@ function fitPlate() {
   const W = window.innerWidth / u; const H = window.innerHeight / u;
   const w0 = r.width / u; const h0 = r.height / u;
   const label = 44 + (gangs.length >= 6 ? 28 : 0);
-  const top0 = 72; const bottom = 28;
-  const s = Math.max(base, Math.min(2.1, (base * (W - 72)) / w0, (base * (H - top0 - bottom - label)) / h0));
+  const top0 = 72; const bottom = pill ? 102 : 28; // the 60px All Lights pill sits under the plate
+  const s = Math.max(base, Math.min(pill ? 1.72 : 2.1, (base * (W - 72)) / w0, (base * (H - top0 - bottom - label)) / h0));
   const k = s / base;
   if (k > 1.005) pl.style.setProperty('--s', s.toFixed(3));
   const total = h0 * k + label;
@@ -239,7 +242,10 @@ export function renderHome() {
   if (xm) renderXmas(els.xv, ents, store.settings);
   else if (els.xv.firstChild) { leaveXmas(); els.xv.textContent = ''; }
   gangs = room && !xm ? plateGangs(current, ents) : [];
-  const next = `${room && current ? current.key : ''}|${gangs.map((g) => `${g.id},${g.kind},${g.label},${g.dimmer},${(g.speeds || []).join('/')},${stopCount(g, ents[g.id])},${(g.members || []).join('+')}`).join(';')}`;
+  memberIds = new Set(gangs.flatMap((g) => g.members || []));
+  pill = !!(room && !xm && current && tileLights(current, ents, (store.settings || {}).christmas).length);
+  if (els.alp.hidden === pill) els.alp.hidden = !pill;
+  const next = `${pill ? 'p' : ''}${room && current ? current.key : ''}|${gangs.map((g) => `${g.id},${g.kind},${g.label},${g.dimmer},${(g.speeds || []).join('/')},${stopCount(g, ents[g.id])},${(g.members || []).join('+')}`).join(';')}`;
   const name = room && current ? current.name : '';
   if (els.rn.textContent !== name) els.rn.textContent = name;
   if (next !== sig) { sig = next; rebuildPlate(ents); fitPlate(); }
@@ -548,7 +554,7 @@ function wirePlate() {
 }
 
 function onRoomControl(e) {
-  if (e.target.closest && e.target.closest('.plate, .xp')) return true;
+  if (e.target.closest && e.target.closest('.plate, .xp, .alp')) return true;
   const x = e.clientX, y = e.clientY;
   for (const el of document.querySelectorAll('.gl')) {
     const b = el.getBoundingClientRect();
@@ -587,9 +593,10 @@ function wireLeaveRoom() {
 function wireButtons() {
   els.tp.addEventListener('click', () => { const id = els.tp.dataset.id; if (id) load('nest').then((m) => m.openThermostats()).catch((err) => console.error(err)); });
   els.hb.addEventListener('click', () => showHome());
+  els.alp.addEventListener('click', () => { const r = current; if (r) load('alllights').then((m) => m.openAllLights(r)).catch((err) => console.error(err)); });
 }
 
-const watched = (id) => rows.has(id) || id.startsWith('climate.') || (!els.xv.hidden && xmasWatches(id));
+const watched = (id) => rows.has(id) || memberIds.has(id) || id.startsWith('climate.') || (!els.xv.hidden && xmasWatches(id));
 
 export function initHome(root) {
   if (query()) screen = 'room';

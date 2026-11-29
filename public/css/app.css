@@ -2693,3 +2693,94 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
 .xpk { padding: calc(8 * var(--u)) calc(10 * var(--u)) calc(8 * var(--u)) calc(22 * var(--u)); font-size: calc(17 * var(--u)); font-weight: 600; line-height: 1.15; }
 .xpk.act { color: #eaf6ff; border-color: rgba(150, 208, 255, 0.95); background: linear-gradient(180deg, rgba(120, 190, 255, 0.30), rgba(56, 150, 255, 0.12)), rgba(20, 40, 66, 0.7); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 0 0 1px rgba(56, 150, 255, 0.35), 0 0 14px rgba(56, 150, 255, 0.45); text-shadow: 0 0 0.5px #fff, 0 0 3px rgba(56, 150, 255, 0.95); }
 .xpk.act::before { content: ''; position: absolute; left: calc(10 * var(--u)); top: 50%; width: calc(7 * var(--u)); height: calc(7 * var(--u)); margin-top: calc(-3.5 * var(--u)); border-radius: 50%; background: #dff1ff; box-shadow: 0 0 4px rgba(56, 150, 255, 0.95); }
+
+/* v2.9.103: the room plate is Main (and Fan); the All Lights pill opens the gold tiles and, from a tile's icon, the color picker. */
+.alp {
+  position: absolute; z-index: 6; left: 50%; bottom: 28px; transform: translateX(-50%);
+  height: 60px; padding: 0 28px; border: 0; border-radius: 30px;
+  display: flex; align-items: center; justify-content: center;
+  font: inherit; font-size: 20px; font-weight: 600; letter-spacing: -0.2px; color: rgba(255, 255, 255, 0.92);
+  background: rgba(30, 24, 18, 0.72); box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.18);
+  white-space: nowrap; cursor: pointer;
+}
+.alp[hidden] { display: none; }
+.alp:active, .alp[data-pr] { transform: translateX(-50%) scale(0.96); }
+
+.scrim:has(> .sheet.alights) { padding: 16px; }
+.sheet.alights {
+  width: calc(var(--n, 3) * 222px + (var(--n, 3) - 1) * 16px + 44px); min-width: 400px; max-width: 100%; max-height: 100%;
+  border-radius: 36px; background: #161D2C;
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.16), 0 12px 24px rgba(0, 0, 0, 0.5);
+  display: flex; flex-direction: column;
+}
+.al-head { display: flex; align-items: center; justify-content: space-between; flex: none; padding: 14px 14px 8px 26px; }
+.al-head b { font-size: 28px; font-weight: 700; letter-spacing: -0.4px; line-height: 1.15; color: #fff; }
+.sheet.alights .sx { width: 48px; height: 48px; background: rgba(255, 255, 255, 0.14); box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.28); }
+.al-grid {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: grid; grid-template-columns: repeat(var(--n, 3), 222px); grid-auto-rows: 326px; gap: 16px;
+  justify-content: center; align-content: start; padding: 0 22px 20px;
+}
+.al-tile { position: relative; width: 222px; height: 326px; padding: 6px; border: 3px solid transparent; border-radius: 37px; display: flex; }
+.al-tile.on { border-color: #F0E3B0; }
+.al-tile.na { opacity: 0.5; }
+.al-body { position: relative; flex: 1; min-height: 0; border-radius: 28px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28); }
+.al-tile.on .al-body { background: linear-gradient(180deg, #F4E7A8 0%, #D4BE62 48%, #8E7C34 100%); color: #fff; }
+.al-tile.off .al-body, .al-tile.na .al-body { background: linear-gradient(180deg, #4A4538 0%, #352F26 100%); color: #8E8A80; }
+.al-icon {
+  flex: 1; width: 100%; padding: 28px 16px 16px; border: 0; background: none; font: inherit; color: inherit; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+}
+.al-tile.nopick .al-icon { cursor: default; }
+.al-well { width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.14); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28); }
+.al-tile.off .al-well, .al-tile.na .al-well { background: rgba(255, 255, 255, 0.06); box-shadow: none; }
+.al-well svg { width: 52px; height: 52px; display: block; }
+.al-name {
+  width: 100%; text-align: center; font-size: 26px; font-weight: 700; letter-spacing: -0.4px; line-height: 1.15; min-height: calc(1.15em * 2);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.al-tile.off .al-name, .al-tile.na .al-name { color: #9A968C; }
+.al-band { flex: none; width: 100%; height: 62px; padding: 0; border: 0; font: inherit; cursor: pointer; display: flex; align-items: center; justify-content: center; background: rgba(40, 32, 10, 0.28); }
+.al-tile.off .al-band, .al-tile.na .al-band { background: rgba(0, 0, 0, 0.28); }
+.al-sw { position: relative; display: block; width: 74px; height: 38px; border-radius: 19px; background: rgba(40, 32, 10, 0.35); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18); }
+.al-tile.off .al-sw, .al-tile.na .al-sw { background: rgba(0, 0, 0, 0.28); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08); }
+.al-kb { position: absolute; top: 3px; left: 3px; width: 32px; height: 32px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); transform: translateX(36px); transition: transform 0.12s ease-out; }
+.al-tile.off .al-kb, .al-tile.na .al-kb { background: #8A8680; box-shadow: none; transform: none; }
+.al-icon:active, .al-icon[data-pr], .al-band:active, .al-band[data-pr] { opacity: 0.8; }
+
+.al-pickscrim { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; padding: 20px 28px; background: rgba(6, 8, 12, 0.72); outline: none; }
+.al-picker { position: relative; width: min(1224px, 100%); height: min(760px, 100%); border-radius: 36px; background: #0E1118; box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.1), 0 12px 24px rgba(0, 0, 0, 0.6); overflow: hidden; }
+.al-done {
+  position: absolute; z-index: 4; top: 22px; right: 22px; height: 48px; padding: 0 26px; border: 0; border-radius: 24px; cursor: pointer;
+  font: inherit; font-size: 17px; font-weight: 700; letter-spacing: 0.04em; color: #fff; background: #1C222E;
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.14), 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+.al-done:active, .al-done[data-pr] { opacity: 0.8; }
+.al-stage { position: absolute; left: 50%; top: 50%; width: 580px; height: 580px; margin: -310px 0 0 -290px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.al-wheel, .al-white { position: absolute; inset: 0; display: block; border-radius: 50%; }
+.al-wheel[hidden], .al-white[hidden] { display: none; }
+.al-wheel, .al-mini {
+  background: radial-gradient(circle closest-side, #fff 0, rgba(255, 255, 255, 0) 100%),
+    conic-gradient(from -30deg, #f00, #ff0 60deg, #0f0 120deg, #0ff 180deg, #00f 240deg, #f0f 300deg, #f00 360deg);
+}
+.al-pin { position: absolute; left: var(--x, 290px); top: var(--y, 290px); width: 64px; height: 84px; transform: translate(-50%, calc(-100% + 5px)); pointer-events: none; }
+.al-drop { width: 64px; height: 78px; display: block; }
+.al-pico { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); width: 30px; height: 30px; color: #2C2010; }
+.al-pico svg { width: 30px; height: 30px; display: block; }
+.al-dot { position: absolute; left: 50%; bottom: 0; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: #F3EFE4; box-shadow: 0 0 0 2px rgba(20, 16, 10, 0.4); }
+.al-modes { position: absolute; z-index: 4; left: 28px; bottom: 26px; height: 72px; padding: 8px; border-radius: 36px; display: flex; align-items: center; gap: 10px; background: #1C222E; box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.12), 0 2px 8px rgba(0, 0, 0, 0.35); }
+.al-mode { width: 56px; height: 56px; padding: 0; border: 0; border-radius: 50%; position: relative; display: grid; place-items: center; background: transparent; cursor: pointer; }
+.al-mini, .al-swatch { width: 48px; height: 48px; border-radius: 50%; display: block; }
+.al-swatch { background: linear-gradient(180deg, #FF8C00 0%, #FFE0B0 48%, #F4F7FB 72%, #C5D4F0 100%); }
+.al-mode.sel { box-shadow: 0 0 0 3px #fff; }
+.al-bri { position: absolute; z-index: 4; right: 28px; bottom: 26px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.al-pct { font-size: 15px; font-weight: 600; font-feature-settings: 'tnum'; letter-spacing: -0.2px; line-height: 1; color: rgba(255, 255, 255, 0.9); }
+.al-btn { position: relative; width: 72px; height: 88px; border-radius: 26px; overflow: hidden; background: #1C222E; box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.12), 0 2px 8px rgba(0, 0, 0, 0.35); touch-action: none; cursor: pointer; }
+.al-btn:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.85); outline-offset: 2px; }
+.al-fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: #E4E1DA; }
+.al-sun { position: absolute; left: 50%; top: 58%; width: 34px; height: 34px; margin: -17px 0 0 -17px; z-index: 1; }
+.al-sun svg { width: 34px; height: 34px; display: block; }
+.al-solo { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -54%); display: flex; flex-direction: column; align-items: center; gap: 28px; pointer-events: none; }
+.al-solowell { width: 220px; height: 220px; border-radius: 50%; display: grid; place-items: center; color: #F4E7A8; background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12); }
+.al-solowell svg { width: 116px; height: 116px; display: block; }
+.al-solo b { font-size: 30px; font-weight: 700; letter-spacing: -0.4px; color: #fff; }

@@ -275,6 +275,13 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.103: room plates are Main and Fan, with All Lights
+
+- A room plate shows only the room's Main switch (the Settings whole-room group, labeled Main unless renamed) and a Fan switch for each fan on the plate. A room with no fan shows Main only. The Family Room carries `fan.family_room_ceiling_fan` through Settings (added to the room), although Home Assistant files it under Other.
+- A 60px **All Lights** pill under the plate opens a centered popup (closes on X or an outside tap). It holds gold tiles (icon, name, bottom toggle; on is gold with a ring, off is dim) for every light on the room's plate, never the Christmas lights (the Christmas Lights room's enabled entities, or anything named for Christmas or holiday).
+- Tapping a tile's icon opens the near-full-screen color picker: a large HSV wheel with a draggable teardrop pin (`hs_color` through `light.turn_on`), a DONE pill, a mode pill (color wheel, warm-to-cool white as `color_temp_kelvin`; a mode a light lacks is not offered) and a vertical brightness control with its percent (`brightness_pct`, never below 1%). A brightness-only light opens the picker with brightness only; an on/off-only light does not open it. Service calls are throttled to one per 150 ms while dragging, and the pin, mode and level start from the live Home Assistant state.
+- Client only (`lib/settings.js` only changes the default Main label constant). New modules `alllights-model.js` (pure) and `alllights.js` (lazy popup code); Home and Settings are unchanged.
+
 ## v2.9.102: Game Day team blocks sit wider
 
 - On the full-screen live Game Day card, each team's logo, name, record, conference record and timeout pips sit farther out toward the screen edges, with clear space between the logo and the score. The scores and en dash stay centered, and the football icon still sits beside the team that has the ball.

@@ -11,6 +11,7 @@ const loaders = {
   livetv: () => import('./livetv.js'),
   media: () => import('./media.js'),
   video: () => import('./video.js'),
+  alllights: () => import('./alllights.js'),
 };
 const loaded = new Map();
 
@@ -32,7 +33,7 @@ export function load(name) {
 const idle = (fn) => (window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout: 4000 }) : setTimeout(fn, 1500));
 
 // Starts three seconds after the page has loaded, then takes one module per idle slot.
-export function prefetchPopups(order = ['lists', 'sheets', 'nest', 'security', 'audio', 'nowplaying', 'video', 'livetv', 'media']) {
+export function prefetchPopups(order = ['lists', 'sheets', 'nest', 'security', 'audio', 'nowplaying', 'video', 'livetv', 'media', 'alllights']) {
   const next = order.slice();
   const step = () => {
     const name = next.shift();

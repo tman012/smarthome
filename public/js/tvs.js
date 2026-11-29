@@ -13,10 +13,33 @@ export function fetchTvs(maxAge = 0) {
   if (flight) return flight;
   flight = fetch('/api/tvs', { cache: 'no-store', credentials: 'same-origin' })
     .then((r) => (r.ok ? r.json() : null))
-    .then((j) => { if (j && j.ok && Array.isArray(j.rooms)) { cache = { at: Date.now(), v: j }; return j; } return null; })
+    .then((j) => { if (j && j.ok && Array.isArray(j.rooms)) { cache = { at: Date.now(), v: j }; warmTvArt(j); return j; } return null; })
     .catch(() => null)
     .finally(() => { flight = null; });
   return flight;
+}
+
+// A Home Assistant TV's picture is a frame the TV takes when asked, which can take a few seconds the first time. Ask for the pictures of
+// the TVs that are on as soon as the list arrives, so the server and the browser have them by the time a card draws.
+const warmed = new Set();
+function warmTvArt(j) {
+  for (const c of (j && j.rooms) || []) {
+    if (c.state === 'off' || !okArt(c.art) || warmed.has(c.art)) continue;
+    warmed.add(c.art);
+    const i = new Image();
+    i.decoding = 'async';
+    i.src = c.art;
+  }
+}
+// The picture fades in over the card's own gradient once it has loaded; one that fails to load is dropped, never left as a black screen.
+function bindArt(root) {
+  for (const img of root.querySelectorAll('.tvc-screen img')) {
+    if (img.complete && img.naturalWidth) img.classList.add('in');
+    else {
+      img.addEventListener('load', () => img.classList.add('in'), { once: true });
+      img.addEventListener('error', () => img.remove(), { once: true });
+    }
+  }
 }
 
 const clock = (s) => {
@@ -46,8 +69,7 @@ function look(room) {
 
 function cardHtml(c) {
   const on = c.state !== 'off';
-  const yard = c.room === 'backyard';
-  const [w1, w2, g] = yard ? ['#0d1727', '#0b121a', '120,150,190'] : look(c.room);
+  const [w1, w2, g] = look(c.room);
   const art = okArt(c.art);
   const pct = c.dur ? Math.min(1, c.pos / c.dur) : 0;
   const osd = on && c.title
@@ -60,9 +82,23 @@ function cardHtml(c) {
   const app = on && c.app ? `<span class="tvc-app">${c.ab ? `<i class="tvc-ab ${esc(c.ab)}"></i>` : ''}${esc(c.app)}</span>` : '<span></span>';
   const time = on && c.dur ? `<span class="tvc-time" data-tvc-time>${c.state === 'paused' ? 'Paused at ' : ''}${clock(c.pos)} / ${clock(c.dur)}</span>` : '<span></span>';
   return `<div class="tvc" data-room="${esc(c.room)}" data-state="${esc(c.state)}" data-pos="${Math.round(c.pos)}" data-dur="${Math.round(c.dur)}">
-    <div class="tvc-scene${yard ? ' yard' : ''}${on ? '' : ' dark'}" style="--w1:${w1};--w2:${w2};--g:${g}"><i class="tvc-glow"></i><i class="tvc-cons"></i>
+    <div class="tvc-scene${on ? '' : ' dark'}" style="--w1:${w1};--w2:${w2};--g:${g}"><i class="tvc-glow"></i><i class="tvc-cons"></i>
       <div class="tvc-tv"><div class="tvc-frame">${screen}<i class="tvc-led"></i></div><div class="tvc-stand"><i class="neck"></i><i class="base"></i></div></div></div>
     <div class="tvc-meta"><div class="r1"><b>${esc(c.name)}</b>${chip}</div><div class="r2">${app}${time}</div></div></div>`;
+}
+
+// The Home hub's TV's tile: a small TV whose screen shows the first playing room's picture, with "N Playing" (or "All off") on it.
+export function paintMiniScreen(el, j) {
+  if (!el || !j) return;
+  const c = j.playing ? j.rooms.find((x) => x.state === 'playing') : null;
+  const art = c ? okArt(c.art) : '';
+  const sig = `${j.playing}|${c ? c.room : ''}|${art}`;
+  if (el.dataset.sig === sig) return;
+  el.dataset.sig = sig;
+  el.className = `tvc-screen${c ? (art ? '' : ' noart') : ' off'}`;
+  const chip = j.playing ? `<span class="htv-chip">${EQ}${Number(j.playing) || 0} Playing</span>` : '<span class="htv-chip off">All off</span>';
+  el.innerHTML = `${art ? `<img src="${esc(art)}" alt="" decoding="async">` : ''}${c ? '<i class="tvc-tint"></i>' : ''}<i class="tvc-glare"></i>${chip}`;
+  bindArt(el.parentNode);
 }
 
 export function openTvs() {
@@ -91,6 +127,7 @@ export function openTvs() {
     if (next !== sig) {
       sig = next;
       grid.innerHTML = j.rooms.length ? j.rooms.map(cardHtml).join('') : `<p class="tvc-empty">No TV's</p>`;
+      bindArt(grid);
     } else {
       for (const card of grid.querySelectorAll('.tvc')) {
         const c = j.rooms.find((x) => x.room === card.dataset.room);

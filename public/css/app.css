@@ -2806,17 +2806,15 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
 .tvc-glow { position: absolute; left: 50%; top: 44%; width: 130%; height: 130%; transform: translate(-50%, -50%); background: radial-gradient(closest-side, rgba(var(--g), 0.3), rgba(var(--g), 0.08) 55%, rgba(var(--g), 0)); }
 .tvc-scene.dark .tvc-glow { display: none; }
 .tvc-cons { position: absolute; left: 0; right: 0; bottom: 0; height: calc(34 * var(--u)); background: linear-gradient(180deg, #4a3621 0%, #2c1f12 12%, #1b130b 100%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16); }
-.tvc-scene.yard .tvc-cons { background: repeating-linear-gradient(90deg, #3a2c1c 0 46px, #2a1f13 46px 48px); }
-.tvc-scene.yard::before { content: ''; position: absolute; left: 0; right: 0; top: 0; bottom: calc(34 * var(--u)); background: repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.22) 0 30px, rgba(255, 255, 255, 0.025) 30px 32px); }
-.tvc-scene.yard::after { content: ''; position: absolute; left: 0; right: 0; top: calc(20 * var(--u)); height: calc(10 * var(--u)); background: radial-gradient(circle at 12px 5px, #ffd98a 0 2px, rgba(255, 217, 138, 0) 6px) 0 0 / 40px 10px repeat-x; }
 .tvc-tv { --sw: calc(290 * var(--u)); --bz: calc(3 * var(--u)); position: absolute; left: 50%; bottom: calc(33 * var(--u)); transform: translateX(-50%); width: calc(var(--sw) + var(--bz) * 2); }
 .tvc-frame {
   position: relative; padding: var(--bz); border-radius: calc(var(--bz) * 1.4 + (2 * var(--u)));
   background: linear-gradient(135deg, #5a5b61 0%, #202126 28%, #0b0b0d 55%, #3a3b41 100%);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 2px 3px rgba(0, 0, 0, 0.65), 0 14px 24px rgba(0, 0, 0, 0.55);
 }
-.tvc-screen { position: relative; width: var(--sw); aspect-ratio: 16 / 9; background: #040405; overflow: hidden; border-radius: calc(2 * var(--u)); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.9); }
-.tvc-screen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.tvc-screen { position: relative; width: var(--sw); aspect-ratio: 16 / 9; background: linear-gradient(135deg, rgba(var(--g), 0.5), #0d0d10 80%); overflow: hidden; border-radius: calc(2 * var(--u)); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.9); }
+.tvc-screen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity 0.35s ease; }
+.tvc-screen img.in { opacity: 1; }
 .tvc-screen.noart { background: linear-gradient(135deg, rgba(var(--g), 0.5), #0d0d10 80%); }
 .tvc-tint { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0, 0, 0, 0) 38%, rgba(0, 0, 0, 0.82) 100%); }
 .tvc-glare { position: absolute; inset: 0; background: linear-gradient(117deg, rgba(255, 255, 255, 0.17) 0%, rgba(255, 255, 255, 0.05) 27%, rgba(255, 255, 255, 0) 40%), linear-gradient(300deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0) 20%); }
@@ -2865,3 +2863,20 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
     linear-gradient(165deg, #7F66D4 0%, #4B3A94 48%, #1D1646 100%);
 }
 .sheet.hub.homehub .hub-glance-item em.txt { font-size: calc(40 * var(--u)); font-weight: 400; letter-spacing: 0.01em; }
+
+/* Home hub: the TV's tile is a small OLED TV on its stand, with the picture of what is playing on its screen. */
+.sheet.hub.homehub .hub-tile-tvs .hub-tile-body { gap: 0; }
+.htv { display: block; position: relative; --g: 226, 214, 196; }
+.htv span, .htv i { display: block; }
+.htv .tvc-tv { --sw: calc(188 * var(--u)); --bz: calc(3 * var(--u)); position: relative; left: auto; bottom: auto; transform: none; margin: 0 auto; }
+.htv .tvc-frame { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 2px 3px rgba(0, 0, 0, 0.65), 0 8px 18px rgba(0, 0, 0, 0.5); }
+.htv-chip {
+  position: absolute; left: calc(8 * var(--u)); bottom: calc(7 * var(--u)); height: calc(20 * var(--u)); padding: 0 calc(9 * var(--u)); border-radius: calc(10 * var(--u));
+  display: flex; align-items: center; gap: calc(6 * var(--u)); font-size: calc(12 * var(--u)); font-weight: 600; letter-spacing: 0.02em; line-height: 1;
+  color: #fff; background: rgba(0, 0, 0, 0.58); text-shadow: none;
+}
+.htv-chip.off { color: rgba(255, 255, 255, 0.72); font-weight: 500; }
+.htv-chip .tvc-eq { height: calc(11 * var(--u)); }
+
+.htv .htv-chip { display: flex; }
+.htv .tvc-eq { display: inline-flex; }

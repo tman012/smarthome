@@ -153,3 +153,6 @@ button.row.act:disabled { opacity: 0.5; cursor: default; }
 .row .lab.tv-meta { flex: none; width: 190px; white-space: nowrap; font-weight: 400; color: var(--muted); text-align: right; }
 
 .row select[data-tv-room] { width: 200px; min-width: 200px; flex: none; }
+.row .txt[data-tv-name] { flex: 1; min-width: 0; border-color: var(--line); background: var(--surface2); }
+.row .txt[data-tv-name]::placeholder { color: var(--muted); opacity: 1; }
+.row .txt[data-tv-name]:not(:placeholder-shown) { font-weight: 600; }

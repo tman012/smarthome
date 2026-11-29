@@ -10,7 +10,7 @@ import { panelStates } from './sidebar.js';
 import { store, withOverlays, subscribe } from './store.js';
 import { climateGlance } from './summary.js';
 import { homeCameras } from './layout.js';
-import { fetchTvs } from './tvs.js';
+import { fetchTvs, paintMiniScreen } from './tvs.js';
 import { firstCameraStill } from './camstill.js';
 
 const LS_HOME = 'sh.media.home';
@@ -148,7 +148,8 @@ function tileHtml(t) {
 function homeTileHtml(t) {
   const icon = t.key === 'climate' ? ms('thermostat', 36) : t.key === 'tvs' ? ms('tv', 36) : ms('videocam', 36);
   const photo = t.key === 'cameras' ? '<img class="hub-tile-photo" alt="" decoding="async" hidden>' : '';
-  const glance = t.key === 'climate' ? '<span class="hub-glance" data-climate-glance></span>' : t.key === 'tvs' ? '<span class="hub-glance" data-tvs-glance></span>' : '';
+  const glance = t.key === 'climate' ? '<span class="hub-glance" data-climate-glance></span>' : '';
+  if (t.key === 'tvs') return `<button type="button" class="hub-tile hub-tile-${t.key}" data-hub="${t.key}"><span class="hub-ic ${t.cls}"><span class="hub-tile-wash" aria-hidden="true"></span><span class="hub-tile-body"><span class="htv" aria-hidden="true"><span class="tvc-tv"><span class="tvc-frame"><span class="tvc-screen off" data-tvs-screen><i class="tvc-glare"></i></span></span><span class="tvc-stand"><i class="neck"></i><i class="base"></i></span></span></span></span></span><b>${esc(t.name)}</b></button>`;
   return `<button type="button" class="hub-tile hub-tile-${t.key}" data-hub="${t.key}"><span class="hub-ic ${t.cls}">${photo}<span class="hub-tile-wash" aria-hidden="true"></span><span class="hub-tile-body"><span class="hub-tile-ic" aria-hidden="true">${icon}</span>${glance}</span></span><b>${esc(t.name)}</b></button>`;
 }
 
@@ -162,15 +163,14 @@ function paintClimateTile(root, entities) {
   glance.innerHTML = g.items.map((it) => `<span class="hub-glance-item"><em>${esc(it.temp)}</em><small>${esc(it.name)}</small></span>`).join('');
 }
 
-// The TV's tile counts the rooms with a TV playing. It reads /api/tvs when the hub opens and again when a media player changes.
+// The TV's tile is a small TV showing the first playing room's picture and "N Playing" (or "All off"). It reads /api/tvs when the hub opens
+// and again when a media player changes.
 async function paintTvTile(root, maxAge) {
-  const glance = root.querySelector('[data-tvs-glance]');
-  if (!glance) return;
+  const screen = root.querySelector('[data-tvs-screen]');
+  if (!screen) return;
   const j = await fetchTvs(maxAge);
   if (!j || !root.isConnected) return;
-  glance.innerHTML = j.playing
-    ? `<span class="hub-glance-item"><em>${Number(j.playing) || 0}</em><small>Playing</small></span>`
-    : '<span class="hub-glance-item"><em class="txt">All off</em></span>';
+  paintMiniScreen(screen, j);
 }
 
 async function setCameraPhoto(root, entities, settings) {

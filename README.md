@@ -275,6 +275,14 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.106: TV's picture and name fields
+
+- A TV card's screen is never black while its picture loads: the picture fades in over the room's own gradient, and a picture that fails to load is dropped. The pictures of TVs that are on are requested as soon as the TV's list arrives (the Home hub tile does this too), so the Home Assistant frame is ready when the card opens. The picture still covers the whole screen (`object-fit: cover`).
+- The Family Room (or any room) playing a title from another app, such as a live channel's movie, shows that title's library picture on its screen (the library item with exactly that title, as Luma does); a title that is not in the library keeps the TV's own frame.
+- The Home hub's TV's tile is a small OLED TV on its stand, with the first playing room's picture on its screen and "N Playing" (or "All off") on it.
+- The Backyard card no longer has the string lights or the slatted floor: it looks like the other room cards.
+- Settings > TV's: each row has the name field (the TV's own name as its placeholder, saved in `tvs.names`), the Room picker and the source and state. The name field now has a visible box; names saved before this update are kept.
+
 ## v2.9.105: TV's in the Home hub
 
 - The Home hub has a third tile, **TV's**, next to Climate and Cameras. Its count line reads `N Playing` (rooms with a TV playing) or `All off`. It reads `/api/tvs` when the hub opens and again when a media player changes.

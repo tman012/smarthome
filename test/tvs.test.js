@@ -145,3 +145,42 @@ test('/api/tvs: the rooms with their TV, what is playing, in order; the Settings
     assert.equal(r.json.settings.tvs.rooms['media_player.test_office_tv'], 'living_room');
   } finally { await s.close(); }
 });
+
+test('names saved before v2.9.105 (no rooms) load intact, and a save keeps names and rooms together', () => {
+  const old = clean({ tvs: { names: { 'plex:ab': 'Master Bedroom', 'media_player.x': 'Den' } } });
+  assert.deepEqual(old.tvs, { names: { 'plex:ab': 'Master Bedroom', 'media_player.x': 'Den' }, rooms: {} });
+  const both = clean({ tvs: { names: old.tvs.names, rooms: { 'plex:ab': 'master_bedroom', 'media_player.x': 'none' } } });
+  assert.equal(both.tvs.names['plex:ab'], 'Master Bedroom');
+  assert.equal(both.tvs.rooms['media_player.x'], 'none');
+});
+
+test('/api/tvs: a title another app plays takes its library picture; a title not in the library keeps the TV frame', async () => {
+  const { createPlexLib } = require('../lib/plex-lib');
+  const plexSrv = await startMockPlex({ sessions: [] });
+  const real = createPlexLib({ url: plexSrv.url, token: plexSrv.token });
+  const plex = { ...real, titleArt: async (t) => (t === 'Snowpiercer' ? { kind: 'movie', title: 'Snowpiercer', year: '2013', art: '/api/luma/img/plex?url=%2Flibrary%2Fmetadata%2F1%2Fart%2F2&w=780' } : null) };
+  const fx = withLiveShape(makeStateFixtures());
+  const add = (entity_id, state, attributes) => fx.entities.push({ entity_id, area_id: null, device_id: null, disabled_by: null, hidden_by: null, entity_category: null, name: null, original_name: null, platform: 'fixture' }) && fx.states.push({ entity_id, state, attributes, last_changed: '2026-11-20T23:54:00+00:00', last_updated: '2026-11-20T23:54:00+00:00', context: { id: entity_id } });
+  add('media_player.nostalgia_test_tv', 'playing', { friendly_name: 'Office Nostalgia TV', device_class: 'tv', media_title: 'Snowpiercer', media_artist: 'Ch 1098', app_name: 'NostalgiaTV' });
+  add('media_player.other_test_tv', 'playing', { friendly_name: 'Living Room Other TV', device_class: 'tv', media_title: 'Not In Library', app_name: 'NostalgiaTV' });
+  const mock = await startMockHa({ simulate: false, fixtures: fx });
+  const quiet = { log() {}, warn() {}, error() {} };
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sh-tvs-'));
+  const app = createApp({ haUrl: mock.url, haToken: mock.token, mock: true, hosts: [], pin: '', secret: '', log: quiet, plex, dataDir });
+  app.start();
+  const port = await app.listen(0, '127.0.0.1');
+  try {
+    for (let i = 0; i < 100; i += 1) {
+      const ents = (await req(port, 'GET', '/api/state')).json;
+      if (ents && ents.entities && ents.entities['media_player.nostalgia_test_tv'] && ents.entities['media_player.other_test_tv']) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    const r = await req(port, 'GET', '/api/tvs');
+    const by = Object.fromEntries(r.json.rooms.map((c) => [c.room, c]));
+    assert.equal(by.office.title, 'Snowpiercer');
+    assert.match(by.office.art, /^\/api\/luma\/img\/plex\?/);
+    assert.match(by.office.sub, /^2013/);
+    assert.match(by.office.sub, /Ch 1098/);
+    assert.notEqual(by.living_room.art && by.living_room.art.slice(0, 20), '/api/luma/img/plex?');
+  } finally { await app.close(); await mock.close(); await plexSrv.close(); }
+});

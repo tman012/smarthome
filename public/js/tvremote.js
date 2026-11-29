@@ -124,9 +124,11 @@ export function openRemote(room, name, seed) {
   let offSub = () => {};
   let hold = null;
   let refreshT = 0;
+  let laterT = 0;
+  let pollT = 0;
   const sheet = openSheet({
     cls: 'hub tvs tvr', label: name, html, page: true,
-    onClose: () => { clearTimeout(tick); clearTimeout(refreshT); stopHold(); offSub(); },
+    onClose: () => { clearTimeout(tick); clearTimeout(refreshT); clearTimeout(laterT); clearInterval(pollT); stopHold(); offSub(); },
   });
   bindBack(sheet);
   const el = sheet.el;
@@ -178,6 +180,7 @@ export function openRemote(room, name, seed) {
   }
   function paint() {
     if (!el.isConnected) return;
+    if (painted && (hold || dragging)) { refreshLater(900); return; } // never rebuild the buttons under a finger
     painted = true;
     const c = S.caps;
     const next = JSON.stringify([S.kind, S.card.state, S.card.title, S.card.sub, S.card.app, S.card.art, S.card.dur, c.power, c.dpad, c.pp, c.prev, c.next, c.seek, c.vol, c.mute, (c.apps || []).map((a) => a.k)]);
@@ -227,6 +230,8 @@ export function openRemote(room, name, seed) {
     return flight;
   }
   const refreshSoon = (ms = 500) => { clearTimeout(refreshT); refreshT = setTimeout(refresh, ms); };
+  // A state event asks for one refresh at most every ~1.5 s, and never pushes an earlier request back (a stream of events must not starve it).
+  const refreshLater = (ms) => { if (laterT) return; laterT = setTimeout(() => { laterT = 0; refresh(); }, ms); };
 
   async function send(action, value) {
     try {
@@ -321,8 +326,10 @@ export function openRemote(room, name, seed) {
   setTimeout(() => { if (!painted && el.isConnected) paint(); }, 700);
   offSub = subscribe((type, id) => {
     if (!el.isConnected) { offSub(); return; }
-    if (type === 'entity' && typeof id === 'string' && /^(media_player|remote)\./.test(id) && !dragging && !hold) refreshSoon(Math.max(350, 1500 - (Date.now() - lastAt))); // state events never ask more than about once every 1.5 s
+    if (type === 'entity' && typeof id === 'string' && /^(media_player|remote)\./.test(id) && !dragging && !hold) refreshLater(Math.max(350, 1500 - (Date.now() - lastAt))); // state events never ask more than about once every 1.5 s
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && el.isConnected) { refresh(); run(); } });
+  // The TV's screen can change with no event (a channel change inside an app): while this panel is open and the page is visible, look again every 5 s.
+  pollT = setInterval(() => { if (!document.hidden && el.isConnected && !dragging && !hold) refresh(); }, 5000);
   return sheet;
 }

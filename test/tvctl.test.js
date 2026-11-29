@@ -184,7 +184,9 @@ async function stack(opts = {}) {
   const plex = await startMockPlex({ sessions: [episodeSession({ User: { title: 'tbosley02' }, thumb: '/library/metadata/5001/thumb/1', Player: { title: 'Smart TV', device: 'Smart TV', platform: 'Android', machineIdentifier: SMART, state: 'playing' } })] });
   const fx = withLiveShape(makeStateFixtures());
   const add = (entity_id, state, attributes) => fx.entities.push({ entity_id, area_id: null, device_id: null, disabled_by: null, hidden_by: null, entity_category: null, name: null, original_name: null, platform: 'fixture' }) && fx.states.push({ entity_id, state, attributes, last_changed: '2026-11-20T23:54:00+00:00', last_updated: '2026-11-20T23:54:00+00:00', context: { id: entity_id } });
-  add('media_player.android_tv_192_168_1_126', 'playing', { friendly_name: 'SHIELD ADB', device_class: 'tv', media_title: 'Snowpiercer', app_name: 'NostalgiaTV', supported_features: 153529 });
+  add('media_player.android_tv_192_168_1_126', 'playing', opts.screen
+    ? { friendly_name: 'SHIELD ADB', device_class: 'tv', app_id: 'com.tiviglass.iptv', app_name: 'com.tiviglass.iptv', hdmi_input: null, adb_response: null, entity_picture: '/api/media_player_proxy/media_player.android_tv_192_168_1_126?token=t&cache=aaaa1111', supported_features: 153529 }
+    : { friendly_name: 'SHIELD ADB', device_class: 'tv', media_title: 'Snowpiercer', app_name: 'NostalgiaTV', supported_features: 153529 });
   const den = fx.states.find((s) => s.entity_id === 'media_player.denon_avr_s760h');
   den.state = 'on'; den.attributes.volume_level = 0.27;
   const sh = fx.states.find((s) => s.entity_id === 'remote.family_room_shield');
@@ -192,7 +194,7 @@ async function stack(opts = {}) {
   const hub = fx.states.find((s) => s.entity_id === 'remote.harmony_hub');
   hub.state = 'off';
   const cc = fx.states.find((s) => s.entity_id === 'remote.chromecast'); cc.attributes = { ...cc.attributes, current_activity: 'x' };
-  const mock = await startMockHa({ simulate: false, fixtures: fx, harmonyStepDb: opts.stepDb || 0.5 });
+  const mock = await startMockHa({ simulate: false, fixtures: fx, harmonyStepDb: opts.stepDb || 0.5, pngFrames: opts.pngFrames });
   const quiet = process.env.TVDBG ? console : { log() {}, warn() {}, error() {} };
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sh-tvctl-'));
   const app = createApp({ haUrl: mock.url, haToken: mock.token, mock: true, hosts: [], pin: '', secret: '', log: quiet, plexUrl: plex.url, plexToken: plex.token, dataDir });
@@ -362,4 +364,68 @@ test("the remote's stylesheet follows the UI rules (no filter, small shadows, on
     const sel = (m[1] + ':active' + m[2]).split(',').pop().trim().replace(/:active/, '[data-pr]');
     assert.ok(block.includes(sel.replace(/:not\([^)]*\)/, '')), `${sel} is written too`);
   }
+});
+
+// ---- a TV that reports no title (the IPTV app): its picture is a 4K capture of the screen ----
+const zlib = require('zlib');
+function bigPng(w, h, seed) { // an RGBA PNG of noise: larger than the 6 MB limit once it is 4K, as a busy frame is
+  const raw = Buffer.alloc((w * 4 + 1) * h);
+  let x = seed;
+  for (let y = 0; y < h; y += 1) for (let i = 0; i < w * 4; i += 1) { x = (Math.imul(x, 1103515245) + 12345) >>> 0; raw[y * (w * 4 + 1) + 1 + i] = (x >>> 16) & 0xff; }
+  const crc = (b) => { let c = ~0; for (const v of b) { c ^= v; for (let k = 0; k < 8; k += 1) c = c & 1 ? (c >>> 1) ^ 0xedb88320 : c >>> 1; } return ~c >>> 0; };
+  const chunk = (t, d) => { const o = Buffer.alloc(12 + d.length); o.writeUInt32BE(d.length, 0); o.write(t, 4, 'latin1'); d.copy(o, 8); o.writeUInt32BE(crc(o.subarray(4, 8 + d.length)), 8 + d.length); return o; };
+  const ih = Buffer.alloc(13); ih.writeUInt32BE(w, 0); ih.writeUInt32BE(h, 4); ih[8] = 8; ih[9] = 6;
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ih), chunk('IDAT', zlib.deflateSync(raw, { level: 1 })), chunk('IEND', Buffer.alloc(0))]);
+}
+const pngSize = (b) => ({ w: b.readUInt32BE(16), h: b.readUInt32BE(20) });
+const rawGet = (port, p) => new Promise((resolve, reject) => {
+  http.get({ host: '127.0.0.1', port, path: p }, (res) => { const c = []; res.on('data', (d) => c.push(d)); res.on('end', () => resolve({ status: res.statusCode, type: res.headers['content-type'], cache: res.headers['cache-control'], body: Buffer.concat(c) })); }).on('error', reject);
+});
+
+test("a TV's screen capture bigger than the picture limit is shrunk, kept per capture, and a new capture is never answered with the old one", async () => {
+  let frame = bigPng(1920, 1100, 1); // ~8 MB: over the 6 MB limit
+  assert.ok(frame.length > 6 * 1024 * 1024, `fixture is ${frame.length} bytes`);
+  const s = await stack({ screen: true, pngFrames: { '*': () => frame } });
+  try {
+    const first = (await req(s.port, 'GET', '/api/tvs')).json.rooms.find((r) => r.room === 'family_room');
+    const ID = first.art.match(/\/api\/media\/([a-z0-9_.]+)\?/)[1];
+    // this entity reports no title and an ADB shape (hdmi_input, adb_response), as the real one does
+    s.mock.setState(ID, { attributes: { app_id: 'com.tiviglass.iptv', entity_picture_local: null, hdmi_input: null, adb_response: null, entity_picture: `/api/media_player_proxy/${ID}?token=t&cache=aaaa1111` } });
+    let room = first;
+    for (let i = 0; i < 60 && room.art === first.art; i += 1) { await sleep(50); room = (await req(s.port, 'GET', '/api/tvs')).json.rooms.find((r) => r.room === 'family_room'); }
+    assert.equal(room.state, 'playing');
+    assert.match(room.art, /^\/api\/media\/media_player\.android_tv_[0-9_]+\?v=[0-9a-f]{8}$/);
+    const a = await rawGet(s.port, room.art);
+    assert.equal(a.status, 200);
+    assert.equal(a.type, 'image/png');
+    assert.ok(a.body.length < 700 * 1024, `a card-sized picture, not ${a.body.length} bytes`);
+    assert.deepEqual(pngSize(a.body), { w: 640, h: 367 });
+    const again = await rawGet(s.port, room.art);
+    assert.ok(again.body.equals(a.body), 'the same capture is answered from the kept copy');
+    // a new capture (a channel change): HA gives the picture a new key, and the answer is the new frame
+    frame = bigPng(1920, 1100, 2);
+    s.mock.setState(ID, { attributes: { entity_picture: `/api/media_player_proxy/${ID}?token=t&cache=bbbb2222` } });
+    let art2 = room.art;
+    for (let i = 0; i < 60 && art2 === room.art; i += 1) { await sleep(50); art2 = (await req(s.port, 'GET', '/api/tvs')).json.rooms.find((r) => r.room === 'family_room').art; }
+    assert.notEqual(art2, room.art, 'a new capture is a new picture address');
+    const b = await rawGet(s.port, art2);
+    assert.equal(b.status, 200);
+    assert.ok(!b.body.equals(a.body), 'the new capture is not the old frame');
+    // the HA picture failing keeps the last good frame (kept on disk too) instead of a black screen
+    frame = Buffer.from('not a png');
+    s.mock.setState(ID, { attributes: { entity_picture: `/api/media_player_proxy/${ID}?token=t&cache=cccc3333` } });
+    let art3 = art2;
+    for (let i = 0; i < 60 && art3 === art2; i += 1) { await sleep(50); art3 = (await req(s.port, 'GET', '/api/tvs')).json.rooms.find((r) => r.room === 'family_room').art; }
+    const c = await rawGet(s.port, art3);
+    assert.equal(c.status, 200);
+    assert.ok(c.body.equals(b.body), 'the last good frame');
+  } finally { await s.close(); }
+});
+
+test('the pictures of other players are untouched: no capture handling for a player that has a title', async () => {
+  const s = await stack();
+  try {
+    const room = (await req(s.port, 'GET', '/api/tvs')).json.rooms.find((r) => r.room === 'family_room');
+    if (room.art) { const r = await rawGet(s.port, room.art); assert.ok([200, 404, 502].includes(r.status)); }
+  } finally { await s.close(); }
 });

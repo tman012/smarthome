@@ -170,10 +170,24 @@ export function openTvs() {
   grid.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('tvc')) { e.preventDefault(); openCard(e.target); } });
 
   fetchTvs(3000).then(paint);
+  // A player change asks for the list again. The request waits until the last list is a few seconds old but is never dropped (an event inside
+  // that window used to be answered from the old list and then forgotten, so a quick second change stayed on screen as the first).
+  let soonT = 0;
+  const soon = () => {
+    if (soonT) return;
+    soonT = setTimeout(() => { soonT = 0; if (el.isConnected && !document.hidden) fetchTvs(0).then(paint); }, Math.max(300, 3000 - (Date.now() - cache.at)));
+  };
   const off = subscribe((type, id) => {
     if (!el.isConnected) { off(); return; }
-    if (type === 'entity' && typeof id === 'string' && id.startsWith('media_player.')) fetchTvs(8000).then(paint);
+    if (type === 'entity' && typeof id === 'string' && id.startsWith('media_player.')) soon();
   });
+  // A TV's screen can change with no event at all (a channel change inside an app): while this screen is open and the page is visible,
+  // and a TV is on, look again every 5 s. Nothing runs when the page is hidden or the screen is closed.
+  const poll = setInterval(() => {
+    if (!el.isConnected) { clearInterval(poll); return; }
+    if (document.hidden || !cache.v || !cache.v.rooms.some((c) => c.state !== 'off')) return;
+    fetchTvs(0).then(paint);
+  }, 5000);
   let movieKey = null;
   load('moviepl').then((m) => {
     m.initMovieNow();

@@ -275,6 +275,13 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.111: the TV remote without the volume slider; the source on the screen
+
+- The full-screen TV remote has no volume slider and no dB readout. Volume is the buttons only (up, mute, down with hold-repeat); a TV without a D-pad gets them as a row on the remote. The server's `vol_set` action and the closed-loop runner (`runVolume`, the dB step learning) are removed; `vol_up` still stops at the receiver's 0 dB.
+- The source badge (the Plex or app icon, or the app's name when it has no icon) is a small overlay in the top left corner of the TV screen.
+- The Playing, Paused or Off chip is centered above the TV; the title and subtitle stay under it. The left column is centered vertically, a little lower than before.
+- Routes: none added. `/api/tvs/control` no longer accepts `vol_set` and its caps no longer carry `db`.
+
 ## v2.9.110: a room's TV on its room page
 
 - A room that has a TV (Settings > TV's > Room, `tvs.rooms`; a TV set to Not shown has none) now lays its room page out in two halves: the switch plate and the All Lights pill in the left half, and a large OLED of that room's TV in the right half, with its state chip (Playing, Paused or Off) under the screen. There is no stand, and the screen is vertically centered on the switch plate. The picture and title are the same as the TV's screen (`/api/tvs`, the v2.9.109 picture pipeline). Beside a TV the plate is drawn at most at 1.25 so the two fit. A room with no TV keeps the centered layout.

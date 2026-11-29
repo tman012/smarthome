@@ -37,13 +37,6 @@ const clock = (s) => {
   const x = String(t % 60).padStart(2, '0');
   return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`;
 };
-const MINUS = '\u2212';
-const VOL_MAX = 0.8; // the receiver's 0 dB; the loudest the slider goes for the Denon
-const dbText = (level) => {
-  const db = Math.round((level * 100 - 80) * 2) / 2;
-  return `${db < 0 ? MINUS : ''}${Math.abs(db)} dB`;
-};
-
 const btn = (cls, a, icon, label, extra = '') => `<button type="button" class="tvr-b ${cls}" data-a="${a}"${extra} aria-label="${esc(label)}">${icon}</button>`;
 const appBadge = (k) => `<span class="tvr-ab ${esc(k)}">${k === 'nt' ? 'N' : k === 'tv' ? mi('tv') : ''}</span>`;
 
@@ -51,9 +44,6 @@ function dpadHtml() {
   const arrow = (a, ic, label) => `<button type="button" class="tvr-b tvr-ar ${a}" data-a="${a}" data-hold aria-label="${label}">${mi(ic)}</button>`;
   return `<div class="tvr-dpad">${arrow('up', 'up', 'Up')}${arrow('down', 'down', 'Down')}${arrow('left', 'left', 'Left')}${arrow('right', 'right', 'Right')}<button type="button" class="tvr-b tvr-ok" data-a="ok" aria-label="OK">OK</button></div>`;
 }
-
-// Volume on the remote (beside the D-pad) when the TV has a D-pad: up, mute, down. A TV without a D-pad keeps its volume row on the left.
-const volOnRemote = (c) => !!(c.vol && c.dpad);
 
 function remoteHtml(c) {
   const parts = [];
@@ -63,13 +53,15 @@ function remoteHtml(c) {
     parts.push(`<div class="tvr-top${pw && mn ? '' : ' one'}">${pw}${mn}</div>`);
   }
   if (c.dpad) {
-    const pill = volOnRemote(c)
+    const pill = c.vol
       ? `<div class="tvr-vpill">${btn('tvr-vp', 'vol_up', mi('add'), 'Volume up', ' data-hold')}${c.mute ? btn('tvr-vp tvr-vm', 'mute', `<span data-mute>${mi('vol')}</span>`, 'Mute') : ''}${btn('tvr-vp', 'vol_down', mi('minus'), 'Volume down', ' data-hold')}</div>`
       : '';
     parts.push(`<div class="tvr-mid${pill ? '' : ' nopill'}">${dpadHtml()}${pill}</div>`);
     const nav = [['back', 'back', 'Back'], ['home', 'home', 'Home']];
     parts.push(`<div class="tvr-nav">${nav.map(([a, ic, t]) => `<div class="tvr-nv">${btn('tvr-rb', a, mi(ic), t)}<span>${t}</span></div>`).join('')}</div>`);
   }
+  // A TV without a D-pad has its volume here too: a row of down, mute, up.
+  if (!c.dpad && c.vol) parts.push(`<div class="tvr-vpill h">${btn('tvr-vp', 'vol_down', mi('minus'), 'Volume down', ' data-hold')}${c.mute ? btn('tvr-vp tvr-vm', 'mute', `<span data-mute>${mi('vol')}</span>`, 'Mute') : ''}${btn('tvr-vp', 'vol_up', mi('add'), 'Volume up', ' data-hold')}</div>`);
   // Play/pause, previous and next are on the track pad (the D-pad's keys) when the TV has one; a TV without a D-pad keeps its transport row.
   if (!c.dpad && (c.pp || c.prev || c.next || c.seek)) {
     const t = [];
@@ -84,33 +76,24 @@ function remoteHtml(c) {
   return parts.length ? `<div class="tvr-remote${parts.length < 4 ? ' few' : ''}">${parts.join('')}</div>` : '';
 }
 
-function volHtml(c) {
-  if (!c.vol) return '';
-  if (volOnRemote(c)) { // the buttons are on the remote: the left keeps the slider and the readout
-    if (c.vol !== 'level') return '';
-    return '<div class="tvr-vol sld"><span class="tvr-vi">' + mi('vol') + '</span><div class="tvr-slide" data-slide><i class="tvr-track"><i class="tvr-fill" data-fill></i></i><b class="tvr-knob" data-knob></b></div><span class="tvr-db" data-db></span></div>';
-  }
-  const slide = c.vol === 'level' ? '<div class="tvr-slide" data-slide><i class="tvr-track"><i class="tvr-fill" data-fill></i></i><b class="tvr-knob" data-knob></b></div>' : '<div class="tvr-gap"></div>';
-  return `<div class="tvr-vol">${c.mute ? btn('tvr-vb', 'mute', `<span data-mute>${mi('vol')}</span>`, 'Mute') : ''}${btn('tvr-vb', 'vol_down', mi('minus'), 'Volume down', ' data-hold')}${slide}${btn('tvr-vb', 'vol_up', mi('add'), 'Volume up', ' data-hold')}<span class="tvr-db" data-db></span></div>`;
-}
-
 function screenHtml(card) {
   const on = card.state !== 'off';
   const art = okArt(card.art);
   if (!on) return '<div class="tvc-screen off"><i class="tvc-glare"></i></div>';
-  return `<div class="tvc-screen${card.state === 'paused' ? ' paused' : ''}${art ? '' : ' noart'}">${art ? `<img src="${esc(art)}" alt="" decoding="async">` : ''}${card.state === 'paused' ? '<i class="tvc-pausemark"></i>' : ''}<i class="tvc-glare"></i></div>`;
+  // The source (the Plex icon, the app's icon, or its name when it has no icon) sits in the top left corner of the screen.
+  const src = card.ab ? `<span class="tvr-src icon" role="img" aria-label="${esc(card.app || '')}"><i class="tvc-ab ${esc(card.ab)}"></i></span>` : card.app ? `<span class="tvr-src">${esc(card.app)}</span>` : '';
+  return `<div class="tvc-screen${card.state === 'paused' ? ' paused' : ''}${art ? '' : ' noart'}">${art ? `<img src="${esc(art)}" alt="" decoding="async">` : ''}${src}${card.state === 'paused' ? '<i class="tvc-pausemark"></i>' : ''}<i class="tvc-glare"></i></div>`;
 }
 
-function leftHtml(card, c) {
+function leftHtml(card) {
   const on = card.state !== 'off';
   const chip = card.state === 'playing' ? `<span class="tvc-chip on">${EQ}Playing</span>` : card.state === 'paused' ? `<span class="tvc-chip">${PAUSE}Paused</span>` : '<span class="tvc-chip off">Off</span>';
   const title = on ? (card.title || card.app || '') : 'Off';
-  const app = on && card.app ? `<span class="tvc-app">${card.ab ? `<i class="tvc-ab ${esc(card.ab)}"></i>` : ''}${esc(card.app)}</span>` : '';
   const pct = card.dur ? Math.min(1, card.pos / card.dur) : 0;
   const prog = on && card.dur ? `<div class="tvr-prog" data-prog><span data-pos>${clock(card.pos)}</span><div class="bar"><i data-bar style="transform:scaleX(${pct.toFixed(4)})"></i></div><span>${clock(card.dur)}</span></div>` : '';
-  return `<div class="tvr-left"><div class="tvr-tv"><div class="tvc-frame">${screenHtml(card)}</div><div class="tvc-stand"><i class="neck"></i><i class="base"></i></div></div>
-    <div class="tvr-np"><div class="r1"><h1${on ? '' : ' class="dim"'}>${esc(title)}</h1>${chip}</div>${card.sub && on ? `<div class="sub">${esc(card.sub)}</div>` : ''}${app ? `<div class="r3">${app}</div>` : ''}</div>
-    ${prog}${volHtml(c)}</div>`;
+  return `<div class="tvr-left"><div class="tvr-chip">${chip}</div><div class="tvr-tv"><div class="tvc-frame">${screenHtml(card)}</div><div class="tvc-stand"><i class="neck"></i><i class="base"></i></div></div>
+    <div class="tvr-np"><h1${on ? '' : ' class="dim"'}>${esc(title)}</h1>${card.sub && on ? `<div class="sub">${esc(card.sub)}</div>` : ''}</div>
+    ${prog}</div>`;
 }
 
 export function openRemote(room, name, seed) {
@@ -140,25 +123,10 @@ export function openRemote(room, name, seed) {
   let S = { card: seed || { state: 'off', title: '', sub: '', app: '', ab: '', art: '', pos: 0, dur: 0 }, caps: { vol: '', apps: [] } };
   let sig = '';
   let anchor = performance.now();
-  let volPend = null; // { level, until }: the level the slider was set to, shown until the receiver reports it
-  let dragging = false;
   let painted = false;
 
-  const volMax = () => (S.kind === 'harmony' ? VOL_MAX : 1);
-  const levelNow = () => (dragging || (volPend && Date.now() < volPend.until) ? volPend.level : S.caps.level || 0);
-
-  function paintVol() {
+  function paintMute() {
     const c = S.caps;
-    const db = body.querySelector('[data-db]');
-    if (!db || !c.vol) return;
-    const lv = levelNow();
-    const p = Math.max(0, Math.min(1, lv / volMax()));
-    const fill = body.querySelector('[data-fill]');
-    const knob = body.querySelector('[data-knob]');
-    if (fill) fill.style.width = `${(p * 100).toFixed(1)}%`;
-    if (knob) knob.style.left = `${(p * 100).toFixed(1)}%`;
-    const text = S.kind === 'harmony' ? dbText(lv) : c.vol === 'level' ? `${Math.round(lv * 100)}%` : '';
-    if (db.textContent !== text) db.textContent = text;
     const m = body.querySelector('[data-mute]');
     if (m) { const want = c.muted ? 'mute' : 'vol'; if (m.dataset.k !== want) { m.dataset.k = want; m.innerHTML = mi(want); } }
     const mb = body.querySelector('[data-a="mute"]');
@@ -170,7 +138,7 @@ export function openRemote(room, name, seed) {
     if (pw) pw.classList.toggle('on', !!c.on);
     const pp = body.querySelector('[data-pp]');
     if (pp) { const want = c.playing ? 'pause' : 'play'; if (pp.dataset.k !== want) { pp.dataset.k = want; pp.innerHTML = mi(want); } }
-    paintVol();
+    paintMute();
   }
   function bindArt() {
     for (const img of body.querySelectorAll('.tvc-screen img')) {
@@ -180,16 +148,16 @@ export function openRemote(room, name, seed) {
   }
   function paint() {
     if (!el.isConnected) return;
-    if (painted && (hold || dragging)) { refreshLater(900); return; } // never rebuild the buttons under a finger
+    if (painted && hold) { refreshLater(900); return; } // never rebuild the buttons under a finger
     painted = true;
     const c = S.caps;
-    const next = JSON.stringify([S.kind, S.card.state, S.card.title, S.card.sub, S.card.app, S.card.art, S.card.dur, c.power, c.dpad, c.pp, c.prev, c.next, c.seek, c.vol, c.mute, (c.apps || []).map((a) => a.k)]);
+    const next = JSON.stringify([S.kind, S.card.state, S.card.title, S.card.sub, S.card.app, S.card.art, S.card.ab, S.card.dur, c.power, c.dpad, c.pp, c.prev, c.next, c.seek, c.vol, c.mute, (c.apps || []).map((a) => a.k)]);
     anchor = performance.now();
     if (next !== sig) {
       sig = next;
       const r = remoteHtml(c);
       body.className = `tvr-body${r ? '' : ' solo'}`;
-      body.innerHTML = leftHtml(S.card, c) + r;
+      body.innerHTML = leftHtml(S.card) + r;
       bindArt();
     } else {
       const bar = body.querySelector('[data-bar]');
@@ -222,7 +190,6 @@ export function openRemote(room, name, seed) {
       .then((j) => {
         if (!j || !j.ok || !el.isConnected) return;
         S = { card: j.card, caps: j.caps, kind: j.kind };
-        if (volPend && (Math.abs((j.caps.level || 0) - volPend.level) < 0.006 || Date.now() > volPend.until)) volPend = null;
         paint();
       })
       .catch(() => {})
@@ -251,10 +218,6 @@ export function openRemote(room, name, seed) {
     if (a === 'power') { c.on = !c.on; if (!c.on) c.playing = false; }
     else if (a === 'play_pause') c.playing = !c.playing;
     else if (a === 'mute') c.muted = !c.muted;
-    else if ((a === 'vol_up' || a === 'vol_down') && c.vol === 'level') {
-      const step = S.kind === 'harmony' ? 0.005 : 0.02;
-      volPend = { level: Math.max(0, Math.min(volMax(), levelNow() + (a === 'vol_up' ? step : -step))), until: Date.now() + 4000 };
-    }
     paintLive();
   }
   async function fire(a, v, b) {
@@ -273,7 +236,7 @@ export function openRemote(room, name, seed) {
     const loop = async () => {
       if (!alive) return;
       await send(a);
-      if (alive) { if (a === 'vol_up' || a === 'vol_down') optimistic(a); t = setTimeout(loop, 90); }
+      if (alive) t = setTimeout(loop, 90);
     };
     t = setTimeout(loop, 380);
     hold = { stop() { alive = false; clearTimeout(t); refreshSoon(500); } };
@@ -285,33 +248,17 @@ export function openRemote(room, name, seed) {
       e.preventDefault();
       try { b.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
       const a = b.dataset.a;
-      if (a === 'vol_up' || a === 'vol_down') optimistic(a);
       send(a).then((ok) => { if (!ok) fail(b); });
       startHold(b, a);
       return;
     }
-    const s = e.target.closest && e.target.closest('[data-slide]');
-    if (s && e.isPrimary) { e.preventDefault(); dragging = true; try { s.setPointerCapture(e.pointerId); } catch { /* ok */ } slideTo(s, e); }
   });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
     el.addEventListener(type, (e) => {
       if (e.target.closest && e.target.closest('[data-a][data-hold]')) stopHold();
-      if (dragging && type !== 'lostpointercapture') {
-        dragging = false;
-        volPend = { level: volPend ? volPend.level : S.caps.level, until: Date.now() + 15000 };
-        send('vol_set', Math.round(volPend.level * 1000) / 1000).then((ok) => { if (!ok) { volPend = null; paintVol(); } refreshSoon(800); });
-        paintVol();
-      }
     });
   }
   window.addEventListener('blur', stopHold);
-  el.addEventListener('pointermove', (e) => { if (dragging) { const s = body.querySelector('[data-slide]'); if (s) slideTo(s, e); } });
-  function slideTo(s, e) {
-    const r = s.getBoundingClientRect();
-    const p = Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width)));
-    volPend = { level: Math.round(p * volMax() * 1000) / 1000, until: Date.now() + 15000 };
-    paintVol();
-  }
   el.addEventListener('click', (e) => {
     const b = e.target.closest && e.target.closest('[data-a]');
     if (!b || b.disabled) return;
@@ -326,10 +273,10 @@ export function openRemote(room, name, seed) {
   setTimeout(() => { if (!painted && el.isConnected) paint(); }, 700);
   offSub = subscribe((type, id) => {
     if (!el.isConnected) { offSub(); return; }
-    if (type === 'entity' && typeof id === 'string' && /^(media_player|remote)\./.test(id) && !dragging && !hold) refreshLater(Math.max(350, 1500 - (Date.now() - lastAt))); // state events never ask more than about once every 1.5 s
+    if (type === 'entity' && typeof id === 'string' && /^(media_player|remote)\./.test(id) && !hold) refreshLater(Math.max(350, 1500 - (Date.now() - lastAt))); // state events never ask more than about once every 1.5 s
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && el.isConnected) { refresh(); run(); } });
   // The TV's screen can change with no event (a channel change inside an app): while this panel is open and the page is visible, look again every 5 s.
-  pollT = setInterval(() => { if (!document.hidden && el.isConnected && !dragging && !hold) refresh(); }, 5000);
+  pollT = setInterval(() => { if (!document.hidden && el.isConnected && !hold) refresh(); }, 5000);
   return sheet;
 }

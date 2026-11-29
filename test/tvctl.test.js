@@ -35,7 +35,7 @@ const famProf = (over = {}) => TVC.profile('family_room', [], (id) => ({ ...FAM_
 test('Family Room: every control is the one command Taylor named', () => {
   const p = famProf();
   assert.equal(p.kind, 'harmony');
-  assert.deepEqual({ power: p.caps.power, on: p.caps.on, vol: p.caps.vol, db: p.caps.db, dpad: p.caps.dpad, pp: p.caps.pp, playing: p.caps.playing }, { power: true, on: true, vol: 'level', db: -53, dpad: true, pp: true, playing: true });
+  assert.deepEqual({ power: p.caps.power, on: p.caps.on, vol: p.caps.vol, dpad: p.caps.dpad, pp: p.caps.pp, playing: p.caps.playing }, { power: true, on: true, vol: 'level', dpad: true, pp: true, playing: true });
   assert.deepEqual(p.caps.apps.map((a) => a.k), ['youtube', 'nostalgia', 'livetv']);
   const one = (a, v) => { const x = TVC.plan(p, a, v); assert.ok(x, a); assert.equal(x.calls.length, 1, a); assert.ok(TVC.guard(p, x.calls[0]), `${a} passes the guard`); return x.calls[0]; };
   // power: Harmony, activity SHIELD TV; off is turn_off. The state it toggles comes from the SHIELD and the Denon, never the hub.
@@ -67,10 +67,11 @@ test('Family Room: every control is the one command Taylor named', () => {
   for (const k of ['nostalgia', 'livetv']) assert.equal(TVC.guard(p, one('app', k)), true, k);
   assert.equal(TVC.plan(p, 'app', 'plex'), null, 'Plex is not offered: its app is not in the SHIELD list');
   assert.equal(TVC.plan(p, 'app', 'com.evil.app'), null);
-  // the slider is a target, not a call
-  assert.deepEqual(TVC.plan(p, 'vol_set', 0.4), { calls: [], volTo: 0.4 });
-  assert.equal(TVC.plan(p, 'vol_set', 5).volTo, 0.8, 'never past 0 dB');
-  assert.equal(TVC.plan(p, 'vol_set', 'x'), null);
+  // there is no volume slider: nothing sets the level to a target, volume is the up and down steps only
+  assert.equal(TVC.plan(p, 'vol_set', 0.4), null);
+  assert.equal(TVC.ACTIONS.has('vol_set'), false);
+  assert.equal(TVC.runVolume, undefined);
+  assert.equal(TVC.plan(p, 'vol_up', 3).calls[0].data.num_repeats, 3);
   // at 0 dB a step up does nothing
   assert.equal(TVC.plan(famProf({ 'media_player.denon_avr_s760h': S('on', { volume_level: 0.8 }) }), 'vol_up').noop, true);
 });
@@ -116,7 +117,7 @@ test('another room shows only what its TV advertises', () => {
   assert.equal(TVC.plan(off, 'app', 'youtube'), null);
   assert.equal(TVC.plan(off, 'seek_fwd'), null);
   assert.equal(TVC.plan(off, 'power', 'on').calls[0].service, 'turn_on');
-  // a Chromecast with the Android TV remote: D-pad and volume steps; a volume-set TV: a slider
+  // a Chromecast with the Android TV remote: D-pad and volume steps; a volume-set TV: steps of 2%
   const cc = TVC.profile('master_bedroom', [{ id: 'media_player.chromecast', source: 'Home Assistant', state: 'playing' }], st({
     'media_player.chromecast': S('playing', { supported_features: 1465, volume_level: 0.3 }),
     'remote.chromecast': S('on', { current_activity: 'x' }),
@@ -124,11 +125,11 @@ test('another room shows only what its TV advertises', () => {
   assert.equal(cc.caps.dpad, true);
   assert.equal(cc.caps.vol, 'step');
   assert.deepEqual(TVC.plan(cc, 'vol_up', 2).calls.map((c) => c.service), ['volume_up', 'volume_up']);
-  assert.equal(TVC.plan(cc, 'vol_set', 0.5), null, 'a step-only TV has no slider');
+  assert.equal(TVC.plan(cc, 'vol_set', 0.5), null);
   assert.deepEqual(TVC.plan(cc, 'left').calls[0], { domain: 'remote', service: 'send_command', data: { entity_id: 'remote.chromecast', command: 'DPAD_LEFT', num_repeats: 1 } });
   const lv = TVC.profile('x', [{ id: 'media_player.smart_tv', source: 'Home Assistant', state: '' }], st({ 'media_player.smart_tv': S('on', { supported_features: 397, volume_level: 0.3, is_volume_muted: false }) }));
   assert.equal(lv.caps.vol, 'level');
-  assert.deepEqual(TVC.plan(lv, 'vol_set', 0.55).calls[0].data, { entity_id: 'media_player.smart_tv', volume_level: 0.55 });
+  assert.deepEqual(TVC.plan(lv, 'vol_up').calls[0].data, { entity_id: 'media_player.smart_tv', volume_level: 0.32 });
   assert.deepEqual(TVC.plan(lv, 'mute').calls[0].data, { entity_id: 'media_player.smart_tv', is_volume_muted: true });
   // an unavailable TV takes nothing
   const dead = TVC.profile('living_room', [{ id: 'media_player.living_room_tv', source: 'Home Assistant', state: 'unavailable' }], st({ 'media_player.living_room_tv': S('unavailable', { supported_features: 384 }) }));
@@ -149,36 +150,6 @@ test('another room shows only what its TV advertises', () => {
   assert.equal(TVC.plan(bare, 'play_pause').plex.cmd, 'play');
 });
 
-test('the slider walks the Denon to its target in Harmony batches and stops there', async () => {
-  let level = 0.27;
-  const sent = [];
-  const stepDb = 0.5; // what the hub does per press in this run; the runner learns it
-  const callHa = async (d, s, data) => { sent.push(data); const n = data.num_repeats; level = Math.round((level + (data.command === 'VolumeUp' ? 1 : -1) * n * stepDb / 100) * 1000) / 1000; };
-  const st = (id) => (id === 'media_player.denon_avr_s760h' ? { state: 'on', attributes: { volume_level: level } } : undefined);
-  const r = await TVC.runVolume({ callHa, st, target: 0.4, isCurrent: () => true, sleep: async () => {} });
-  assert.equal(r, 'done');
-  assert.ok(Math.abs(level - 0.4) < 0.0075, `level ${level}`);
-  assert.ok(sent.every((x) => x.command === 'VolumeUp' && x.device === 'Denon AV Receiver' && x.num_repeats >= 1 && x.num_repeats <= 10));
-  assert.ok(sent.length >= 2, 'more than one batch');
-  // down again
-  sent.length = 0;
-  await TVC.runVolume({ callHa, st, target: 0.3, isCurrent: () => true, sleep: async () => {} });
-  assert.ok(sent.every((x) => x.command === 'VolumeDown'));
-  assert.ok(Math.abs(level - 0.3) < 0.0075);
-  // a newer request ends the run at once
-  let n = 0;
-  sent.length = 0;
-  const r2 = await TVC.runVolume({ callHa, st, target: 0.7, isCurrent: () => (n += 1) <= 1, sleep: async () => {} });
-  assert.equal(r2, 'superseded');
-  assert.equal(sent.length, 1);
-  // a receiver that never moves is left alone after two tries
-  sent.length = 0;
-  const r3 = await TVC.runVolume({ callHa: async (d, s, data) => { sent.push(data); }, st: () => ({ state: 'on', attributes: { volume_level: 0.3 } }), target: 0.6, isCurrent: () => true, sleep: async () => {} });
-  assert.equal(r3, 'no change');
-  assert.equal(sent.length, 2);
-});
-
-// ---- the server, with mock Home Assistant and Plex ----
 const SMART = 'ac6bb0189a1e8331-com-plexapp-android';
 async function stack(opts = {}) {
   const plex = await startMockPlex({ sessions: [episodeSession({ User: { title: 'tbosley02' }, thumb: '/library/metadata/5001/thumb/1', Player: { title: 'Smart TV', device: 'Smart TV', platform: 'Android', machineIdentifier: SMART, state: 'playing' } })] });
@@ -218,7 +189,7 @@ test('/api/tvs/control: the Family Room taps go to Harmony and the SHIELD, and t
     assert.equal(r.json.kind, 'harmony');
     assert.equal(r.json.name, 'Family Room');
     assert.equal(r.json.caps.on, true, 'on because the SHIELD and Denon are on, though the hub says off');
-    assert.equal(r.json.caps.db, -53);
+    assert.equal('db' in r.json.caps, false, 'no dB readout');
     assert.equal(r.json.card.state, 'playing');
     assert.ok(!/token/i.test(r.text));
     const before = s.mock.calls.length;
@@ -247,25 +218,6 @@ test('/api/tvs/control: the Family Room taps go to Harmony and the SHIELD, and t
     const n1 = s.mock.calls.length;
     await Promise.all([ctl(s, 'family_room', 'play_pause'), ctl(s, 'family_room', 'play_pause')]);
     assert.equal(s.mock.calls.length - n1, 1);
-  } finally { await s.close(); }
-});
-
-test('/api/tvs/control: the slider moves the Denon by Harmony steps until the receiver reads the target', async () => {
-  const s = await stack({ stepDb: 0.5 });
-  try {
-    const r = await ctl(s, 'family_room', 'vol_set', 0.4);
-    assert.equal(r.status, 200);
-    let lvl = 0;
-    for (let i = 0; i < 80; i += 1) {
-      await sleep(100);
-      const j = (await req(s.port, 'GET', '/api/tvs/control?room=family_room')).json;
-      lvl = j.caps.level;
-      if (Math.abs(lvl - 0.4) < 0.0075 && s.mock.calls.length > 1) break;
-    }
-    assert.ok(Math.abs(lvl - 0.4) < 0.0075, `level ${lvl} mock ${s.mock.states.get('media_player.denon_avr_s760h').attributes.volume_level} calls ${JSON.stringify(s.mock.calls.slice(-3))}`);
-    const vols = s.mock.calls.filter((c) => c.domain === 'remote');
-    assert.ok(vols.length >= 2 && vols.every((c) => c.data.device === 'Denon AV Receiver' && c.data.command === 'VolumeUp' && c.data.entity_id === 'remote.harmony_hub'));
-    assert.ok(!s.mock.calls.some((c) => c.domain === 'media_player' && c.service === 'volume_set'), 'the receiver is never set directly');
   } finally { await s.close(); }
 });
 

@@ -2884,29 +2884,21 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
 /* TV's remote (v2.9.107): the full-screen panel for one room's TV. */
 .sheet.hub.tvr { background: #0d0a07; }
 .tvr-body { position: absolute; inset: 0; z-index: 2; }
-.tvr-left { position: absolute; left: calc(60 * var(--u)); top: calc(108 * var(--u)); width: calc(760 * var(--u)); display: flex; flex-direction: column; align-items: center; }
+.tvr-left { position: absolute; left: calc(60 * var(--u)); top: 0; bottom: 0; padding-top: calc(70 * var(--u)); width: calc(760 * var(--u)); display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .tvr-body.solo .tvr-left { left: calc(260 * var(--u)); }
 .tvr-tv { --sw: calc(620 * var(--u)); --bz: calc(3 * var(--u)); --g: 226, 214, 196; position: relative; width: calc(var(--sw) + var(--bz) * 2); }
 .tvr-tv::before { content: ''; position: absolute; left: 50%; top: 46%; width: 150%; height: 170%; transform: translate(-50%, -50%); background: radial-gradient(closest-side, rgba(var(--g), 0.2), rgba(var(--g), 0.05) 58%, rgba(var(--g), 0)); pointer-events: none; }
 .tvr-tv > * { position: relative; }
+.tvr-chip { display: flex; justify-content: center; margin-bottom: calc(24 * var(--u)); }
 .tvr-np { width: calc(620 * var(--u)); margin-top: calc(26 * var(--u)); }
-.tvr-np .r1 { display: flex; align-items: center; justify-content: space-between; gap: calc(12 * var(--u)); }
 .tvr-np h1 { min-width: 0; font-size: calc(34 * var(--u)); font-weight: 600; line-height: 1.15; letter-spacing: 0.005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tvr-np h1.dim { color: rgba(255, 255, 255, 0.6); }
-.tvr-np .tvc-chip { flex: none; }
 .tvr-np .sub { font-size: calc(18 * var(--u)); color: rgba(255, 255, 255, 0.72); margin-top: calc(6 * var(--u)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tvr-np .r3 { margin-top: calc(12 * var(--u)); font-size: calc(15 * var(--u)); }
+.tvr-src { position: absolute; left: calc(12 * var(--u)); top: calc(12 * var(--u)); z-index: 2; height: calc(30 * var(--u)); padding: 0 calc(11 * var(--u)); border-radius: calc(8 * var(--u)); display: inline-flex; align-items: center; font-size: calc(15 * var(--u)); font-weight: 600; color: #fff; background: rgba(8, 9, 11, 0.62); border: 1px solid rgba(255, 255, 255, 0.16); }
+.tvr-src.icon { padding: 0 calc(4 * var(--u)); width: calc(34 * var(--u)); justify-content: center; }
 .tvr-prog { width: calc(620 * var(--u)); margin-top: calc(16 * var(--u)); display: flex; align-items: center; gap: calc(14 * var(--u)); font-size: calc(15 * var(--u)); color: rgba(255, 255, 255, 0.8); font-feature-settings: 'tnum'; }
 .tvr-prog .bar { flex: 1; height: calc(6 * var(--u)); border-radius: calc(3 * var(--u)); background: rgba(255, 255, 255, 0.22); overflow: hidden; }
 .tvr-prog .bar i { display: block; width: 100%; height: 100%; background: #fff; transform-origin: 0 50%; }
-.tvr-vol { width: calc(620 * var(--u)); margin-top: calc(34 * var(--u)); display: flex; align-items: center; gap: calc(14 * var(--u)); }
-.tvr-vb { width: calc(56 * var(--u)); height: calc(56 * var(--u)); }
-.tvr-slide { position: relative; flex: 1; height: calc(56 * var(--u)); touch-action: none; cursor: pointer; }
-.tvr-gap { flex: 1; }
-.tvr-track { position: absolute; left: 0; right: 0; top: 50%; height: calc(10 * var(--u)); margin-top: calc(-5 * var(--u)); border-radius: calc(5 * var(--u)); background: rgba(255, 255, 255, 0.2); overflow: hidden; display: block; }
-.tvr-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: calc(5 * var(--u)); background: linear-gradient(90deg, #c8923f, #E8B058); display: block; }
-.tvr-knob { position: absolute; top: 50%; left: 0; width: calc(30 * var(--u)); height: calc(30 * var(--u)); margin: calc(-15 * var(--u)) 0 0 calc(-15 * var(--u)); border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55); }
-.tvr-db { min-width: calc(84 * var(--u)); text-align: right; font-size: calc(18 * var(--u)); font-weight: 600; font-feature-settings: 'tnum'; }
 .tvr-b {
   appearance: none; -webkit-appearance: none; font: inherit; color: #fff; cursor: pointer; padding: 0; flex: none; display: grid; place-items: center; border-radius: 50%;
   background: rgba(255, 255, 255, 0.09); border: 1px solid rgba(255, 255, 255, 0.14); touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none;
@@ -2934,8 +2926,7 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
 .tvr-vp .tvr-i { width: calc(30 * var(--u)); height: calc(30 * var(--u)); }
 .tvr-vm { width: calc(46 * var(--u)); height: calc(46 * var(--u)); background: rgba(255, 255, 255, 0.09); }
 .tvr-vm .tvr-i { width: calc(24 * var(--u)); height: calc(24 * var(--u)); }
-.tvr-vol.sld { gap: calc(18 * var(--u)); }
-.tvr-vi { flex: none; display: grid; place-items: center; width: calc(44 * var(--u)); height: calc(44 * var(--u)); color: rgba(255, 255, 255, 0.8); }
+.tvr-vpill.h { width: calc(238 * var(--u)); height: calc(62 * var(--u)); flex-direction: row; }
 .tvr-pw .tvr-i { width: calc(34 * var(--u)); height: calc(34 * var(--u)); }
 .tvr-dpad {
   position: relative; flex: none; width: calc(238 * var(--u)); height: calc(238 * var(--u)); border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.12);

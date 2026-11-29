@@ -2976,3 +2976,13 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
 .tvc:active, .tvc[data-pr] { transform: scale(0.985); }
 /* A TV with few controls: a shorter remote, centered, instead of a tall one with gaps. */
 .tvr-remote.few { top: 50%; height: auto; padding: calc(44 * var(--u)) 0; gap: calc(40 * var(--u)); justify-content: center; transform: translateY(-50%); }
+
+/* The room page's TV (v2.9.110): the switches in the left half, this room's TV in the right half, its screen centered on the switch plate (--rtv-y, set by home.js). No stand. */
+.rv.rtv-on .alp { left: 25%; }
+.rtv { position: absolute; z-index: 3; left: 50%; right: 0; top: var(--rtv-y, 50%); transform: translateY(-50%); display: flex; justify-content: center; }
+.rtv[hidden] { display: none; }
+.rtv-card { position: relative; cursor: pointer; --sw: calc(590 * var(--u)); --bz: calc(4 * var(--u)); -webkit-tap-highlight-color: transparent; }
+.rtv-card:active, .rtv-card[data-pr] { transform: scale(0.985); }
+.rtv-card .tvc-glow { top: 50%; width: 122%; height: 170%; }
+.rtv-tv { position: relative; width: calc(var(--sw) + var(--bz) * 2); }
+.rtv-chip { position: absolute; left: 0; right: 0; top: 100%; margin-top: calc(22 * var(--u)); display: flex; justify-content: center; }

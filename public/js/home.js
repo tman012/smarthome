@@ -66,8 +66,8 @@ export function showHome() {
 
 function build(root) {
   root.innerHTML = `<section class="hv" id="hv" aria-label="Home"><div class="hs" id="hs"><button type="button" class="tp on" id="tp" hidden></button><div class="wxp off" id="wxHourly" aria-hidden="true"></div><div class="wxp off" id="wxDaily" aria-hidden="true"></div><div class="wxp na-wrap off" id="wxAvail" aria-hidden="true"></div><div class="wxp game-wrap off" id="wxGame1" aria-hidden="true"></div><div class="wxp game-wrap off" id="wxGame2" aria-hidden="true"></div></div></section>
-<section class="rv" id="rv" hidden><button type="button" class="hb" id="hb">${svg('back', 24)}<span>Home</span></button><div class="rn" id="rn"></div><div class="plate" id="plate" role="group" aria-label="Switches"></div><button type="button" class="alp" id="alp" hidden>All Lights</button><div class="xv" id="xv" hidden></div></section>`;
-  els = { hv: root.querySelector('#hv'), rv: root.querySelector('#rv'), rn: root.querySelector('#rn'), plate: root.querySelector('#plate'), alp: root.querySelector('#alp'), xv: root.querySelector('#xv'), tp: root.querySelector('#tp'), hb: root.querySelector('#hb'), hourly: root.querySelector('#wxHourly'), daily: root.querySelector('#wxDaily'), avail: root.querySelector('#wxAvail'), game1: root.querySelector('#wxGame1'), game2: root.querySelector('#wxGame2') };
+<section class="rv" id="rv" hidden><button type="button" class="hb" id="hb">${svg('back', 24)}<span>Home</span></button><div class="rn" id="rn"></div><div class="plate" id="plate" role="group" aria-label="Switches"></div><button type="button" class="alp" id="alp" hidden>All Lights</button><div class="rtv" id="rtv" hidden></div><div class="xv" id="xv" hidden></div></section>`;
+  els = { hv: root.querySelector('#hv'), rv: root.querySelector('#rv'), rn: root.querySelector('#rn'), plate: root.querySelector('#plate'), alp: root.querySelector('#alp'), rtv: root.querySelector('#rtv'), xv: root.querySelector('#xv'), tp: root.querySelector('#tp'), hb: root.querySelector('#hb'), hourly: root.querySelector('#wxHourly'), daily: root.querySelector('#wxDaily'), avail: root.querySelector('#wxAvail'), game1: root.querySelector('#wxGame1'), game2: root.querySelector('#wxGame2') };
 }
 
 const gangHtml = (g, v) => {
@@ -86,19 +86,25 @@ function fitPlate() {
   const pl = els && els.plate;
   if (!pl || pl.hidden || !pl.isConnected || !gangs.length) return;
   pl.style.removeProperty('--s'); pl.style.removeProperty('top');
+  if (split) pl.style.left = '25%'; else pl.style.removeProperty('left');
   const cs = getComputedStyle(pl);
   const base = parseFloat(cs.getPropertyValue('--s')) || 1.35;
   const r = pl.getBoundingClientRect();
   const u = Math.min(window.innerWidth * 0.00078125, window.innerHeight * 0.00125) || 1; // px per --u (see app.css)
   const W = window.innerWidth / u; const H = window.innerHeight / u;
   const w0 = r.width / u; const h0 = r.height / u;
+  const Wp = split ? W / 2 : W; // with a TV the switches have the left half
   const label = 44 + (gangs.length >= 6 ? 28 : 0);
   const top0 = 72; const bottom = pill ? 102 : 28; // the 60px All Lights pill sits under the plate
-  const s = Math.max(base, Math.min(pill ? 1.72 : 2.1, (base * (W - 72)) / w0, (base * (H - top0 - bottom - label)) / h0));
+  const fit = Math.min((base * (Wp - 72)) / w0, (base * (H - top0 - bottom - label)) / h0);
+  const s = split ? Math.min(1.25, fit) : Math.max(base, Math.min(pill ? 1.72 : 2.1, fit)); // beside a TV the plate is a little smaller (M1)
   const k = s / base;
-  if (k > 1.005) pl.style.setProperty('--s', s.toFixed(3));
+  if (split ? Math.abs(k - 1) > 0.005 : k > 1.005) pl.style.setProperty('--s', s.toFixed(3));
   const total = h0 * k + label;
-  pl.style.top = `${(top0 + Math.max(0, (H - top0 - bottom - total) * 0.42)).toFixed(1)}px`;
+  const top = top0 + Math.max(0, (H - top0 - bottom - total) * 0.42);
+  pl.style.top = `${top.toFixed(1)}px`;
+  if (split) pl.style.left = '25%'; else pl.style.removeProperty('left');
+  els.rv.style.setProperty('--rtv-y', `${(top + (h0 * k) / 2).toFixed(1)}px`); // the TV's screen is centered on the switch plate
   for (const row of rows.values()) row.lvl = -1;
 }
 
@@ -220,6 +226,25 @@ const schedule = (full) => {
   if (!raf) raf = requestAnimationFrame(() => { if (needRender && !anyHeld()) { needRender = false; renderHome(); } else paintHome(); });
 };
 
+// The room page's TV (roomtv.js): loaded when a room opens; it tells the page whether this room has one.
+let split = false;
+let rtvMod = null;
+const tvRooms = () => { try { const a = JSON.parse(localStorage.getItem('sh.tvrooms') || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
+function setSplit(has) {
+  if (has === split) return;
+  split = has;
+  els.rv.classList.toggle('rtv-on', has);
+  sig = '';
+  schedule(true);
+}
+function syncRoomTv(key) {
+  if (!key) { if (rtvMod) rtvMod.detach(); return; }
+  load('roomtv').then((m) => {
+    rtvMod = m;
+    if (screen === 'room' && current && current.key === key && els.xv.hidden) m.attach(els.rtv, key, setSplit);
+  }).catch((err) => console.error(err));
+}
+
 // Rebuilds the plate only when the room or its gangs changed; everything else is a patch.
 let shown = '';
 export function renderHome() {
@@ -245,7 +270,11 @@ export function renderHome() {
   memberIds = new Set(gangs.flatMap((g) => g.members || []));
   pill = !!(room && !xm && current && tileLights(current, ents, (store.settings || {}).christmas).length);
   if (els.alp.hidden === pill) els.alp.hidden = !pill;
-  const next = `${pill ? 'p' : ''}${room && current ? current.key : ''}|${gangs.map((g) => `${g.id},${g.kind},${g.label},${g.dimmer},${(g.speeds || []).join('/')},${stopCount(g, ents[g.id])},${(g.members || []).join('+')}`).join(';')}`;
+  // A room with a TV (the TV's room map) is laid out in two halves: the switches left, the TV right. Known from the last visit so the page never jumps.
+  const wantTv = !!(room && !xm && current && gangs.length && tvRooms().includes(current.key));
+  if (wantTv !== split) { split = wantTv; els.rv.classList.toggle('rtv-on', split); }
+  syncRoomTv(room && !xm && current && gangs.length ? current.key : '');
+  const next = `${split ? 't' : ''}${pill ? 'p' : ''}${room && current ? current.key : ''}|${gangs.map((g) => `${g.id},${g.kind},${g.label},${g.dimmer},${(g.speeds || []).join('/')},${stopCount(g, ents[g.id])},${(g.members || []).join('+')}`).join(';')}`;
   const name = room && current ? current.name : '';
   if (els.rn.textContent !== name) els.rn.textContent = name;
   if (next !== sig) { sig = next; rebuildPlate(ents); fitPlate(); }
@@ -554,7 +583,7 @@ function wirePlate() {
 }
 
 function onRoomControl(e) {
-  if (e.target.closest && e.target.closest('.plate, .xp, .alp')) return true;
+  if (e.target.closest && e.target.closest('.plate, .xp, .alp, .rtv')) return true;
   const x = e.clientX, y = e.clientY;
   for (const el of document.querySelectorAll('.gl')) {
     const b = el.getBoundingClientRect();

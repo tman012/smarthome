@@ -275,6 +275,12 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.110: a room's TV on its room page
+
+- A room that has a TV (Settings > TV's > Room, `tvs.rooms`; a TV set to Not shown has none) now lays its room page out in two halves: the switch plate and the All Lights pill in the left half, and a large OLED of that room's TV in the right half, with its state chip (Playing, Paused or Off) under the screen. There is no stand, and the screen is vertically centered on the switch plate. The picture and title are the same as the TV's screen (`/api/tvs`, the v2.9.109 picture pipeline). Beside a TV the plate is drawn at most at 1.25 so the two fit. A room with no TV keeps the centered layout.
+- Tapping the TV opens the same full-screen remote as the TV's screen (`tvremote.js`); Back returns to the room page. The TV counts as a control, so a tap on it does not leave the room.
+- Refresh: `public/js/roomtv.js` (loaded when a room page opens) reads `/api/tvs` when the room opens, a few seconds after a player change (never dropped), and every 5 seconds while the room page is showing, the page is visible and no TV's screen or remote is open on top. A room with no TV does not poll. Leaving the room page stops everything. The rooms with a TV are remembered (`localStorage` `sh.tvrooms`) so the next visit lays out at once instead of jumping when the list arrives.
+
 ## v2.9.109: a TV's screen picture that always shows, and stays current
 
 - **What the Android TV's picture is.** The Shield's `media_player.android_tv_*` (ADB) entity has no program title; its `entity_picture` is a **capture of the screen**: a 3840x2160 PNG of 2 to 8 MB. Home Assistant takes a new capture only every *screencap interval* (5 minutes by default, the Android TV integration option) and when the running app changes, and serves that one capture until then.

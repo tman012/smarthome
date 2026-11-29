@@ -12,6 +12,7 @@ const loaders = {
   media: () => import('./media.js'),
   video: () => import('./video.js'),
   alllights: () => import('./alllights.js'),
+  roomtv: () => import('./roomtv.js'),
 };
 const loaded = new Map();
 

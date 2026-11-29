@@ -59,10 +59,12 @@ test('Family Room: every control is the one command Taylor named', () => {
   assert.equal(TVC.plan(famProf({ 'media_player.android_tv_192_168_1_126': S('paused', { supported_features: 153529 }) }), 'play_pause').calls[0].service, 'media_play');
   assert.equal(one('next').service, 'media_next_track');
   assert.equal(one('prev').service, 'media_previous_track');
-  // apps: the SHIELD's remote with the activity
-  assert.deepEqual(one('app', 'nostalgia').data, { entity_id: 'remote.family_room_shield', activity: 'com.nostalgiatv' });
-  assert.equal(one('app', 'livetv').data.activity, 'com.tiviglass.iptv');
-  assert.equal(one('app', 'youtube').data.activity, 'https://www.youtube.com');
+  // apps: YouTube by its link on the SHIELD's remote; NostalgiaTV and Live TV by `am start` of the launcher activity through the SHIELD's ADB entity
+  // (a bare package name as a remote activity is not a link: it was accepted and launched nothing in v2.9.107)
+  assert.deepEqual(one('app', 'youtube'), { domain: 'remote', service: 'turn_on', data: { entity_id: 'remote.family_room_shield', activity: 'https://www.youtube.com' } });
+  assert.deepEqual(one('app', 'nostalgia'), { domain: 'androidtv', service: 'adb_command', data: { entity_id: 'media_player.android_tv_192_168_1_126', command: 'am start -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -n com.nostalgiatv/.MainActivity' } });
+  assert.equal(one('app', 'livetv').data.command, 'am start -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -n com.tiviglass.iptv/.MainActivity');
+  for (const k of ['nostalgia', 'livetv']) assert.equal(TVC.guard(p, one('app', k)), true, k);
   assert.equal(TVC.plan(p, 'app', 'plex'), null, 'Plex is not offered: its app is not in the SHIELD list');
   assert.equal(TVC.plan(p, 'app', 'com.evil.app'), null);
   // the slider is a target, not a call
@@ -87,6 +89,13 @@ test('the guard lets only the fixed shapes through', () => {
     { domain: 'remote', service: 'turn_on', data: { entity_id: 'remote.harmony_hub', activity: 'Watch Ugoos' } },
     { domain: 'remote', service: 'turn_on', data: { entity_id: 'remote.family_room_shield', activity: 'com.evil.app' } },
     { domain: 'remote', service: 'turn_off', data: { entity_id: 'remote.family_room_shield' } },
+    { domain: 'remote', service: 'turn_on', data: { entity_id: 'remote.family_room_shield', activity: undefined } },
+    { domain: 'androidtv', service: 'adb_command', data: { entity_id: 'media_player.android_tv_192_168_1_126', command: 'reboot' } },
+    { domain: 'androidtv', service: 'adb_command', data: { entity_id: 'media_player.android_tv_192_168_1_126', command: 'am start -n com.evil.app/.Main' } },
+    { domain: 'androidtv', service: 'adb_command', data: { entity_id: 'media_player.android_tv_192_168_1_126', command: 'am start -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -n com.nostalgiatv/.MainActivity; reboot' } },
+    { domain: 'androidtv', service: 'adb_command', data: { entity_id: 'media_player.android_tv_192_168_1_126', command: 'am start -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -n com.nostalgiatv/.MainActivity', extra: 1 } },
+    { domain: 'androidtv', service: 'download', data: { entity_id: 'media_player.android_tv_192_168_1_126', command: 'x' } },
+    { domain: 'androidtv', service: 'adb_command', data: { entity_id: 'media_player.shield_2', command: 'am start -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -n com.nostalgiatv/.MainActivity' } },
     { domain: 'homeassistant', service: 'restart', data: { entity_id: 'media_player.android_tv_192_168_1_126' } },
     { domain: 'media_player', service: 'play_media', data: { entity_id: 'media_player.android_tv_192_168_1_126' } },
     { domain: 'media_player', service: 'media_pause', data: { entity_id: 'media_player.kitchen_echo' } },
@@ -211,7 +220,7 @@ test('/api/tvs/control: the Family Room taps go to Harmony and the SHIELD, and t
     assert.equal(r.json.card.state, 'playing');
     assert.ok(!/token/i.test(r.text));
     const before = s.mock.calls.length;
-    for (const [a, v] of [['up'], ['ok'], ['menu'], ['mute'], ['vol_up'], ['vol_down', 2], ['play_pause'], ['next'], ['app', 'youtube'], ['power', 'off'], ['power', 'on']]) {
+    for (const [a, v] of [['up'], ['ok'], ['menu'], ['mute'], ['vol_up'], ['vol_down', 2], ['play_pause'], ['next'], ['app', 'youtube'], ['app', 'nostalgia'], ['app', 'livetv'], ['power', 'off'], ['power', 'on']]) {
       await sleep(450); // the same slow tap inside 400 ms is taken once
       r = await ctl(s, 'family_room', a, v);
       assert.equal(r.status, 200, a);
@@ -227,6 +236,8 @@ test('/api/tvs/control: the Family Room taps go to Harmony and the SHIELD, and t
       'media_player.media_pause media_player.android_tv_192_168_1_126',
       'media_player.media_next_track media_player.android_tv_192_168_1_126',
       'remote.turn_on remote.family_room_shield https://www.youtube.com',
+      'androidtv.adb_command media_player.android_tv_192_168_1_126 am start -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -n com.nostalgiatv/.MainActivity',
+      'androidtv.adb_command media_player.android_tv_192_168_1_126 am start -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -n com.tiviglass.iptv/.MainActivity',
       'remote.turn_off remote.harmony_hub',
       'remote.turn_on remote.harmony_hub SHIELD TV',
     ]);

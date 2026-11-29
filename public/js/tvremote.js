@@ -52,15 +52,26 @@ function dpadHtml() {
   return `<div class="tvr-dpad">${arrow('up', 'up', 'Up')}${arrow('down', 'down', 'Down')}${arrow('left', 'left', 'Left')}${arrow('right', 'right', 'Right')}<button type="button" class="tvr-b tvr-ok" data-a="ok" aria-label="OK">OK</button></div>`;
 }
 
+// Volume on the remote (beside the D-pad) when the TV has a D-pad: up, mute, down. A TV without a D-pad keeps its volume row on the left.
+const volOnRemote = (c) => !!(c.vol && c.dpad);
+
 function remoteHtml(c) {
   const parts = [];
-  if (c.power) parts.push(`<div class="tvr-power">${btn(`tvr-pw${c.on ? ' on' : ''}`, 'power', mi('power'), 'Power', ' data-power')}</div>`);
+  if (c.power || c.dpad) {
+    const pw = c.power ? btn(`tvr-pw${c.on ? ' on' : ''}`, 'power', mi('power'), 'Power', ' data-power') : '';
+    const mn = c.dpad ? btn('tvr-pw tvr-mn', 'menu', mi('menu'), 'Menu') : '';
+    parts.push(`<div class="tvr-top${pw && mn ? '' : ' one'}">${pw}${mn}</div>`);
+  }
   if (c.dpad) {
-    parts.push(dpadHtml());
-    const nav = [['back', 'back', 'Back'], ['home', 'home', 'Home'], ['menu', 'menu', 'Menu']];
+    const pill = volOnRemote(c)
+      ? `<div class="tvr-vpill">${btn('tvr-vp', 'vol_up', mi('add'), 'Volume up', ' data-hold')}${c.mute ? btn('tvr-vp tvr-vm', 'mute', `<span data-mute>${mi('vol')}</span>`, 'Mute') : ''}${btn('tvr-vp', 'vol_down', mi('minus'), 'Volume down', ' data-hold')}</div>`
+      : '';
+    parts.push(`<div class="tvr-mid${pill ? '' : ' nopill'}">${dpadHtml()}${pill}</div>`);
+    const nav = [['back', 'back', 'Back'], ['home', 'home', 'Home']];
     parts.push(`<div class="tvr-nav">${nav.map(([a, ic, t]) => `<div class="tvr-nv">${btn('tvr-rb', a, mi(ic), t)}<span>${t}</span></div>`).join('')}</div>`);
   }
-  if (c.pp || c.prev || c.next || c.seek) {
+  // Play/pause, previous and next are on the track pad (the D-pad's keys) when the TV has one; a TV without a D-pad keeps its transport row.
+  if (!c.dpad && (c.pp || c.prev || c.next || c.seek)) {
     const t = [];
     if (c.seek) t.push(btn('tvr-sm', 'seek_back', mi('rew'), 'Back'));
     if (c.prev) t.push(btn('tvr-sm', 'prev', mi('prev'), 'Previous'));
@@ -75,6 +86,10 @@ function remoteHtml(c) {
 
 function volHtml(c) {
   if (!c.vol) return '';
+  if (volOnRemote(c)) { // the buttons are on the remote: the left keeps the slider and the readout
+    if (c.vol !== 'level') return '';
+    return '<div class="tvr-vol sld"><span class="tvr-vi">' + mi('vol') + '</span><div class="tvr-slide" data-slide><i class="tvr-track"><i class="tvr-fill" data-fill></i></i><b class="tvr-knob" data-knob></b></div><span class="tvr-db" data-db></span></div>';
+  }
   const slide = c.vol === 'level' ? '<div class="tvr-slide" data-slide><i class="tvr-track"><i class="tvr-fill" data-fill></i></i><b class="tvr-knob" data-knob></b></div>' : '<div class="tvr-gap"></div>';
   return `<div class="tvr-vol">${c.mute ? btn('tvr-vb', 'mute', `<span data-mute>${mi('vol')}</span>`, 'Mute') : ''}${btn('tvr-vb', 'vol_down', mi('minus'), 'Volume down', ' data-hold')}${slide}${btn('tvr-vb', 'vol_up', mi('add'), 'Volume up', ' data-hold')}<span class="tvr-db" data-db></span></div>`;
 }

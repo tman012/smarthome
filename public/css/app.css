@@ -2852,6 +2852,18 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
 .tvc-ab.yt::after { content: ''; border-left: 8px solid #fff; border-top: 5px solid transparent; border-bottom: 5px solid transparent; margin-left: calc(2 * var(--u)); }
 .tvc-ab.px { background: #1f1f1f; border: 1px solid rgba(255, 255, 255, 0.14); }
 .tvc-ab.px::after { content: ''; width: calc(8 * var(--u)); height: calc(12 * var(--u)); background: #E5A00D; clip-path: polygon(0 0, 45% 0, 100% 50%, 45% 100%, 0 100%, 55% 50%); }
+.tvc-ab.vlc { background: #F28C00; }
+.tvc-ab.vlc::after { content: ''; width: 0; height: 0; border-left: calc(6 * var(--u)) solid transparent; border-right: calc(6 * var(--u)) solid transparent; border-bottom: calc(12 * var(--u)) solid #fff; }
+.tvc-ab.nt { background: #2F5BD9; color: #fff; font-size: calc(14 * var(--u)); font-weight: 700; line-height: 1; }
+.tvc-ab.nt::after { content: 'N'; }
+.tvc-ab.tv { background: #3a3b41; border: 1px solid rgba(255, 255, 255, 0.18); }
+.tvc-ab.tv::after { content: ''; width: calc(12 * var(--u)); height: calc(8 * var(--u)); border: 2px solid #fff; border-radius: calc(2 * var(--u)); }
+.tvc-tile { --k: 2.2; position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--sw) * 0.03); padding-bottom: calc(var(--sw) * 0.1); color: rgba(255, 255, 255, 0.9); }
+.tvc-tile .ic { display: grid; place-items: center; width: calc(22 * var(--u) * var(--k)); height: calc(22 * var(--u) * var(--k)); }
+.tvc-tile .tvc-ab { transform: scale(var(--k)); }
+.tvc-tile b { font-size: calc(var(--sw) * 0.052); font-weight: 600; letter-spacing: 0.01em; }
+.tvr-tv .tvc-tile { --k: 3.6; }
+.rtv-tv .tvc-tile { --k: 2.8; }
 
 /* Home hub: the TV's tile is the third tile, so all three narrow to fit. */
 .sheet.hub.homehub .hub-tiles.three { gap: calc(24 * var(--u)); }

@@ -1,7 +1,7 @@
 // TV's: one card per room that has a TV, every TV drawn as the Family Room OLED on its stand, with what is playing on its screen.
 // Playing rooms first, then paused, then off. A tap on a TV opens its remote (tvremote.js). The list comes from /api/tvs when the screen opens and again when a media
 // player changes or the Plex movie changes (never on a timer); the progress bars count forward on the page.
-import { esc } from './util.js';
+import { esc, tileHtml } from './util.js';
 import { openSheet, backRow, bindBack } from './sheet.js';
 import { subscribe } from './store.js';
 import { load } from './lazy.js';
@@ -76,7 +76,7 @@ function cardHtml(c) {
     ? `<div class="tvc-osd"><b>${esc(c.title)}</b>${c.sub ? `<span>${esc(c.sub)}</span>` : ''}${c.dur ? `<div class="tvc-pr"><div class="tvc-bar"><i style="transform:scaleX(${pct.toFixed(4)})"></i></div><em>-${clock(c.dur - c.pos)}</em></div>` : ''}</div>`
     : '';
   const screen = on
-    ? `<div class="tvc-screen${c.state === 'paused' ? ' paused' : ''}${art ? '' : ' noart'}">${art ? `<img src="${esc(art)}" alt="" decoding="async">` : ''}<i class="tvc-tint"></i>${c.state === 'paused' ? '<i class="tvc-pausemark"></i>' : ''}${osd}<i class="tvc-glare"></i></div>`
+    ? `<div class="tvc-screen${c.state === 'paused' ? ' paused' : ''}${art ? '' : ' noart'}">${tileHtml(c)}${art ? `<img src="${esc(art)}" alt="" decoding="async">` : ''}<i class="tvc-tint"></i>${c.state === 'paused' ? '<i class="tvc-pausemark"></i>' : ''}${osd}<i class="tvc-glare"></i></div>`
     : '<div class="tvc-screen off"><i class="tvc-glare"></i></div>';
   const chip = c.state === 'playing' ? `<span class="tvc-chip on">${EQ}Playing</span>` : c.state === 'paused' ? `<span class="tvc-chip">${PAUSE}Paused</span>` : '<span class="tvc-chip off">Off</span>';
   const app = on && c.app ? `<span class="tvc-app">${c.ab ? `<i class="tvc-ab ${esc(c.ab)}"></i>` : ''}${esc(c.app)}</span>` : '<span></span>';
@@ -122,7 +122,7 @@ export function openTvs() {
 
   const paint = (j) => {
     if (!el.isConnected || !j) return;
-    const next = JSON.stringify(j.rooms.map((c) => [c.room, c.state, c.title, c.sub, c.app, c.art, c.dur]));
+    const next = JSON.stringify(j.rooms.map((c) => [c.room, c.state, c.title, c.sub, c.app, c.ab, c.art, c.dur]));
     anchor = performance.now();
     if (next !== sig) {
       sig = next;

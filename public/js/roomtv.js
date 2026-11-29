@@ -2,7 +2,7 @@
 // on its screen (the same /api/tvs picture as the TV's screen) and a state chip; a tap opens the full-screen remote (tvremote.js).
 // The list is read when the room opens, on a player change (never dropped), and every 5 seconds while this room page is showing and the page is
 // visible. Nothing runs when the page is hidden or another screen is open.
-import { esc } from './util.js';
+import { esc, tileHtml } from './util.js';
 import { subscribe } from './store.js';
 import { fetchTvs } from './tvs.js';
 
@@ -35,7 +35,7 @@ function html(c) {
   const g = LOOK[c.room] || '226,214,196';
   const chip = c.state === 'playing' ? `<span class="tvc-chip on">${EQ}Playing</span>` : c.state === 'paused' ? `<span class="tvc-chip">${PAUSE}Paused</span>` : '<span class="tvc-chip off">Off</span>';
   const screen = on
-    ? `<div class="tvc-screen${c.state === 'paused' ? ' paused' : ''}${art ? '' : ' noart'}">${art ? `<img src="${esc(art)}" alt="" decoding="async">` : ''}<i class="tvc-tint"></i>${c.state === 'paused' ? '<i class="tvc-pausemark"></i>' : ''}${c.title ? `<div class="tvc-osd"><b>${esc(c.title)}</b>${c.sub ? `<span>${esc(c.sub)}</span>` : ''}</div>` : ''}<i class="tvc-glare"></i></div>`
+    ? `<div class="tvc-screen${c.state === 'paused' ? ' paused' : ''}${art ? '' : ' noart'}">${tileHtml(c)}${art ? `<img src="${esc(art)}" alt="" decoding="async">` : ''}<i class="tvc-tint"></i>${c.state === 'paused' ? '<i class="tvc-pausemark"></i>' : ''}${c.title ? `<div class="tvc-osd"><b>${esc(c.title)}</b>${c.sub ? `<span>${esc(c.sub)}</span>` : ''}</div>` : ''}<i class="tvc-glare"></i></div>`
     : '<div class="tvc-screen off"><i class="tvc-glare"></i></div>';
   return `<div class="rtv-card" role="button" tabindex="0" aria-label="${esc(c.name)}" data-room="${esc(c.room)}" data-name="${esc(c.name)}" style="--g:${g}"><i class="tvc-glow"></i><div class="rtv-tv"><div class="tvc-frame">${screen}</div></div><div class="rtv-chip">${chip}</div></div>`;
 }
@@ -59,7 +59,7 @@ function paint(j) {
   if (!poll) poll = setInterval(refresh, 5000);
   onLayout(true);
   host.hidden = false;
-  const next = JSON.stringify([c.room, c.state, c.title, c.sub, c.art]);
+  const next = JSON.stringify([c.room, c.state, c.title, c.sub, c.app, c.ab, c.art]);
   if (next === sig) return;
   sig = next;
   host.innerHTML = html(c);

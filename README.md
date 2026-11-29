@@ -275,6 +275,14 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.112: every TV card has a picture, and never another device's
+
+- Art order for a card that is on: the Plex session picture, the player's cover art, the library picture for an exact title (a real title only; a file name such as `SV_..._H`, `Unknown Album`, or a title equal to the app is never looked up), the same device's screen capture (shrunk to 640 px, last good frame kept on disk), the last good capture of that device (30 minutes, same app), then the app's own tile (VLC, NostalgiaTV, Live TV, YouTube, Plex; a TV icon for any other app). The tile sits under the picture on every TV card, the room page TV and the remote, so a card is never blank, also while a picture loads or fails.
+- A card takes a title, picture or length only from entities of its own physical device: the same Home Assistant device id, or the fixed Family Room SHIELD group (the ADB capture, the Android TV Remote and Cast entries the remote already drives). Two devices that share a room no longer merge. This is why the Foyer TV (`media_player.shield`, Cast, VLC) no longer borrows the Family Room capture, and the Family Room keeps its own. `media_player.android_tv_192_168_1_220` is not mapped to anything.
+- The text stays as the player reports it. The screen capture is flagged (`hdmi_input` on the entity) so it ranks below library art. NostalgiaTV and Live TV get app marks next to YouTube and Plex.
+- Changes show within the 5 s visible-only poll: the card redraws on a new title, subtitle, app, mark, state or picture address (the address carries the picture's hash); progress follows the reported position, so a position reset moves the bar.
+- Routes: none added. `/api/tvs` cards are unchanged in shape.
+
 ## v2.9.111: the TV remote without the volume slider; the source on the screen
 
 - The full-screen TV remote has no volume slider and no dB readout. Volume is the buttons only (up, mute, down with hold-repeat); a TV without a D-pad gets them as a row on the remote. The server's `vol_set` action and the closed-loop runner (`runVolume`, the dB step learning) are removed; `vol_up` still stops at the receiver's 0 dB.

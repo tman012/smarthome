@@ -1,7 +1,7 @@
 // TV's remote: tap a room's TV on the TV's screen and this full-screen panel opens for that room (the R1 look: the TV and what is playing on the
 // left, a remote on the right). Only the control groups the room's TV has are drawn; the server (lib/tvctl.js) decides what each tap is.
 // A tap shows its pressed state on the first frame (press.js); holding a direction or a volume button repeats it, one request at a time.
-import { esc } from './util.js';
+import { esc, tileHtml } from './util.js';
 import { openSheet, backRow, bindBack } from './sheet.js';
 import { subscribe } from './store.js';
 
@@ -82,7 +82,7 @@ function screenHtml(card) {
   if (!on) return '<div class="tvc-screen off"><i class="tvc-glare"></i></div>';
   // The source (the Plex icon, the app's icon, or its name when it has no icon) sits in the top left corner of the screen.
   const src = card.ab ? `<span class="tvr-src icon" role="img" aria-label="${esc(card.app || '')}"><i class="tvc-ab ${esc(card.ab)}"></i></span>` : card.app ? `<span class="tvr-src">${esc(card.app)}</span>` : '';
-  return `<div class="tvc-screen${card.state === 'paused' ? ' paused' : ''}${art ? '' : ' noart'}">${art ? `<img src="${esc(art)}" alt="" decoding="async">` : ''}${src}${card.state === 'paused' ? '<i class="tvc-pausemark"></i>' : ''}<i class="tvc-glare"></i></div>`;
+  return `<div class="tvc-screen${card.state === 'paused' ? ' paused' : ''}${art ? '' : ' noart'}">${tileHtml(card)}${art ? `<img src="${esc(art)}" alt="" decoding="async">` : ''}${art ? src : ''}${card.state === 'paused' ? '<i class="tvc-pausemark"></i>' : ''}<i class="tvc-glare"></i></div>`;
 }
 
 function leftHtml(card) {

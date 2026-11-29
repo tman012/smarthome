@@ -56,7 +56,7 @@ test('Settings wins over the default; "none" leaves a TV out; bad values are dro
 
 test('cards: one per room, playing then paused then off, a room fills what its best TV lacks, no-room TVs are left out', () => {
   const rooms = [{ key: 'family_room', name: 'Family Room' }, { key: 'living_room', name: 'Living Room' }, { key: 'office', name: 'Office' }, { key: 'master_bedroom', name: 'Master Bedroom' }];
-  const e = (id, room, state, play, source = 'Home Assistant') => ({ id, room, state, play, source });
+  const e = (id, room, state, play, source = 'Home Assistant') => ({ id, room, state, play, source, dev: id === 'd' || id === 'f' ? 'one-device' : '' });
   const out = T.cards({
     rooms,
     entries: [
@@ -182,5 +182,79 @@ test('/api/tvs: a title another app plays takes its library picture; a title not
     assert.match(by.office.sub, /^2013/);
     assert.match(by.office.sub, /Ch 1098/);
     assert.notEqual(by.living_room.art && by.living_room.art.slice(0, 20), '/api/luma/img/plex?');
+  } finally { await app.close(); await mock.close(); await plexSrv.close(); }
+});
+
+test('cards: a picture or a title is only taken from the same physical device, never from another entity that shares the room', () => {
+  const rooms = [{ key: 'family_room', name: 'Family Room' }, { key: 'foyer', name: 'Foyer' }];
+  const play = (o) => ({ title: '', sub: '', app: '', pos: 0, dur: 0, art: '', scr: false, ...o });
+  const out = T.cards({
+    rooms,
+    entries: [
+      // two different devices in one room: the Cast player with a file name and no picture, and a screen capture of another SHIELD
+      { id: 'media_player.shield', room: 'foyer', state: 'playing', source: 'Home Assistant', dev: 'cast-dev', play: play({ title: 'SV_SpecialDelivery_Win_Standard_H', sub: 'Unknown Album', app: 'VLC' }) },
+      { id: 'media_player.android_tv_other', room: 'foyer', state: 'playing', source: 'Home Assistant', dev: 'adb-dev', play: play({ app: 'Live TV', art: '/api/media/media_player.android_tv_other?v=1', scr: true }) },
+      // the Family Room SHIELD: its capture, Android TV Remote and Cast entries are one device (a fixed group)
+      { id: 'media_player.family_room_shield', room: 'family_room', state: 'playing', source: 'Home Assistant', dev: 'remote-dev', play: play({ title: 'Game', app: 'Live TV' }) },
+      { id: 'media_player.android_tv_192_168_1_126', room: 'family_room', state: 'playing', source: 'Home Assistant', dev: 'adb-126', play: play({ app: 'Live TV', art: '/api/media/media_player.android_tv_192_168_1_126?v=9', scr: true }) },
+    ],
+  });
+  const foyer = out.find((c) => c.room === 'foyer');
+  assert.equal(foyer.title, 'SV_SpecialDelivery_Win_Standard_H');
+  assert.equal(foyer.sub, 'Unknown Album');
+  assert.equal(foyer.art, '');
+  assert.equal(foyer.screen, '', 'another device\u2019s capture is not this card\u2019s');
+  const fam = out.find((c) => c.room === 'family_room');
+  assert.equal(fam.title, 'Game');
+  assert.equal(fam.screen, '/api/media/media_player.android_tv_192_168_1_126?v=9', 'the Family Room SHIELD\u2019s own capture is kept apart from library art');
+  assert.equal(fam.art, '');
+  assert.equal(T.deviceKey({ id: 'media_player.shield_2' }), T.deviceKey({ id: 'media_player.android_tv_192_168_1_126' }));
+  assert.notEqual(T.deviceKey({ id: 'media_player.shield' }), T.deviceKey({ id: 'media_player.android_tv_192_168_1_220' }));
+  assert.equal(T.deviceKey({ id: 'a', dev: 'x' }), T.deviceKey({ id: 'b', dev: 'x' }), 'two entities of one Home Assistant device');
+  // a title for the library only when it is a title
+  for (const t of ['SV_SpecialDelivery_Win_Standard_H', 'Unknown Album', 'movie.mkv', 'a', '']) assert.equal(T.realTitle(t), false, t);
+  for (const t of ['Snowpiercer', 'Ravens at Steelers', 'Rob Lowe: The Outsider']) assert.equal(T.realTitle(t), true, t);
+  assert.equal(T.appName('com.nostalgiatv'), 'NostalgiaTV');
+});
+
+test('/api/tvs: Foyer keeps its file name and gets no other room\u2019s picture, no library lookup for a file name; the same-device capture ranks below library art', async () => {
+  const { createPlexLib } = require('../lib/plex-lib');
+  const plexSrv = await startMockPlex({ sessions: [] });
+  const real = createPlexLib({ url: plexSrv.url, token: plexSrv.token });
+  const asked = [];
+  const plex = { ...real, titleArt: async (t) => { asked.push(t); return t === 'Snowpiercer' ? { kind: 'movie', title: 'Snowpiercer', year: '2013', art: '/api/luma/img/plex?url=%2Flibrary%2Fmetadata%2F1%2Fart%2F2&w=780' } : null; } };
+  const fx = withLiveShape(makeStateFixtures());
+  const add = (entity_id, state, attributes) => fx.entities.push({ entity_id, area_id: null, device_id: null, disabled_by: null, hidden_by: null, entity_category: null, name: null, original_name: null, platform: 'fixture' }) && fx.states.push({ entity_id, state, attributes, last_changed: '2026-11-20T23:54:00+00:00', last_updated: '2026-11-20T23:54:00+00:00', context: { id: entity_id } });
+  add('media_player.foyer_cast_tv', 'playing', { friendly_name: 'Foyer Cast TV', device_class: 'tv', media_title: 'SV_SpecialDelivery_Win_Standard_H', media_album_name: 'Unknown Album', app_name: 'VLC', media_duration: 120, media_position: 5 });
+  add('media_player.office_capture_tv', 'playing', { friendly_name: 'Office Capture TV', device_class: 'tv', app_name: 'com.tiviglass.iptv', hdmi_input: 'HDMI1', entity_picture: '/api/media_player_proxy/media_player.office_capture_tv?token=t&cache=1' });
+  add('media_player.living_capture_tv', 'playing', { friendly_name: 'Living Room Capture TV', device_class: 'tv', media_title: 'Snowpiercer', app_name: 'NostalgiaTV', hdmi_input: 'HDMI1', entity_picture: '/api/media_player_proxy/media_player.living_capture_tv?token=t&cache=1' });
+  const mock = await startMockHa({ simulate: false, fixtures: fx });
+  const quiet = { log() {}, warn() {}, error() {} };
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sh-tvs-'));
+  const app = createApp({ haUrl: mock.url, haToken: mock.token, mock: true, hosts: [], pin: '', secret: '', log: quiet, plex, dataDir });
+  app.start();
+  const port = await app.listen(0, '127.0.0.1');
+  try {
+    for (let i = 0; i < 100; i += 1) {
+      const ents = (await req(port, 'GET', '/api/state')).json;
+      if (ents && ents.entities && ents.entities['media_player.foyer_cast_tv'] && ents.entities['media_player.living_capture_tv']) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    let r = await req(port, 'GET', '/api/settings');
+    r = await req(port, 'POST', '/api/settings', { ...r.json.settings, tvs: { ...r.json.settings.tvs, rooms: { 'media_player.foyer_cast_tv': 'foyer', 'media_player.office_capture_tv': 'office' } } });
+    assert.equal(r.status, 200);
+    r = await req(port, 'GET', '/api/tvs');
+    const by = Object.fromEntries(r.json.rooms.map((c) => [c.room, c]));
+    assert.equal(by.foyer.title, 'SV_SpecialDelivery_Win_Standard_H');
+    assert.equal(by.foyer.sub, 'Unknown Album');
+    assert.equal(by.foyer.app, 'VLC');
+    assert.equal(by.foyer.ab, 'vlc');
+    assert.equal(by.foyer.art, '', 'no picture for it: the page draws the VLC tile');
+    assert.ok(!asked.includes('SV_SpecialDelivery_Win_Standard_H') && !asked.includes('Unknown Album'), 'a file name is not looked up');
+    assert.match(by.office.art, /^\/api\/media\/media_player\.office_capture_tv\?v=[0-9a-f]{8}$/, 'with no title, the device\u2019s own capture');
+    assert.equal(by.office.app, 'Live TV');
+    assert.match(by.living_room.art, /^\/api\/luma\/img\/plex\?/, 'a real title\u2019s library picture ranks above the capture');
+    assert.ok(!('screen' in by.foyer) && !('dev' in by.foyer), 'internal fields stay on the server');
+    for (const c of r.json.rooms) if (c.room !== 'living_room' && c.art) assert.ok(!c.art.includes('living_capture'), `${c.room} has another room\u2019s picture`);
   } finally { await app.close(); await mock.close(); await plexSrv.close(); }
 });

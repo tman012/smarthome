@@ -32,6 +32,12 @@ test('defaults match current panel behavior and clean clamps values', () => {
   const kept = clean({ buttons: { items: [{ id: 'blues', deviceId: '58b3aa6c36f39b54baf9e9a4b9054ce3', room: 'Family Room', show: 'Bluey (2018)' }] } });
   assert.equal(kept.buttons.items[0].room, 'Family Room');
   assert.equal(kept.buttons.items[0].show, 'Bluey (2018)');
+  assert.equal(d.buttons.items[0].cooldownSeconds, 300);
+  assert.equal(kept.buttons.items[0].cooldownSeconds, 300);
+  assert.equal(clean({ buttons: { items: [{ id: 'blues', deviceId: '58b3aa6c36f39b54baf9e9a4b9054ce3', cooldownSeconds: 120 }] } }).buttons.items[0].cooldownSeconds, 120);
+  assert.equal(clean({ buttons: { items: [{ id: 'blues', deviceId: '58b3aa6c36f39b54baf9e9a4b9054ce3', cooldownSeconds: 0 }] } }).buttons.items[0].cooldownSeconds, 0);
+  assert.equal(clean({ buttons: { items: [{ id: 'blues', deviceId: '58b3aa6c36f39b54baf9e9a4b9054ce3', cooldownSeconds: 999999 }] } }).buttons.items[0].cooldownSeconds, 86400);
+  assert.equal(clean({ buttons: { items: [{ id: 'blues', deviceId: '58b3aa6c36f39b54baf9e9a4b9054ce3', cooldownSeconds: -5 }] } }).buttons.items[0].cooldownSeconds, 300);
   const c = clean({
     home: { interval: 1, cards: [{ id: 'daily', on: false }, { id: 'temp' }, { id: 'nope' }] },
     idle: { timeout: 9999, music: false },

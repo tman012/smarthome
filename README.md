@@ -275,6 +275,10 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.121: the Blues button keeps the first press and ignores the rest for a cooldown
+
+- The first press of the Blues button starts the shuffle. Further presses while it is starting (the TV wake can take 10–40 seconds), and for five minutes after a successful start, are ignored and logged. If the start fails, the wait drops to 15 seconds so a retry can work. The wait is `cooldownSeconds` on each entry in `settings.buttons` (default 300), so a later Settings page can change it. It lives in the button handler's memory and resets if the container restarts. Service worker cache is unchanged.
+
 ## v2.9.120: Blues Shuffle uses Luma UI play-queue and play body, including wake
 
 - The Blues button still picks a random season, then calls luma-test the way the Luma Shuffle button does: POST /api/plex/playqueue, then POST /api/player/play with the same fields the UI sends, including the room device host as client_ip. That play route turns the TV on and launches Plex. Service worker cache is unchanged.

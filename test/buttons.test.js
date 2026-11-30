@@ -187,3 +187,81 @@ test('start subscribes to zha_event once Home Assistant is ready', async () => {
   assert.match(logs.join('\n'), /listening for zha_event \(1 binding\)/);
   await buttons.stop();
 });
+
+test('rapid presses while a shuffle is starting, and during the cooldown, produce one shuffle', async () => {
+  let t = 1_000_000;
+  let release;
+  const started = new Promise((r) => { release = r; });
+  const { buttons, shuffles, logs, luma } = setup({ now: () => t, debounceMs: 50 });
+  luma.shuffle = async (body) => {
+    shuffles.push(body);
+    await started;
+    return { status: 200, j: { ok: true, room: 'Living Room' } };
+  };
+  const ev = zha({ device_id: BLUES.deviceId, command: 'toggle' });
+  const first = buttons.handleEvent(ev);
+  const deadline = Date.now() + 1000;
+  while (shuffles.length === 0 && Date.now() < deadline) await new Promise((r) => setImmediate(r));
+  assert.equal(shuffles.length, 1);
+  t += 100;
+  await buttons.handleEvent(ev);
+  await buttons.handleEvent(ev);
+  assert.match(logs.join('\n'), /ignored, shuffle already starting/);
+  release();
+  await first;
+  t += 100;
+  await buttons.handleEvent(ev);
+  t += 60_000;
+  await buttons.handleEvent(ev);
+  assert.equal(shuffles.length, 1);
+  assert.match(logs.join('\n'), /ignored, cooldown \d+s left/);
+});
+
+test('a press after the cooldown starts another shuffle', async () => {
+  let t = 1_000_000;
+  const { buttons, shuffles } = setup({ now: () => t, debounceMs: 50 });
+  const ev = zha({ device_id: BLUES.deviceId, command: 'toggle' });
+  await buttons.handleEvent(ev);
+  t += 299_000;
+  await buttons.handleEvent(ev);
+  assert.equal(shuffles.length, 1);
+  t += 2000;
+  await buttons.handleEvent(ev);
+  assert.equal(shuffles.length, 2);
+});
+
+test('a failed start allows a retry after a short cooldown', async () => {
+  let t = 1_000_000;
+  const { buttons, shuffles, logs, luma } = setup({ now: () => t, debounceMs: 50 });
+  luma.shuffle = async (body) => {
+    shuffles.push(body);
+    return { status: 409, j: { ok: false, error: "nothing started" } };
+  };
+  const ev = zha({ device_id: BLUES.deviceId, command: 'toggle' });
+  await buttons.handleEvent(ev);
+  assert.equal(shuffles.length, 1);
+  t += 10_000;
+  await buttons.handleEvent(ev);
+  assert.equal(shuffles.length, 1);
+  assert.match(logs.join('\n'), /ignored, cooldown \d+s left/);
+  t += 6000;
+  await buttons.handleEvent(ev);
+  assert.equal(shuffles.length, 2);
+});
+
+test('cooldownSeconds on the button setting is used after a successful start', async () => {
+  let t = 1_000_000;
+  const { buttons, shuffles } = setup({
+    now: () => t,
+    debounceMs: 50,
+    settings: { get: () => ({ buttons: { items: [{ ...BLUES, cooldownSeconds: 60 }] } }) },
+  });
+  const ev = zha({ device_id: BLUES.deviceId, command: 'toggle' });
+  await buttons.handleEvent(ev);
+  t += 59_000;
+  await buttons.handleEvent(ev);
+  assert.equal(shuffles.length, 1);
+  t += 2000;
+  await buttons.handleEvent(ev);
+  assert.equal(shuffles.length, 2);
+});

@@ -40,40 +40,25 @@ const clock = (s) => {
 const btn = (cls, a, icon, label, extra = '') => `<button type="button" class="tvr-b ${cls}" data-a="${a}"${extra} aria-label="${esc(label)}">${icon}</button>`;
 const appBadge = (k) => `<span class="tvr-ab ${esc(k)}">${k === 'nt' ? 'N' : k === 'tv' ? mi('tv') : ''}</span>`;
 
-function dpadHtml() {
-  const arrow = (a, ic, label) => `<button type="button" class="tvr-b tvr-ar ${a}" data-a="${a}" data-hold aria-label="${label}">${mi(ic)}</button>`;
-  return `<div class="tvr-dpad">${arrow('up', 'up', 'Up')}${arrow('down', 'down', 'Down')}${arrow('left', 'left', 'Left')}${arrow('right', 'right', 'Right')}<button type="button" class="tvr-b tvr-ok" data-a="ok" aria-label="OK">OK</button></div>`;
+// One remote for every room: the Family Room's. What the room's TV cannot do is drawn dimmed (caps.ok, from the server, is what it can);
+// a button the TV has no key for sends the closest thing it can do (the server decides: a Cast TV's arrows are volume and previous/next).
+function dpadHtml(d) {
+  const arrow = (a, ic, label) => `<button type="button" class="tvr-b tvr-ar ${a}" data-a="${a}" data-hold aria-label="${label}"${d(a)}>${mi(ic)}</button>`;
+  return `<div class="tvr-dpad">${arrow('up', 'up', 'Up')}${arrow('down', 'down', 'Down')}${arrow('left', 'left', 'Left')}${arrow('right', 'right', 'Right')}<button type="button" class="tvr-b tvr-ok" data-a="ok" aria-label="OK"${d('ok')}>OK</button></div>`;
 }
 
 function remoteHtml(c) {
+  const ok = new Set(Array.isArray(c.ok) ? c.ok : []);
+  const d = (a) => (ok.has(a) ? '' : ' disabled');
   const parts = [];
-  if (c.power || c.dpad) {
-    const pw = c.power ? btn(`tvr-pw${c.on ? ' on' : ''}`, 'power', mi('power'), 'Power', ' data-power') : '';
-    const mn = c.dpad ? btn('tvr-pw tvr-mn', 'menu', mi('menu'), 'Menu') : '';
-    parts.push(`<div class="tvr-top${pw && mn ? '' : ' one'}">${pw}${mn}</div>`);
-  }
-  if (c.dpad) {
-    const pill = c.vol
-      ? `<div class="tvr-vpill">${btn('tvr-vp', 'vol_up', mi('add'), 'Volume up', ' data-hold')}${c.mute ? btn('tvr-vp tvr-vm', 'mute', `<span data-mute>${mi('vol')}</span>`, 'Mute') : ''}${btn('tvr-vp', 'vol_down', mi('minus'), 'Volume down', ' data-hold')}</div>`
-      : '';
-    parts.push(`<div class="tvr-mid${pill ? '' : ' nopill'}">${dpadHtml()}${pill}</div>`);
-    const nav = [['back', 'back', 'Back'], ['home', 'home', 'Home']];
-    parts.push(`<div class="tvr-nav">${nav.map(([a, ic, t]) => `<div class="tvr-nv">${btn('tvr-rb', a, mi(ic), t)}<span>${t}</span></div>`).join('')}</div>`);
-  }
-  // A TV without a D-pad has its volume here too: a row of down, mute, up.
-  if (!c.dpad && c.vol) parts.push(`<div class="tvr-vpill h">${btn('tvr-vp', 'vol_down', mi('minus'), 'Volume down', ' data-hold')}${c.mute ? btn('tvr-vp tvr-vm', 'mute', `<span data-mute>${mi('vol')}</span>`, 'Mute') : ''}${btn('tvr-vp', 'vol_up', mi('add'), 'Volume up', ' data-hold')}</div>`);
-  // Play/pause, previous and next are on the track pad (the D-pad's keys) when the TV has one; a TV without a D-pad keeps its transport row.
-  if (!c.dpad && (c.pp || c.prev || c.next || c.seek)) {
-    const t = [];
-    if (c.seek) t.push(btn('tvr-sm', 'seek_back', mi('rew'), 'Back'));
-    if (c.prev) t.push(btn('tvr-sm', 'prev', mi('prev'), 'Previous'));
-    if (c.pp) t.push(btn('tvr-big solid', 'play_pause', `<span data-pp>${mi(c.playing ? 'pause' : 'play')}</span>`, 'Play or pause'));
-    if (c.next) t.push(btn('tvr-sm', 'next', mi('next'), 'Next'));
-    if (c.seek) t.push(btn('tvr-sm', 'seek_fwd', mi('fwd'), 'Forward'));
-    parts.push(`<div class="tvr-tr n${t.length}">${t.join('')}</div>`);
-  }
-  if (c.apps && c.apps.length) parts.push(`<div class="tvr-apps">${c.apps.map((a) => `<button type="button" class="tvr-b tvr-app" data-a="app" data-v="${esc(a.k)}" aria-label="${esc(a.name)}">${appBadge(a.ab)}<span>${esc(a.name)}</span></button>`).join('')}</div>`);
-  return parts.length ? `<div class="tvr-remote${parts.length < 4 ? ' few' : ''}">${parts.join('')}</div>` : '';
+  parts.push(`<div class="tvr-top">${btn(`tvr-pw${c.on ? ' on' : ''}`, 'power', mi('power'), 'Power', ` data-power${d('power')}`)}${btn('tvr-pw tvr-mn', 'menu', mi('menu'), 'Menu', d('menu'))}</div>`);
+  const pill = `<div class="tvr-vpill">${btn('tvr-vp', 'vol_up', mi('add'), 'Volume up', ` data-hold${d('vol_up')}`)}${btn('tvr-vp tvr-vm', 'mute', `<span data-mute>${mi('vol')}</span>`, 'Mute', d('mute'))}${btn('tvr-vp', 'vol_down', mi('minus'), 'Volume down', ` data-hold${d('vol_down')}`)}</div>`;
+  parts.push(`<div class="tvr-mid">${dpadHtml(d)}${pill}</div>`);
+  const nav = [['back', 'back', 'Back'], ['home', 'home', 'Home']];
+  parts.push(`<div class="tvr-nav">${nav.map(([a, ic, t]) => `<div class="tvr-nv">${btn('tvr-rb', a, mi(ic), t, d(a))}<span>${t}</span></div>`).join('')}</div>`);
+  const apps = (c.apps && c.apps.length ? c.apps : []);
+  if (apps.length) parts.push(`<div class="tvr-apps">${apps.map((a) => `<button type="button" class="tvr-b tvr-app" data-a="app" data-v="${esc(a.k)}" aria-label="${esc(a.name)}"${d(`app:${a.k}`)}>${appBadge(a.ab)}<span>${esc(a.name)}</span></button>`).join('')}</div>`);
+  return `<div class="tvr-remote">${parts.join('')}</div>`;
 }
 
 function screenHtml(card) {
@@ -136,8 +121,6 @@ export function openRemote(room, name, seed) {
     const c = S.caps;
     const pw = body.querySelector('[data-power]');
     if (pw) pw.classList.toggle('on', !!c.on);
-    const pp = body.querySelector('[data-pp]');
-    if (pp) { const want = c.playing ? 'pause' : 'play'; if (pp.dataset.k !== want) { pp.dataset.k = want; pp.innerHTML = mi(want); } }
     paintMute();
   }
   function bindArt() {
@@ -151,13 +134,12 @@ export function openRemote(room, name, seed) {
     if (painted && hold) { refreshLater(900); return; } // never rebuild the buttons under a finger
     painted = true;
     const c = S.caps;
-    const next = JSON.stringify([S.kind, S.card.state, S.card.title, S.card.sub, S.card.app, S.card.art, S.card.ab, S.card.dur, c.power, c.dpad, c.pp, c.prev, c.next, c.seek, c.vol, c.mute, (c.apps || []).map((a) => a.k)]);
+    const next = JSON.stringify([S.kind, S.card.state, S.card.title, S.card.sub, S.card.app, S.card.art, S.card.ab, S.card.dur, c.power, c.dpad, c.vol, c.mute, (c.ok || []).join(), (c.apps || []).map((a) => a.k)]);
     anchor = performance.now();
     if (next !== sig) {
       sig = next;
-      const r = remoteHtml(c);
-      body.className = `tvr-body${r ? '' : ' solo'}`;
-      body.innerHTML = leftHtml(S.card) + r;
+      body.className = 'tvr-body';
+      body.innerHTML = leftHtml(S.card) + remoteHtml(c);
       bindArt();
     } else {
       const bar = body.querySelector('[data-bar]');

@@ -275,6 +275,14 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.114: one remote for every room
+
+- The TV remote panel draws the Family Room remote in every room: Power left, Menu right, the D-pad with the volume pill beside it, Back and Home, the three app tiles. The horizontal volume row, the transport row and the other per-room variants are gone. What a room's TV cannot do is dimmed; `GET /api/tvs/control` returns `caps.ok` (the action names it can do, and `app:<key>` per tile) and the page dims the rest.
+- A TV with no Android TV remote entity keeps every button and sends the closest thing: up and down are the volume, left and right the previous and next track (Plex: step back and forward), OK is play and pause; Back, Home, Menu and the app tiles have no equivalent and stay dimmed. A TV with one gets real keys (`remote.send_command`) and, for the app tiles, the YouTube link through that remote and `am start` through the same device's ADB entry (the same fixed commands as the Family Room).
+- A device that is several Home Assistant entities (the Foyer SHIELD) sends power and volume through the entry that has the live remote, play/pause to the one that is playing, and its D-pad to that remote.
+- Living Room: Home Assistant has only Cast entries for it (`media_player.living_room_tv_2`, and `living_room_tv`, unavailable); no Android TV or Android TV Remote entity exists for it, so it gets the Cast fallbacks above. A D-pad needs the Android TV Remote integration added in Home Assistant for that TV.
+- Allowlist: unchanged services (no new ones); the app launch guard accepts the room's own remote or ADB entry for the three fixed app commands only.
+
 ## v2.9.113: the Foyer SHIELD is one device with the holiday projector's
 
 - `media_player.shield` (Cast, the VLC title), `media_player.android_tv_192_168_1_220` (the ADB screen capture) and `media_player.christmas_shield` (Android TV Remote) are one physical device (Taylor confirmed it). They default to the Foyer room (they were hidden), and the Foyer card takes the Cast title with the ADB capture. Settings can still move or clear any of them. The projector's switches and automation are not touched.

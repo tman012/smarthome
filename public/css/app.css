@@ -2897,7 +2897,6 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
 .sheet.hub.tvr { background: #0d0a07; }
 .tvr-body { position: absolute; inset: 0; z-index: 2; }
 .tvr-left { position: absolute; left: calc(60 * var(--u)); top: 0; bottom: 0; padding-top: calc(70 * var(--u)); width: calc(760 * var(--u)); display: flex; flex-direction: column; align-items: center; justify-content: center; }
-.tvr-body.solo .tvr-left { left: calc(260 * var(--u)); }
 .tvr-tv { --sw: calc(620 * var(--u)); --bz: calc(3 * var(--u)); --g: 226, 214, 196; position: relative; width: calc(var(--sw) + var(--bz) * 2); }
 .tvr-tv::before { content: ''; position: absolute; left: 50%; top: 46%; width: 150%; height: 170%; transform: translate(-50%, -50%); background: radial-gradient(closest-side, rgba(var(--g), 0.2), rgba(var(--g), 0.05) 58%, rgba(var(--g), 0)); pointer-events: none; }
 .tvr-tv > * { position: relative; }
@@ -2920,7 +2919,7 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
 .tvr-b.solid:active, .tvr-b.solid[data-pr] { background: #F3C987; }
 .tvr-b.on { background: rgba(232, 176, 88, 0.2); border-color: rgba(232, 176, 88, 0.7); color: #F3C987; }
 .tvr-b.err { border-color: #ff6b5e; background: rgba(255, 107, 94, 0.22); }
-.tvr-b:disabled { opacity: 0.35; }
+.tvr-b:disabled { opacity: 0.35; pointer-events: none; }
 .tvr-i { width: calc(28 * var(--u)); height: calc(28 * var(--u)); fill: currentColor; display: block; pointer-events: none; }
 .tvr-remote {
   position: absolute; left: calc(896 * var(--u)); top: calc(22 * var(--u)); width: calc(348 * var(--u)); height: calc(756 * var(--u)); padding: calc(20 * var(--u)) 0; border-radius: calc(52 * var(--u));
@@ -2929,16 +2928,13 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
   display: flex; flex-direction: column; align-items: center; justify-content: space-evenly;
 }
 .tvr-top { width: calc(300 * var(--u)); display: flex; justify-content: space-between; align-items: center; }
-.tvr-top.one { justify-content: center; }
 .tvr-pw { width: calc(68 * var(--u)); height: calc(68 * var(--u)); }
 .tvr-mid { width: calc(312 * var(--u)); display: flex; justify-content: space-between; align-items: center; }
-.tvr-mid.nopill { justify-content: center; }
 .tvr-vpill { flex: none; width: calc(62 * var(--u)); height: calc(238 * var(--u)); border-radius: calc(31 * var(--u)); background: radial-gradient(circle at 50% 38%, #2b2c31 0%, #1a1b1f 70%, #111215 100%); border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.08), 0 8px 18px rgba(0, 0, 0, 0.5); display: flex; flex-direction: column; align-items: center; justify-content: space-evenly; }
 .tvr-vp { width: calc(50 * var(--u)); height: calc(50 * var(--u)); background: transparent; border-color: transparent; }
 .tvr-vp .tvr-i { width: calc(30 * var(--u)); height: calc(30 * var(--u)); }
 .tvr-vm { width: calc(46 * var(--u)); height: calc(46 * var(--u)); background: rgba(255, 255, 255, 0.09); }
 .tvr-vm .tvr-i { width: calc(24 * var(--u)); height: calc(24 * var(--u)); }
-.tvr-vpill.h { width: calc(238 * var(--u)); height: calc(62 * var(--u)); flex-direction: row; }
 .tvr-pw .tvr-i { width: calc(34 * var(--u)); height: calc(34 * var(--u)); }
 .tvr-dpad {
   position: relative; flex: none; width: calc(238 * var(--u)); height: calc(238 * var(--u)); border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.12);
@@ -2960,10 +2956,6 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
 .tvr-nv { display: flex; flex-direction: column; align-items: center; }
 .tvr-nv span { margin-top: calc(7 * var(--u)); font-size: calc(13 * var(--u)); font-weight: 500; color: rgba(255, 255, 255, 0.7); }
 .tvr-rb { width: calc(62 * var(--u)); height: calc(62 * var(--u)); }
-.tvr-tr { display: flex; align-items: center; justify-content: center; gap: calc(22 * var(--u)); }
-.tvr-sm { width: calc(62 * var(--u)); height: calc(62 * var(--u)); }
-.tvr-big { width: calc(82 * var(--u)); height: calc(82 * var(--u)); }
-.tvr-big .tvr-i { width: calc(40 * var(--u)); height: calc(40 * var(--u)); }
 .tvr-apps { width: calc(316 * var(--u)); display: flex; justify-content: center; gap: calc(6 * var(--u)); }
 .tvr-app { flex: 1; min-width: 0; border-radius: 0; background: none; border: 0; display: flex; flex-direction: column; align-items: center; gap: calc(7 * var(--u)); }
 .tvr-app:active, .tvr-app[data-pr] { background: none; }
@@ -2978,7 +2970,6 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
 .tvc { cursor: pointer; }
 .tvc:active, .tvc[data-pr] { transform: scale(0.985); }
 /* A TV with few controls: a shorter remote, centered, instead of a tall one with gaps. */
-.tvr-remote.few { top: 50%; height: auto; padding: calc(44 * var(--u)) 0; gap: calc(40 * var(--u)); justify-content: center; transform: translateY(-50%); }
 
 /* The room page's TV (v2.9.110): the switches in the left half, this room's TV in the right half, its screen centered on the switch plate (--rtv-y, set by home.js). No stand. */
 .rv.rtv-on .alp { left: 25%; }

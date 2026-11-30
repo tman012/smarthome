@@ -1706,11 +1706,6 @@ button.md-ep:active, button.md-ep[data-pr] { background: rgba(255, 255, 255, 0.0
 .md-ctt { margin-top: 6px; font-size: 16px; color: rgba(255, 255, 255, 0.7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .md-lay .tv-rooms .tv-row { font-size: 18px; }
 .md-lay .tv-rooms .tv-rt b { font-size: 19px; }
-.md-rooms .tv-rooms { margin-top: 12px; }
-.md-rooms .tv-rooms .tv-row { display: flex; justify-content: center; align-items: center; width: 100%; min-height: 60px; padding: 0 16px; border-radius: 0; background: none; text-align: center; }
-.md-rooms .tv-rooms .tv-row + .tv-row { margin-top: 0; border-top: 1px solid rgba(255, 255, 255, 0.12); }
-.md-rooms .tv-rooms .tv-row b { font-size: 19px; font-weight: 600; }
-.md-rooms .tv-rooms .tv-row:active, .md-rooms .tv-rooms .tv-row[data-pr] { background: rgba(255, 255, 255, 0.08); }
 .md-rsm { display: flex; flex-direction: column; gap: 12px; margin-top: 20px; }
 .md-rsm button { justify-content: center; width: 100%; font-size: 18px !important; }
 .sheet.media.md-open .tv-toast { top: 24px; bottom: auto; }
@@ -2773,13 +2768,13 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
 .al-mini, .al-swatch { width: 48px; height: 48px; border-radius: 50%; display: block; }
 .al-swatch { background: linear-gradient(180deg, #FF8C00 0%, #FFE0B0 48%, #F4F7FB 72%, #C5D4F0 100%); }
 .al-mode.sel { box-shadow: 0 0 0 3px #fff; }
-.al-bri { position: absolute; z-index: 4; right: 28px; bottom: 26px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
-.al-pct { font-size: 15px; font-weight: 600; font-feature-settings: 'tnum'; letter-spacing: -0.2px; line-height: 1; color: rgba(255, 255, 255, 0.9); }
-.al-btn { position: relative; width: 72px; height: 88px; border-radius: 26px; overflow: hidden; background: #1C222E; box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.12), 0 2px 8px rgba(0, 0, 0, 0.35); touch-action: none; cursor: pointer; }
+.al-bri { position: absolute; z-index: 4; right: 130px; top: calc(50% - 305px); display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.al-pct { height: 15px; font-size: 15px; font-weight: 600; font-feature-settings: 'tnum'; letter-spacing: -0.2px; line-height: 1; color: rgba(255, 255, 255, 0.9); }
+.al-btn { position: relative; width: 108px; height: 520px; border-radius: 34px; overflow: hidden; isolation: isolate; background: #1C222E; box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.12), 0 2px 8px rgba(0, 0, 0, 0.35); touch-action: none; cursor: pointer; }
 .al-btn:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.85); outline-offset: 2px; }
 .al-fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: #E4E1DA; }
-.al-sun { position: absolute; left: 50%; top: 58%; width: 34px; height: 34px; margin: -17px 0 0 -17px; z-index: 1; }
-.al-sun svg { width: 34px; height: 34px; display: block; }
+.al-sun { position: absolute; left: 50%; bottom: 30px; width: 40px; height: 40px; margin-left: -20px; z-index: 1; mix-blend-mode: difference; }
+.al-sun svg { width: 40px; height: 40px; display: block; }
 .al-solo { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -54%); display: flex; flex-direction: column; align-items: center; gap: 28px; pointer-events: none; }
 .al-solowell { width: 220px; height: 220px; border-radius: 50%; display: grid; place-items: center; color: #F4E7A8; background: rgba(255, 255, 255, 0.07); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12); }
 .al-solowell svg { width: 116px; height: 116px; display: block; }
@@ -2990,7 +2985,7 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
 
 /* v2.9.123: Favorites popups. The show's Plex backdrop as a header with poster, logo (or title) and year; Party Mode and
    Go to Show as two pill buttons; Party Mode's rooms as one button each (room icon, name, arrow). */
-.md-lay .fx-card { position: relative; width: 640px; max-width: calc(100% - 60px); max-height: calc(100% - 40px); display: flex; flex-direction: column; border-radius: 34px; overflow: hidden; text-align: left; background: rgb(40, 32, 24); box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.22), 0 8px 24px rgba(0, 0, 0, 0.55); }
+.tv-lay .fx-card { position: relative; width: 640px; max-width: calc(100% - 60px); max-height: calc(100% - 40px); display: flex; flex-direction: column; border-radius: 34px; overflow: hidden; text-align: left; background: rgb(40, 32, 24); box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.22), 0 8px 24px rgba(0, 0, 0, 0.55); }
 .fx-hero { position: relative; flex: none; height: 250px; background: rgb(52, 42, 32); }
 .fx-hero.short { height: 190px; }
 .fx-art { position: absolute; inset: 0; overflow: hidden; }
@@ -3010,16 +3005,24 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
 .fx-h { font-size: 28px; font-weight: 700; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6); }
 .fx-sub { font-size: 17px; color: rgba(255, 255, 255, 0.72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .fx-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 14px 30px 30px; }
-.sheet.media .fx-btn { height: 64px; border: 0; border-radius: 32px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 20px; font-weight: 600; white-space: nowrap; }
-.sheet.media .fx-btn.pri { color: #1c1610; background: rgba(255, 248, 238, 0.95); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3); }
-.sheet.media .fx-btn.sec { color: #fff; background: rgba(255, 255, 255, 0.12); box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.25); }
-.sheet.media .fx-btn:active, .sheet.media .fx-btn[data-pr] { transform: scale(0.97); }
-.sheet.media .fx-btn.sec:active, .sheet.media .fx-btn.sec[data-pr] { background: rgba(255, 255, 255, 0.2); }
+.fx-card button.fx-btn { height: 64px; border: 0; border-radius: 32px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 20px; font-weight: 600; white-space: nowrap; }
+.fx-card button.fx-btn.pri { color: #1c1610; background: rgba(255, 248, 238, 0.95); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3); }
+.fx-card button.fx-btn.sec { color: #fff; background: rgba(255, 255, 255, 0.12); box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.25); }
+.fx-card button.fx-btn:active, .fx-card button.fx-btn[data-pr] { transform: scale(0.97); }
+.fx-card button.fx-btn.sec:active, .fx-card button.fx-btn.sec[data-pr] { background: rgba(255, 255, 255, 0.2); }
 .fx-rooms { display: flex; flex-direction: column; gap: 10px; padding: 12px 24px 26px; overflow-y: auto; min-height: 0; }
-.sheet.media .fx-room { flex: none; height: 76px; border: 0; border-radius: 20px; display: flex; align-items: center; gap: 16px; padding: 0 18px 0 14px; text-align: left; color: #fff; background: rgba(255, 255, 255, 0.09); box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.2); }
-.sheet.media .fx-room:active, .sheet.media .fx-room[data-pr] { transform: scale(0.98); background: rgba(255, 255, 255, 0.16); }
+.fx-card button.fx-room { flex: none; height: 76px; border: 0; border-radius: 20px; display: flex; align-items: center; gap: 16px; padding: 0 18px 0 14px; text-align: left; color: #fff; background: rgba(255, 255, 255, 0.09); box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.2); }
+.fx-card button.fx-room:active, .fx-card button.fx-room[data-pr] { transform: scale(0.98); background: rgba(255, 255, 255, 0.16); }
 .fx-room b { flex: 1; min-width: 0; font-size: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fx-chip { flex: none; width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; color: #1c1610; background: rgba(255, 248, 238, 0.95); }
 .fx-chev { flex: none; color: rgba(255, 255, 255, 0.5); }
-html[data-mode="night"] .md-lay .fx-card { background: rgb(36, 29, 22); }
+html[data-mode="night"] .tv-lay .fx-card { background: rgb(36, 29, 22); }
 html[data-mode="night"] .fx-scrim { background: linear-gradient(180deg, rgba(36, 29, 22, 0.05) 0%, rgba(36, 29, 22, 0.55) 55%, rgb(36, 29, 22) 100%); }
+/* v2.9.124: the same room picker everywhere (roompick.js): Watch and Shuffle on shows, movies and episodes, Live TV's Watch on TV. */
+.fx-card button.fx-room { font-family: inherit; cursor: pointer; }
+.fx-poster.wide { width: 132px; height: 84px; border-radius: 14px; }
+.fx-hero.short .fx-poster.wide { width: 132px; height: 84px; }
+.fx-poster.wide img { inset: 12px 14px; width: calc(100% - 28px); height: calc(100% - 24px); object-fit: contain; }
+.fx-hero.short .fx-poster.wide ~ .fx-meta { left: 182px; }
+.fx-hero.noart { background: linear-gradient(180deg, rgb(62, 50, 38), rgb(40, 32, 24)); }
+html[data-mode="night"] .fx-hero.noart { background: linear-gradient(180deg, rgb(54, 44, 33), rgb(36, 29, 22)); }

@@ -5,6 +5,7 @@
 // every read is retried, and the long channel list paints in steps so the first screen is up at once.
 import { esc, ms } from './util.js';
 import { openSheet, svg, backRow, bindBack, setBackLabel } from './sheet.js';
+import { roomPickHtml } from './roompick.js';
 
 const API = '/api/tv';
 const MIN = 60e3;
@@ -407,7 +408,9 @@ export function openLiveTv() {
     if (!rooms.length) { toast('No TV rooms found', 'err'); return; }
     if (rooms.length === 1) return sendToRoom(rooms[0], id);
     const last = rooms.find((r) => r.id === lsGet(LS.room, '')); const list = last ? [last, ...rooms.filter((r) => r !== last)] : rooms;
-    layer(`<div class="tv-card"><b class="tv-ct2">Watch on TV</b><div class="tv-rooms">${list.map((r) => `<button type="button" class="tv-row" data-room="${esc(r.id)}" data-c="${id}"><span class="tv-lg">${TV}</span><span class="tv-rt"><b>${esc(r.name)}</b><span>${esc([r.device, r.player].filter(Boolean).join(' · '))}</span></span></button>`).join('')}</div></div>`);
+    const ch = S.chans.get(id) || {};
+    const logo = ch.logo && u(ch.logo) ? `<img src="${esc(u(ch.logo))}" alt="" decoding="async">` : '';
+    layer(roomPickHtml({ key: id, action: 'Watch on TV', title: cname(ch.name || ''), poster: logo, wide: true, rooms: list, extra: () => ` data-c="${esc(id)}"` }));
   }
   async function sendToRoom(room, id) {
     closeLayer();

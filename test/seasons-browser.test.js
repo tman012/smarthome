@@ -91,23 +91,27 @@ test('season rows use a status orb, have no play button, and an owned row opens 
 
     await page.click('.sheet.media .md-eps .md-ep:nth-child(2)');
     await page.waitForTimeout(200);
-    assert.equal(await page.$('.sheet.media .md-lay, .sheet.media .md-rooms'), null, 'a missing episode does not open a popup');
+    assert.equal(await page.$('.sheet.media .md-lay, .sheet.media .fx-pick'), null, 'a missing episode does not open a popup');
     assert.deepEqual(writes, []);
 
     await page.click('.sheet.media .md-ep[data-act="playep"]');
-    await page.waitForSelector('.sheet.media .md-rooms [data-room="fam"]');
-    const popup = await page.$eval('.sheet.media .md-lay.in .tv-card', (el) => {
+    await page.waitForSelector('.sheet.media .fx-pick [data-room="fam"]');
+    const popup = await page.$eval('.sheet.media .md-lay.in .fx-pick', (el) => {
       const r = el.getBoundingClientRect();
       const lay = el.closest('.md-lay').getBoundingClientRect();
       return {
-        title: (el.querySelector('.tv-ct2') || {}).textContent || '',
+        title: (el.querySelector('.fx-h') || {}).textContent || '',
+        sub: (el.querySelector('.fx-sub') || {}).textContent || '',
+        chips: el.querySelectorAll('.fx-room .fx-chip svg').length,
         rooms: [...el.querySelectorAll('[data-room]')].map((b) => b.textContent.trim()),
         cx: Math.round(r.left + r.width / 2),
         mid: Math.round(lay.left + lay.width / 2),
       };
     });
-    assert.equal(popup.title, 'Rooms');
+    assert.equal(popup.title, 'Watch');
+    assert.equal(popup.sub, 'A Show \u00b7 Season 1, Episode 1');
     assert.deepEqual(popup.rooms, ['Family Room']);
+    assert.equal(popup.chips, 1);
     assert.ok(Math.abs(popup.cx - popup.mid) <= 4, `centered ${JSON.stringify(popup)}`);
     assert.deepEqual(writes, [], 'Rooms opens; nothing is sent yet');
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'seasons-popup.png') });

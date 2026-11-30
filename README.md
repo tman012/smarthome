@@ -275,6 +275,11 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.124: a tall brightness slider in the light picker, and one room picker everywhere
+
+- The light picker (a light's icon in All Lights) has a much bigger brightness slider: 108 by 520 px, about the color circle's height, centered beside it and clear of DONE, in both the full picker and the brightness-only one. A tap sets the level where it lands and a drag follows the finger (never below 1%); it still sends light.turn_on with brightness_pct, throttled as before. The sun sits at the bottom and stays visible over the fill.
+- Every TV room picker uses the Favorites look from v2.9.123 through one shared module (roompick.js): a header with the backdrop, the poster (or a channel's logo), the action and what it plays, then one button per room with a cream icon square, the name and an arrow. Watch (shows and episodes), Play (movies), Shuffle, Party Mode, and Live TV's Watch on TV. Service worker cache v155.
+
 ## v2.9.123: Favorites popups with the show's backdrop and real buttons
 
 - Tapping a favorite opens a sheet with the show's Plex backdrop as a header, its poster, its logo (the title when there is none) and year, and two pill buttons side by side: Party Mode (cream) and Go to Show. Party Mode's room picker uses the same header (poster, Party Mode and the show name) with one button per room: a cream room-icon square, the name and an arrow. Backdrop and logo come from the show's detail (read ahead on touch) and fade in. Still centered, closed by a tap outside. Service worker cache v154.

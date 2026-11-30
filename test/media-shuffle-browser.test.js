@@ -66,10 +66,10 @@ test('a library show has a Shuffle pill in the one centered row; Rooms then a ro
     assert.deepEqual(row.names.slice(0, 2), ['Watch', 'Shuffle']);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'show-shuffle-pill.png') });
     await page.click('.sheet.media .md-x.in [data-act="shuffle"]');
-    await page.waitForSelector('.sheet.media .md-rooms [data-room="fam"]');
+    await page.waitForSelector('.sheet.media .fx-pick [data-room="fam"]');
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'show-shuffle-rooms.png') });
     assert.deepEqual(writes, [], 'Rooms opens; nothing is sent yet');
-    await page.click('.sheet.media .md-rooms [data-room="fam"]');
+    await page.click('.sheet.media .fx-pick [data-room="fam"]');
     await page.waitForFunction(() => /Shuffling in Family Room/.test(document.body.textContent));
     for (let i = 0; i < 40 && writes.length < 2; i++) await page.waitForTimeout(50);
     assert.deepEqual(writes, [{ url: '/api/plex/playqueue', body: { rating_key: 30, shuffle: true } }, { url: '/api/player/play', body: { rating_key: 30, client_ip: '10.0.0.9', room_id: 'fam', resume_offset: 0, play_queue_id: 77, device_id: 'd1', service_id: 's1' } }]);

@@ -11,7 +11,6 @@ import { tileLights, pickerKind, pickerModes, startMode, hsToPoint, pointToHs, k
 // near-full-screen color picker (HSV wheel, warm to cool white, vertical brightness). Closes on X or an outside tap; the picker on DONE.
 
 const WHEEL = 580;
-const TRAVEL = 260; // px of vertical drag for the full 1..100% range of the brightness control
 const HOLD_MS = 2500; // after a touch, state echoes do not move the pin or the level
 
 const ICON = {
@@ -182,7 +181,7 @@ function openPicker(sheet, t, onClosed) {
     stageEl.addEventListener('pointercancel', end);
   }
 
-  // Brightness: a vertical drag moves the level relative to where it started (never below 1%); arrow keys step by 5.
+  // Brightness: a tall slider. A tap sets the level where it lands; a drag follows the finger (never below 1%); arrow keys step by 5.
   let bd = null;
   const setLevel = (p) => {
     const next = clamp(Math.round(p), 1, 100);
@@ -191,14 +190,16 @@ function openPicker(sheet, t, onClosed) {
     setBrightness(id, next);
     paint();
   };
+  const at = (e) => { const r = bri.getBoundingClientRect(); return ((r.bottom - e.clientY) / r.height) * 100; };
   bri.addEventListener('pointerdown', (e) => {
     if (!e.isPrimary || e.button > 0) return;
-    bd = { y: e.clientY, p: st.pct };
+    bd = true;
     st.touched = performance.now();
     try { bri.setPointerCapture(e.pointerId); } catch { /* capture unavailable */ }
     e.preventDefault();
+    setLevel(at(e));
   });
-  bri.addEventListener('pointermove', (e) => { if (bd) setLevel(bd.p + ((bd.y - e.clientY) / TRAVEL) * 100); });
+  bri.addEventListener('pointermove', (e) => { if (bd) setLevel(at(e)); });
   const bend = () => { bd = null; st.touched = performance.now(); };
   bri.addEventListener('pointerup', bend);
   bri.addEventListener('pointercancel', bend);

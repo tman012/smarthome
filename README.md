@@ -275,6 +275,13 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.125: add favorites from the Favorites page
+
+- On Favorites (Videos), the search bar reads "Search TV Shows" and searches Plex TV shows only, with the same Plex search as Settings → Favorites, never Luma. Results are poster tiles in the Favorites grid; a show already saved carries an In Favorites mark. Clearing the search (or Back) brings the saved Favorites grid back.
+- A result's poster opens the Option 3 popup (backdrop, poster, logo or title, year): Add to Favorites (cream) and Go to Show, or Remove from Favorites and Go to Show when it is already saved. Adding or removing saves at once through POST /api/favorites ({op, rk, title}), which changes only favorites.items, never duplicates, and needs the same origin and, remotely, a PIN session.
+- Search everywhere else (Movies, Libraries, genres) is unchanged: Luma's search, "Search Movies and TV", a tap opens the title. Saved Favorites posters keep Party Mode / Go to Show.
+- A failed read no longer leaves an unhandled promise rejection behind (media.js api()). Service worker cache v156.
+
 ## v2.9.124: a tall brightness slider in the light picker, and one room picker everywhere
 
 - The light picker (a light's icon in All Lights) has a much bigger brightness slider: 108 by 520 px, about the color circle's height, centered beside it and clear of DONE, in both the full picker and the brightness-only one. A tap sets the level where it lands and a drag follows the finger (never below 1%); it still sends light.turn_on with brightness_pct, throttled as before. The sun sits at the bottom and stays visible over the fill.

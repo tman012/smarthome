@@ -134,6 +134,36 @@ test('GET /api/favorites/search lists only Plex TV shows, once each', async () =
   } finally { await s.close(); }
 });
 
+test('POST /api/favorites adds one show (no duplicates), removes one, keeps every other setting, and rejects bad input', async () => {
+  const s = await startStack({ pin: '', appOptions: { mock: true, plex: fakePlex() } });
+  try {
+    const cur = (await s.req({ path: '/api/settings' })).json.settings;
+    let r = await s.req({ path: '/api/settings', method: 'POST', headers: lan, body: { ...cur, favorites: { items: [{ rk: '501', title: "Blue's Clues & You!" }] } } });
+    const before = r.json.settings;
+    r = await s.req({ path: '/api/favorites', method: 'POST', headers: lan, body: { op: 'add', rk: '502', title: 'Bluey' } });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.json.items, [{ rk: '501', title: "Blue's Clues & You!" }, { rk: '502', title: 'Bluey' }]);
+    r = await s.req({ path: '/api/favorites', method: 'POST', headers: lan, body: { op: 'add', rk: '502', title: 'Bluey again' } });
+    assert.deepEqual(r.json.items.map((x) => x.rk), ['501', '502'], 'adding twice keeps one');
+    let st = (await s.req({ path: '/api/settings' })).json.settings;
+    assert.deepEqual(st.favorites.items.map((x) => [x.rk, x.title]), [['501', "Blue's Clues & You!"], ['502', 'Bluey']]);
+    const { favorites: _a, ...restBefore } = before; const { favorites: _b, ...restNow } = st;
+    assert.deepEqual(restNow, restBefore, 'nothing else changes');
+    r = await s.req({ path: '/api/favorites', method: 'POST', headers: lan, body: { op: 'remove', rk: '501' } });
+    assert.deepEqual(r.json.items, [{ rk: '502', title: 'Bluey' }]);
+    r = await s.req({ path: '/api/favorites', method: 'POST', headers: lan, body: { op: 'remove', rk: '501' } });
+    assert.deepEqual(r.json.items.map((x) => x.rk), ['502'], 'removing a missing one is a no-op');
+    for (const body of [{ op: 'add', rk: 'abc', title: 'x' }, { op: 'add', rk: '9' }, { op: 'drop', rk: '9', title: 'x' }, { op: 'add', rk: '1234567890', title: 'x' }]) {
+      r = await s.req({ path: '/api/favorites', method: 'POST', headers: lan, body });
+      assert.equal(r.status, 400, JSON.stringify(body));
+    }
+    r = await s.req({ path: '/api/favorites', method: 'POST', headers: { ...lan, Origin: 'http://evil.example' }, body: { op: 'add', rk: '9', title: 'x' } });
+    assert.equal(r.status, 403);
+    st = (await s.req({ path: '/api/settings' })).json.settings;
+    assert.deepEqual(st.favorites.items.map((x) => x.rk), ['502']);
+  } finally { await s.close(); }
+});
+
 test('remote /api/favorites and its search need a PIN session', async () => {
   const s = await startStack({ appOptions: { mock: true, plex: fakePlex() } });
   try {
@@ -142,6 +172,8 @@ test('remote /api/favorites and its search need a PIN session', async () => {
       const r = await s.req({ path: p, headers: { Host: REMOTE_HOST } });
       assert.equal(r.status, 401, p);
     }
+    const w = await s.req({ path: '/api/favorites', method: 'POST', headers: { Host: REMOTE_HOST }, body: { op: 'add', rk: '9', title: 'x' } });
+    assert.equal(w.status, 401, 'adding needs a PIN session too');
   } finally { await s.close(); }
 });
 

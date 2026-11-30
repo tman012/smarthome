@@ -28,6 +28,11 @@ const J = {
   '/api/plex/tv/501': { title: "Blue's Clues & You!", year: 2019, summary: 'Blue and Josh', thumbPath: '/library/metadata/501/thumb/9', artPath: '/library/metadata/501/art/9' },
   '/api/plex/tv/501/seasons': { seasons: [{ index: 1, ratingKey: 601, title: 'Season 1', leafCount: 20 }] },
   '/api/settings/rooms': ROOMS,
+  '/api/plex/tv/503': { title: 'Planet Earth', year: 2006, summary: 'The planet', thumbPath: '/library/metadata/503/thumb/1', artPath: '/library/metadata/503/art/1' },
+  '/api/plex/tv/503/seasons': { seasons: [{ index: 1, ratingKey: 603, title: 'Season 1', leafCount: 11 }] },
+  '/api/plex/tv/777': { title: 'Global Show', year: 2010, summary: 'From global search', thumbPath: '/library/metadata/777/thumb/1' },
+  '/api/plex/tv/777/seasons': { seasons: [] },
+  '/api/library/search?q=global': { movies: [], tv_shows: [{ rating_key: 777, title: 'Global Show', year: 2010 }] },
 };
 
 // a 2x2 PNG for every Plex picture
@@ -37,19 +42,24 @@ function fakePlex() {
   const cards = {
     501: { kind: 'show', rk: '501', title: "Blue's Clues & You!", sub: '2019', poster: '' },
     502: { kind: 'show', rk: '502', title: 'Bluey', sub: '2018', poster: '' },
+    503: { kind: 'show', rk: '503', title: 'Planet Earth', sub: '2006', poster: '/api/luma/img/plex?url=%2Flibrary%2Fmetadata%2F503%2Fthumb%2F1&w=342' },
   };
   return {
     configured: true,
     async warm() {},
     async card(rk) { return cards[rk] || null; },
-    async search() { return { results: [cards[501], cards[502], { kind: 'movie', rk: '9', title: 'Blue Movie', sub: '2001' }] }; },
+    async search(q) {
+      if (/planet/i.test(q || '')) return { results: [cards[503], { kind: 'movie', rk: '8', title: 'Planet Movie', sub: '1999' }] };
+      return { results: [cards[501], cards[502], { kind: 'movie', rk: '9', title: 'Blue Movie', sub: '2001' }] };
+    },
   };
 }
 
 async function start() {
-  const posts = [];
+  const posts = []; const gets = [];
   const fetchImpl = async (url, o = {}) => {
     const u = new URL(url); const p = u.pathname + u.search;
+    if ((o.method || 'GET') === 'GET') gets.push(u.pathname);
     if (u.pathname === '/api/img/plex') return new Response(PNG, { status: 200, headers: { 'content-type': 'image/png' } });
     if ((o.method || 'GET') === 'POST') {
       posts.push({ path: u.pathname, body: JSON.parse(o.body || '{}') });
@@ -65,7 +75,7 @@ async function start() {
   const app = createApp({ haUrl: mock.url, haToken: mock.token, mock: true, hosts: [], pin: '', secret: '', dataDir, log: { log() {}, warn() {}, error() {} }, plex: fakePlex(), luma: createLuma({ base: 'http://luma.test', key: 'k', log: {}, fetchImpl }) });
   app.start();
   const port = await app.listen(0, '127.0.0.1');
-  return { posts, port, url: `http://127.0.0.1:${port}`, async close() { await app.close(); await mock.close(); } };
+  return { posts, gets, port, url: `http://127.0.0.1:${port}`, async close() { await app.close(); await mock.close(); } };
 }
 
 const SHOTS = process.env.SHOT_DIR || '';
@@ -203,6 +213,103 @@ test('Settings: Favorites adds, orders and removes Plex shows; Buttons changes t
     st = await waitSettings(s.port, (x) => x.buttons.items[0].cooldownSeconds === 120);
     const b = st.buttons.items[0];
     assert.deepEqual([b.id, b.deviceId, b.press, b.room, b.show, b.rk, b.cooldownSeconds, b.enabled], ['blues', '58b3aa6c36f39b54baf9e9a4b9054ce3', 'short', 'Family Room', 'Bluey', '502', 120, true]);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  } finally { await s.close(); }
+});
+
+test('Favorites search: Plex TV shows only, a centered Add to Favorites / Go to Show popup, saved at once; a favorite offers Remove; Libraries search is still Luma with no popup', { skip }, async () => {
+  const s = await start();
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, timezoneId: 'America/New_York', locale: 'en-US' });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(`${s.url}/?room=kitchen`);
+    await page.waitForSelector('#homeBtn', { state: 'attached' });
+    await openHomeMenu(page);
+    await page.click('.sheet.menu [data-pill="video"]');
+    await page.click('.sheet.hub.video [data-fav-pill]');
+    await page.waitForSelector('.sheet.media [data-fav-grid] .md-pc');
+    const input = '.sheet.media .md-sbox input';
+    assert.equal(await page.$eval(input, (e) => e.placeholder), 'Search TV Shows');
+
+    // a show that is not a favorite: Add to Favorites (cream) and Go to Show
+    const lumaSearches = () => s.gets.filter((p) => /search/.test(p)).length;
+    await page.fill(input, 'planet');
+    await page.waitForSelector('.sheet.media [data-fav-search] .md-pc[data-rk="503"]');
+    assert.deepEqual(await page.$$eval('.sheet.media [data-fav-search] .md-pc', (els) => els.map((e) => [e.dataset.rk, e.querySelector('.md-pt').textContent, !!e.querySelector('.md-own')])), [['503', 'Planet Earth', false]], 'TV shows only, not yet a favorite');
+    assert.equal(lumaSearches(), 0, 'never Luma');
+    assert.equal(await page.$eval('.sheet.media .md-libh h3', (e) => e.textContent), 'Favorites');
+    await page.click('.sheet.media [data-fav-search] .md-pc[data-rk="503"]');
+    await page.waitForSelector('.md-lay .fx-card.fx-sr [data-fav-act="add"]');
+    await page.waitForSelector('.md-lay .fx-card [data-fx-art] img.in');
+    const pop = await page.$eval('.md-lay .fx-card', (c) => {
+      const r = c.getBoundingClientRect(); const lay = c.closest('.md-lay').getBoundingClientRect();
+      const bs = [...c.querySelectorAll('.fx-acts .fx-btn')].map((b) => { const q = b.getBoundingClientRect(); return { t: b.textContent.trim(), act: b.dataset.favAct, cls: b.className, svg: !!b.querySelector('svg'), y: Math.round(q.top), h: Math.round(q.height), bg: getComputedStyle(b).backgroundColor }; });
+      return { w: Math.round(r.width), dx: Math.abs(r.left + r.width / 2 - (lay.left + lay.width / 2)), title: c.querySelector('.fx-tt').textContent, year: (c.querySelector('.fx-sub') || {}).textContent, poster: !!c.querySelector('.fx-poster img'), style: getComputedStyle(c.querySelector('.fx-tt')).fontStyle, bs };
+    });
+    assert.equal(pop.w, 640); assert.ok(pop.dx <= 2, 'centered');
+    assert.equal(pop.title, 'Planet Earth'); assert.equal(pop.year, '2006'); assert.ok(pop.poster); assert.equal(pop.style, 'normal');
+    assert.deepEqual(pop.bs.map((b) => [b.t, b.act, b.svg, b.h]), [['Add to Favorites', 'add', true, 64], ['Go to Show', 'go', true, 64]]);
+    assert.equal(pop.bs[0].y, pop.bs[1].y, 'side by side');
+    assert.match(pop.bs[0].cls, /pri/); assert.match(pop.bs[0].bg, /rgba\(255, 248, 238/);
+    await shot(page, 'fav-search-popup.png');
+    await page.click('.md-lay [data-fav-act="add"]');
+    await page.waitForFunction(() => !document.querySelector('.md-lay'));
+    const st = await waitSettings(s.port, (x) => x.favorites.items.some((f) => f.rk === '503'));
+    assert.deepEqual(st.favorites.items, [{ rk: '501', title: "Blue's Clues & You!" }, { rk: '502', title: 'Bluey' }, { rk: '503', title: 'Planet Earth' }]);
+    await page.waitForSelector('.sheet.media [data-fav-search] .md-pc[data-rk="503"] .md-own');
+
+    // now a favorite: Remove from Favorites and Go to Show; Go to Show opens the show and Back returns to Favorites
+    await page.click('.sheet.media [data-fav-search] .md-pc[data-rk="503"]');
+    await page.waitForSelector('.md-lay .fx-card.fx-sr [data-fav-act="remove"]');
+    assert.deepEqual(await page.$$eval('.md-lay .fx-acts .fx-btn', (els) => els.map((b) => b.textContent.trim())), ['Remove from Favorites', 'Go to Show']);
+    await page.click('.md-lay [data-fav-act="go"]');
+    await page.waitForSelector('.sheet.media.md-open, .sheet.media .md-x.in');
+    await page.waitForFunction(() => /Planet Earth/.test((document.querySelector('.sheet.media .md-x') || {}).textContent || ''));
+    await page.click('.sheet.media .md-x.in [data-act="back"]');
+    await page.waitForFunction(() => !document.querySelector('.sheet.media .md-x.in'));
+    assert.equal(await page.$eval('.sheet.media .md-libh h3', (e) => e.textContent), 'Favorites');
+
+    // clearing the search brings back the saved grid, with the new one
+    await page.click('.sheet.media [data-clear]');
+    await page.waitForFunction(() => document.querySelectorAll('.sheet.media [data-fav-grid] .md-pc').length === 3);
+    assert.deepEqual(await page.$$eval('.sheet.media [data-fav-grid] .md-pt', (els) => els.map((e) => e.textContent)), ["Blue's Clues & You!", 'Bluey', 'Planet Earth']);
+    // a saved poster still opens Party Mode / Go to Show
+    await page.click('.sheet.media [data-fav-grid] .md-pc[data-rk="501"]');
+    await page.waitForSelector('.md-lay .fx-card [data-fav-act="party"]');
+    assert.deepEqual(await page.$$eval('.md-lay .fx-acts .fx-btn', (els) => els.map((b) => b.textContent.trim())), ['Party Mode', 'Go to Show']);
+    await page.mouse.click(30, 780);
+    await page.waitForFunction(() => !document.querySelector('.md-lay'));
+
+    // remove from the search popup: no duplicates, gone from the saved list
+    await page.fill(input, 'blue');
+    await page.waitForSelector('.sheet.media [data-fav-search] .md-pc[data-rk="501"] .md-own');
+    await page.click('.sheet.media [data-fav-search] .md-pc[data-rk="501"]');
+    await page.click('.md-lay [data-fav-act="remove"]');
+    const st2 = await waitSettings(s.port, (x) => !x.favorites.items.some((f) => f.rk === '501'));
+    assert.deepEqual(st2.favorites.items.map((f) => f.rk), ['502', '503']);
+    await page.waitForFunction(() => !document.querySelector('.sheet.media [data-fav-search] .md-pc[data-rk="501"] .md-own'));
+    // an outside tap closes the popup and changes nothing
+    await page.click('.sheet.media [data-fav-search] .md-pc[data-rk="502"]');
+    await page.waitForSelector('.md-lay [data-fav-act="remove"]');
+    await page.mouse.click(30, 780);
+    await page.waitForFunction(() => !document.querySelector('.md-lay'));
+    assert.deepEqual((await waitSettings(s.port, () => true)).favorites.items.map((f) => f.rk), ['502', '503']);
+
+    // Libraries: the same bar is Luma's search again, and a result opens the title, not the Favorites popup
+    await page.click('.sheet.media [data-libs]');
+    await page.waitForFunction((sel) => document.querySelector(sel).placeholder === 'Search Movies and TV', input);
+    await page.fill(input, 'global');
+    await page.waitForSelector('.sheet.media .md-pc[data-rk="777"]');
+    assert.ok(lumaSearches() > 0, 'Luma searched');
+    assert.equal(await page.$('.sheet.media [data-fav-search]'), null);
+    assert.equal(await page.$('.sheet.media .md-pc[data-rk="777"][data-fav-sr]'), null);
+    await page.click('.sheet.media .md-pc[data-rk="777"]');
+    await page.waitForFunction(() => /Global Show/.test((document.querySelector('.sheet.media .md-x') || {}).textContent || ''));
+    assert.equal(await page.$('.md-lay'), null, 'no Favorites popup');
+    assert.deepEqual(s.posts, [], 'nothing was played');
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await s.close(); }

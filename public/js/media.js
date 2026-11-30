@@ -92,7 +92,7 @@ async function api(p, opts = {}) {
   })();
   if (read) {
     apiFlight.set(key, job);
-    job.finally(() => { if (apiFlight.get(key) === job) apiFlight.delete(key); });
+    job.finally(() => { if (apiFlight.get(key) === job) apiFlight.delete(key); }).catch(() => {}); // the caller handles the error
   }
   return job;
 }
@@ -221,6 +221,9 @@ export function openMedia(opts = {}) {
   const sortQuery = (L) => `&sort=${encodeURIComponent(L.sort || 'title')}&direction=${encodeURIComponent(L.dir || 'asc')}`;
   const setView = (v) => {
     S.view = v;
+    // the search bar on Favorites finds Plex TV shows to add; everywhere else it is Luma's search
+    const ph = v === 'favs' ? 'Search TV Shows' : 'Search Movies and TV';
+    if (input.placeholder !== ph) input.placeholder = ph;
     const b = $('[data-libs]'); if (b) b.classList.toggle('on', v === 'libs' || v === 'lib');
     const az = $('[data-az]'); if (az) az.hidden = v !== 'lib' || !titleSortOn();
     if (v !== 'lib' || !titleSortOn()) { const bub = $('[data-az-bubble]'); if (bub) bub.hidden = true; S.azOn = false; }
@@ -473,6 +476,7 @@ export function openMedia(opts = {}) {
     paint(`<section class="md-rail">${grid(list)}</section>`);
   }
   async function runSearch() {
+    if (S.view === 'favs') return runFavSearch();
     const q = S.q; const seq = ++S.seq;
     if (q.length < 2) { if (!q) renderHome(); return; }
     setView('home'); S.lib = null;
@@ -488,7 +492,7 @@ export function openMedia(opts = {}) {
     clearTimeout(S.searchT); S.searchT = setTimeout(runSearch, S.q ? 280 : 0);
   });
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(S.searchT); runSearch(); input.blur(); } });
-  clearBtn.addEventListener('click', (e) => { e.preventDefault(); input.value = ''; S.q = ''; clearBtn.hidden = true; renderHome(); input.focus(); });
+  clearBtn.addEventListener('click', (e) => { e.preventDefault(); input.value = ''; S.q = ''; clearBtn.hidden = true; if (S.view === 'favs') renderFavs(); else renderHome(); input.focus(); });
   scroller.addEventListener('scroll', () => {
     if (document.activeElement === input && Date.now() > (S.quiet || 0)) input.blur();
     if (S.view === 'lib') {
@@ -1023,6 +1027,7 @@ function upgradeDetail(d, seq) {
         const f = S.fav; S.fav = null;
         if (!f) return closeLayer();
         if (fa.dataset.favAct === 'go') { closeLayer(); return openDetail('show', f.rk); }
+        if (fa.dataset.favAct === 'add' || fa.dataset.favAct === 'remove') { closeLayer(); return editFav(fa.dataset.favAct, f); }
         S.play = { rk: f.rk, label: '', shuffle: true, fav: f };
         return chooseRoom();
       }
@@ -1078,6 +1083,7 @@ function upgradeDetail(d, seq) {
       if (xv.querySelector('.md-trl')) { closeTrailer(); return; }
       if (xv.querySelector('.md-seas')) { closeSeasons(); return; }
       if (el.querySelector('.md-x.in [data-act="back"]')) { closeDetail(); return; }
+      if (S.view === 'favs' && S.q) { input.value = ''; S.q = ''; clearBtn.hidden = true; return renderFavs(); }
       if (S.entry === 'genre' || (S.entry === 'favorites' && S.view === 'favs') || ((S.entry === 'shows' || S.entry === 'library') && S.view === 'lib')) { sheet.close(); return; }
       if (S.view === 'lib') return renderLibs();
       if (S.view === 'libs') return renderHome();
@@ -1086,6 +1092,7 @@ function upgradeDetail(d, seq) {
     }
     const lb = t.closest('[data-lib]'); if (lb) { input.blur(); return renderLib(lb.dataset.lib); }
     const pc = t.closest('.md-pc');
+    if (pc && pc.dataset.favSr) { input.blur(); return favSearchMenu(pc.dataset.rk); }
     if (pc && pc.dataset.fav) { input.blur(); const pt = pc.querySelector('.md-pt'); return favMenu(pc.dataset.rk, pt ? pt.textContent : ''); }
     if (pc) { input.blur(); return openDetail(pc.dataset.k, pc.dataset.rk); }
     // a tap on the art closes an open shelf
@@ -1203,6 +1210,60 @@ function upgradeDetail(d, seq) {
     layer(`<div class="fx-card" data-rk="${esc(f.rk)}">${fxHero(f)}<div class="fx-acts"><button type="button" class="fx-btn pri" data-fav-act="party">${fxIc('shuffle')}<span>Party Mode</span></button><button type="button" class="fx-btn sec" data-fav-act="go">${fxIc('show')}<span>Go to Show</span></button></div></div>`);
     fxDetail(f);
   }
+  // v2.9.125: the search bar on Favorites finds Plex TV shows (the Settings picker's search, never Luma). A result's popup
+  // adds it to Favorites or removes it, or goes to the show.
+  const favSet = () => {
+    const ids = new Set((S.favs || []).map((x) => String(x.rk)));
+    const saved = store.settings && store.settings.favorites && store.settings.favorites.items;
+    if (Array.isArray(saved)) { ids.clear(); for (const x of saved) ids.add(String(x.rk)); }
+    return ids;
+  };
+  const srPoster = (x, on) => `<button type="button" class="md-pc" data-k="show" data-rk="${esc(x.rk)}" data-fav-sr="1"><span class="md-pi"><b>${esc(initials(x.title))}</b>${img(x.poster)}${on ? `<i class="md-own">${I.check}In Favorites</i>` : ''}</span><span class="md-pt">${esc(x.title)}</span><span class="md-ps">${esc(x.sub || '')}</span></button>`;
+  const favSearchHtml = (list) => { const on = favSet(); return `${libHead('Favorites')}<div class="md-grid" data-fav-search>${list.map((x) => srPoster(x, on.has(String(x.rk)))).join('')}</div>`; };
+  async function runFavSearch() {
+    const q = S.q; const seq = ++S.seq;
+    if (!q) { S.fsr = null; return renderFavs(); }
+    if (q.length < 2) return;
+    let d = null;
+    try {
+      const r = await fetch(`/api/favorites/search?q=${encodeURIComponent(q)}`, { credentials: 'same-origin', cache: 'no-store' });
+      d = r.ok ? await r.json() : null;
+    } catch { d = null; }
+    if (seq !== S.seq || S.closed || S.view !== 'favs' || q !== S.q) return;
+    if (!d || !Array.isArray(d.items)) { paint(`${libHead('Favorites')}<div class="md-empty">Media is not reachable</div>`); return; }
+    S.fsr = d.items;
+    if (!d.items.length) { paint(`${libHead('Favorites')}<div class="md-empty">No results for “${esc(q)}”</div>`); return; }
+    paint(favSearchHtml(d.items));
+  }
+  function favSearchMenu(rk) {
+    const it = (S.fsr || []).find((x) => String(x.rk) === String(rk)); if (!it) return;
+    const f = { rk: String(it.rk), title: it.title || '', year: it.sub || '', poster: ok(it.poster) ? it.poster : '', art: '', logo: '' };
+    S.fav = f;
+    const on = favSet().has(f.rk);
+    const first = on
+      ? `<button type="button" class="fx-btn sec" data-fav-act="remove">${fxIc('unfav')}<span>Remove from Favorites</span></button>`
+      : `<button type="button" class="fx-btn pri" data-fav-act="add">${fxIc('fav')}<span>Add to Favorites</span></button>`;
+    layer(`<div class="fx-card fx-sr" data-rk="${esc(f.rk)}">${fxHero(f)}<div class="fx-acts">${first}<button type="button" class="fx-btn sec" data-fav-act="go">${fxIc('show')}<span>Go to Show</span></button></div></div>`);
+    fxDetail(f);
+  }
+  async function editFav(op, f) {
+    let d = null;
+    try {
+      const r = await fetch('/api/favorites', { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op, rk: f.rk, title: f.title }) });
+      d = r.ok ? await r.json() : null;
+    } catch { d = null; }
+    if (S.closed) return;
+    if (!d || !Array.isArray(d.items)) { toast('Could not save', 'err'); return; }
+    // what Favorites shows now, before the settings echo
+    const card = { kind: 'show', rk: f.rk, title: f.title, sub: f.year || '', poster: f.poster || '' };
+    const keep = (list) => (op === 'add' ? [...list.filter((x) => String(x.rk) !== f.rk), card] : list.filter((x) => String(x.rk) !== f.rk));
+    S.favs = keep(S.favs || []);
+    let mem = []; try { mem = JSON.parse(lsGet(LS_FAV, '[]')) || []; } catch { mem = []; }
+    lsSet(LS_FAV, JSON.stringify(keep(mem).slice(0, 60)));
+    if (store.settings) store.settings = { ...store.settings, favorites: { ...(store.settings.favorites || {}), items: d.items } };
+    if (S.view === 'favs' && S.q && S.fsr) { const top = scroller.scrollTop; paint(favSearchHtml(S.fsr), true); scroller.scrollTop = top; }
+  }
+
   // Every TV room picker: Favorites' Party Mode, Watch and Shuffle on a show, movie or episode. Header from what will play.
   function roomsLayer(list) {
     const p = S.play; const f = p.fav; const d = S.cur || {};

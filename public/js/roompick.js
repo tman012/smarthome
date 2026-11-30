@@ -12,6 +12,8 @@ const PATHS = {
   tv: '<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8 20.5h8"/><path d="M12 16.5v4"/>',
   bed: '<path d="M2.5 19V6"/><path d="M2.5 15h19v4"/><path d="M21.5 15v-2.5a3 3 0 0 0-3-3H11V15"/><circle cx="6.75" cy="11.75" r="2"/>',
   chev: '<path d="m9 6 6 6-6 6"/>',
+  fav: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z"/>',
+  unfav: '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20z"/><path d="M3.5 3.5l17 17"/>',
 };
 export const fxIc = (n, size = 24, cls = '') => `<svg class="fx-ic${cls ? ` ${cls}` : ''}" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[n]}</svg>`;
 export const roomIcon = (name) => (/bed/i.test(name) ? 'bed' : /family|den|basement|lounge|play/i.test(name) ? 'sofa' : 'tv');

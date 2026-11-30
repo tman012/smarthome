@@ -107,7 +107,7 @@ export function wholeOf(block, switches, pool) {
 const areaKey = (g) => slug(g.key.slice(5));
 const titled = (key) => key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
-// Every room a panel can show: each Home Assistant area that has something for the plate, plus each room named in rooms.json
+// Every room a panel can show: each Home Assistant area (also one with no lights, fans or switches: its page can still hold a TV), plus each room named in rooms.json
 // (or, once seeded, each room that only has added entities).
 // -> [{ key, name, area?, switches, scene, whole }], in Settings order, else rooms.json first, then Home Assistant's order.
 export function roomChoices({ groups = [], entities = {}, rooms = {}, settings } = {}) {
@@ -120,7 +120,6 @@ export function roomChoices({ groups = [], entities = {}, rooms = {}, settings }
   const push = (key, name, area, group, cfg) => {
     const block = (st.entities && st.entities[key]) || {};
     const switches = pick(key, group, cfg, entities, st);
-    if (!switches.length) return;
     const pool = seeded ? roomPool(group, block, entities) : [...new Set([...(cfg.switches || []).map((s) => s.entity), ...areaAll(group, entities)])];
     const areaIcon = (group && group.icon) || '';
     out.push({ key, name: names[key] || cfg.name || name, ...(area ? { area } : {}), ...(areaIcon ? { areaIcon } : {}), switches, scene: cfg.scene || null, whole: wholeOf(block, switches, pool) });

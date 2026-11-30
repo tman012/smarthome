@@ -263,6 +263,10 @@ export function renderHome() {
   }
   const xm = !!(room && current && current.xmas);
   els.plate.hidden = xm; els.xv.hidden = !xm;
+  // A room with no switches (a Home Assistant area with only a TV): no plate, its TV centered on the page.
+  const bare = !!(room && !xm && current && !plateGangs(current, ents).length);
+  els.rv.classList.toggle('rtv-solo', bare);
+  if (bare) els.plate.hidden = true;
   els.rv.classList.toggle('xmas', xm);
   if (xm) renderXmas(els.xv, ents, store.settings);
   else if (els.xv.firstChild) { leaveXmas(); els.xv.textContent = ''; }
@@ -271,10 +275,10 @@ export function renderHome() {
   pill = !!(room && !xm && current && tileLights(current, ents, (store.settings || {}).christmas).length);
   if (els.alp.hidden === pill) els.alp.hidden = !pill;
   // A room with a TV (the TV's room map) is laid out in two halves: the switches left, the TV right. Known from the last visit so the page never jumps.
-  const wantTv = !!(room && !xm && current && gangs.length && tvRooms().includes(current.key));
+  const wantTv = !!(room && !xm && current && tvRooms().includes(current.key));
   if (wantTv !== split) { split = wantTv; els.rv.classList.toggle('rtv-on', split); }
-  syncRoomTv(room && !xm && current && gangs.length ? current.key : '');
-  const next = `${split ? 't' : ''}${pill ? 'p' : ''}${room && current ? current.key : ''}|${gangs.map((g) => `${g.id},${g.kind},${g.label},${g.dimmer},${(g.speeds || []).join('/')},${stopCount(g, ents[g.id])},${(g.members || []).join('+')}`).join(';')}`;
+  syncRoomTv(room && !xm && current ? current.key : '');
+  const next = `${split ? 't' : ''}${bare ? 'b' : ''}${pill ? 'p' : ''}${room && current ? current.key : ''}|${gangs.map((g) => `${g.id},${g.kind},${g.label},${g.dimmer},${(g.speeds || []).join('/')},${stopCount(g, ents[g.id])},${(g.members || []).join('+')}`).join(';')}`;
   const name = room && current ? current.name : '';
   if (els.rn.textContent !== name) els.rn.textContent = name;
   if (next !== sig) { sig = next; rebuildPlate(ents); fitPlate(); }

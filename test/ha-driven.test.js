@@ -142,3 +142,33 @@ test('the server seeds Settings once Home Assistant is connected, serves the cat
     assert.ok(!get.text.includes(s.token));
   } finally { await s.close(); }
 });
+
+test('every Home Assistant area is a room: one with only a TV, and one with nothing at all (v2.9.116)', () => {
+  const tweak = (fx) => {
+    fx.areas.push({ area_id: 'master_bedroom', name: 'Master Bedroom' }, { area_id: 'upstairs_hallway', name: 'Upstairs Hallway' });
+    fx.states.push({ entity_id: 'media_player.android_tv_192_168_1_168', state: 'idle', attributes: { friendly_name: 'Android TV 192.168.1.168', device_class: 'tv' } });
+    fx.entities.push({ entity_id: 'media_player.android_tv_192_168_1_168', area_id: 'master_bedroom', device_id: null, disabled_by: null, hidden_by: null, entity_category: null });
+  };
+  const before = model();
+  const b = model(tweak);
+  assert.ok(b.groups.some((g) => g.key === 'area:master_bedroom'), 'the TV-only area has its group');
+  assert.ok(b.groups.some((g) => g.key === 'area:upstairs_hallway' && !g.ids.length), 'an area with nothing has an empty group');
+  // a saved Settings (seeded, with a room order) before the areas existed: they join at the end, the empty one starts off, nothing else moves
+  const st = seed(before); st.rooms.order = ['kitchen', 'living_room']; st.rooms.hidden = ['office']; st.rooms.names = { kitchen: 'The Kitchen' };
+  const s = S.clean(seedSettings(st, b, loadRooms(), R, L));
+  assert.deepEqual(s.rooms.order.slice(0, 2), ['kitchen', 'living_room']);
+  assert.ok(s.rooms.order.includes('master_bedroom') && s.rooms.order.includes('upstairs_hallway'));
+  assert.deepEqual(s.rooms.hidden.sort(), ['office', 'upstairs_hallway']);
+  assert.equal(s.rooms.names.kitchen, 'The Kitchen');
+  assert.deepEqual(s.rooms.entities, st.rooms.entities, 'room customizations stay');
+  assert.equal(seedSettings(s, b, loadRooms(), R, L), null, 'once');
+  // the Settings list and the panel's room list both have it
+  const cat = S.roomCatalog({ groups: b.groups, entities: b.entities, rooms: loadRooms(), settings: s });
+  const mb = cat.find((r) => r.key === 'master_bedroom');
+  assert.ok(mb && mb.name === 'Master Bedroom' && mb.entities.length === 0 && mb.hidden === false);
+  assert.equal(cat.find((r) => r.key === 'upstairs_hallway').hidden, true);
+  const ch = R.roomChoices({ groups: b.groups, entities: b.entities, rooms: loadRooms(), settings: s });
+  const room = ch.find((r) => r.key === 'master_bedroom');
+  assert.ok(room && room.switches.length === 0 && R.plateGangs(room, b.entities).length === 0);
+  assert.ok(!ch.some((r) => r.key === 'upstairs_hallway'), 'turned off in Settings');
+});

@@ -292,3 +292,10 @@ test('the Living Room TCL: Cast and Android TV Remote entries are one device and
   assert.equal(d('media_player.living_room_tv_3', 'Living Room TV'), 'living_room');
   assert.notEqual(T.deviceKey({ id: ids[0] }), T.deviceKey({ id: 'media_player.shield_2' }));
 });
+
+test('the Master Bedroom TV: its Android TV Remote entry and its ADB entry are one device in the Master Bedroom', () => {
+  const ids = ['media_player.chromecast', 'media_player.android_tv_192_168_1_168'];
+  assert.equal(new Set(ids.map((id) => T.deviceKey({ id }))).size, 1);
+  for (const id of ids) assert.equal(T.defaultRoom({ id, name: 'x', area: 'foyer' }), 'master_bedroom', 'Home Assistant files the Cast entry under Foyer');
+  assert.equal(T.remoteFor('media_player.chromecast'), 'remote.chromecast');
+});

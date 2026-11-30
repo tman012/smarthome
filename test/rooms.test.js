@@ -69,11 +69,12 @@ test('the snapshot carries the rooms and the HOME_ROOM name, and no token', asyn
   } finally { await s.close(); }
 });
 
-test('room choices: rooms.json first, then every Home Assistant area that has a light or fan, never an empty plate', () => {
+test('room choices: rooms.json first, then every Home Assistant area', () => {
   const list = choices();
   assert.equal(list[0].key, 'kitchen');
   assert.equal(list[0].name, 'Kitchen');
-  assert.ok(list.every((r) => r.switches.length >= 1 && r.switches.length <= 4));
+  assert.ok(list.every((r) => r.switches.length <= 4));
+  assert.equal(list.length, groups().filter((g) => g.kind === 'area').length, 'every Home Assistant area is a room, also one with no lights, fans or switches');
   assert.equal(new Set(list.map((r) => r.key)).size, list.length);
   assert.ok(list.length > 2, 'the other areas follow');
 });

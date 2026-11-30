@@ -2975,6 +2975,8 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
 .rv.rtv-on .alp { left: 25%; }
 .rtv { position: absolute; z-index: 3; left: 50%; right: 0; top: var(--rtv-y, 50%); transform: translateY(-50%); display: flex; justify-content: center; }
 .rtv[hidden] { display: none; }
+/* A room with no switches: the TV has the whole page. */
+.rv.rtv-solo .rtv { left: 0; top: 52%; }
 .rtv-card { position: relative; cursor: pointer; --sw: calc(590 * var(--u)); --bz: calc(4 * var(--u)); -webkit-tap-highlight-color: transparent; }
 .rtv-card:active, .rtv-card[data-pr] { transform: scale(0.985); }
 .rtv-card .tvc-glow { top: 50%; width: 122%; height: 170%; }

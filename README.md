@@ -275,6 +275,13 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.116: every Home Assistant area is a room
+
+- Why Master Bedroom was missing: Settings > Rooms, the sidebar and the room pages listed only areas with at least one light, fan or switch (a room is a switch plate). The Master Bedroom area has only a TV, a thermostat and sensors, so it was dropped; so were Bedroom, Everything, Lawn, WLED, Upstairs Hallway and Emma's Room. An area with no entity at all also had no room because the model only made a group for areas that something was filed under.
+- Now each area is a room (`buildModel` adds an empty group for an area nothing is filed under; `roomChoices` and `roomCatalog` no longer skip a room with no switches). A room with no switches has no plate: its TV is centered on the page (`.rtv-solo`), and it opens the same remote.
+- New areas join the end of the saved room order. An area with no entity of any kind starts turned off (Settings turns it on); `adoptAreas` runs once per area, so nothing already saved (order, hidden rooms, names, entities, Whole Room) changes.
+- The Master Bedroom TV is one device: `media_player.chromecast` (Android TV Remote, "Master Bedroom TV", `remote.chromecast`, which Home Assistant files under Foyer) and `media_player.android_tv_192_168_1_168` (ADB, in the Master Bedroom area), mapped to the Master Bedroom by default. Its remote now has the D-pad, Home, Back, Menu, volume keys and the app tiles even while the Plex "Smart TV" is playing.
+
 ## v2.9.115: the Living Room remote uses its Android TV Remote entries
 
 - The Living Room TCL is now one device of three entries: `media_player.living_room_tv`, `media_player.living_room_tv_2` (Cast) and `media_player.living_room_tv_3` (Android TV Remote), with `remote.living_room_tv`. They share one card, so the Cast title and picture show with the Android TV Remote's state. The remote entity is not named after its media player, so a small map (`remoteFor`) links `living_room_tv_3` to `remote.living_room_tv`.

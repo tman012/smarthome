@@ -470,3 +470,25 @@ test('the Living Room TCL with its Android TV Remote entries: power, D-pad, keys
   assert.deepEqual(TVC.plan(po, 'power', 'on').calls[0], { domain: 'media_player', service: 'turn_on', data: { entity_id: 'media_player.living_room_tv_3' } });
   assert.ok(!TVC.plan(po, 'up') || TVC.plan(po, 'up').calls.every((c) => c.domain !== 'remote'), 'no remote key while its remote is down');
 });
+
+test('Master Bedroom with a Plex client playing: the standard remote works through remote.chromecast, apps through the ADB entry', () => {
+  const states = {
+    'media_player.chromecast': S('on', { supported_features: 153529, volume_level: 0.03, app_name: 'com.google.android.apps.tv.dreamx' }),
+    'media_player.android_tv_192_168_1_168': S('idle', { supported_features: 23997, volume_level: 0.03 }),
+    'remote.chromecast': S('on', { current_activity: 'com.google.android.apps.tv.dreamx' }),
+    'remote.android_tv_192_168_1_168': S('unknown', {}),
+  };
+  const roster = [
+    { id: 'plex:smart_tv', source: 'Plex', state: 'playing', def: 'Smart TV' },
+    { id: 'media_player.android_tv_192_168_1_168', source: 'Home Assistant', state: '' },
+    { id: 'media_player.chromecast', source: 'Home Assistant', state: '' },
+  ];
+  const p = TVC.profile('master_bedroom', roster, (id) => states[id]);
+  assert.equal(p.caps.dpad, true);
+  assert.equal(p.ctl.remote, 'remote.chromecast');
+  assert.equal(p.ctl.ha, 'media_player.chromecast');
+  assert.equal(p.ctl.adb, 'media_player.android_tv_192_168_1_168');
+  assert.deepEqual(TVC.plan(p, 'back').calls[0], { domain: 'remote', service: 'send_command', data: { entity_id: 'remote.chromecast', command: 'BACK', num_repeats: 1 } });
+  assert.equal(TVC.plan(p, 'vol_up').calls[0].data.command, 'VOLUME_UP');
+  assert.ok(TVC.okActions(p).includes('home') && TVC.okActions(p).includes('app:youtube'));
+});

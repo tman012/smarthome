@@ -275,6 +275,14 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.115: the Living Room remote uses its Android TV Remote entries
+
+- The Living Room TCL is now one device of three entries: `media_player.living_room_tv`, `media_player.living_room_tv_2` (Cast) and `media_player.living_room_tv_3` (Android TV Remote), with `remote.living_room_tv`. They share one card, so the Cast title and picture show with the Android TV Remote's state. The remote entity is not named after its media player, so a small map (`remoteFor`) links `living_room_tv_3` to `remote.living_room_tv`.
+- Through `remote.send_command` on it: D-pad, OK, Back, Home, Menu, and the volume keys (VOLUME_UP, VOLUME_DOWN, VOLUME_MUTE). YouTube opens with `remote.turn_on` and the YouTube activity. Power is `media_player.turn_on`/`turn_off` on `living_room_tv_3`, which still works with the TV off. Play/pause go to the entry that is playing.
+- Volume goes through the room's remote keys whenever it has a live Android TV remote entity (also the Foyer and Master); other rooms keep the media player volume services.
+- NostalgiaTV and Live TV stay dimmed in the Living Room: there is no ADB entry for it.
+- Allowlist: `remote.send_command` accepts the three volume keys beside the D-pad keys; nothing else added.
+
 ## v2.9.114: one remote for every room
 
 - The TV remote panel draws the Family Room remote in every room: Power left, Menu right, the D-pad with the volume pill beside it, Back and Home, the three app tiles. The horizontal volume row, the transport row and the other per-room variants are gone. What a room's TV cannot do is dimmed; `GET /api/tvs/control` returns `caps.ok` (the action names it can do, and `app:<key>` per tile) and the page dims the rest.

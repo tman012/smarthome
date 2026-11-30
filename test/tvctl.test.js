@@ -125,7 +125,7 @@ test('another room shows only what its TV advertises', () => {
   }));
   assert.equal(cc.caps.dpad, true);
   assert.equal(cc.caps.vol, 'step');
-  assert.deepEqual(TVC.plan(cc, 'vol_up', 2).calls.map((c) => c.service), ['volume_up', 'volume_up']);
+  assert.deepEqual(TVC.plan(cc, 'vol_up', 2).calls, [{ domain: 'remote', service: 'send_command', data: { entity_id: 'remote.chromecast', command: 'VOLUME_UP', num_repeats: 2, delay_secs: 0.1 } }], 'with an Android TV remote, volume is its keys');
   assert.equal(TVC.plan(cc, 'vol_set', 0.5), null);
   assert.deepEqual(TVC.plan(cc, 'left').calls[0], { domain: 'remote', service: 'send_command', data: { entity_id: 'remote.chromecast', command: 'DPAD_LEFT', num_repeats: 1 } });
   const lv = TVC.profile('x', [{ id: 'media_player.smart_tv', source: 'Home Assistant', state: '' }], st({ 'media_player.smart_tv': S('on', { supported_features: 397, volume_level: 0.3, is_volume_muted: false }) }));
@@ -432,4 +432,41 @@ test('a Cast-only TV (the Living Room) draws the same remote and sends the close
   assert.equal(TVC.plan(p, 'app', 'youtube'), null);
   assert.deepEqual(TVC.okActions(p).sort(), ['down', 'left', 'mute', 'next', 'ok', 'play_pause', 'power', 'prev', 'right', 'up', 'vol_down', 'vol_up'].sort());
   for (const a of ['up', 'left', 'ok']) assert.equal(TVC.guard(p, TVC.plan(p, a).calls[0]), true, a);
+});
+
+test('the Living Room TCL with its Android TV Remote entries: power, D-pad, keys, volume and the YouTube link go through them', () => {
+  const st = (m) => (id) => m[id];
+  const states = {
+    'media_player.living_room_tv': S('unavailable', { supported_features: 131968 }),
+    'media_player.living_room_tv_2': S('playing', { supported_features: 152511, volume_level: 0.3, app_name: 'Plezy' }),
+    'media_player.living_room_tv_3': S('on', { supported_features: 153529, volume_level: 0.05, is_volume_muted: false, app_name: 'com.gathin.tvhome' }),
+    'remote.living_room_tv': S('on', { current_activity: 'com.gathin.tvhome' }),
+  };
+  const roster = Object.keys(states).map((id) => ({ id, source: 'Home Assistant', state: states[id].state === 'playing' ? 'playing' : states[id].state === 'unavailable' ? 'unavailable' : '' }));
+  const p = TVC.profile('living_room', roster, st(states));
+  assert.equal(p.caps.dpad, true);
+  assert.equal(p.ctl.remote, 'remote.living_room_tv', 'the remote is not named after the media player');
+  assert.equal(p.ctl.ha, 'media_player.living_room_tv_3');
+  assert.equal(p.ctl.transport, 'media_player.living_room_tv_2', 'play/pause goes to the entry that is playing');
+  const first = (a, v) => TVC.plan(p, a, v).calls[0];
+  assert.deepEqual(first('up'), { domain: 'remote', service: 'send_command', data: { entity_id: 'remote.living_room_tv', command: 'DPAD_UP', num_repeats: 1 } });
+  for (const [a, k] of [['ok', 'DPAD_CENTER'], ['back', 'BACK'], ['home', 'HOME'], ['menu', 'MENU'], ['mute', 'VOLUME_MUTE']]) assert.equal(first(a).data.command, k, a);
+  assert.equal(first('vol_up').data.command, 'VOLUME_UP');
+  assert.equal(first('vol_down', 3).data.num_repeats, 3);
+  assert.deepEqual(first('power', 'off'), { domain: 'media_player', service: 'turn_off', data: { entity_id: 'media_player.living_room_tv_3' } });
+  assert.deepEqual(first('app', 'youtube'), { domain: 'remote', service: 'turn_on', data: { entity_id: 'remote.living_room_tv', activity: 'https://www.youtube.com' } });
+  assert.equal(TVC.plan(p, 'app', 'livetv'), null, 'no ADB entry for it');
+  assert.equal(TVC.plan(p, 'app', 'nostalgia'), null);
+  for (const a of ['up', 'ok', 'back', 'vol_up', 'mute', 'power']) assert.equal(TVC.guard(p, first(a)), true, a);
+  assert.equal(TVC.guard(p, first('app', 'youtube')), true);
+  assert.equal(TVC.guard(p, { domain: 'remote', service: 'send_command', data: { entity_id: 'remote.living_room_tv', command: 'POWER' } }), false, 'only the fixed keys');
+  assert.equal(TVC.guard(p, { domain: 'remote', service: 'send_command', data: { entity_id: 'remote.family_room_shield', command: 'BACK' } }), false);
+  assert.deepEqual(TVC.okActions(p).filter((a) => a.startsWith('app:')), ['app:youtube']);
+  assert.ok(['up', 'down', 'left', 'right', 'ok', 'back', 'home', 'menu', 'vol_up', 'vol_down', 'mute', 'power'].every((a) => TVC.okActions(p).includes(a)));
+  // the TV off: its remote is down, the Cast entries are unavailable; power still goes to the Android TV Remote entry that can wake it
+  const off = { ...states, 'media_player.living_room_tv_2': S('unavailable', { supported_features: 152511 }), 'media_player.living_room_tv_3': S('off', { supported_features: 153529 }), 'remote.living_room_tv': S('off', {}) };
+  const po = TVC.profile('living_room', Object.keys(off).map((id) => ({ id, source: 'Home Assistant', state: off[id].state === 'unavailable' ? 'unavailable' : '' })), st(off));
+  assert.equal(po.caps.dpad, false);
+  assert.deepEqual(TVC.plan(po, 'power', 'on').calls[0], { domain: 'media_player', service: 'turn_on', data: { entity_id: 'media_player.living_room_tv_3' } });
+  assert.ok(!TVC.plan(po, 'up') || TVC.plan(po, 'up').calls.every((c) => c.domain !== 'remote'), 'no remote key while its remote is down');
 });

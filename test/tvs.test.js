@@ -282,3 +282,13 @@ test('the Foyer SHIELD: Cast, ADB and Android TV Remote entries are one device; 
   assert.equal(out.art, '');
   assert.equal(out.ab, 'vlc');
 });
+
+test('the Living Room TCL: Cast and Android TV Remote entries are one device and one room; the remote entity is named differently from its media player', () => {
+  const ids = ['media_player.living_room_tv', 'media_player.living_room_tv_2', 'media_player.living_room_tv_3'];
+  assert.equal(new Set(ids.map((id) => T.deviceKey({ id }))).size, 1);
+  assert.equal(T.remoteFor('media_player.living_room_tv_3'), 'remote.living_room_tv');
+  assert.equal(T.remoteFor('media_player.chromecast'), 'remote.chromecast');
+  const d = (id, name) => T.defaultRoom({ id, name, area: '' });
+  assert.equal(d('media_player.living_room_tv_3', 'Living Room TV'), 'living_room');
+  assert.notEqual(T.deviceKey({ id: ids[0] }), T.deviceKey({ id: 'media_player.shield_2' }));
+});

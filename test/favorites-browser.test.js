@@ -37,6 +37,7 @@ function fakePlex() {
   };
   return {
     configured: true,
+    async warm() {},
     async card(rk) { return cards[rk] || null; },
     async search() { return { results: [cards[501], cards[502], { kind: 'movie', rk: '9', title: 'Blue Movie', sub: '2001' }] }; },
   };

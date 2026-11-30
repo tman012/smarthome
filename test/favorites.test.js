@@ -81,6 +81,7 @@ function fakePlex() {
   const cards = { 501: { kind: 'show', rk: '501', title: "Blue's Clues & You!", sub: '2019', poster: '/api/luma/img/plex?url=%2Flibrary%2Fmetadata%2F501%2Fthumb%2F9&w=342' } };
   return {
     configured: true,
+    async warm() {},
     calls: [],
     async card(rk) { this.calls.push(['card', rk]); if (rk === '666') throw new Error('down'); return cards[rk] || null; },
     async search(q) {

@@ -1,9 +1,9 @@
-// Desktop Settings: Rooms (with Whole Room), Cameras, Climate, Home Screen, Idle, Weather, Media, and Reconnect Spotify.
+// Desktop Settings: Rooms (with Whole Room), Cameras, Climate, Home Screen, Idle, Weather, Media, Favorites, Buttons, and Reconnect Spotify.
 // Rooms and cameras come from Home Assistant; Settings only arranges them. Auto-saves to the server.
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
-const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', wallpaper: 'Wallpaper', home: 'Home Screen', idle: 'Idle', weather: 'Weather', media: 'Media', tvs: "TV's" };
+const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', wallpaper: 'Wallpaper', home: 'Home Screen', idle: 'Idle', weather: 'Weather', media: 'Media', favorites: 'Favorites', buttons: 'Buttons', tvs: "TV's" };
 const WHOLE_LABEL = 'Main';
 let spotify = { configured: false, connected: false, need: [] };
 const CARD_LABEL = { temp: 'Indoor temperature', hourly: 'Hourly forecast', daily: 'Five-day forecast', avail: 'Now Available' };
@@ -260,6 +260,77 @@ function renderMedia() {
   return `${renderSpotify()}<section class="card"><h2>Home rows</h2>${rowHtml}</section>${tvHtml ? `<section class="card"><h2>Play on TV</h2>${tvHtml}</section>` : ''}`;
 }
 
+// Favorites: TV shows from the Plex library for the Favorites pill in Video Home.
+function favItems() {
+  if (!state.favorites || !Array.isArray(state.favorites.items)) state.favorites = { items: [] };
+  return state.favorites.items;
+}
+function renderFavorites() {
+  const favs = favItems();
+  const list = favs.length
+    ? favs.map((f, i) => `<div class="row"><span class="lab">${esc(f.title)}</span>${moves('fav', f.rk, i, favs.length)}<button type="button" class="pill" data-fav-rm="${esc(f.rk)}">Remove</button></div>`).join('')
+    : '<p class="empty">No favorites</p>';
+  return `<section class="card"><div class="row"><input class="txt find" type="search" autocomplete="off" spellcheck="false" maxlength="100" placeholder="Search TV shows" aria-label="Search TV shows" data-fav-q></div><div class="finds" data-fav-results></div></section><section class="card"><h2>Favorites</h2>${list}</section>`;
+}
+
+// Buttons: the Zigbee buttons in settings.buttons. Room, show and cooldown are read on every press, so a change applies at once.
+function roomChoices(cur) {
+  const rooms = (catalog.playTo || []).map((r) => ({ id: r.id, name: r.name }));
+  const hit = rooms.find((r) => r.name === cur || r.id === cur);
+  const opts = rooms.map((r) => `<option value="${esc(r.name)}"${hit && hit.id === r.id ? ' selected' : ''}>${esc(r.name)}</option>`);
+  if (!hit && cur) opts.unshift(`<option value="${esc(cur)}" selected>${esc(cur)}</option>`);
+  return opts.join('');
+}
+function renderButtons() {
+  const items = (state.buttons && Array.isArray(state.buttons.items)) ? state.buttons.items : [];
+  if (!items.length) return '<section class="card"><p class="empty">No buttons</p></section>';
+  return items.map((b) => `<section class="card" data-btn="${esc(b.id)}"><h2>${esc(b.name || b.id)}</h2>`
+    + `<div class="row"><span class="lab">Room</span><select data-btn-room="${esc(b.id)}" aria-label="Room">${roomChoices(b.room)}</select></div>`
+    + `<div class="row"><span class="lab">Show<span class="sub">${esc(b.show || '')}</span></span><button type="button" class="pill" data-btn-show="${esc(b.id)}">Change</button></div>`
+    + `<div class="row" data-btn-find="${esc(b.id)}" hidden><input class="txt find" type="search" autocomplete="off" spellcheck="false" maxlength="100" placeholder="Search TV shows" aria-label="Search TV shows" data-btn-q="${esc(b.id)}"></div><div class="finds" data-btn-results="${esc(b.id)}"></div>`
+    + `<div class="row"><span class="lab">Cooldown</span><input class="num" type="number" min="0" max="86400" step="1" value="${esc(b.cooldownSeconds == null ? 300 : b.cooldownSeconds)}" data-btn-cooldown="${esc(b.id)}" aria-label="Cooldown in seconds"> <span class="unit">seconds</span></div>`
+    + '</section>').join('');
+}
+function buttonOf(id) {
+  return ((state.buttons && state.buttons.items) || []).find((b) => b.id === id) || null;
+}
+
+// The show search for both pickers: Plex TV shows only. A newer query replaces an older one's results.
+const findSeq = {};
+let findTimer = 0;
+async function runFind(input) {
+  const fav = input.hasAttribute('data-fav-q');
+  const id = fav ? 'fav' : input.dataset.btnQ;
+  const box = fav ? $('[data-fav-results]') : $(`[data-btn-results="${CSS.escape(id)}"]`);
+  if (!box) return;
+  const q = input.value.trim();
+  const my = (findSeq[id] = (findSeq[id] || 0) + 1);
+  if (!q) { box.innerHTML = ''; return; }
+  let items = null;
+  try {
+    const res = await fetch(`/api/favorites/search?q=${encodeURIComponent(q)}`, { credentials: 'same-origin', cache: 'no-store' });
+    const j = await res.json().catch(() => null);
+    items = res.ok && j && Array.isArray(j.items) ? j.items : null;
+  } catch { items = null; }
+  if (my !== findSeq[id] || !box.isConnected) return;
+  if (!items) { box.innerHTML = '<p class="empty">Plex is not reachable</p>'; return; }
+  if (!items.length) { box.innerHTML = '<p class="empty">No shows found</p>'; return; }
+  const have = new Set(favItems().map((f) => f.rk));
+  box.innerHTML = items.map((x) => {
+    const lab = `<span class="lab">${esc(x.title)}${x.sub ? `<span class="sub">${esc(x.sub)}</span>` : ''}</span>`;
+    if (fav) {
+      return have.has(x.rk)
+        ? `<div class="row">${lab}<button type="button" class="pill" disabled>Added</button></div>`
+        : `<div class="row">${lab}<button type="button" class="pill" data-fav-add="${esc(x.rk)}" data-title="${esc(x.title)}">Add</button></div>`;
+    }
+    return `<div class="row">${lab}<button type="button" class="pill" data-btn-pick="${esc(id)}" data-rk="${esc(x.rk)}" data-title="${esc(x.title)}">Choose</button></div>`;
+  }).join('');
+}
+function queueFind(input) {
+  clearTimeout(findTimer);
+  findTimer = setTimeout(() => runFind(input), 250);
+}
+
 async function reconnectSpotify(btn) {
   if (btn.disabled) return;
   btn.disabled = true;
@@ -293,7 +364,7 @@ async function loadSpotify() {
 
 function paint() {
   const page = $('#page');
-  const html = { rooms: renderRooms, cameras: renderCameras, christmas: renderChristmas, wallpaper: renderWallpaper, climate: renderClimate, home: renderHome, idle: renderIdle, weather: renderWeather, media: renderMedia, tvs: renderTvs }[section]();
+  const html = { rooms: renderRooms, cameras: renderCameras, christmas: renderChristmas, wallpaper: renderWallpaper, climate: renderClimate, home: renderHome, idle: renderIdle, weather: renderWeather, media: renderMedia, favorites: renderFavorites, buttons: renderButtons, tvs: renderTvs }[section]();
   page.innerHTML = html;
   $('#title').textContent = TITLES[section] || 'Settings';
   for (const a of $$('[data-nav]')) a.classList.toggle('on', a.dataset.nav === section);
@@ -356,6 +427,19 @@ const roomOf = (key) => (catalog.rooms || []).find((r) => r.key === key);
 
 function applyDomChange(t) {
   if (!state || !catalog) return false;
+  if (t.matches && t.matches('[data-btn-room]')) {
+    const b = buttonOf(t.dataset.btnRoom);
+    if (!b || !t.value) return false;
+    b.room = t.value;
+    return true;
+  }
+  if (t.matches && t.matches('[data-btn-cooldown]')) {
+    const b = buttonOf(t.dataset.btnCooldown);
+    const n = Math.round(Number(t.value));
+    if (!b || t.value === '' || !Number.isFinite(n) || n < 0) return false;
+    b.cooldownSeconds = Math.min(86400, n);
+    return true;
+  }
   if (t.matches && t.matches('[data-xon]')) return setXmasEntity(t.dataset.xon, { on: !!t.checked });
   if (t.matches && t.matches('[data-xpre]')) {
     const p = ((catalog.christmas && catalog.christmas.presets) || [])[Number(t.dataset.xpre)];
@@ -561,6 +645,11 @@ function applyMove(btn) {
     paint();
     return true;
   }
+  if (kind === 'fav') {
+    state.favorites.items = moveItem(favItems(), id, 'rk', dir);
+    paint();
+    return true;
+  }
   if (kind === 'cam') {
     catalog.cameras = moveItem(catalog.cameras || [], id, 'id', dir);
     syncCamerasFromCatalog();
@@ -671,12 +760,49 @@ document.addEventListener('click', (e) => {
     for (const p of catalog.christmas.presets || []) p.on = xa.dataset.xall === '1';
     syncXmasPresets(); paint(); queueSave(); return;
   }
+  const fadd = e.target.closest && e.target.closest('[data-fav-add]');
+  if (fadd && state) {
+    const items = favItems();
+    const rk = fadd.dataset.favAdd;
+    if (!items.some((f) => f.rk === rk)) items.push({ rk, title: fadd.dataset.title || '' });
+    fadd.outerHTML = '<button type="button" class="pill" disabled>Added</button>';
+    const q = $('[data-fav-q]');
+    const results = $('[data-fav-results]');
+    const keep = results ? results.innerHTML : '';
+    paint();
+    const q2 = $('[data-fav-q]');
+    if (q && q2) q2.value = q.value;
+    const r2 = $('[data-fav-results]');
+    if (r2) r2.innerHTML = keep;
+    queueSave();
+    return;
+  }
+  const frm = e.target.closest && e.target.closest('[data-fav-rm]');
+  if (frm && state) {
+    state.favorites.items = favItems().filter((f) => f.rk !== frm.dataset.favRm);
+    paint(); queueSave(); return;
+  }
+  const bshow = e.target.closest && e.target.closest('[data-btn-show]');
+  if (bshow) {
+    const row = $(`[data-btn-find="${CSS.escape(bshow.dataset.btnShow)}"]`);
+    if (row) { row.hidden = !row.hidden; if (!row.hidden) { const inp = row.querySelector('input'); if (inp) inp.focus(); } }
+    return;
+  }
+  const bpick = e.target.closest && e.target.closest('[data-btn-pick]');
+  if (bpick && state) {
+    const b = buttonOf(bpick.dataset.btnPick);
+    if (!b) return;
+    b.show = bpick.dataset.title || b.show;
+    b.rk = bpick.dataset.rk;
+    paint(); queueSave(); return;
+  }
   const rm = e.target.closest && e.target.closest('[data-remove]');
   if (rm) { if (removeAdded(rm.dataset.remove, rm.dataset.eid)) queueSave(); }
 });
 document.addEventListener('change', (e) => { if (applyDomChange(e.target)) queueSave(); });
 document.addEventListener('input', (e) => {
-  if (e.target && e.target.matches && e.target.matches('[data-interval], [data-idle-timeout], [data-wp-scrim]')) {
+  if (e.target && e.target.matches && e.target.matches('[data-fav-q], [data-btn-q]')) { queueFind(e.target); return; }
+  if (e.target && e.target.matches && e.target.matches('[data-interval], [data-idle-timeout], [data-wp-scrim], [data-btn-cooldown]')) {
     if (applyDomChange(e.target)) queueSave();
   }
 });

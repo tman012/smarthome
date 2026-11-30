@@ -157,7 +157,11 @@ export function openMedia(opts = {}) {
   const $ = (s) => el.querySelector(s);
   const scroller = $('[data-scroll]'); const xv = $('[data-x]'); const input = $('input[type="search"]'); const clearBtn = $('[data-clear]');
 
-  const onSettings = () => { if (!S.closed && !S.cur && !S.q) renderHome({ fresh: false }); };
+  const onSettings = () => {
+    if (S.closed || S.q) return;
+    if (S.view === 'favs') { renderFavs({ quiet: true }); return; }
+    if (!S.cur) renderHome({ fresh: false });
+  };
   document.addEventListener('sh:settings', onSettings);
   function onClose() { S.closed = true; document.removeEventListener('sh:settings', onSettings); clearTimeout(S.toastT); clearTimeout(S.searchT); clearTimeout(S.idleT); clearTimeout(S.azT); clearTimeout(S.preT); unfit(); }
 
@@ -1012,7 +1016,15 @@ function upgradeDetail(d, seq) {
     const pl = t.closest('.md-x .md-plot'); if (pl && !t.closest('.md-lay')) { togglePlot(pl); return; }
     const lay = t.closest('.md-lay');
     if (lay) {
-      if (t === lay) { S.play = null; return closeLayer(); }
+      if (t === lay) { S.play = null; S.fav = null; return closeLayer(); }
+      const fa = t.closest('[data-fav-act]');
+      if (fa) {
+        const f = S.fav; S.fav = null;
+        if (!f) return closeLayer();
+        if (fa.dataset.favAct === 'go') { closeLayer(); return openDetail('show', f.rk); }
+        S.play = { rk: f.rk, label: '', shuffle: true };
+        return chooseRoom();
+      }
       if (t.closest('[data-cancel]')) return closeLayer();
       if (t.closest('[data-wlrm]')) return removeWl();
       const sr = t.closest('[data-seg-res]'); if (sr) return srcNav({ res: sr.dataset.segRes });
@@ -1065,14 +1077,16 @@ function upgradeDetail(d, seq) {
       if (xv.querySelector('.md-trl')) { closeTrailer(); return; }
       if (xv.querySelector('.md-seas')) { closeSeasons(); return; }
       if (el.querySelector('.md-x.in [data-act="back"]')) { closeDetail(); return; }
-      if (S.entry === 'genre' || ((S.entry === 'shows' || S.entry === 'library') && S.view === 'lib')) { sheet.close(); return; }
+      if (S.entry === 'genre' || (S.entry === 'favorites' && S.view === 'favs') || ((S.entry === 'shows' || S.entry === 'library') && S.view === 'lib')) { sheet.close(); return; }
       if (S.view === 'lib') return renderLibs();
       if (S.view === 'libs') return renderHome();
       sheet.close();
       return;
     }
     const lb = t.closest('[data-lib]'); if (lb) { input.blur(); return renderLib(lb.dataset.lib); }
-    const pc = t.closest('.md-pc'); if (pc) { input.blur(); return openDetail(pc.dataset.k, pc.dataset.rk); }
+    const pc = t.closest('.md-pc');
+    if (pc && pc.dataset.fav) { input.blur(); const pt = pc.querySelector('.md-pt'); return favMenu(pc.dataset.rk, pt ? pt.textContent : ''); }
+    if (pc) { input.blur(); return openDetail(pc.dataset.k, pc.dataset.rk); }
     // a tap on the art closes an open shelf
     if (xv.contains(t) && !t.closest('.md-shelf') && !t.closest('.md-seas')) closeShelf();
   });
@@ -1116,12 +1130,46 @@ function upgradeDetail(d, seq) {
     const t0 = Date.now();
     if (S.view === 'libs') await renderLibs({ fresh: true });
     else if (S.view === 'lib' && S.lib) await renderLib(S.lib.name, { reset: true, genre: S.lib.genre });
+    else if (S.view === 'favs') await renderFavs();
     else await renderHome({ fresh: true });
     await wait(Math.max(0, 500 - (Date.now() - t0)));
     ptr.classList.remove('spin', 'vis', 'arm'); ptr.style.transform = ''; P.busy = false;
   };
   scroller.addEventListener('touchend', endPull, { passive: true });
   scroller.addEventListener('touchcancel', endPull, { passive: true });
+
+  // ---------- Favorites: the shows saved in Settings as posters (Plex); a tap asks Party Mode or Go to Show ----------
+  const LS_FAV = 'sh.media.favorites';
+  const favPoster = (x) => `<button type="button" class="md-pc" data-k="show" data-rk="${esc(x.rk)}" data-fav="1"><span class="md-pi"><b>${esc(initials(x.title))}</b>${img(x.poster)}</span><span class="md-pt">${esc(x.title)}</span><span class="md-ps">${esc(x.sub || '')}</span></button>`;
+  const favsHtml = (list) => `${libHead('Favorites')}${list.length ? `<div class="md-grid" data-fav-grid>${list.map(favPoster).join('')}</div>` : '<div class="md-empty">No favorites</div>'}`;
+  const favKey = (list) => list.map((x) => `${x.rk}|${x.title}|${x.sub || ''}|${x.poster || ''}`).join('\n');
+  async function renderFavs({ quiet = false } = {}) {
+    const seq = ++S.seq; setView('favs'); S.lib = null;
+    const saved = (store.settings && store.settings.favorites && Array.isArray(store.settings.favorites.items)) ? store.settings.favorites.items : null;
+    let mem = [];
+    try { mem = JSON.parse(lsGet(LS_FAV, '[]')) || []; } catch { mem = []; }
+    const byRk = new Map(mem.filter((x) => x && x.rk).map((x) => [String(x.rk), x]));
+    const first = saved ? saved.map((f) => byRk.get(String(f.rk)) || { kind: 'show', rk: String(f.rk), title: f.title, sub: '', poster: '' }) : mem;
+    let shown = '';
+    if (first.length || saved) { shown = favKey(first); if (!quiet || !scroller.querySelector('[data-fav-grid]')) paint(favsHtml(first)); }
+    else paint(libHead('Favorites'));
+    let d = null;
+    try {
+      const r = await fetch('/api/favorites', { credentials: 'same-origin', cache: 'no-store' });
+      d = r.ok ? await r.json() : null;
+    } catch { d = null; }
+    if (seq !== S.seq || S.closed || S.view !== 'favs') return;
+    if (!d || !Array.isArray(d.items)) { if (!shown) paint(`${libHead('Favorites')}<div class="md-empty">Media is not reachable</div>`); return; }
+    lsSet(LS_FAV, JSON.stringify(d.items.slice(0, 60)));
+    if (favKey(d.items) === shown && scroller.querySelector('[data-fav-grid], .md-empty')) return;
+    const top = scroller.scrollTop;
+    paint(favsHtml(d.items), true);
+    scroller.scrollTop = top;
+  }
+  function favMenu(rk, title) {
+    S.fav = { rk, title };
+    layer(`<div class="tv-card md-rooms md-favm"><b class="tv-ct2">${esc(title)}</b><div class="tv-rooms"><button type="button" class="tv-row" data-fav-act="party"><b>Party Mode</b></button><button type="button" class="tv-row" data-fav-act="go"><b>Go to Show</b></button></div></div>`);
+  }
 
   async function openTv() {
     S.showsOnly = true;
@@ -1137,10 +1185,11 @@ function upgradeDetail(d, seq) {
     if (tv) return renderLib(tv.name);
     return renderHome();
   }
-  S.entry = opts.genre ? 'genre' : opts.library ? 'library' : opts.shows ? 'shows' : 'home';
-  setBackLabel(el, opts.shows ? 'TV Shows' : (opts.genre || opts.library || 'Movies'));
+  S.entry = opts.favorites ? 'favorites' : opts.genre ? 'genre' : opts.library ? 'library' : opts.shows ? 'shows' : 'home';
+  setBackLabel(el, opts.favorites ? 'Favorites' : opts.shows ? 'TV Shows' : (opts.genre || opts.library || 'Movies'));
   S.showsOnly = !!opts.shows;
-  if (opts.genre) renderLib(opts.library || 'Movies', { reset: true, genre: opts.genre });
+  if (opts.favorites) renderFavs();
+  else if (opts.genre) renderLib(opts.library || 'Movies', { reset: true, genre: opts.genre });
   else if (opts.library) renderLib(opts.library);
   else if (opts.shows) openTv();
   else renderHome();

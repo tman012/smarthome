@@ -195,8 +195,11 @@ async function setCameraPhoto(root, entities, settings) {
   img.src = href;
 }
 
+// Favorites leads the row as a pill like the genres; it opens the shows saved in Settings.
+const FAV_PILL = '<button type="button" class="hub-pill" data-fav-pill>Favorites</button>';
+
 function pillsHtml(list, lib) {
-  return (list || []).map((p) => {
+  return FAV_PILL + (list || []).map((p) => {
     const label = typeof p === 'string' ? p : p.label;
     const genre = typeof p === 'string' ? p : p.genre;
     return `<button type="button" class="hub-pill" data-genre="${esc(genre)}" data-lib="${esc(lib || '')}">${esc(label)}</button>`;
@@ -205,7 +208,6 @@ function pillsHtml(list, lib) {
 
 function paintPills(el, list, lib) {
   if (!el) return;
-  if (!list || !list.length) { el.hidden = true; el.innerHTML = ''; return; }
   el.hidden = false;
   el.innerHTML = pillsHtml(list, lib);
 }
@@ -284,7 +286,7 @@ export function openVideoHome() {
     <button type="button" class="hub-now" data-hub-now hidden></button>
     <div class="hub-brand" data-hub-brand>${title && !logo ? `<b class="hub-tt">${esc(title)}</b>` : ''}</div>
     <div class="hub-tiles">${TILES.map(tileHtml).join('')}</div>
-    <div class="hub-genres" data-hub-genres${genres.length ? '' : ' hidden'}>${pillsHtml(genres, lib)}</div>`;
+    <div class="hub-genres" data-hub-genres>${pillsHtml(genres, lib)}</div>`;
   const sheet = openSheet({ cls: 'hub video', label: 'Video Home', html, page: true });
   const el = sheet.el;
   bindBack(sheet);
@@ -353,6 +355,10 @@ export function openVideoHome() {
   el.addEventListener('click', (e) => {
     if (e.target.closest('[data-hub-now]')) {
       load('moviepl').then((m) => { sheet.close(true); m.initMovieNow(); m.showMovieNow(); }).catch((err) => console.error(err));
+      return;
+    }
+    if (e.target.closest('[data-fav-pill]')) {
+      load('media').then((m) => m.openMedia({ favorites: true })).catch((err) => console.error(err));
       return;
     }
     const pill = e.target.closest('[data-genre]');

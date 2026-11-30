@@ -275,6 +275,11 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.122: Favorites in Video Home, and Favorites and Buttons in Settings
+
+- Video Home has a Favorites pill at the front of the genre pills (same italic pill). It opens the shows saved in Settings as Plex poster tiles (`GET /api/favorites`: title, year and poster from Plex metadata; the saved title stands in if Plex is slow). Tapping a poster opens a centered popup, closed by a tap outside, with Party Mode and Go to Show. Go to Show opens the show's detail page. Party Mode opens the room picker and shuffles the whole show there through `POST /api/luma/shuffle`, the same `luma.shuffle` the Blues button uses (Luma play queue with shuffle, then `/api/player/play` with the room's device and service).
+- Settings has a Favorites section (search Plex TV shows with `GET /api/favorites/search`, add, order, remove; stored as `settings.favorites.items` `{ rk, title }`) and a Buttons section that edits each `settings.buttons` entry: room (Luma rooms), show (Plex search, which also saves the show's rating key) and cooldown seconds. The button handler reads these on every press, and the cooldown is measured with the current setting, so changes apply without a restart. Service worker cache v153.
+
 ## v2.9.121: the Blues button keeps the first press and ignores the rest for a cooldown
 
 - The first press of the Blues button starts the shuffle. Further presses while it is starting (the TV wake can take 10–40 seconds), and for five minutes after a successful start, are ignored and logged. If the start fails, the wait drops to 15 seconds so a retry can work. The wait is `cooldownSeconds` on each entry in `settings.buttons` (default 300), so a later Settings page can change it. It lives in the button handler's memory and resets if the container restarts. Service worker cache is unchanged.

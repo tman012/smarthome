@@ -127,7 +127,7 @@ test('the menu is Home, Music, Video and Rooms; Video Home has tiles, genre pill
     assert.ok(marks.every((m) => !m.shine && m.text.length === 1));
     await page.waitForSelector('.sheet.hub.video .hub-pill');
     const pills = await page.$$eval('.sheet.hub.video .hub-pill', (b) => b.map((x) => x.textContent));
-    assert.deepEqual(pills, ['Sci-Fi', 'Drama', 'Kids', 'Comedy']);
+    assert.deepEqual(pills, ['Favorites', 'Sci-Fi', 'Drama', 'Kids', 'Comedy']);
     assert.equal(await page.$eval('.sheet.hub.video .hub-pill', (e) => getComputedStyle(e).fontStyle), 'italic');
     await page.waitForFunction(() => document.querySelector('.hub-brand .hub-tt, .hub-brand .hub-logo'));
     await page.waitForSelector('.scrim.in .sheet.hub.video');

@@ -156,3 +156,12 @@ button.row.act:disabled { opacity: 0.5; cursor: default; }
 .row .txt[data-tv-name] { flex: 1; min-width: 0; border-color: var(--line); background: var(--surface2); }
 .row .txt[data-tv-name]::placeholder { color: var(--muted); opacity: 1; }
 .row .txt[data-tv-name]:not(:placeholder-shown) { font-weight: 600; }
+
+/* v2.9.122: Favorites and Buttons show search */
+.txt.find { flex: 1; margin-left: 0; border-color: var(--line); background: var(--surface2); }
+.finds:empty { display: none; }
+.finds { border-top: 1px solid var(--line); max-height: 360px; overflow-y: auto; }
+.finds .row:first-child { border-top: 0; }
+.pill:disabled { opacity: 0.5; cursor: default; }
+.txt.find::placeholder { color: var(--muted); }
+.row[hidden] { display: none; }

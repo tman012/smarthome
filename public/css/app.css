@@ -2817,6 +2817,7 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
 .tvc-screen img.in { opacity: 1; }
 .tvc-screen.noart { background: linear-gradient(135deg, rgba(var(--g), 0.5), #0d0d10 80%); }
 .tvc-tint { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0, 0, 0, 0) 38%, rgba(0, 0, 0, 0.82) 100%); }
+.tvc-fade { position: absolute; left: 0; right: 0; bottom: 0; height: 28%; background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.55) 100%); pointer-events: none; z-index: 1; }
 .tvc-glare { position: absolute; inset: 0; background: linear-gradient(117deg, rgba(255, 255, 255, 0.17) 0%, rgba(255, 255, 255, 0.05) 27%, rgba(255, 255, 255, 0) 40%), linear-gradient(300deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0) 20%); }
 .tvc-screen.off { background: linear-gradient(135deg, #14161b 0%, #08090b 46%, #15171d 100%); }
 .tvc-screen.off::before { content: ''; position: absolute; inset: 0; background: radial-gradient(60% 90% at 14% 8%, rgba(255, 235, 205, 0.1), rgba(255, 235, 205, 0) 60%), linear-gradient(104deg, rgba(255, 255, 255, 0) 52%, rgba(255, 255, 255, 0.05) 53%, rgba(255, 255, 255, 0) 63%); }
@@ -2900,14 +2901,15 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
 .tvr-tv { --sw: calc(620 * var(--u)); --bz: calc(3 * var(--u)); --g: 226, 214, 196; position: relative; width: calc(var(--sw) + var(--bz) * 2); }
 .tvr-tv::before { content: ''; position: absolute; left: 50%; top: 46%; width: 150%; height: 170%; transform: translate(-50%, -50%); background: radial-gradient(closest-side, rgba(var(--g), 0.2), rgba(var(--g), 0.05) 58%, rgba(var(--g), 0)); pointer-events: none; }
 .tvr-tv > * { position: relative; }
-.tvr-chip { display: flex; justify-content: center; margin-bottom: calc(24 * var(--u)); }
-.tvr-np { width: calc(620 * var(--u)); margin-top: calc(26 * var(--u)); }
+.tvr-chip { display: flex; justify-content: center; align-items: center; gap: calc(10 * var(--u)); margin-bottom: calc(24 * var(--u)); }
+.tvr-np { width: calc(620 * var(--u)); margin-top: calc(26 * var(--u)); text-align: center; }
 .tvr-np h1 { min-width: 0; font-size: calc(34 * var(--u)); font-weight: 600; line-height: 1.15; letter-spacing: 0.005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tvr-np h1.dim { color: rgba(255, 255, 255, 0.6); }
 .tvr-np .sub { font-size: calc(18 * var(--u)); color: rgba(255, 255, 255, 0.72); margin-top: calc(6 * var(--u)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tvr-src { position: absolute; left: calc(12 * var(--u)); top: calc(12 * var(--u)); z-index: 2; height: calc(30 * var(--u)); padding: 0 calc(11 * var(--u)); border-radius: calc(8 * var(--u)); display: inline-flex; align-items: center; font-size: calc(15 * var(--u)); font-weight: 600; color: #fff; background: rgba(8, 9, 11, 0.62); border: 1px solid rgba(255, 255, 255, 0.16); }
-.tvr-src.icon { padding: 0 calc(4 * var(--u)); width: calc(34 * var(--u)); justify-content: center; }
-.tvr-prog { width: calc(620 * var(--u)); margin-top: calc(16 * var(--u)); display: flex; align-items: center; gap: calc(14 * var(--u)); font-size: calc(15 * var(--u)); color: rgba(255, 255, 255, 0.8); font-feature-settings: 'tnum'; }
+.tvr-src { display: inline-flex; align-items: center; height: calc(28 * var(--u)); padding: 0; font-size: calc(15 * var(--u)); font-weight: 600; color: rgba(255, 255, 255, 0.88); background: none; border: 0; }
+.tvr-src.icon { padding: 0; width: auto; justify-content: center; }
+.tvr-src .tvc-ab.px { background: transparent; border: 0; }
+.tvr-prog { position: absolute; left: 4.5%; right: 4.5%; bottom: 5%; z-index: 2; width: auto; margin: 0; display: flex; align-items: center; gap: calc(14 * var(--u)); font-size: calc(15 * var(--u)); font-style: normal; color: rgba(255, 255, 255, 0.92); font-feature-settings: 'tnum'; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7); }
 .tvr-prog .bar { flex: 1; height: calc(6 * var(--u)); border-radius: calc(3 * var(--u)); background: rgba(255, 255, 255, 0.22); overflow: hidden; }
 .tvr-prog .bar i { display: block; width: 100%; height: 100%; background: #fff; transform-origin: 0 50%; }
 .tvr-b {
@@ -2981,4 +2983,7 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
 .rtv-card:active, .rtv-card[data-pr] { transform: scale(0.985); }
 .rtv-card .tvc-glow { top: 50%; width: 122%; height: 170%; }
 .rtv-tv { position: relative; width: calc(var(--sw) + var(--bz) * 2); }
-.rtv-chip { position: absolute; left: 0; right: 0; top: 100%; margin-top: calc(22 * var(--u)); display: flex; justify-content: center; }
+.rtv-chip { position: absolute; left: 0; right: 0; bottom: 100%; top: auto; margin: 0 0 calc(22 * var(--u)); display: flex; justify-content: center; align-items: center; gap: calc(10 * var(--u)); }
+.rtv-np { position: absolute; left: 0; right: 0; top: 100%; margin-top: calc(22 * var(--u)); text-align: center; }
+.rtv-np h1 { min-width: 0; font-size: calc(28 * var(--u)); font-weight: 600; line-height: 1.15; letter-spacing: 0.005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rtv-np .sub { font-size: calc(16 * var(--u)); color: rgba(255, 255, 255, 0.72); margin-top: calc(6 * var(--u)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

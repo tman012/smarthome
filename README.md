@@ -275,6 +275,13 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.117: the source next to Playing, the progress bar in the TV
+
+- The source badge (the Plex chevron, another app's icon, or the app's name) no longer sits in a dark box on the TV picture. It sits just to the right of the Playing, Paused or Off chip, vertically centered with it, with no box behind the Plex icon.
+- A slight dark gradient covers the bottom of the TV picture (about the bottom 28%, fading to 55% black). The progress bar, with the elapsed and total times, sits inside the TV over that gradient, inset from the edges. The title and the year and runtime line are centered under the TV.
+- The room page's TV and the remote panel share this layout. The room page moves the state chip above the TV so the source can sit beside it, and the title under the TV; the picture stays vertically centered on the switch plate.
+- Routes: none added.
+
 ## v2.9.116: every Home Assistant area is a room
 
 - Why Master Bedroom was missing: Settings > Rooms, the sidebar and the room pages listed only areas with at least one light, fan or switch (a room is a switch plate). The Master Bedroom area has only a TV, a thermostat and sensors, so it was dropped; so were Bedroom, Everything, Lawn, WLED, Upstairs Hallway and Emma's Room. An area with no entity at all also had no room because the model only made a group for areas that something was filed under.

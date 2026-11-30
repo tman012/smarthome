@@ -61,24 +61,25 @@ function remoteHtml(c) {
   return `<div class="tvr-remote">${parts.join('')}</div>`;
 }
 
+function srcHtml(card) {
+  return card.ab ? `<span class="tvr-src icon" role="img" aria-label="${esc(card.app || '')}"><i class="tvc-ab ${esc(card.ab)}"></i></span>` : card.app ? `<span class="tvr-src">${esc(card.app)}</span>` : '';
+}
+
 function screenHtml(card) {
   const on = card.state !== 'off';
   const art = okArt(card.art);
   if (!on) return '<div class="tvc-screen off"><i class="tvc-glare"></i></div>';
-  // The source (the Plex icon, the app's icon, or its name when it has no icon) sits in the top left corner of the screen.
-  const src = card.ab ? `<span class="tvr-src icon" role="img" aria-label="${esc(card.app || '')}"><i class="tvc-ab ${esc(card.ab)}"></i></span>` : card.app ? `<span class="tvr-src">${esc(card.app)}</span>` : '';
-  return `<div class="tvc-screen${card.state === 'paused' ? ' paused' : ''}${art ? '' : ' noart'}">${tileHtml(card)}${art ? `<img src="${esc(art)}" alt="" decoding="async">` : ''}${art ? src : ''}${card.state === 'paused' ? '<i class="tvc-pausemark"></i>' : ''}<i class="tvc-glare"></i></div>`;
+  const pct = card.dur ? Math.min(1, card.pos / card.dur) : 0;
+  const prog = card.dur ? `<div class="tvr-prog" data-prog><span data-pos>${clock(card.pos)}</span><div class="bar"><i data-bar style="transform:scaleX(${pct.toFixed(4)})"></i></div><span>${clock(card.dur)}</span></div>` : '';
+  return `<div class="tvc-screen${card.state === 'paused' ? ' paused' : ''}${art ? '' : ' noart'}">${tileHtml(card)}${art ? `<img src="${esc(art)}" alt="" decoding="async">` : ''}<i class="tvc-fade"></i>${card.state === 'paused' ? '<i class="tvc-pausemark"></i>' : ''}${prog}<i class="tvc-glare"></i></div>`;
 }
 
 function leftHtml(card) {
   const on = card.state !== 'off';
   const chip = card.state === 'playing' ? `<span class="tvc-chip on">${EQ}Playing</span>` : card.state === 'paused' ? `<span class="tvc-chip">${PAUSE}Paused</span>` : '<span class="tvc-chip off">Off</span>';
   const title = on ? (card.title || card.app || '') : 'Off';
-  const pct = card.dur ? Math.min(1, card.pos / card.dur) : 0;
-  const prog = on && card.dur ? `<div class="tvr-prog" data-prog><span data-pos>${clock(card.pos)}</span><div class="bar"><i data-bar style="transform:scaleX(${pct.toFixed(4)})"></i></div><span>${clock(card.dur)}</span></div>` : '';
-  return `<div class="tvr-left"><div class="tvr-chip">${chip}</div><div class="tvr-tv"><div class="tvc-frame">${screenHtml(card)}</div><div class="tvc-stand"><i class="neck"></i><i class="base"></i></div></div>
-    <div class="tvr-np"><h1${on ? '' : ' class="dim"'}>${esc(title)}</h1>${card.sub && on ? `<div class="sub">${esc(card.sub)}</div>` : ''}</div>
-    ${prog}</div>`;
+  return `<div class="tvr-left"><div class="tvr-chip">${chip}${on ? srcHtml(card) : ''}</div><div class="tvr-tv"><div class="tvc-frame">${screenHtml(card)}</div><div class="tvc-stand"><i class="neck"></i><i class="base"></i></div></div>
+    <div class="tvr-np"><h1${on ? '' : ' class="dim"'}>${esc(title)}</h1>${card.sub && on ? `<div class="sub">${esc(card.sub)}</div>` : ''}</div></div>`;
 }
 
 export function openRemote(room, name, seed) {

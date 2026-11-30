@@ -54,7 +54,7 @@ function html(c) {
     : '<div class="tvc-screen off"><i class="tvc-glare"></i></div>';
   const title = on ? (c.title || '') : '';
   const meta = (title || (c.sub && on)) ? `<div class="rtv-np">${title ? `<h1>${esc(title)}</h1>` : ''}${c.sub && on ? `<div class="sub">${esc(c.sub)}</div>` : ''}</div>` : '';
-  return `<div class="rtv-card" role="button" tabindex="0" aria-label="${esc(c.name)}" data-room="${esc(c.room)}" data-name="${esc(c.name)}" data-pos="${Math.round(c.pos || 0)}" data-dur="${Math.round(c.dur || 0)}" data-state="${esc(c.state)}" style="--g:${g}"><i class="tvc-glow"></i><div class="rtv-chip">${chip}${on ? srcHtml(c) : ''}</div><div class="rtv-tv"><div class="tvc-frame">${screen}</div></div>${meta}</div>`;
+  return `<div class="rtv-card" role="button" tabindex="0" aria-label="${esc(c.name)}" data-room="${esc(c.room)}" data-name="${esc(c.name)}" data-tv-pos="${Math.round(c.pos || 0)}" data-tv-dur="${Math.round(c.dur || 0)}" data-state="${esc(c.state)}" style="--g:${g}"><i class="tvc-glow"></i><div class="rtv-chip">${chip}${on ? srcHtml(c) : ''}</div><div class="rtv-tv"><div class="tvc-frame">${screen}</div></div>${meta}</div>`;
 }
 
 function bindArt() {
@@ -72,11 +72,11 @@ function run() {
   if (!host || document.hidden) return;
   const card = host.querySelector('.rtv-card');
   if (!card || card.dataset.state !== 'playing') return;
-  const dur = Number(card.dataset.dur);
+  const dur = Number(card.dataset.tvDur);
   if (!dur) return;
-  const pos = Math.min(dur, Number(card.dataset.pos) + (performance.now() - anchor) / 1000);
-  const bar = host.querySelector('[data-bar]');
-  const t = host.querySelector('[data-pos]');
+  const pos = Math.min(dur, Number(card.dataset.tvPos) + (performance.now() - anchor) / 1000);
+  const bar = host.querySelector('.tvr-prog [data-bar]');
+  const t = host.querySelector('.tvr-prog [data-pos]');
   if (bar) bar.style.transform = `scaleX(${(pos / dur).toFixed(4)})`;
   if (t) t.textContent = clock(pos);
   tick = setTimeout(run, 1000);
@@ -94,7 +94,7 @@ function paint(j) {
   const next = JSON.stringify([c.room, c.state, c.title, c.sub, c.app, c.ab, c.art, c.dur]);
   if (next === sig) {
     const card = host.querySelector('.rtv-card');
-    if (card) { card.dataset.pos = String(Math.round(c.pos || 0)); card.dataset.dur = String(Math.round(c.dur || 0)); }
+    if (card) { card.dataset.tvPos = String(Math.round(c.pos || 0)); card.dataset.tvDur = String(Math.round(c.dur || 0)); }
     anchor = performance.now();
     run();
     return;

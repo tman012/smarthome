@@ -275,6 +275,11 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.118: the room page TV keeps its picture while the progress bar ticks
+
+- v2.9.117 stored the elapsed time on the room TV card as `data-pos`. The one-second progress tick selected that attribute and wrote the clock into the card, which cleared the picture, the chip and the title. The card now keeps the time as `data-tv-pos` / `data-tv-dur`, and the tick only updates the bar and the times inside it.
+- Routes: none added.
+
 ## v2.9.117: the source next to Playing, the progress bar in the TV
 
 - The source badge (the Plex chevron, another app's icon, or the app's name) no longer sits in a dark box on the TV picture. It sits just to the right of the Playing, Paused or Off chip, vertically centered with it, with no box behind the Plex icon.

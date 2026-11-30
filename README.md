@@ -275,6 +275,10 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.126: button cooldown in minutes, 30 by default
+
+- Settings → Buttons shows and edits the cooldown in minutes (0 to 1440; 0 turns it off). It is still stored as cooldownSeconds; cooldownMinutes is accepted on save and /api/buttons reports both. The default is 30 minutes (1800 seconds) instead of 5. Service worker cache v157.
+
 ## v2.9.125: add favorites from the Favorites page
 
 - On Favorites (Videos), the search bar reads "Search TV Shows" and searches Plex TV shows only, with the same Plex search as Settings → Favorites, never Luma. Results are poster tiles in the Favorites grid; a show already saved carries an In Favorites mark. Clearing the search (or Back) brings the saved Favorites grid back.

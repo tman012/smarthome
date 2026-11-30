@@ -288,7 +288,7 @@ function renderButtons() {
     + `<div class="row"><span class="lab">Room</span><select data-btn-room="${esc(b.id)}" aria-label="Room">${roomChoices(b.room)}</select></div>`
     + `<div class="row"><span class="lab">Show<span class="sub">${esc(b.show || '')}</span></span><button type="button" class="pill" data-btn-show="${esc(b.id)}">Change</button></div>`
     + `<div class="row" data-btn-find="${esc(b.id)}" hidden><input class="txt find" type="search" autocomplete="off" spellcheck="false" maxlength="100" placeholder="Search TV shows" aria-label="Search TV shows" data-btn-q="${esc(b.id)}"></div><div class="finds" data-btn-results="${esc(b.id)}"></div>`
-    + `<div class="row"><span class="lab">Cooldown</span><input class="num" type="number" min="0" max="86400" step="1" value="${esc(b.cooldownSeconds == null ? 300 : b.cooldownSeconds)}" data-btn-cooldown="${esc(b.id)}" aria-label="Cooldown in seconds"> <span class="unit">seconds</span></div>`
+    + `<div class="row"><span class="lab">Cooldown</span><input class="num" type="number" min="0" max="1440" step="1" inputmode="numeric" value="${esc(String(Math.round((b.cooldownSeconds == null ? 1800 : b.cooldownSeconds) / 60)))}" data-btn-cooldown="${esc(b.id)}" aria-label="Cooldown in minutes"> <span class="unit">minutes</span></div>`
     + '</section>').join('');
 }
 function buttonOf(id) {
@@ -437,7 +437,7 @@ function applyDomChange(t) {
     const b = buttonOf(t.dataset.btnCooldown);
     const n = Math.round(Number(t.value));
     if (!b || t.value === '' || !Number.isFinite(n) || n < 0) return false;
-    b.cooldownSeconds = Math.min(86400, n);
+    b.cooldownSeconds = Math.min(1440, n) * 60; // minutes on the page, seconds in settings
     return true;
   }
   if (t.matches && t.matches('[data-xon]')) return setXmasEntity(t.dataset.xon, { on: !!t.checked });

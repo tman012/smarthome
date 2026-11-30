@@ -198,7 +198,7 @@ test('Settings: Favorites adds, orders and removes Plex shows; Buttons changes t
     await page.waitForSelector('[data-btn-room="blues"]');
     assert.equal(await page.locator('h1').innerText(), 'Buttons');
     assert.equal(await page.$eval('[data-btn-room="blues"]', (e) => e.value), 'Living Room');
-    assert.equal(await page.$eval('[data-btn-cooldown="blues"]', (e) => e.value), '300');
+    assert.deepEqual(await page.$eval('[data-btn-cooldown="blues"]', (e) => [e.value, e.min, e.max, e.getAttribute('aria-label'), e.closest('.row').querySelector('.unit').textContent, e.closest('.row').querySelector('.lab').textContent]), ['30', '0', '1440', 'Cooldown in minutes', 'minutes', 'Cooldown'], 'the default is 30 minutes, shown in minutes');
     assert.match(await page.$eval('[data-btn="blues"]', (e) => e.textContent), /Blue's Clues & You!/);
     await page.selectOption('[data-btn-room="blues"]', 'Family Room');
     st = await waitSettings(s.port, (x) => x.buttons.items[0].room === 'Family Room');
@@ -209,10 +209,15 @@ test('Settings: Favorites adds, orders and removes Plex shows; Buttons changes t
     st = await waitSettings(s.port, (x) => x.buttons.items[0].show === 'Bluey');
     assert.equal(st.buttons.items[0].rk, '502');
     await shot(page, 'settings-buttons.png');
-    await page.fill('[data-btn-cooldown="blues"]', '120');
+    await page.fill('[data-btn-cooldown="blues"]', '2');
     st = await waitSettings(s.port, (x) => x.buttons.items[0].cooldownSeconds === 120);
     const b = st.buttons.items[0];
     assert.deepEqual([b.id, b.deviceId, b.press, b.room, b.show, b.rk, b.cooldownSeconds, b.enabled], ['blues', '58b3aa6c36f39b54baf9e9a4b9054ce3', 'short', 'Family Room', 'Bluey', '502', 120, true]);
+    await page.fill('[data-btn-cooldown="blues"]', '0');
+    st = await waitSettings(s.port, (x) => x.buttons.items[0].cooldownSeconds === 0);
+    await page.fill('[data-btn-cooldown="blues"]', '45');
+    st = await waitSettings(s.port, (x) => x.buttons.items[0].cooldownSeconds === 2700);
+    assert.equal((await request(s.port, { path: '/api/buttons' })).json.items[0].cooldownMinutes, 45);
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await s.close(); }

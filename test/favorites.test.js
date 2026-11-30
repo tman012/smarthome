@@ -30,7 +30,14 @@ test('favorites default empty, keep Plex rating keys and titles, drop junk and d
   // The Blues button is untouched by the new key.
   assert.equal(c.buttons.items[0].room, 'Living Room');
   assert.equal(c.buttons.items[0].show, "Blue's Clues & You!");
-  assert.equal(c.buttons.items[0].cooldownSeconds, 300);
+  assert.equal(c.buttons.items[0].cooldownSeconds, 1800, 'the default cooldown is 30 minutes');
+  const withB = (it) => clean({ buttons: { items: [{ ...c.buttons.items[0], cooldownSeconds: undefined, ...it }] } }).buttons.items[0].cooldownSeconds;
+  assert.equal(withB({ cooldownSeconds: 300 }), 300, 'a saved value in seconds is kept');
+  assert.equal(withB({ cooldownMinutes: 45 }), 2700, 'minutes are accepted');
+  assert.equal(withB({ cooldownSeconds: 0 }), 0, 'zero turns the cooldown off');
+  assert.equal(withB({ cooldownSeconds: -1 }), 1800);
+  assert.equal(withB({ cooldownSeconds: '' }), 1800);
+  assert.equal(withB({ cooldownSeconds: 999999 }), 86400);
 });
 
 test('the Buttons section edits keep the device binding and add the picked rating key', () => {
@@ -242,7 +249,7 @@ test('Buttons settings changes apply on the next press without a restart', async
   const cur = settings.get();
   settings.save({ ...cur, buttons: { ...cur.buttons, items: [{ ...cur.buttons.items[0], room: 'Family Room', show: 'Bluey', rk: '502', cooldownSeconds: 10 }] } });
   f.posts.length = 0;
-  now += 11e3; // past the new 10 second cooldown (the old one was 300)
+  now += 11e3; // past the new 10 second cooldown (the default is 30 minutes)
   await btn.handleEvent(press);
   assert.deepEqual(f.posts.map((p) => [p.path, p.body.rating_key, p.body.room_id]), [['/api/plex/playqueue', 701, undefined], ['/api/player/play', 701, 'fam']]);
 });

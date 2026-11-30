@@ -222,7 +222,7 @@ test('a press after the cooldown starts another shuffle', async () => {
   const { buttons, shuffles } = setup({ now: () => t, debounceMs: 50 });
   const ev = zha({ device_id: BLUES.deviceId, command: 'toggle' });
   await buttons.handleEvent(ev);
-  t += 299_000;
+  t += 1_799_000; // the default cooldown is 30 minutes
   await buttons.handleEvent(ev);
   assert.equal(shuffles.length, 1);
   t += 2000;

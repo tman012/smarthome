@@ -275,6 +275,10 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.120: Blues Shuffle uses Luma UI play-queue and play body, including wake
+
+- The Blues button still picks a random season, then calls luma-test the way the Luma Shuffle button does: POST /api/plex/playqueue, then POST /api/player/play with the same fields the UI sends, including the room device host as client_ip. That play route turns the TV on and launches Plex. Service worker cache is unchanged.
+
 ## v2.9.119: the Blues button shuffles a random season of Blue's Clues & You! in the Living Room
 
 - A short press of the Zigbee button named Blues in Home Assistant starts a shuffled season of Blue's Clues & You! on the Living Room TV, using Luma test's existing Shuffle path. Room and show are settings (`settings.buttons`), so a later Settings page can change them. The original 1996 Blue's Clues is not in the library; this uses the 2019 series that is. Service worker cache is unchanged.

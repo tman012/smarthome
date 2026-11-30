@@ -147,7 +147,7 @@ test('rooms come back without hosts, ports or passwords; Play names a configured
     const ok = await post({ rk: '11', room: 'fam', offset: 60000, client_ip: '10.6.6.6', host: '10.6.6.6' });
     assert.equal(ok.status, 200); assert.deepEqual(ok.json, { ok: true, room: 'Family Room' });
     const last = up.seen.filter((s) => s.url === '/api/player/play').at(-1);
-    assert.deepEqual(JSON.parse(last.body), { rating_key: 11, room_id: 'fam', device_id: 'd1', resume_offset: 60000, service_id: 's1' });
+    assert.deepEqual(JSON.parse(last.body), { rating_key: 11, client_ip: '10.0.0.9', room_id: 'fam', resume_offset: 60000, device_id: 'd1', service_id: 's1' });
     const plays = () => up.seen.filter((s) => s.url === '/api/player/play').length;
     const before = plays();
     assert.equal((await post({ rk: '11', room: 'nope' })).status, 404);
@@ -170,7 +170,7 @@ test('Shuffle is Luma prod\'s own: a shuffled play queue from /api/plex/playqueu
     const writes = up.seen.filter((s) => s.method === 'POST');
     assert.deepEqual(writes.map((s) => s.url), ['/api/plex/playqueue', '/api/player/play']);
     assert.deepEqual(JSON.parse(writes[0].body), { rating_key: 30, shuffle: true });
-    assert.deepEqual(JSON.parse(writes[1].body), { rating_key: 30, room_id: 'fam', device_id: 'd1', service_id: 's1', resume_offset: 0, play_queue_id: 4321 });
+    assert.deepEqual(JSON.parse(writes[1].body), { rating_key: 30, client_ip: '10.0.0.9', room_id: 'fam', resume_offset: 0, play_queue_id: 4321, device_id: 'd1', service_id: 's1' });
     assert.ok(writes.every((s) => s.headers['x-api-key'] === 'k3y'));
     const n = () => up.seen.filter((s) => s.method === 'POST').length;
     const before = n();

@@ -23,6 +23,15 @@ test('defaults match current panel behavior and clean clamps values', () => {
   assert.deepEqual(d.cameras, { order: [], hidden: [], seeded: false });
   assert.deepEqual(d.climate, { main: { id: '', name: '' }, second: { id: '', name: '' } });
   assert.deepEqual(d.playTo, { order: [], hidden: [] });
+  assert.equal(d.buttons.dryRun, false);
+  assert.equal(d.buttons.items[0].id, 'blues');
+  assert.equal(d.buttons.items[0].room, 'Living Room');
+  assert.equal(d.buttons.items[0].show, "Blue's Clues & You!");
+  assert.equal(clean({}).buttons.items[0].id, 'blues');
+  assert.deepEqual(clean({ buttons: { items: [] } }).buttons.items, []);
+  const kept = clean({ buttons: { items: [{ id: 'blues', deviceId: '58b3aa6c36f39b54baf9e9a4b9054ce3', room: 'Family Room', show: 'Bluey (2018)' }] } });
+  assert.equal(kept.buttons.items[0].room, 'Family Room');
+  assert.equal(kept.buttons.items[0].show, 'Bluey (2018)');
   const c = clean({
     home: { interval: 1, cards: [{ id: 'daily', on: false }, { id: 'temp' }, { id: 'nope' }] },
     idle: { timeout: 9999, music: false },

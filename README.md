@@ -275,6 +275,10 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.119: the Blues button shuffles a random season of Blue's Clues & You! in the Living Room
+
+- A short press of the Zigbee button named Blues in Home Assistant starts a shuffled season of Blue's Clues & You! on the Living Room TV, using Luma test's existing Shuffle path. Room and show are settings (`settings.buttons`), so a later Settings page can change them. The original 1996 Blue's Clues is not in the library; this uses the 2019 series that is. Service worker cache is unchanged.
+
 ## v2.9.118: the room page TV keeps its picture while the progress bar ticks
 
 - v2.9.117 stored the elapsed time on the room TV card as `data-pos`. The one-second progress tick selected that attribute and wrote the clock into the card, which cleared the picture, the chip and the title. The card now keeps the time as `data-tv-pos` / `data-tv-dur`, and the tick only updates the bar and the times inside it.

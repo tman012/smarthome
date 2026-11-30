@@ -2987,3 +2987,39 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
 .rtv-np { position: absolute; left: 0; right: 0; top: 100%; margin-top: calc(22 * var(--u)); text-align: center; }
 .rtv-np h1 { min-width: 0; font-size: calc(28 * var(--u)); font-weight: 600; line-height: 1.15; letter-spacing: 0.005em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rtv-np .sub { font-size: calc(16 * var(--u)); color: rgba(255, 255, 255, 0.72); margin-top: calc(6 * var(--u)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* v2.9.123: Favorites popups. The show's Plex backdrop as a header with poster, logo (or title) and year; Party Mode and
+   Go to Show as two pill buttons; Party Mode's rooms as one button each (room icon, name, arrow). */
+.md-lay .fx-card { position: relative; width: 640px; max-width: calc(100% - 60px); max-height: calc(100% - 40px); display: flex; flex-direction: column; border-radius: 34px; overflow: hidden; text-align: left; background: rgb(40, 32, 24); box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.22), 0 8px 24px rgba(0, 0, 0, 0.55); }
+.fx-hero { position: relative; flex: none; height: 250px; background: rgb(52, 42, 32); }
+.fx-hero.short { height: 190px; }
+.fx-art { position: absolute; inset: 0; overflow: hidden; }
+.fx-art img { width: 100%; height: 100%; object-fit: cover; object-position: center 30%; }
+.fx-scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(40, 32, 24, 0.05) 0%, rgba(40, 32, 24, 0.55) 55%, rgb(40, 32, 24) 100%); }
+.fx-poster { position: absolute; left: 30px; bottom: 18px; width: 96px; height: 144px; border-radius: 12px; overflow: hidden; display: grid; place-items: center; background: rgb(62, 50, 38); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55); }
+.fx-hero.short .fx-poster { width: 76px; height: 114px; }
+.fx-poster > b { font-size: 26px; font-weight: 700; color: rgba(255, 255, 255, 0.35); }
+.fx-poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.fx-meta { position: absolute; left: 146px; right: 30px; bottom: 22px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.fx-hero.short .fx-meta { left: 126px; }
+.fx-brand { display: block; max-width: 100%; }
+.fx-logo { display: none; max-width: 300px; max-height: 92px; object-fit: contain; object-position: left bottom; }
+.fx-logo.in { display: block; }
+.fx-logo.in + .fx-tt { display: none; }
+.fx-tt { display: block; font-size: 30px; font-weight: 700; line-height: 1.15; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.fx-h { font-size: 28px; font-weight: 700; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6); }
+.fx-sub { font-size: 17px; color: rgba(255, 255, 255, 0.72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.fx-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 14px 30px 30px; }
+.sheet.media .fx-btn { height: 64px; border: 0; border-radius: 32px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 20px; font-weight: 600; white-space: nowrap; }
+.sheet.media .fx-btn.pri { color: #1c1610; background: rgba(255, 248, 238, 0.95); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3); }
+.sheet.media .fx-btn.sec { color: #fff; background: rgba(255, 255, 255, 0.12); box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.25); }
+.sheet.media .fx-btn:active, .sheet.media .fx-btn[data-pr] { transform: scale(0.97); }
+.sheet.media .fx-btn.sec:active, .sheet.media .fx-btn.sec[data-pr] { background: rgba(255, 255, 255, 0.2); }
+.fx-rooms { display: flex; flex-direction: column; gap: 10px; padding: 12px 24px 26px; overflow-y: auto; min-height: 0; }
+.sheet.media .fx-room { flex: none; height: 76px; border: 0; border-radius: 20px; display: flex; align-items: center; gap: 16px; padding: 0 18px 0 14px; text-align: left; color: #fff; background: rgba(255, 255, 255, 0.09); box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.2); }
+.sheet.media .fx-room:active, .sheet.media .fx-room[data-pr] { transform: scale(0.98); background: rgba(255, 255, 255, 0.16); }
+.fx-room b { flex: 1; min-width: 0; font-size: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fx-chip { flex: none; width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; color: #1c1610; background: rgba(255, 248, 238, 0.95); }
+.fx-chev { flex: none; color: rgba(255, 255, 255, 0.5); }
+html[data-mode="night"] .md-lay .fx-card { background: rgb(36, 29, 22); }
+html[data-mode="night"] .fx-scrim { background: linear-gradient(180deg, rgba(36, 29, 22, 0.05) 0%, rgba(36, 29, 22, 0.55) 55%, rgb(36, 29, 22) 100%); }

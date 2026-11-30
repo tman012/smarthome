@@ -25,10 +25,13 @@ const J = {
   '/api/home': { rails: [] },
   '/api/home/libraries': { libraries: [{ id: '2', title: 'Movies', type: 'movie', source: 'plex', enabled: true }, { id: '3', title: 'TV Shows', type: 'show', source: 'plex', enabled: true }] },
   '/api/library/browse': { movies: [], total: 0, genres: ['Comedy', 'Drama'] },
-  '/api/plex/tv/501': { title: "Blue's Clues & You!", year: 2019, summary: 'Blue and Josh', thumbPath: '/library/metadata/501/thumb/9' },
+  '/api/plex/tv/501': { title: "Blue's Clues & You!", year: 2019, summary: 'Blue and Josh', thumbPath: '/library/metadata/501/thumb/9', artPath: '/library/metadata/501/art/9' },
   '/api/plex/tv/501/seasons': { seasons: [{ index: 1, ratingKey: 601, title: 'Season 1', leafCount: 20 }] },
   '/api/settings/rooms': ROOMS,
 };
+
+// a 2x2 PNG for every Plex picture
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVR42mN8z8DwnwEIGBkZGBgYAAAhFQMBhD4z3gAAAABJRU5ErkJggg==', 'base64');
 
 function fakePlex() {
   const cards = {
@@ -47,6 +50,7 @@ async function start() {
   const posts = [];
   const fetchImpl = async (url, o = {}) => {
     const u = new URL(url); const p = u.pathname + u.search;
+    if (u.pathname === '/api/img/plex') return new Response(PNG, { status: 200, headers: { 'content-type': 'image/png' } });
     if ((o.method || 'GET') === 'POST') {
       posts.push({ path: u.pathname, body: JSON.parse(o.body || '{}') });
       if (u.pathname === '/api/plex/playqueue') return new Response('{"success":true,"play_queue_id":4711}', { status: 200 });
@@ -110,9 +114,16 @@ test('Favorites: an italic pill like the genres, Plex posters, a centered Party 
 
     // the popup: centered, two choices, closes on a tap outside
     await page.click('.sheet.media [data-fav-grid] .md-pc[data-rk="501"]');
-    await page.waitForSelector('.sheet.media .md-lay.in .md-favm');
-    assert.deepEqual(await page.$$eval('.md-favm [data-fav-act]', (els) => els.map((e) => [e.dataset.favAct, e.textContent])), [['party', 'Party Mode'], ['go', 'Go to Show']]);
-    const box = await page.$eval('.md-favm', (e) => { const r = e.getBoundingClientRect(); const l = e.closest('.md-lay').getBoundingClientRect(); return { dx: Math.abs((r.left + r.right) / 2 - (l.left + l.right) / 2), dy: Math.abs((r.top + r.bottom) / 2 - (l.top + l.bottom) / 2) }; });
+    await page.waitForSelector('.sheet.media .md-lay.in .fx-card');
+    assert.deepEqual(await page.$$eval('.fx-card [data-fav-act]', (els) => els.map((e) => [e.dataset.favAct, e.textContent, e.tagName])), [['party', 'Party Mode', 'BUTTON'], ['go', 'Go to Show', 'BUTTON']]);
+    // the header: the show's backdrop and poster from Plex, the title (no logo here) and the year
+    await page.waitForSelector('.fx-card [data-fx-art] img.in');
+    assert.ok(await page.$('.fx-card .fx-poster img'));
+    assert.equal(await page.$eval('.fx-card .fx-tt', (e) => [e.textContent, getComputedStyle(e).display !== 'none', getComputedStyle(e).fontStyle].join('|')), "Blue's Clues & You!|true|normal");
+    assert.equal(await page.$eval('.fx-card .fx-sub', (e) => e.textContent), '2019');
+    const look = await page.$eval('.fx-card', (c) => { const p = c.querySelector('.fx-btn.pri'); const q = c.querySelector('.fx-btn.sec'); const a = p.getBoundingClientRect(); const b = q.getBoundingClientRect(); return { side: Math.abs(a.top - b.top) < 1 && b.left > a.right, pri: getComputedStyle(p).backgroundColor, h: Math.round(a.height) }; });
+    assert.deepEqual(look, { side: true, pri: 'rgba(255, 248, 238, 0.95)', h: 64 });
+    const box = await page.$eval('.fx-card', (e) => { const r = e.getBoundingClientRect(); const l = e.closest('.md-lay').getBoundingClientRect(); return { dx: Math.abs((r.left + r.right) / 2 - (l.left + l.right) / 2), dy: Math.abs((r.top + r.bottom) / 2 - (l.top + l.bottom) / 2) }; });
     assert.ok(box.dx < 2 && box.dy < 2, `centered ${JSON.stringify(box)}`);
     await shot(page, 'fav-popup.png');
     await page.mouse.click(30, 780);
@@ -121,7 +132,7 @@ test('Favorites: an italic pill like the genres, Plex posters, a centered Party 
 
     // Go to Show: the show's detail page; Back returns to Favorites
     await page.click('.sheet.media [data-fav-grid] .md-pc[data-rk="501"]');
-    await page.click('.md-favm [data-fav-act="go"]');
+    await page.click('.fx-card [data-fav-act="go"]');
     await page.waitForSelector('.sheet.media .md-x.in');
     await page.waitForFunction(() => (document.querySelector('.sheet.media .md-x.in') || {}).textContent.includes('Blue and Josh'));
     await page.click('.sheet.media .md-x.in [data-act="back"]');
@@ -131,11 +142,13 @@ test('Favorites: an italic pill like the genres, Plex posters, a centered Party 
 
     // Party Mode: the room picker, then a whole-show shuffle in the chosen room
     await page.click('.sheet.media [data-fav-grid] .md-pc[data-rk="501"]');
-    await page.click('.md-favm [data-fav-act="party"]');
-    await page.waitForSelector('.sheet.media .md-lay .md-rooms [data-room]');
-    assert.deepEqual(await page.$$eval('.md-lay .md-rooms [data-room]', (els) => els.map((e) => e.textContent)), ['Living Room', 'Family Room']);
+    await page.click('.fx-card [data-fav-act="party"]');
+    await page.waitForSelector('.sheet.media .md-lay .fx-card .fx-room[data-room]');
+    assert.deepEqual(await page.$$eval('.md-lay .fx-room', (els) => els.map((e) => [e.tagName, e.querySelector('b').textContent, !!e.querySelector('.fx-chip svg'), !!e.querySelector('.fx-chev')])), [['BUTTON', 'Living Room', true, true], ['BUTTON', 'Family Room', true, true]]);
+    assert.deepEqual(await page.$eval('.md-lay .fx-card .fx-meta', (e) => [e.querySelector('.fx-h').textContent, e.querySelector('.fx-sub').textContent]), ['Party Mode', "Blue's Clues & You!"]);
+    assert.ok(await page.$('.md-lay .fx-card .fx-poster img'));
     await shot(page, 'fav-rooms.png');
-    await page.click('.md-lay .md-rooms [data-room="fam"]');
+    await page.click('.md-lay .fx-room[data-room="fam"]');
     await page.waitForFunction(() => /Shuffling in Family Room/.test((document.querySelector('.sheet.media [data-toast]') || {}).textContent || '') && document.querySelector('.sheet.media [data-toast]').classList.contains('ok'));
     assert.deepEqual(s.posts, [
       { path: '/api/plex/playqueue', body: { rating_key: 501, shuffle: true } },

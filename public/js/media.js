@@ -960,6 +960,7 @@ function upgradeDetail(d, seq) {
     const last = lsGet(LS_ROOM, '');
     const first = usable.find((r) => r.id === last) || usable.find((r) => r.default) || usable[0];
     const list = [first, ...usable.filter((r) => r !== first)];
+    if (S.play.fav) { favRooms(S.play.fav, list); return; }
     layer(`<div class="tv-card md-rooms"><b class="tv-ct2">Rooms</b><div class="tv-rooms">${list.map((r) => `<button type="button" class="tv-row" data-room="${esc(r.id)}"><b>${esc(r.name)}</b></button>`).join('')}</div></div>`);
   }
   async function pickRoom(roomId) {
@@ -1022,7 +1023,7 @@ function upgradeDetail(d, seq) {
         const f = S.fav; S.fav = null;
         if (!f) return closeLayer();
         if (fa.dataset.favAct === 'go') { closeLayer(); return openDetail('show', f.rk); }
-        S.play = { rk: f.rk, label: '', shuffle: true };
+        S.play = { rk: f.rk, label: '', shuffle: true, fav: f };
         return chooseRoom();
       }
       if (t.closest('[data-cancel]')) return closeLayer();
@@ -1141,7 +1142,8 @@ function upgradeDetail(d, seq) {
   // ---------- Favorites: the shows saved in Settings as posters (Plex); a tap asks Party Mode or Go to Show ----------
   const LS_FAV = 'sh.media.favorites';
   const favPoster = (x) => `<button type="button" class="md-pc" data-k="show" data-rk="${esc(x.rk)}" data-fav="1"><span class="md-pi"><b>${esc(initials(x.title))}</b>${img(x.poster)}</span><span class="md-pt">${esc(x.title)}</span><span class="md-ps">${esc(x.sub || '')}</span></button>`;
-  const favsHtml = (list) => `${libHead('Favorites')}${list.length ? `<div class="md-grid" data-fav-grid>${list.map(favPoster).join('')}</div>` : '<div class="md-empty">No favorites</div>'}`;
+  const favsHtml = (list) => { S.favs = list; return favsHtml0(list); };
+  const favsHtml0 = (list) => `${libHead('Favorites')}${list.length ? `<div class="md-grid" data-fav-grid>${list.map(favPoster).join('')}</div>` : '<div class="md-empty">No favorites</div>'}`;
   const favKey = (list) => list.map((x) => `${x.rk}|${x.title}|${x.sub || ''}|${x.poster || ''}`).join('\n');
   async function renderFavs({ quiet = false } = {}) {
     const seq = ++S.seq; setView('favs'); S.lib = null;
@@ -1166,9 +1168,56 @@ function upgradeDetail(d, seq) {
     paint(favsHtml(d.items), true);
     scroller.scrollTop = top;
   }
+  // The Favorites popups: the show's Plex backdrop as a header, its poster, logo (or title) and year; Party Mode and Go to Show as
+  // two buttons; Party Mode's rooms as one button each. The backdrop and logo come from the show's detail (read ahead on touch).
+  const FX = {
+    shuffle: '<path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="m4 4 5 5"/>',
+    show: '<rect x="3" y="4" width="18" height="13" rx="2.5"/><path d="M8 21h8"/><path d="M12 17v4"/><path d="m10.5 8.5 4 2-4 2z" fill="currentColor"/>',
+    sofa: '<path d="M5 11V8.5A2.5 2.5 0 0 1 7.5 6h9A2.5 2.5 0 0 1 19 8.5V11"/><path d="M3 13a2 2 0 0 1 4 0v1.5h10V13a2 2 0 0 1 4 0v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M6 19v1.5M18 19v1.5"/>',
+    tv: '<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8 20.5h8"/><path d="M12 16.5v4"/>',
+    bed: '<path d="M2.5 19V6"/><path d="M2.5 15h19v4"/><path d="M21.5 15v-2.5a3 3 0 0 0-3-3H11V15"/><circle cx="6.75" cy="11.75" r="2"/>',
+    chev: '<path d="m9 6 6 6-6 6"/>',
+  };
+  const fxIc = (n, s_ = 24, cls = '') => `<svg class="fx-ic${cls ? ` ${cls}` : ''}" viewBox="0 0 24 24" width="${s_}" height="${s_}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${FX[n]}</svg>`;
+  const roomIcon = (name) => (/bed/i.test(name) ? 'bed' : /family|den|basement|lounge|play/i.test(name) ? 'sofa' : 'tv');
+  function favInfo(rk, title) {
+    const it = (S.favs || []).find((x) => String(x.rk) === String(rk)) || {};
+    return { rk: String(rk), title: it.title || title || '', year: it.sub || '', poster: ok(it.poster) ? it.poster : '', art: '', logo: '' };
+  }
+  function fxHero(f, { rooms = false } = {}) {
+    const brand = rooms
+      ? `<b class="fx-h">Party Mode</b><span class="fx-sub">${esc(f.title)}</span>`
+      : `<span class="fx-brand" data-fx-brand>${f.logo ? `<img class="fx-logo" src="${esc(f.logo)}" alt="">` : ''}<b class="fx-tt">${esc(f.title)}</b></span>${f.year ? `<span class="fx-sub">${esc(f.year)}</span>` : ''}`;
+    return `<div class="fx-hero${rooms ? ' short' : ''}"><span class="fx-art" data-fx-art>${f.art ? `<img class="md-fade" src="${esc(f.art)}" alt="" decoding="async">` : ''}</span><i class="fx-scrim"></i><span class="fx-poster"><b>${esc(initials(f.title))}</b>${img(f.poster)}</span><div class="fx-meta">${brand}</div></div>`;
+  }
+  // backdrop and logo from the show's detail; painted into an open popup as they arrive
+  function fxDetail(f) {
+    loadDetail('show', f.rk).then((d) => {
+      if (!d || S.closed) return;
+      f.art = ok(d.backdrop) ? d.backdrop : f.art;
+      f.logo = ok(d.logo) ? d.logo : f.logo;
+      if (!f.poster && ok(d.poster)) f.poster = d.poster;
+      if (!f.year && d.year) f.year = String(d.year);
+      const lay = el.querySelector('.md-lay .fx-card'); if (!lay || lay.dataset.rk !== f.rk) return;
+      const art = lay.querySelector('[data-fx-art]');
+      if (art && f.art && !art.querySelector('img')) art.innerHTML = `<img class="md-fade" src="${esc(f.art)}" alt="" decoding="async">`;
+      const po = lay.querySelector('.fx-poster');
+      if (po && f.poster && !po.querySelector('img')) po.insertAdjacentHTML('beforeend', img(f.poster));
+      const brand = lay.querySelector('[data-fx-brand]');
+      if (brand && f.logo && !brand.querySelector('img')) {
+        brand.insertAdjacentHTML('afterbegin', `<img class="fx-logo" src="${esc(f.logo)}" alt="">`);
+      }
+    }).catch(() => {});
+  }
   function favMenu(rk, title) {
-    S.fav = { rk, title };
-    layer(`<div class="tv-card md-rooms md-favm"><b class="tv-ct2">${esc(title)}</b><div class="tv-rooms"><button type="button" class="tv-row" data-fav-act="party"><b>Party Mode</b></button><button type="button" class="tv-row" data-fav-act="go"><b>Go to Show</b></button></div></div>`);
+    const f = favInfo(rk, title);
+    S.fav = f;
+    layer(`<div class="fx-card" data-rk="${esc(f.rk)}">${fxHero(f)}<div class="fx-acts"><button type="button" class="fx-btn pri" data-fav-act="party">${fxIc('shuffle')}<span>Party Mode</span></button><button type="button" class="fx-btn sec" data-fav-act="go">${fxIc('show')}<span>Go to Show</span></button></div></div>`);
+    fxDetail(f);
+  }
+  function favRooms(f, list) {
+    layer(`<div class="fx-card" data-rk="${esc(f.rk)}">${fxHero(f, { rooms: true })}<div class="fx-rooms">${list.map((r) => `<button type="button" class="fx-room" data-room="${esc(r.id)}"><span class="fx-chip">${fxIc(roomIcon(r.name))}</span><b>${esc(r.name)}</b>${fxIc('chev', 22, 'fx-chev')}</button>`).join('')}</div></div>`);
+    fxDetail(f);
   }
 
   async function openTv() {

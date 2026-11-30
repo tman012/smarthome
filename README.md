@@ -275,6 +275,10 @@ Client only: no `server.js` or `lib/` change, no new route, `Dockerfile` and com
 - State events from `/api/events` are coalesced per frame (`store.js`) and only the tiles whose entity changed repaint.
 - Measure with `node tools/perf.js --label after --out after.json --runs 3` from a checkout (Chrome at 6x CPU throttling against the fixture server) and `node tools/perf.js --compare before.json after.json` for the table.
 
+## v2.9.123: Favorites popups with the show's backdrop and real buttons
+
+- Tapping a favorite opens a sheet with the show's Plex backdrop as a header, its poster, its logo (the title when there is none) and year, and two pill buttons side by side: Party Mode (cream) and Go to Show. Party Mode's room picker uses the same header (poster, Party Mode and the show name) with one button per room: a cream room-icon square, the name and an arrow. Backdrop and logo come from the show's detail (read ahead on touch) and fade in. Still centered, closed by a tap outside. Service worker cache v154.
+
 ## v2.9.122: Favorites in Video Home, and Favorites and Buttons in Settings
 
 - Video Home has a Favorites pill at the front of the genre pills (same italic pill). It opens the shows saved in Settings as Plex poster tiles (`GET /api/favorites`: title, year and poster from Plex metadata; the saved title stands in if Plex is slow). Tapping a poster opens a centered popup, closed by a tap outside, with Party Mode and Go to Show. Go to Show opens the show's detail page. Party Mode opens the room picker and shuffles the whole show there through `POST /api/luma/shuffle`, the same `luma.shuffle` the Blues button uses (Luma play queue with shuffle, then `/api/player/play` with the room's device and service).

@@ -112,6 +112,7 @@ function layoutOf(slot) {
       clock: (root.querySelector('.gc-clock') || {}).textContent || '',
       liveText: live ? live.textContent.trim() : '',
       liveTop: live ? live.getBoundingClientRect().top : null,
+      liveInset: live ? live.getBoundingClientRect().top - root.getBoundingClientRect().top : null,
       liveBottom: live ? live.getBoundingClientRect().bottom : null,
       matchTop: match.getBoundingClientRect().top,
       liveAbove: live ? live.getBoundingClientRect().bottom <= match.getBoundingClientRect().top + 1 : null,
@@ -188,7 +189,7 @@ test('a live away card keeps home on the right, info in the middle, and LIVE ins
     assert.equal(layout.clock, 'Q3 6:12');
     assert.equal(layout.liveText, 'LIVE');
     assert.equal(layout.liveAbove, true, JSON.stringify(layout));
-    assert.ok(layout.liveTop >= 28 && layout.liveTop <= 90, `LIVE should sit near the top with a little inset (${layout.liveTop})`);
+    assert.ok(layout.liveInset >= 8 && layout.liveInset <= 80, `LIVE should sit near the top of the card with a little inset (${layout.liveInset})`);
     assert.equal(layout.midBetween, true, JSON.stringify(layout));
     assert.deepEqual(errors, []);
     await ctx.close();
@@ -209,7 +210,7 @@ test('a live home card keeps the home team on the right and LIVE inset from the 
     assert.equal(layout.prep, false);
     assert.equal(layout.liveText, 'LIVE');
     assert.equal(layout.liveAbove, true, JSON.stringify(layout));
-    assert.ok(layout.liveTop >= 28 && layout.liveTop <= 90, `LIVE should sit near the top with a little inset (${layout.liveTop})`);
+    assert.ok(layout.liveInset >= 8 && layout.liveInset <= 80, `LIVE should sit near the top of the card with a little inset (${layout.liveInset})`);
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await s.close(); }

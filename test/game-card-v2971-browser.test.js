@@ -1,5 +1,5 @@
 'use strict';
-// v2.9.71: on the Game Day card the day line is vertically centered between the logos and the team names.
+// v2.9.71/v2.9.132: compact idle banners keep the mid stack unshifted so the network line is not clipped.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -120,7 +120,7 @@ function measurePregame() {
   };
 }
 
-test('the day line is vertically centered between the logos and the team names', { skip }, async () => {
+test('the compact idle banner keeps the mid stack unshifted and the network line inside the card', { skip }, async () => {
   const s = await stack(cards);
   try {
     const ctx = await browser.newContext({ viewport: TABLET, timezoneId: 'America/New_York', locale: 'en-US' });
@@ -137,9 +137,18 @@ test('the day line is vertically centered between the logos and the team names',
     assert.equal(layout.rightName, 'Texans');
     assert.equal(layout.midBetween, true, JSON.stringify(layout));
     assert.equal(layout.midCenter, true, JSON.stringify(layout));
-    assert.ok(layout.gap > 8, `expected a gap between logos and names (${JSON.stringify(layout)})`);
-    assert.equal(layout.inGap, true, JSON.stringify(layout));
-    assert.ok(Math.abs(layout.offset) <= 1.5, `day center should sit at the midpoint of the gap (${JSON.stringify(layout)})`);
+    assert.ok(!layout.transform || layout.transform === 'none', `idle-fit must not shift mid (${JSON.stringify(layout)})`);
+    const card = await page.evaluate(() => {
+      const root = document.querySelector('#wxGame1 .gc');
+      const c = root.getBoundingClientRect();
+      const midKids = [...root.querySelectorAll('.gc-mid span, .gc-recs, .gc-rec, .gc-sub, .gc-name')].map((el) => {
+        const r = el.getBoundingClientRect();
+        return { t: (el.textContent || '').trim(), inside: r.top >= c.top - 1 && r.bottom <= c.bottom + 1 && r.left >= c.left - 1 && r.right <= c.right + 1, b: r.bottom, cb: c.bottom };
+      });
+      return { sh: root.scrollHeight, ch: root.clientHeight, midKids, clipped: midKids.filter((k) => !k.inside) };
+    });
+    assert.ok(card.sh <= card.ch + 1, `card overflow ${JSON.stringify(card)}`);
+    assert.equal(card.clipped.length, 0, `clipped mid/team text ${JSON.stringify(card.clipped)}`);
     assert.equal(layout.stackBelow, true, JSON.stringify(layout));
     assert.deepEqual(errors, []);
     await ctx.close();
@@ -160,10 +169,12 @@ test('a live Game Day card keeps LIVE inset at the top and does not shift mid wi
       const live = root.querySelector(':scope > .gc-live');
       const match = root.querySelector('.gc-match');
       const lb = live.getBoundingClientRect();
+      const cb = root.getBoundingClientRect();
       return {
         transform: getComputedStyle(mid).transform,
         liveText: live.textContent.trim(),
         liveTop: lb.top,
+        liveInset: lb.top - cb.top,
         liveAbove: lb.bottom <= match.getBoundingClientRect().top + 1,
         day: !!root.querySelector('.gc-day'),
         clock: (root.querySelector('.gc-clock') || {}).textContent || '',
@@ -172,7 +183,7 @@ test('a live Game Day card keeps LIVE inset at the top and does not shift mid wi
     assert.equal(layout.day, false);
     assert.ok(!layout.transform || layout.transform === 'none', JSON.stringify(layout));
     assert.equal(layout.liveText, 'LIVE');
-    assert.ok(layout.liveTop >= 28 && layout.liveTop <= 90, `LIVE should sit near the top with a little inset (${layout.liveTop})`);
+    assert.ok(layout.liveInset >= 8 && layout.liveInset <= 80, `LIVE should sit near the top of the card with a little inset (${layout.liveInset})`);
     assert.equal(layout.liveAbove, true, JSON.stringify(layout));
     assert.equal(layout.clock, 'Q3 6:12');
     assert.deepEqual(errors, []);

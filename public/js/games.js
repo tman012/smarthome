@@ -150,7 +150,10 @@ function html(g) {
 function placeDay(root) {
   const mid = root && root.querySelector('.gc-mid');
   if (!mid) return;
-  if (!root.closest('.game-wrap')) {
+  // The compact idle banner is too short for this shift: it was meant to sit
+  // "Sunday" between large full-bleed logos and names, and on idle-fit it
+  // shoves the venue/network lines off the bottom of the card.
+  if (!root.closest('.game-wrap') || root.closest('.idle-fit')) {
     mid.style.transform = '';
     return;
   }

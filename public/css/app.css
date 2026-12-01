@@ -3239,30 +3239,60 @@ html[data-mode="night"] .fx-hero.noart { background: linear-gradient(180deg, rgb
 #tp, .tp { display: none !important; }
 .dte { display: none !important; }
 
-/* Weather / sports cards sit mid-screen, above the bottom-left lockup. */
+/* Weather cards sit mid-screen, above the bottom-left lockup. Sports banners
+   must not use top+bottom together (that forces a height) and must beat this
+   rule's `top: 42%`, which is more specific than `.wxp.game-wrap.idle-fit`. */
 body.idle-card .wxp { top: 42%; }
+body.idle-card .wxp.game-wrap.idle-fit,
 .wxp.game-wrap.idle-fit {
   left: 50%;
-  top: calc(36 * var(--u));
+  top: 42%;
   right: auto;
-  bottom: calc(200 * var(--u) + var(--safe-b));
+  bottom: auto;
   width: min(980px, calc(100% - 120 * var(--u)));
   height: auto;
   max-height: calc(100% - 236 * var(--u) - var(--safe-b));
   max-width: none;
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
   background: transparent;
   display: flex;
   align-items: center;
   justify-content: center;
 }
+body.idle-card .wxp.game-wrap.idle-fit .gc,
 .wxp.game-wrap.idle-fit .gc {
   --g: 0.7;
   width: 100%;
   height: auto;
-  max-height: 100%;
+  max-height: none;
+  padding-top: calc(32 * var(--u) * var(--g));
+  padding-bottom: calc(32 * var(--u) * var(--g));
   border-radius: calc(28 * var(--u));
   overflow: hidden;
+}
+/* Keep watermarked logos, but fully inside the card so nothing is clipped. */
+body.idle-card .wxp.game-wrap.idle-fit .gc-bg,
+.wxp.game-wrap.idle-fit .gc-bg {
+  top: 0;
+  bottom: 0;
+  height: 100%;
+  width: 46%;
+  object-fit: contain;
+}
+body.idle-card .wxp.game-wrap.idle-fit .gc-bg.away,
+.wxp.game-wrap.idle-fit .gc-bg.away { left: 0; }
+body.idle-card .wxp.game-wrap.idle-fit .gc-bg.home,
+.wxp.game-wrap.idle-fit .gc-bg.home { right: 0; }
+/* LIVE belongs in the compact banner's flow, above the match, not over it. */
+body.idle-card .wxp.game-wrap.idle-fit .gc > .gc-live,
+.wxp.game-wrap.idle-fit .gc > .gc-live {
+  position: static;
+  left: auto;
+  top: auto;
+  transform: none;
+  align-self: center;
+  order: -1;
+  flex: none;
 }
 
 /* Bell: top-right of idle Home only. */

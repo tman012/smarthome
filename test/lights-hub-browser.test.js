@@ -1,5 +1,5 @@
 'use strict';
-// v2.9.134: Lights Option A — pretty names, wide Christmas card, no 0 On, frosted layout.
+// v2.9.135: Lights Option B accordion — collapsed rooms, no inline sliders, dimmer popup.
 // Mock HA only — never toggle real lights.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -66,6 +66,8 @@ function withChristmas(fx, { rawNames = true } = {}) {
   return fx;
 }
 
+const FIRE = { viewport: { width: 853, height: 533 }, deviceScaleFactor: 1.5, timezoneId: 'America/New_York', locale: 'en-US' };
+
 let browser;
 before(async () => { if (!skip) browser = await pw.chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] }); });
 after(async () => { if (browser) await browser.close(); });
@@ -92,7 +94,75 @@ async function openLights(page, url) {
   await page.waitForSelector('.sheet.lightshub .lh-card');
 }
 
-test('Menu Home is a 3x2 grid; Lights opens Option A room cards; Rooms opens from Home, not the top menu', { skip }, async () => {
+function layoutInfo() {
+  const cards = [...document.querySelectorAll('.lh-card')].map((e) => {
+    const r = e.getBoundingClientRect();
+    const labels = [...e.querySelectorAll('.lh-label, .lh-name')].map((n) => n.textContent.trim());
+    const rows = [...e.querySelectorAll('.lh-row')].map((row) => {
+      const b = row.getBoundingClientRect();
+      return {
+        text: (row.querySelector('.lh-label') || {}).textContent.trim(),
+        inside: b.top >= r.top - 1 && b.left >= r.left - 1 && b.bottom <= r.bottom + 1 && b.right <= r.right + 1,
+      };
+    });
+    return {
+      key: e.dataset.room,
+      name: (e.querySelector('.lh-name') || {}).textContent,
+      count: (e.querySelector('.lh-n') || { textContent: '' }).textContent.trim(),
+      on: e.classList.contains('on'),
+      open: e.classList.contains('open'),
+      expanded: e.getAttribute('aria-expanded') === 'true',
+      hasSwitch: !!e.querySelector('[data-master]'),
+      rows: [...e.querySelectorAll('.lh-row')].map((row) => ({
+        id: row.dataset.light,
+        label: (row.querySelector('.lh-label') || {}).textContent.trim(),
+        on: row.classList.contains('on'),
+        pct: (row.querySelector('.lh-pct') || { textContent: '' }).textContent.trim(),
+      })),
+      lit: [...e.querySelectorAll('.lh-row.on')].length,
+      t: r.top, b: r.bottom, l: r.left, r: r.right,
+      labels,
+      rowFit: rows,
+    };
+  });
+  const hits = [];
+  for (let i = 0; i < cards.length; i++) {
+    for (let j = i + 1; j < cards.length; j++) {
+      const a = cards[i], c = cards[j];
+      if (a.l < c.r && a.r > c.l && a.t < c.b && a.b > c.t) hits.push([a.key, c.key]);
+    }
+  }
+  const vp = { w: 853, h: 533 };
+  // Only a card that is partially in the viewport and also hangs past a side/top edge counts as clipped.
+  // Cards below the fold are expected in a scrolling list.
+  const clipped = cards.filter((c) => {
+    const vis = c.b > 0 && c.t < vp.h && c.r > 0 && c.l < vp.w;
+    if (!vis) return false;
+    return c.l < -0.6 || c.r > vp.w + 0.6 || c.t < -0.6;
+  }).map((c) => `${c.key}@${c.t.toFixed(1)}-${c.b.toFixed(1)}`);
+  const rowClip = cards.flatMap((c) => c.rowFit.filter((p) => !p.inside).map((p) => `${c.key}:${p.text}`));
+  const text = [...document.querySelectorAll('.sheet.lightshub .lh-name, .sheet.lightshub .lh-label, .sheet.lightshub .lh-n, .sheet.lightshub .lh-pct, [data-dim-name]')]
+    .map((n) => n.textContent.trim());
+  const raw = text.filter((t) => /^(light|switch|fan)\./i.test(t) || (/_/.test(t) && !/\s/.test(t)));
+  const sliders = [...document.querySelectorAll('.sheet.lightshub .lh-grid input[type="range"], .sheet.lightshub .lh-grid .lh-dim-bri, .sheet.lightshub .lh-lights .lh-dim-bri, .sheet.lightshub .lh-row .lh-dim-fill')].length;
+  const headerCount = document.querySelector('[data-lh-count]');
+  return {
+    cards,
+    hits,
+    clipped,
+    rowClip,
+    raw,
+    sliders,
+    header: (document.querySelector('.sheet.lightshub .hub-back span') || {}).textContent,
+    allOff: (document.querySelector('[data-lh-off]') || {}).textContent,
+    wallpaper: !!document.querySelector('.sheet.lightshub [data-hub-bg] img'),
+    headerCount: headerCount ? { hidden: headerCount.hidden, text: headerCount.textContent.replace(/\s+/g, ' ').trim() } : null,
+    dimmer: !!document.querySelector('[data-lh-dim]'),
+    dimBri: !!document.querySelector('[data-lh-dim] [data-bri]'),
+  };
+}
+
+test('Menu Home is a 3x2 grid; Lights opens Option B accordion; Rooms opens from Home, not the top menu', { skip }, async () => {
   const s = await start();
   try {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, timezoneId: 'America/New_York', locale: 'en-US' });
@@ -113,27 +183,20 @@ test('Menu Home is a 3x2 grid; Lights opens Option A room cards; Rooms opens fro
     assert.equal(await page.$eval('[data-lh-off]', (e) => e.textContent.trim()), 'All Off');
     const rooms = await page.$$eval('.lh-card', (els) => els.map((e) => ({
       key: e.dataset.room,
-      name: (e.querySelector('.lh-name, .lh-hd b') || {}).textContent,
-      count: (e.querySelector('.lh-n') || { textContent: '' }).textContent,
+      name: (e.querySelector('.lh-name') || {}).textContent,
+      count: (e.querySelector('.lh-n') || { textContent: '' }).textContent.trim(),
       on: e.classList.contains('on'),
-      pills: [...e.querySelectorAll('.lh-pill')].map((p) => p.textContent),
-      lit: [...e.querySelectorAll('.lh-pill.on')].length,
+      open: e.classList.contains('open'),
       hasSwitch: !!e.querySelector('[data-master]'),
+      rows: e.querySelectorAll('.lh-row').length,
     })));
     assert.ok(rooms.length >= 2, 'rooms with lights are listed');
-    assert.ok(rooms.every((r) => r.hasSwitch && r.pills.length >= 1));
+    assert.ok(rooms.every((r) => r.hasSwitch && !r.open && r.rows === 0), 'all rooms start collapsed with a master toggle');
     for (const r of rooms) {
-      if (r.on) assert.equal(r.count, `${r.lit} On`, `${r.name} count should match ${r.lit} lit pills`);
-      else {
-        assert.equal(r.count, '', `${r.name} should omit 0 On`);
-        assert.equal(r.lit, 0, `${r.name} off card has lit pills`);
-      }
-    }
-    const ons = rooms.filter((r) => r.on).map((r) => r.key);
-    const offs = rooms.filter((r) => !r.on).map((r) => r.key);
-    if (ons.length && offs.length) {
-      const order = rooms.map((r) => r.key);
-      assert.ok(Math.max(...ons.map((k) => order.indexOf(k))) < Math.min(...offs.map((k) => order.indexOf(k))), 'rooms that are on sort first');
+      assert.match(r.count, /^\d+ of \d+ on$/);
+      const m = r.count.match(/^(\d+) of (\d+) on$/);
+      if (r.on) assert.ok(Number(m[1]) > 0);
+      else assert.equal(Number(m[1]), 0);
     }
     assert.equal(await page.$('#clkTime') && await page.evaluate(() => !!document.querySelector('#clkTime').getClientRects().length), false, 'no clock on Lights');
     const before = s.mock.calls.length;
@@ -151,94 +214,132 @@ test('Menu Home is a 3x2 grid; Lights opens Option A room cards; Rooms opens fro
   } finally { await s.close(); }
 });
 
-test('Lights never shows raw entity ids, spans rooms with more than 8 lights, and omits 0 On', { skip }, async () => {
+test('Lights accordion starts collapsed with pretty names, no sliders, no raw ids, and zero overlap', { skip }, async () => {
   const s = await start((fx) => withChristmas(fx, { rawNames: true }));
   try {
-    const ctx = await browser.newContext({ viewport: { width: 853, height: 533 }, deviceScaleFactor: 1, timezoneId: 'America/New_York', locale: 'en-US' });
+    const ctx = await browser.newContext(FIRE);
     const page = await ctx.newPage();
     await openLights(page, s.url);
-    const info = await page.evaluate(() => {
-      const cards = [...document.querySelectorAll('.lh-card')].map((e) => {
-        const r = e.getBoundingClientRect();
-        const grid = e.parentElement.getBoundingClientRect();
-        return {
-          key: e.dataset.room,
-          name: (e.querySelector('.lh-name, .lh-hd b') || {}).textContent,
-          count: (e.querySelector('.lh-n') || { textContent: '' }).textContent,
-          on: e.classList.contains('on'),
-          wide: e.classList.contains('lh-wide'),
-          pills: [...e.querySelectorAll('.lh-pill')].map((p) => p.textContent.trim()),
-          lit: [...e.querySelectorAll('.lh-pill.on')].length,
-          height: Math.round(r.height),
-        };
-      });
-      const headerCount = document.querySelector('[data-lh-count]');
-      const wallpaper = !!document.querySelector('.sheet.lightshub [data-hub-bg] img');
-      const raw = cards.flatMap((c) => c.pills).filter((t) => /^(light|switch|fan)\./i.test(t) || (/_/.test(t) && !/\s/.test(t)));
-      const xmas = cards.find((c) => /christmas/i.test(c.name) || c.key === 'christmas_lights');
-      return {
-        rooms: cards.map((c) => c.name),
-        cards,
-        raw,
-        xmas,
-        headerCount: headerCount ? { hidden: headerCount.hidden, text: headerCount.textContent.trim() } : null,
-        wallpaper,
-        allOff: (document.querySelector('[data-lh-off]') || {}).textContent,
-      };
-    });
+    const info = await page.evaluate(layoutInfo);
     assert.ok(info.wallpaper, 'Lights should sit on the blurred wallpaper');
+    assert.equal(info.header && info.header.trim(), 'Lights');
     assert.equal(info.allOff && info.allOff.trim(), 'All Off');
-    assert.deepEqual(info.raw, [], `raw entity ids on pills: ${info.raw.join(', ')}`);
-    assert.ok(info.xmas, `Christmas Lights card missing, rooms=${info.rooms.join(',')}`);
-    assert.ok(info.xmas.pills.length > 8, `Christmas only has ${info.xmas.pills.length} pills`);
-    assert.equal(info.xmas.wide, true, 'Christmas Lights should span the full grid width');
-    const want = ['Family Room Tree', 'TV Stand', 'Holiday Projector', 'Mikey Room'];
-    for (const label of want) {
-      assert.ok(info.xmas.pills.includes(label), `"${label}" missing, pills=${info.xmas.pills.join(' | ')}`);
-    }
-    for (const c of info.cards) {
-      if (c.on) assert.equal(c.count, `${c.lit} On`, `${c.name} count should match ${c.lit} lit pills, got "${c.count}"`);
-      else {
-        assert.equal(c.count, '', `${c.name} should omit 0 On`);
-        assert.equal(c.lit, 0);
-      }
-    }
-    const headerLit = info.cards.reduce((n, c) => n + c.lit, 0);
+    assert.deepEqual(info.raw, [], `raw entity ids: ${info.raw.join(', ')}`);
+    assert.equal(info.sliders, 0, 'no inline sliders on collapsed rooms');
+    assert.ok(info.cards.every((c) => !c.open && c.rows.length === 0), 'all rooms start collapsed');
+    assert.ok(info.cards.every((c) => c.hasSwitch));
+    assert.deepEqual(info.hits, [], `overlapping cards: ${JSON.stringify(info.hits)}`);
+    const xmas = info.cards.find((c) => /christmas/i.test(c.name) || c.key === 'christmas_lights');
+    assert.ok(xmas, `Christmas Lights card missing, rooms=${info.cards.map((c) => c.name).join(',')}`);
+    const headerLit = info.cards.reduce((n, c) => {
+      const m = c.count.match(/^(\d+) of /);
+      return n + (m ? Number(m[1]) : 0);
+    }, 0);
     if (headerLit) {
       assert.equal(info.headerCount.hidden, false);
-      assert.equal(info.headerCount.text.replace(/\s+/g, ' ').trim(), `${headerLit} On`);
+      assert.equal(info.headerCount.text, `${headerLit} On`);
     } else {
       assert.equal(info.headerCount.hidden, true);
     }
-    const layout = await page.evaluate(() => {
-      const cards = [...document.querySelectorAll('.lh-card')].map((e) => {
-        const r = e.getBoundingClientRect();
-        const pills = [...e.querySelectorAll('.lh-pill')].map((p) => {
-          const b = p.getBoundingClientRect();
-          return {
-            text: p.textContent.trim(),
-            inside: b.top >= r.top - 1 && b.left >= r.left - 1 && b.bottom <= r.bottom + 1 && b.right <= r.right + 1,
-          };
-        });
-        return { key: e.dataset.room, t: r.top, b: r.bottom, l: r.left, r: r.right, pills };
-      });
-      const hits = [];
-      for (let i = 0; i < cards.length; i++) {
-        for (let j = i + 1; j < cards.length; j++) {
-          const a = cards[i], c = cards[j];
-          if (a.l < c.r && a.r > c.l && a.t < c.b && a.b > c.t) hits.push([a.key, c.key]);
-        }
-      }
-      const clipped = cards.flatMap((c) => c.pills.filter((p) => !p.inside).map((p) => `${c.key}:${p.text}`));
-      const grid = document.querySelector('.lh-grid');
-      return { hits, clipped, scrollable: !!(grid && grid.scrollHeight > grid.clientHeight + 2), sh: grid && grid.scrollHeight, ch: grid && grid.clientHeight };
-    });
-    assert.deepEqual(layout.hits, [], `overlapping cards: ${JSON.stringify(layout.hits)}`);
-    assert.deepEqual(layout.clipped, [], `pills outside their card: ${layout.clipped.join(', ')}`);
     const before = s.mock.calls.length;
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('.sheet.lightshub'));
     assert.equal(s.mock.calls.length, before, 'opening Lights did not toggle any device');
+    await ctx.close();
+  } finally { await s.close(); }
+});
+
+test('Tapping a room expands light rows with pretty names and no inline sliders; Christmas lists every light', { skip }, async () => {
+  const s = await start((fx) => withChristmas(fx, { rawNames: true }));
+  try {
+    const ctx = await browser.newContext(FIRE);
+    const page = await ctx.newPage();
+    await openLights(page, s.url);
+    const xmasSel = '.lh-card[data-room="christmas_lights"] .lh-hd, .lh-card .lh-name';
+    const handle = await page.$('.lh-card[data-room="christmas_lights"] [data-hd]');
+    if (handle) await handle.click();
+    else {
+      const key = await page.evaluate(() => {
+        const c = [...document.querySelectorAll('.lh-card')].find((e) => /christmas/i.test((e.querySelector('.lh-name') || {}).textContent || ''));
+        if (c) { c.querySelector('[data-hd]').click(); return c.dataset.room; }
+        return null;
+      });
+      assert.ok(key, 'Christmas Lights room not found');
+    }
+    await page.waitForSelector('.lh-card.open .lh-row');
+    const info = await page.evaluate(layoutInfo);
+    const xmas = info.cards.find((c) => c.open && (/christmas/i.test(c.name) || c.key === 'christmas_lights'));
+    assert.ok(xmas, 'Christmas Lights should be expanded');
+    assert.ok(xmas.rows.length > 8, `Christmas only has ${xmas.rows.length} lights`);
+    const labels = xmas.rows.map((r) => r.label);
+    const want = ['Family Room Tree', 'TV Stand', 'Holiday Projector', 'Mikey Room'];
+    for (const label of want) {
+      assert.ok(labels.includes(label), `"${label}" missing, lights=${labels.join(' | ')}`);
+    }
+    assert.deepEqual(info.raw, [], `raw entity ids: ${info.raw.join(', ')}`);
+    assert.equal(info.sliders, 0, 'expanded rows must not include inline sliders');
+    assert.ok(!info.dimmer, 'expanding a room should not open the dimmer');
+    assert.deepEqual(info.hits, [], `overlapping cards: ${JSON.stringify(info.hits)}`);
+    assert.deepEqual(info.rowClip, [], `rows outside their card: ${info.rowClip.join(', ')}`);
+    const lit = xmas.rows.filter((r) => r.on).length;
+    assert.equal(xmas.count, `${lit} of ${xmas.rows.length} on`);
+    await ctx.close();
+  } finally { await s.close(); }
+});
+
+test('Light toggle does not open the dimmer; tapping a dimmable row opens a brightness popup that closes cleanly', { skip }, async () => {
+  const s = await start();
+  try {
+    const ctx = await browser.newContext(FIRE);
+    const page = await ctx.newPage();
+    await openLights(page, s.url);
+    // Expand Kitchen (Island Lights is dimmable in the live-shaped fixtures).
+    const opened = await page.evaluate(() => {
+      const card = [...document.querySelectorAll('.lh-card')].find((e) => /kitchen/i.test((e.querySelector('.lh-name') || {}).textContent || ''))
+        || document.querySelector('.lh-card[data-room="kitchen"]');
+      if (!card) return null;
+      card.querySelector('[data-hd]').click();
+      return card.dataset.room;
+    });
+    assert.ok(opened, 'Kitchen card missing');
+    await page.waitForSelector('.lh-card.open .lh-row');
+    const rowSel = '.lh-card.open .lh-row';
+    const first = await page.$(rowSel);
+    assert.ok(first, 'no light rows after expand');
+    const before = s.mock.calls.length;
+    await page.click('.lh-card.open .lh-row [data-light-tog]');
+    await page.waitForTimeout(80);
+    assert.equal(await page.$('[data-lh-dim]'), null, 'tapping a light toggle must not open the dimmer');
+    assert.ok(s.mock.calls.length > before, 'light toggle should send a service call');
+    // Re-open Kitchen if paint collapsed nothing — it should stay open.
+    if (!await page.$('.lh-card.open .lh-row')) {
+      await page.evaluate((key) => {
+        const card = document.querySelector(`.lh-card[data-room="${key}"]`);
+        if (card && !card.classList.contains('open')) card.querySelector('[data-hd]').click();
+      }, opened);
+      await page.waitForSelector('.lh-card.open .lh-row');
+    }
+    // Prefer a dimmable light (Island Lights / Table Light).
+    await page.evaluate(() => {
+      const rows = [...document.querySelectorAll('.lh-card.open .lh-row')];
+      const prefer = rows.find((r) => /island|table|lamp/i.test((r.querySelector('.lh-label') || {}).textContent || '')) || rows[0];
+      prefer.click();
+    });
+    await page.waitForSelector('[data-lh-dim]');
+    const popup = await page.evaluate(() => ({
+      open: !!document.querySelector('[data-lh-dim]'),
+      bri: !!document.querySelector('[data-lh-dim] [data-bri]'),
+      name: (document.querySelector('[data-dim-name]') || {}).textContent,
+      close: !!document.querySelector('[data-lh-dim-close]'),
+      lights: !!document.querySelector('.sheet.lightshub'),
+    }));
+    assert.equal(popup.open, true);
+    assert.equal(popup.bri, true, 'dimmable light should show a brightness slider in the popup');
+    assert.ok(popup.name && !/^(light|switch)\./i.test(popup.name), `popup name should be humanized, got ${popup.name}`);
+    assert.equal(popup.close, true);
+    await page.click('[data-lh-dim-close]');
+    await page.waitForFunction(() => !document.querySelector('[data-lh-dim]'));
+    assert.ok(await page.$('.sheet.lightshub .lh-card'), 'closing the dimmer returns to Lights');
     await ctx.close();
   } finally { await s.close(); }
 });

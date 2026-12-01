@@ -3453,7 +3453,7 @@ body[data-view="room"] .n-pop, html:has(.scrim.page) .n-pop { display: none; }
     linear-gradient(165deg, #2E4A58 0%, #1A2A32 48%, #0C1418 100%);
 }
 
-/* Lights hub: frosted glass cards over the ambient wallpaper, Option A layout. */
+/* Lights hub: Option B Hue-style accordion over the ambient wallpaper. */
 .scrim.page:has(> .sheet.lightshub),
 html[data-mode="night"] .scrim.page:has(> .sheet.lightshub) {
   background: rgba(8, 6, 5, 0.22);
@@ -3533,43 +3533,93 @@ html[data-mode="night"] .scrim.page > .sheet.lightshub {
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  grid-auto-rows: max-content;
-  grid-auto-flow: dense;
-  column-gap: calc(18 * var(--u));
-  row-gap: calc(18 * var(--u));
-  align-items: start;
-  align-content: start;
-  padding: 0 calc(36 * var(--u) + var(--safe-r)) calc(24 * var(--u) + var(--safe-b)) calc(36 * var(--u) + var(--safe-l));
+  display: flex;
+  flex-direction: column;
+  gap: calc(8 * var(--u));
+  align-items: stretch;
+  padding: 0 calc(36 * var(--u) + var(--safe-r)) calc(20 * var(--u) + var(--safe-b)) calc(36 * var(--u) + var(--safe-l));
   box-sizing: border-box;
 }
-.sheet.lightshub .lh-wide { grid-column: 1 / -1; }
 .sheet.lightshub .lh-card {
+  position: relative;
+  flex: none;
   min-width: 0;
   min-height: auto;
   height: auto;
-  overflow: visible;
-  padding: calc(18 * var(--u)) calc(20 * var(--u));
-  border-radius: calc(22 * var(--u));
-  background: rgba(20, 22, 28, 0.56);
+  overflow: hidden;
+  border-radius: calc(20 * var(--u));
+  background: rgba(20, 22, 28, 0.52);
   border: 1px solid rgba(255, 255, 255, 0.10);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   display: flex;
   flex-direction: column;
-  gap: calc(14 * var(--u));
 }
 .sheet.lightshub .lh-card.on {
-  background: rgba(28, 22, 14, 0.58);
-  border-color: rgba(245, 179, 66, 0.42);
-  box-shadow: inset 0 0 18px rgba(245, 179, 66, 0.12), 0 0 18px rgba(245, 179, 66, 0.16);
+  background: linear-gradient(90deg, rgba(245, 179, 66, 0.14) 0%, rgba(28, 22, 14, 0.62) 28%, rgba(22, 18, 14, 0.58) 100%);
+  border-color: rgba(245, 179, 66, 0.36);
+  box-shadow: inset 0 0 18px rgba(245, 179, 66, 0.10), 0 0 16px rgba(245, 179, 66, 0.12);
 }
-.sheet.lightshub .lh-hd { display: flex; align-items: center; gap: calc(12 * var(--u)); }
-.sheet.lightshub .lh-name,
-.sheet.lightshub .lh-hd b {
+.sheet.lightshub .lh-card.on::before,
+.sheet.lightshub .lh-card.open::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: calc(6 * var(--u));
+  background: linear-gradient(180deg, #F4E7A8, #e89c24);
+  box-shadow: 0 0 12px rgba(245, 179, 66, 0.55);
+  border-radius: calc(6 * var(--u)) 0 0 calc(6 * var(--u));
+  pointer-events: none;
+}
+.sheet.lightshub .lh-card.open {
+  border-color: rgba(245, 179, 66, 0.55);
+  box-shadow: inset 0 0 20px rgba(245, 179, 66, 0.12), 0 4px 20px rgba(0, 0, 0, 0.25);
+}
+.sheet.lightshub .lh-hd {
+  display: flex;
+  align-items: center;
+  gap: calc(12 * var(--u));
+  min-height: calc(60 * var(--u));
+  padding: calc(6 * var(--u)) calc(16 * var(--u)) calc(6 * var(--u)) calc(14 * var(--u));
+  cursor: pointer;
+}
+.sheet.lightshub .lh-card.on .lh-hd,
+.sheet.lightshub .lh-card.open .lh-hd { padding-left: calc(20 * var(--u)); }
+.sheet.lightshub .lh-ric {
+  flex: none;
+  width: calc(36 * var(--u));
+  height: calc(36 * var(--u));
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.62);
+  background: rgba(255, 255, 255, 0.08);
+}
+.sheet.lightshub .lh-card.on .lh-ric,
+.sheet.lightshub .lh-card.open .lh-ric {
+  color: #F4E7A8;
+  background: rgba(244, 231, 168, 0.18);
+  box-shadow: 0 0 12px rgba(245, 179, 66, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+.sheet.lightshub .lh-ric svg,
+.sheet.lightshub .lh-ric .ic {
+  width: calc(20 * var(--u));
+  height: calc(20 * var(--u));
+  fill: currentColor;
+  display: block;
+}
+.sheet.lightshub .lh-meta {
   flex: 1;
   min-width: 0;
-  font-size: calc(25 * var(--u));
+  display: flex;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: calc(12 * var(--u));
+}
+.sheet.lightshub .lh-name,
+.sheet.lightshub .lh-hd b {
+  min-width: 0;
+  font-size: calc(24 * var(--u));
   font-weight: 600;
   letter-spacing: -0.2px;
   color: #fff;
@@ -3577,19 +3627,22 @@ html[data-mode="night"] .scrim.page > .sheet.lightshub {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.sheet.lightshub .lh-right {
-  display: flex;
-  align-items: center;
-  gap: calc(10 * var(--u));
-  flex: none;
-}
 .sheet.lightshub .lh-n {
-  font-size: calc(15 * var(--u));
+  flex: none;
+  font-size: calc(14 * var(--u));
   font-weight: 600;
-  color: rgba(246, 215, 160, 0.88);
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
+  color: rgba(246, 215, 160, 0.86);
   white-space: nowrap;
 }
+.sheet.lightshub .lh-card:not(.on) .lh-n { color: rgba(255, 255, 255, 0.38); }
+.sheet.lightshub .lh-chev {
+  flex: none;
+  width: calc(18 * var(--u));
+  height: calc(18 * var(--u));
+  color: rgba(255, 255, 255, 0.42);
+}
+.sheet.lightshub .lh-card.open .lh-chev { color: #f6d7a0; transform: rotate(180deg); }
 .sheet.lightshub .lh-sw {
   flex: none;
   width: calc(52 * var(--u));
@@ -3615,27 +3668,180 @@ html[data-mode="night"] .scrim.page > .sheet.lightshub {
 .sheet.lightshub .lh-sw.on { background: linear-gradient(180deg, #f6b647, #e89c24); }
 .sheet.lightshub .lh-sw.on i { transform: translateX(calc(22 * var(--u))); }
 .sheet.lightshub .lh-sw:active, .sheet.lightshub .lh-sw[data-pr] { transform: scale(0.97); }
-.sheet.lightshub .lh-pills { display: flex; flex-wrap: wrap; gap: calc(8 * var(--u)); }
-.sheet.lightshub .lh-pill {
-  height: calc(40 * var(--u));
-  padding: 0 calc(16 * var(--u));
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 999px;
-  font: inherit;
-  font-size: calc(16 * var(--u));
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.82);
-  background: rgba(255, 255, 255, 0.09);
+.sheet.lightshub .lh-lights {
+  display: flex;
+  flex-direction: column;
+  gap: calc(6 * var(--u));
+  padding: 0 calc(14 * var(--u)) calc(12 * var(--u)) calc(22 * var(--u));
+}
+.sheet.lightshub .lh-row {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  min-height: calc(44 * var(--u));
+  padding: calc(4 * var(--u)) calc(10 * var(--u)) calc(4 * var(--u)) calc(6 * var(--u));
+  border-radius: calc(14 * var(--u));
+  background: rgba(12, 10, 9, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.07);
   cursor: pointer;
+}
+.sheet.lightshub .lh-row.on {
+  background: rgba(40, 30, 16, 0.45);
+  border-color: rgba(240, 227, 176, 0.28);
+}
+.sheet.lightshub .lh-well {
+  flex: none;
+  width: calc(32 * var(--u));
+  height: calc(32 * var(--u));
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #9A968C;
+  background: rgba(255, 255, 255, 0.06);
+}
+.sheet.lightshub .lh-well.on {
+  color: #2C2010;
+  background: var(--c, #F4E7A8);
+  box-shadow: 0 0 10px rgba(244, 231, 168, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+.sheet.lightshub .lh-well svg { width: calc(18 * var(--u)); height: calc(18 * var(--u)); display: block; }
+.sheet.lightshub .lh-label {
+  flex: 1;
+  min-width: 0;
+  font-size: calc(17 * var(--u));
+  font-weight: 600;
+  letter-spacing: -0.2px;
+  color: #fff;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
-.sheet.lightshub .lh-pill.on {
-  border-color: transparent;
-  color: #1a1206;
-  background: linear-gradient(180deg, #f6b647, #e89c24);
-  box-shadow: 0 2px 10px rgba(232, 156, 36, 0.35);
+.sheet.lightshub .lh-row:not(.on) .lh-label { color: rgba(255, 255, 255, 0.46); }
+.sheet.lightshub .lh-pct {
+  flex: none;
+  font-size: calc(15 * var(--u));
+  font-weight: 600;
+  font-feature-settings: 'tnum';
+  letter-spacing: -0.2px;
+  color: #f6d7a0;
+  white-space: nowrap;
 }
-.sheet.lightshub .lh-pill:active, .sheet.lightshub .lh-pill[data-pr] { transform: scale(0.97); }
+.sheet.lightshub .lh-dim {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-items: center;
+  padding: calc(28 * var(--u));
+  background: rgba(6, 8, 12, 0.72);
+  box-sizing: border-box;
+}
+.sheet.lightshub .lh-dim-card {
+  position: relative;
+  width: min(calc(640 * var(--u)), 100%);
+  max-height: 100%;
+  overflow: auto;
+  border-radius: calc(28 * var(--u));
+  background: #16120e;
+  border: 1px solid rgba(240, 227, 176, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 12px 24px rgba(0, 0, 0, 0.55);
+  padding: calc(28 * var(--u)) calc(28 * var(--u)) calc(24 * var(--u));
+  box-sizing: border-box;
+}
+.sheet.lightshub .lh-dim-x {
+  position: absolute;
+  top: calc(16 * var(--u));
+  right: calc(16 * var(--u));
+  width: calc(44 * var(--u));
+  height: calc(44 * var(--u));
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  cursor: pointer;
+}
+.sheet.lightshub .lh-dim-x svg { width: calc(22 * var(--u)); height: calc(22 * var(--u)); }
+.sheet.lightshub .lh-dim-x:active, .sheet.lightshub .lh-dim-x[data-pr] { transform: scale(0.96); }
+.sheet.lightshub .lh-dim-top {
+  display: flex;
+  align-items: center;
+  gap: calc(16 * var(--u));
+  padding-right: calc(52 * var(--u));
+  margin-bottom: calc(22 * var(--u));
+}
+.sheet.lightshub .lh-dim-top .lh-well {
+  width: calc(56 * var(--u));
+  height: calc(56 * var(--u));
+}
+.sheet.lightshub .lh-dim-top .lh-well svg { width: calc(30 * var(--u)); height: calc(30 * var(--u)); }
+.sheet.lightshub .lh-dim-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(4 * var(--u)); }
+.sheet.lightshub .lh-dim-meta b {
+  font-size: calc(26 * var(--u));
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  color: #fff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sheet.lightshub .lh-dim-pct {
+  font-size: calc(18 * var(--u));
+  font-weight: 600;
+  font-feature-settings: 'tnum';
+  color: #f6d7a0;
+}
+.sheet.lightshub .lh-dim-pct:empty { display: none; }
+.sheet.lightshub .lh-dim-bri {
+  position: relative;
+  height: calc(48 * var(--u));
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.10);
+  box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+  touch-action: none;
+  margin-bottom: calc(18 * var(--u));
+}
+.sheet.lightshub .lh-dim-fill {
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #FFF6D0, #F4E7A8 30%, #E4C56A);
+  box-shadow: 0 0 10px rgba(244, 231, 168, 0.35);
+}
+.sheet.lightshub .lh-dim-knob {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: calc(32 * var(--u));
+  height: calc(32 * var(--u));
+  margin-left: calc(-16 * var(--u));
+  transform: translateY(-50%);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+.sheet.lightshub .lh-dim-temps,
+.sheet.lightshub .lh-dim-colors {
+  display: flex;
+  justify-content: space-between;
+  gap: calc(10 * var(--u));
+  margin-top: calc(4 * var(--u));
+}
+.sheet.lightshub .lh-chip {
+  flex: 1;
+  height: calc(40 * var(--u));
+  border: 0;
+  border-radius: 999px;
+  background: var(--c, #F4E7A8);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 1px 4px rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+}
+.sheet.lightshub .lh-chip:active, .sheet.lightshub .lh-chip[data-pr] { transform: scale(0.96); }
 
 /* v2.9.133: a larger Echo Show-style idle clock, and 3x2 Home hub tiles that
    fill the area under < HOME with artwork that stays inside each tile. */

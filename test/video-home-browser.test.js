@@ -194,7 +194,7 @@ test('the menu is Home, Music, Video and Rooms; Video Home has tiles, genre pill
     await page.waitForSelector('.sheet.hub.homehub');
     assert.equal(await page.$eval('.sheet.hub.homehub .hub-back span', (e) => e.textContent), 'Home');
     assert.equal(await page.$eval('.sheet.hub.homehub .hub-back', (e) => getComputedStyle(e).fontStyle), 'normal');
-    assert.deepEqual(await page.$$eval('.sheet.hub.homehub [data-hub]', (b) => b.map((x) => [x.dataset.hub, x.querySelector('b').textContent])), [['climate', 'Climate'], ['cameras', 'Cameras']]);
+    assert.deepEqual(await page.$$eval('.sheet.hub.homehub [data-hub]', (b) => b.map((x) => [x.dataset.hub, x.querySelector('b').textContent])), [['climate', 'Climate'], ['cameras', 'Cameras'], ['tvs', "TV's"], ['printer', '3D Printer']]);
     assert.equal(await page.$eval('.sheet.hub.homehub .hub-tile b', (e) => getComputedStyle(e).fontStyle), 'normal');
     assert.equal(await page.$eval('.sheet.hub.homehub .hub-tile-cameras b', (e) => getComputedStyle(e).fontStyle), 'normal');
     const glance = await page.$$eval('.sheet.hub.homehub [data-climate-glance] .hub-glance-item', (els) => els.map((el) => [el.querySelector('em').textContent, el.querySelector('small').textContent]));

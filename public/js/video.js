@@ -12,6 +12,7 @@ import { climateGlance } from './summary.js';
 import { homeCameras } from './layout.js';
 import { fetchTvs, paintMiniScreen } from './tvs.js';
 import { firstCameraStill } from './camstill.js';
+import { printerTileHtml, startTile, openPrinter } from './printer.js';
 
 const LS_HOME = 'sh.media.home';
 const LS_VIDEO = 'sh.video.home';
@@ -37,6 +38,7 @@ const HOME_TILES = [
   { key: 'climate', cls: 'hub-ic-climate', mark: 'climate', name: 'Climate' },
   { key: 'cameras', cls: 'hub-ic-cameras', mark: 'cameras', name: 'Cameras' },
   { key: 'tvs', cls: 'hub-ic-tvs', mark: 'tvs', name: "TV's" },
+  { key: 'printer', cls: 'hub-ic-printer', mark: '3d printer', name: '3D Printer' },
 ];
 
 // Fixed order and labels from the Echo Show photo. Each maps to a real Plex movie-library genre.
@@ -146,6 +148,7 @@ function tileHtml(t) {
 }
 
 function homeTileHtml(t) {
+  if (t.key === 'printer') return printerTileHtml(t.name);
   const icon = t.key === 'climate' ? ms('thermostat', 36) : t.key === 'tvs' ? ms('tv', 36) : ms('videocam', 36);
   const photo = t.key === 'cameras' ? '<img class="hub-tile-photo" alt="" decoding="async" hidden>' : '';
   const glance = t.key === 'climate' ? '<span class="hub-glance" data-climate-glance></span>' : '';
@@ -382,20 +385,22 @@ export function openVideoHome() {
 export function openHomeHub() {
   const ents = withOverlays();
   const st = panelStates(ents, store.lights);
-  const tiles = HOME_TILES.filter((t) => t.key === 'tvs' || (st[t.key] && !st[t.key].hidden));
+  const tiles = HOME_TILES.filter((t) => t.key === 'tvs' || t.key === 'printer' || (st[t.key] && !st[t.key].hidden));
   const html = `
     <div class="hub-bg hub-bg-home" data-hub-bg><img src="/img/wallpaper-blur.jpg" alt="" decoding="async"></div>
     <i class="hub-scr" aria-hidden="true"></i>
     <i class="hub-scr-side" aria-hidden="true"></i>
     ${backRow('Home')}
-    <div class="hub-tiles${tiles.length > 2 ? ' three' : ''}">${tiles.map(homeTileHtml).join('')}</div>`;
-  const sheet = openSheet({ cls: 'hub homehub', label: 'Home', html, page: true });
+    <div class="hub-tiles${tiles.length > 3 ? ' four' : tiles.length > 2 ? ' three' : ''}">${tiles.map(homeTileHtml).join('')}</div>`;
+  let stopPrinter = () => {};
+  const sheet = openSheet({ cls: 'hub homehub', label: 'Home', html, page: true, onClose: () => stopPrinter() });
   bindBack(sheet);
   const img = sheet.el.querySelector('[data-hub-bg] img');
   if (img) showImg(img);
   paintClimateTile(sheet.el, ents);
   setCameraPhoto(sheet.el, ents, store.settings);
   paintTvTile(sheet.el, 4000);
+  stopPrinter = startTile(sheet.el);
   const off = subscribe((type, id) => {
     if (!sheet.el.isConnected) { off(); return; }
     if (type === 'snapshot' || type === 'entity' || type === 'settings') paintClimateTile(sheet.el, withOverlays());
@@ -408,6 +413,7 @@ export function openHomeHub() {
     if (key === 'climate') load('nest').then((m) => m.openThermostats()).catch((err) => console.error(err));
     else if (key === 'cameras') openCameras();
     else if (key === 'tvs') import('./tvs.js').then((m) => m.openTvs()).catch((err) => console.error(err));
+    else if (key === 'printer') openPrinter();
   });
   return sheet;
 }

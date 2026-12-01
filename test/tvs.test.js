@@ -409,3 +409,20 @@ test('cards: Backyard shows TiviGlass when the Basement TV is on in that app', (
   assert.equal(by.family_room.state, 'off');
   assert.equal(by.family_room.title, '');
 });
+
+test('a VLC file title on one entity is not replaced by another entity\'s app name', () => {
+  const entries = [
+    { ...T.haEntry({
+      id: 'media_player.shield', name: 'SHIELD', state: 'playing', dev: 'foyer-dev',
+      attrs: { media_title: 'SV_SpecialDelivery_Win_Standard_H', media_album_name: 'Unknown Album', app_name: 'VLC', device_class: 'tv', pos: 0, dur: 120 },
+    }, 'foyer'), room: 'foyer' },
+    { ...T.haEntry({
+      id: 'media_player.android_tv_192_168_1_220', name: 'Android TV', state: 'playing', dev: 'foyer-dev',
+      attrs: { app_name: 'VLC', device_class: 'tv', hdmi_input: 'HDMI1', art: '/api/media/media_player.android_tv_192_168_1_220?v=1' },
+    }, 'foyer'), room: 'foyer' },
+  ];
+  const foyer = T.cards({ entries, rooms: [{ key: 'foyer', name: 'Foyer' }] })[0];
+  assert.equal(foyer.title, 'SV_SpecialDelivery_Win_Standard_H');
+  assert.equal(foyer.app, 'VLC');
+  assert.equal(foyer.sub, 'Unknown Album');
+});

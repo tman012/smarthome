@@ -313,6 +313,7 @@ const LIVE_ROSTER = [
   ['media_player.christmas_shield', 'Home Assistant', 'Christmas Shield', 'on', 'spare_bedroom'], ['media_player.chromecast', 'Home Assistant', 'Master Bedroom TV', 'on', 'foyer'],
   ['media_player.shield_2', 'Home Assistant', 'SHIELD', 'off', ''], ['media_player.office_tv', 'Home Assistant', 'TV', 'off', 'office'],
   ['media_player.googletv8764', 'Home Assistant', 'Backyard', 'off', ''], ['media_player.basement_backyard', 'Home Assistant', 'Backyard', 'on', 'basement'],
+  ['media_player.basement_basement_tv', 'Home Assistant', 'TV', 'playing', 'basement'],
   ['media_player.living_room_tv', 'Home Assistant', 'Living Room TV', 'unavailable', ''], ['media_player.smart_tv', 'Home Assistant', 'Smart TV', 'unavailable', ''],
   ['media_player.googletv4916', 'Home Assistant', 'GoogleTV4916', 'unavailable', ''], ['media_player.living_room_tv_2', 'Home Assistant', 'Living Room TV', 'unavailable', ''],
   ['media_player.googletv3056', 'Home Assistant', 'GoogleTV3056', 'unavailable', ''], ['media_player.living_room_tv_3', 'Home Assistant', 'TV', 'unavailable', 'living_room'],
@@ -320,7 +321,7 @@ const LIVE_ROSTER = [
 ].map(([id, source, def, state, area]) => ({ id, source, def, state, area }));
 const rowsFor = (settings) => T.settingsRows(LIVE_ROSTER.map((t) => ({ ...t, room: T.roomOf(settings, t) })), settings);
 
-test('Settings TV rows: the 25 live entries make 5 TV rows in order, the Foyer holiday projector among them; Office and the JMGO under Other devices', () => {
+test('Settings TV rows: the 26 live entries make 5 TV rows in order, the Foyer holiday projector among them; Office and the JMGO under Other devices', () => {
   const st = { tvs: { names: {}, rooms: { 'media_player.shield': 'foyer' } } };
   const rows = rowsFor(st);
   const main = rows.filter((r) => !r.other);
@@ -335,7 +336,7 @@ test('Settings TV rows: the 25 live entries make 5 TV rows in order, the Foyer h
   assert.ok(by['Master Bedroom TV'].ids.includes('media_player.smart_tv') && by['Master Bedroom TV'].ids.includes(`plex:${SMART}`));
   assert.ok(by['Living Room TV'].ids.includes('media_player.googletv4916'));
   assert.equal(by['Living Room TV'].ids.filter((id) => id.startsWith('plex:')).length, 2);
-  assert.deepEqual(by['Basement TV'].ids, ['media_player.basement_backyard', 'media_player.googletv8764', 'plex:69b1e1869392a918-com-plexapp-android']);
+  assert.deepEqual(by['Basement TV'].ids, ['media_player.basement_backyard', 'media_player.basement_basement_tv', 'media_player.googletv8764', 'plex:69b1e1869392a918-com-plexapp-android']);
   assert.equal(by['Foyer SHIELD'].state, 'playing');
   assert.equal(by['Living Room TV'].state, '', 'off on Plex is not unavailable');
   assert.equal(by['JMGO Projector'].state, 'unavailable');
@@ -353,7 +354,7 @@ test('Settings TV rows: "Not shown" moves a TV under Other devices, a saved room
   assert.equal(rows.find((r) => r.def === 'Office Chromecast').other, false);
   assert.equal(T.defaultRoom({ id: 'media_player.office_tv', name: 'TV', area: 'office' }), 'office', 'the TV screen keeps the Office TV');
   assert.equal(T.defaultRoom({ id: 'media_player.googletv4916', name: 'GoogleTV4916', area: '' }), 'living_room');
-  assert.deepEqual(T.groupMembers('media_player.googletv8764'), ['media_player.basement_backyard', 'media_player.googletv8764']);
+  assert.deepEqual(T.groupMembers('media_player.googletv8764'), ['media_player.basement_backyard', 'media_player.basement_basement_tv', 'media_player.googletv8764']);
   assert.equal(T.deviceKey({ id: 'media_player.smart_tv' }), T.deviceKey({ id: 'media_player.chromecast' }));
 });
 
@@ -425,4 +426,28 @@ test('a VLC file title on one entity is not replaced by another entity\'s app na
   assert.equal(foyer.title, 'SV_SpecialDelivery_Win_Standard_H');
   assert.equal(foyer.app, 'VLC');
   assert.equal(foyer.sub, 'Unknown Album');
+});
+
+test('the Basement TV: Android TV Remote, ADB screen capture and Cast entries are one device; the card keeps the ADB capture', () => {
+  const ids = ['media_player.basement_backyard', 'media_player.basement_basement_tv', 'media_player.googletv8764'];
+  assert.equal(new Set(ids.map((id) => T.deviceKey({ id }))).size, 1);
+  assert.deepEqual(T.groupMembers('media_player.basement_backyard'), ids);
+  assert.deepEqual(T.groupMembers('media_player.basement_basement_tv'), ids);
+  assert.notEqual(T.deviceKey({ id: ids[0] }), T.deviceKey({ id: 'media_player.android_tv_192_168_1_126' }));
+  const play = (o) => ({ title: '', sub: '', app: '', pos: 0, dur: 0, art: '', scr: false, ...o });
+  const [out] = T.cards({
+    rooms: [{ key: 'basement', name: 'Basement' }],
+    entries: [
+      { id: ids[0], room: 'basement', state: 'playing', source: 'Home Assistant', dev: '96e4', play: play({ title: 'TiviGlass', app: 'TiviGlass' }) },
+      { id: ids[2], room: 'basement', state: 'off', source: 'Home Assistant', dev: '60ce', play: null },
+      { id: ids[1], room: 'basement', state: 'playing', source: 'Home Assistant', dev: 'f444', play: play({ title: 'TiviGlass', app: 'TiviGlass', art: '/api/media/media_player.basement_basement_tv?v=abc', scr: true }) },
+    ],
+  });
+  assert.equal(out.room, 'basement');
+  assert.equal(out.state, 'playing');
+  assert.equal(out.app, 'TiviGlass');
+  assert.equal(out.title, 'TiviGlass');
+  assert.equal(out.ab, 'tv');
+  assert.equal(out.screen, '/api/media/media_player.basement_basement_tv?v=abc', 'the Basement TV ADB capture is kept on the card');
+  assert.equal(out.art, '', 'a screen capture ranks below library art and stays in screen until the server promotes it');
 });

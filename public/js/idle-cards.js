@@ -1,9 +1,15 @@
 // Walk-up idle card cadence. Pure helpers so tests can cover screensaver
 // gating, sports-vs-weather preference, and per-card cooldowns without a browser.
 export const SCREEN_ENTITY = 'switch.fire_tablet_screensaver';
+export const MOTION_ENTITY = 'binary_sensor.fire_tablet_motion';
 export const SHOW_MS = 25 * 1000;
 export const COOLDOWN_MS = 45 * 60 * 1000;
 export const DESKTOP_FIRST_MS = 8 * 1000;
+export const PENDING_MS = 15 * 1000;
+export const HIDDEN_FALLBACK_MS = 30 * 1000;
+export const VISIBLE_RETRY_MS = 150;
+export const FULLY_RETRY_MS = 1000;
+export const FULLY_RETRY_MAX = 20;
 const SEVERE = new Set(['lightning', 'lightning-rainy', 'exceptional', 'hail', 'pouring']);
 
 export function screensaverOn(entities) {
@@ -13,6 +19,41 @@ export function screensaverOn(entities) {
 
 export function hasScreensaverEntity(entities) {
   return !!(entities && Object.prototype.hasOwnProperty.call(entities, SCREEN_ENTITY));
+}
+
+export function motionOn(entities) {
+  const v = entities && entities[MOTION_ENTITY];
+  if (!v) return false;
+  const s = String(v.state).toLowerCase();
+  return s === 'on' || s === 'detected';
+}
+
+export function hasMotionEntity(entities) {
+  return !!(entities && Object.prototype.hasOwnProperty.call(entities, MOTION_ENTITY));
+}
+
+export function isOffToOn(prev, next) {
+  const a = String(prev == null ? '' : prev).toLowerCase();
+  const b = String(next == null ? '' : next).toLowerCase();
+  const off = a === 'off' || a === 'unavailable' || a === 'unknown' || a === '';
+  const on = b === 'on' || b === 'detected';
+  return off && on;
+}
+
+// Queue a walk-up when the WebView is still hidden, or when Fully already
+// woke the tablet but HA still reports the screensaver as on.
+export function shouldQueueWalkUp({ hidden, screensaverOn: saverOn, fromTrigger } = {}) {
+  if (hidden) return true;
+  if (saverOn && fromTrigger) return true;
+  return false;
+}
+
+export function shouldRetryOnVisible({ pendingUntil, now, hiddenFor, fallbackMs } = {}) {
+  const t = now != null ? now : Date.now();
+  if (pendingUntil && t < pendingUntil) return true;
+  const need = fallbackMs != null ? fallbackMs : HIDDEN_FALLBACK_MS;
+  if (hiddenFor != null && hiddenFor >= need) return true;
+  return false;
 }
 
 export function weatherAlert(payload, entities) {
@@ -60,4 +101,3 @@ export function canShowCard({ card, lastCard, lastAt, now, cooldownMs, scoreChan
   if (scoreChanged || alertChanged) return true;
   return false;
 }
-

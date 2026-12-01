@@ -7,8 +7,10 @@ import { initAvail, availReady } from './avail.js';
 import { initGames, gameReady } from './games.js';
 import { store, subscribe } from './store.js';
 import {
-  SCREEN_ENTITY, SHOW_MS, COOLDOWN_MS, DESKTOP_FIRST_MS,
-  screensaverOn, hasScreensaverEntity, weatherAlert, scoreSig, pickWalkUpCard, canShowCard,
+  SCREEN_ENTITY, MOTION_ENTITY, SHOW_MS, COOLDOWN_MS, DESKTOP_FIRST_MS,
+  PENDING_MS, HIDDEN_FALLBACK_MS, VISIBLE_RETRY_MS, FULLY_RETRY_MS, FULLY_RETRY_MAX,
+  screensaverOn, hasScreensaverEntity, motionOn, hasMotionEntity, isOffToOn,
+  shouldQueueWalkUp, shouldRetryOnVisible, weatherAlert, scoreSig, pickWalkUpCard, canShowCard,
 } from './idle-cards.js';
 
 export const ROTATE_MS = 12000;
@@ -261,9 +263,17 @@ let lastScoreSig = '';
 let lastAlert = false;
 let hideTimer = 0;
 let lastScreen = null;
+let lastMotion = null;
 let desktopArmed = false;
 let desktopTimer = 0;
-let hookedFully = false;
+let hookedGlobals = false;
+let fullyBound = false;
+let fullyRetryTimer = 0;
+let fullyTries = 0;
+let pendingWalkUp = 0;
+let hiddenAt = 0;
+let visibleTimer = 0;
+let holdScreensaverCalm = 0;
 
 function cardPrefMap() {
   const out = {};
@@ -278,14 +288,33 @@ function cardPrefMap() {
 function calmNow() {
   clearTimeout(hideTimer);
   hideTimer = 0;
+  holdScreensaverCalm = 0;
   apply('');
+}
+
+function isTrigger(opts) {
+  return !!(opts && (opts.fromMotion || opts.fromScreen || opts.pending || opts.force));
+}
+
+function requestWalkUp(opts = {}) {
+  pendingWalkUp = Date.now() + PENDING_MS;
+  if (shouldQueueWalkUp({ hidden: !!document.hidden, screensaverOn: screensaverOn(store.entities), fromTrigger: isTrigger(opts) }) && document.hidden) return;
+  tryWalkUp(opts);
 }
 
 function tryWalkUp(opts = {}) {
   if (!els || !started) return;
   if (document.body.dataset.view && document.body.dataset.view !== 'home') return;
-  if (screensaverOn(store.entities)) { calmNow(); return; }
-  if (document.hidden || pinOpen() || npoOpen() || gloOpen()) return;
+  const fromTrigger = isTrigger(opts);
+  if (screensaverOn(store.entities) && !fromTrigger) { calmNow(); return; }
+  if (document.hidden || pinOpen() || npoOpen() || gloOpen()) {
+    if (document.hidden) pendingWalkUp = Date.now() + PENDING_MS;
+    return;
+  }
+  if (screensaverOn(store.entities) && fromTrigger && document.hidden) {
+    pendingWalkUp = Date.now() + PENDING_MS;
+    return;
+  }
   const cards = cardPrefMap();
   const card = pickWalkUpCard({ gameReady, cards, games: null, panels });
   const now = Date.now();
@@ -302,6 +331,8 @@ function tryWalkUp(opts = {}) {
   if (!card) return;
   lastCardKey = card;
   lastAt = now;
+  pendingWalkUp = 0;
+  if (screensaverOn(store.entities)) holdScreensaverCalm = now + SHOW_MS;
   apply(card);
   clearTimeout(hideTimer);
   hideTimer = setTimeout(() => calmNow(), SHOW_MS);
@@ -309,19 +340,29 @@ function tryWalkUp(opts = {}) {
 }
 
 function hookFully() {
-  if (hookedFully) return;
-  hookedFully = true;
   try {
-    const wake = () => { try { if (!screensaverOn(store.entities)) tryWalkUp(); } catch { /* ignore */ } };
-    const stop = () => { try { tryWalkUp(); } catch { /* ignore */ } };
-    window.onMotion = wake;
-    window.onScreensaverStop = stop;
+    const wake = () => { try { requestWalkUp({ fromMotion: true }); } catch { /* ignore */ } };
+    const stop = () => { try { requestWalkUp({ fromScreen: true }); } catch { /* ignore */ } };
+    if (!hookedGlobals) {
+      window.onMotion = wake;
+      window.onScreensaverStop = stop;
+      hookedGlobals = true;
+    }
     const f = window.fully;
-    if (f && typeof f.bind === 'function') {
+    if (!fullyBound && f && typeof f.bind === 'function') {
       try { f.bind('onMotion', wake); } catch { /* older Fully */ }
       try { f.bind('onScreensaverStop', stop); } catch { /* older Fully */ }
+      fullyBound = true;
     }
   } catch { /* desktop browsers have no Fully */ }
+  if (!fullyBound && fullyTries < FULLY_RETRY_MAX && !fullyRetryTimer) {
+    fullyTries += 1;
+    fullyRetryTimer = setTimeout(() => {
+      fullyRetryTimer = 0;
+      hookFully();
+    }, FULLY_RETRY_MS);
+    if (fullyRetryTimer && fullyRetryTimer.unref) fullyRetryTimer.unref();
+  }
 }
 
 function scheduleDesktop(delay) {
@@ -346,10 +387,19 @@ function maybeArmDesktop() {
 function onScreenEntity() {
   const present = hasScreensaverEntity(store.entities);
   const on = present && screensaverOn(store.entities);
-  if (on) calmNow();
-  else if (lastScreen === true && !on) tryWalkUp();
+  if (on) {
+    if (holdScreensaverCalm && Date.now() < holdScreensaverCalm) { lastScreen = true; return; }
+    calmNow();
+  } else if (lastScreen === true && !on) requestWalkUp({ fromScreen: true });
   lastScreen = present ? on : null;
   if (!present) maybeArmDesktop();
+}
+
+function onMotionEntity() {
+  if (!hasMotionEntity(store.entities)) { lastMotion = null; return; }
+  const on = motionOn(store.entities);
+  if (lastMotion === false && on) requestWalkUp({ fromMotion: true });
+  lastMotion = on;
 }
 
 function arm() {
@@ -364,7 +414,7 @@ function step() {
 
 function onView() {
   if (document.body.dataset.view === 'home') {
-    if (screensaverOn(store.entities)) calmNow();
+    if (screensaverOn(store.entities) && !(holdScreensaverCalm && Date.now() < holdScreensaverCalm)) calmNow();
     else if (!hasScreensaverEntity(store.entities)) {
       desktopArmed = true;
       scheduleDesktop(lastAt ? Math.max(DESKTOP_FIRST_MS, (lastAt + COOLDOWN_MS) - Date.now()) : DESKTOP_FIRST_MS);
@@ -380,7 +430,25 @@ function onView() {
     timer = 0;
     clearTimeout(desktopTimer);
     desktopTimer = 0;
+    clearTimeout(visibleTimer);
+    visibleTimer = 0;
   }
+}
+
+function onVisibility() {
+  if (document.hidden || document.visibilityState === 'hidden') {
+    if (!hiddenAt) hiddenAt = Date.now();
+    return;
+  }
+  const hiddenFor = hiddenAt ? Date.now() - hiddenAt : 0;
+  hiddenAt = 0;
+  load();
+  if (!shouldRetryOnVisible({ pendingUntil: pendingWalkUp, now: Date.now(), hiddenFor })) return;
+  clearTimeout(visibleTimer);
+  visibleTimer = setTimeout(() => {
+    visibleTimer = 0;
+    tryWalkUp({ pending: true });
+  }, VISIBLE_RETRY_MS);
 }
 
 async function load() {
@@ -428,15 +496,15 @@ export function initForecast(rootEls) {
   initAvail(els.avail, { onChange: onReady });
   initGames({ game1: els.game1, game2: els.game2 }, { onChange: onReady });
   document.addEventListener('sh:room', onView);
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') load();
-  });
+  document.addEventListener('visibilitychange', onVisibility);
+  if (document.hidden) hiddenAt = Date.now();
   hookFully();
   subscribe((type, id) => {
-    if (type === 'snapshot') onScreenEntity();
+    if (type === 'snapshot') { onScreenEntity(); onMotionEntity(); }
     else if (type === 'entity' && id === SCREEN_ENTITY) onScreenEntity();
+    else if (type === 'entity' && id === MOTION_ENTITY) onMotionEntity();
   });
-  if (store.rev) onScreenEntity();
+  if (store.rev) { onScreenEntity(); onMotionEntity(); }
   load();
   scheduleFetch();
   window.__shForecast = {
@@ -444,11 +512,14 @@ export function initForecast(rootEls) {
     show: (name) => apply(name, true),
     data: () => payload,
     tick: () => tryWalkUp({ force: true }),
-    walkUp: (opts) => tryWalkUp(opts || {}),
+    walkUp: (opts) => requestWalkUp(opts || {}),
     calm: calmNow,
     shown: () => shown,
     ms: () => msRotate,
     showMs: () => SHOW_MS,
     cooldownMs: () => COOLDOWN_MS,
+    pendingUntil: () => pendingWalkUp,
+    fullyBound: () => fullyBound,
+    hookFully,
   };
 }

@@ -2,7 +2,7 @@
 // open if it is not. Input only stamps the time; one timer wakes, does the work if the view is not already right, and
 // waits another minute so a later change (music stopping while the player is up) is handled too.
 import { withOverlays } from './store.js';
-import { closeSheet, sheetOpen } from './sheet.js';
+import { closeSheet, closeAllSheets, sheetOpen, sheetsSleeping } from './sheet.js';
 import { showHome, homeView } from './home.js';
 import { load } from './lazy.js';
 
@@ -57,7 +57,10 @@ async function showMusic() {
 }
 
 function goHome() {
-  if (sheetOpen()) closeSheet(true);
+  // Close sleeping page scrims too: a Rooms → room stack left `.scrim.page.under`
+  // in the DOM, and `sheetOpen()` is false while those sleep, so Home (and walk-up
+  // cards inside `.hv`) stayed hidden.
+  if (sheetsSleeping() || sheetOpen()) closeAllSheets(true);
   if (npoOpen() || gloOpen()) document.dispatchEvent(new Event('sh:idle-home'));
   if (homeView() !== 'home') showHome();
 }

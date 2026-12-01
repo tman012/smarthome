@@ -3,7 +3,7 @@
 export const SCREEN_ENTITY = 'switch.fire_tablet_screensaver';
 export const MOTION_ENTITY = 'binary_sensor.fire_tablet_motion';
 export const SHOW_MS = 25 * 1000;
-export const COOLDOWN_MS = 45 * 60 * 1000;
+export const COOLDOWN_MS = 5 * 60 * 1000;
 export const DESKTOP_FIRST_MS = 8 * 1000;
 export const PENDING_MS = 15 * 1000;
 export const HIDDEN_FALLBACK_MS = 30 * 1000;
@@ -81,15 +81,41 @@ export function scoreSig(games) {
   return parts.join('|');
 }
 
-export function pickWalkUpCard({ gameReady, cards, games, panels } = {}) {
+export function walkUpEligible({ gameReady, cards, panels } = {}) {
   const on = (id) => !cards || cards[id] !== false;
   const have = (id) => !panels || panels.includes(id);
   const ready = typeof gameReady === 'function' ? gameReady : () => false;
-  if (on('game1') && have('game1') && ready('game1')) return 'game1';
-  if (on('game2') && have('game2') && ready('game2')) return 'game2';
-  if (on('hourly') && have('hourly')) return 'hourly';
-  if (on('daily') && have('daily')) return 'daily';
-  return '';
+  const out = [];
+  for (const id of ['game1', 'game2', 'hourly', 'daily']) {
+    if (!on(id) || !have(id)) continue;
+    if ((id === 'game1' || id === 'game2') && !ready(id)) continue;
+    out.push(id);
+  }
+  return out;
+}
+
+export function pickWalkUpCard({ gameReady, cards, games, panels, lastCard, rotate } = {}) {
+  const eligible = walkUpEligible({ gameReady, cards, panels });
+  if (!eligible.length) return '';
+  if (!rotate || !lastCard) return eligible[0];
+  const i = eligible.indexOf(lastCard);
+  return eligible[(i < 0 ? 0 : i + 1) % eligible.length];
+}
+
+// Periodic idle cadence runs on the Fire tablet too (even when the screensaver
+// entity exists), but not while the screensaver is on, the WebView is hidden,
+// or a blocking overlay is open.
+export function shouldRunIdleCadence({ view, hidden, screensaverOn: saverOn, pinOpen, npoOpen, gloOpen } = {}) {
+  if (view && view !== 'home') return false;
+  if (hidden || saverOn || pinOpen || npoOpen || gloOpen) return false;
+  return true;
+}
+
+export function nextIdleDelay({ lastAt, now, cooldownMs } = {}) {
+  const wait = cooldownMs != null ? cooldownMs : COOLDOWN_MS;
+  const t = now != null ? now : Date.now();
+  if (!lastAt) return wait;
+  return Math.max(50, (lastAt + wait) - t);
 }
 
 export function canShowCard({ card, lastCard, lastAt, now, cooldownMs, scoreChanged, alertChanged, force } = {}) {

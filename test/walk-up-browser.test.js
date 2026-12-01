@@ -1,7 +1,7 @@
 'use strict';
-// v2.9.136: walk-up cards appear after a hidden WebView wakes, when Fully
-// motion fires while HA still says the screensaver is on, when HA motion
-// flips off → on, and after Rooms → room → idle goHome (no leftover scrim).
+// v2.9.136–137: walk-up cards after a hidden WebView wakes, Fully motion
+// with a lagging screensaver, HA motion, Rooms → idle goHome, a 5-minute
+// shared cooldown, and a 5-minute idle cadence on the Fire tablet.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -55,14 +55,27 @@ async function stack({ screensaver = 'off', motion } = {}) {
   return { mock, app, url: `http://127.0.0.1:${port}`, async close() { await app.close(); await mock.close(); } };
 }
 
-async function open(s) {
+async function open(s, { clock = false } = {}) {
   const ctx = await browser.newContext({ viewport: TABLET, timezoneId: 'America/New_York', locale: 'en-US' });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  if (clock) await page.clock.install();
   await page.goto(s.url + '/');
   await page.waitForSelector('#hv:not([hidden])');
   return { ctx, page, errors };
+}
+
+function shownCard() {
+  const on = (id) => {
+    const el = document.getElementById(id);
+    return !!(el && el.classList.contains('on') && !el.classList.contains('off'));
+  };
+  if (on('wxHourly')) return 'hourly';
+  if (on('wxDaily')) return 'daily';
+  if (on('wxGame1')) return 'game1';
+  if (on('wxGame2')) return 'game2';
+  return '';
 }
 
 async function ready(page) {
@@ -183,6 +196,77 @@ test('Rooms → room → idle goHome leaves no .scrim.page blocking Home or walk
     assert.equal(after.hvVisibility, 'visible');
     assert.ok(after.hvOpacity > 0.9, 'walk-up host .hv is visible');
     assert.equal(after.clockVisible, true, 'clock is visible on idle Home');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  } finally { await s.close(); }
+});
+
+test('a 5-minute idle cadence shows a 25s card even when switch.fire_tablet_screensaver is off', { skip }, async () => {
+  const s = await stack({ screensaver: 'off' });
+  try {
+    const { ctx, page, errors } = await open(s, { clock: true });
+    await ready(page);
+    assert.equal(await page.evaluate(() => window.__shForecast.cooldownMs()), 300_000);
+    assert.equal(await page.evaluate(() => window.__shForecast.showMs()), 25_000);
+    assert.equal(await page.evaluate(cardOn), false, 'starts calm');
+    await page.clock.fastForward(300_000);
+    await page.waitForFunction(cardOn, null, { timeout: 3000 });
+    const first = await page.evaluate(shownCard);
+    assert.ok(first, 'periodic idle show fires with the screensaver entity present and off');
+    await page.clock.fastForward(25_000);
+    await page.waitForFunction(() => {
+      const el = (id) => document.getElementById(id);
+      return !['wxHourly', 'wxDaily', 'wxGame1', 'wxGame2'].some((id) => el(id) && el(id).classList.contains('on'));
+    }, null, { timeout: 3000 });
+    assert.equal(await page.evaluate(cardOn), false, 'card fades after 25 seconds');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  } finally { await s.close(); }
+});
+
+test('the 5-minute idle cadence does not fire when the screensaver is on or the WebView is hidden', { skip }, async () => {
+  const s = await stack({ screensaver: 'on' });
+  try {
+    const { ctx, page, errors } = await open(s, { clock: true });
+    await ready(page);
+    await page.clock.fastForward(300_000);
+    assert.equal(await page.evaluate(cardOn), false, 'no periodic card while screensaver is on');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  } finally { await s.close(); }
+
+  const s2 = await stack({ screensaver: 'off' });
+  try {
+    const { ctx, page, errors } = await open(s2, { clock: true });
+    await ready(page);
+    await setPageHidden(page, true);
+    await page.clock.fastForward(300_000);
+    assert.equal(await page.evaluate(cardOn), false, 'no periodic card while document.hidden');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  } finally { await s2.close(); }
+});
+
+test('walk-up shares the 5-minute cooldown and rotates to the next eligible card', { skip }, async () => {
+  const s = await stack({ screensaver: 'off' });
+  try {
+    const { ctx, page, errors } = await open(s, { clock: true });
+    await ready(page);
+    await page.evaluate(() => window.__shForecast.walkUp());
+    await page.waitForFunction(cardOn, null, { timeout: 3000 });
+    const first = await page.evaluate(shownCard);
+    assert.ok(first === 'hourly' || first === 'daily' || first === 'game1' || first === 'game2', first);
+    await page.evaluate(() => window.__shForecast.walkUp());
+    assert.equal(await page.evaluate(shownCard), first, 'a second walk-up inside the cooldown does not change the card');
+    await page.clock.fastForward(25_000);
+    await page.waitForFunction(() => !document.querySelector('.wxp.on'), null, { timeout: 3000 });
+    await page.clock.fastForward(300_000);
+    await page.waitForFunction(cardOn, null, { timeout: 3000 });
+    const second = await page.evaluate(shownCard);
+    assert.ok(second, 'next cadence show appears after 5 minutes');
+    if (first === 'hourly') assert.equal(second, 'daily', 'rotates hourly → daily');
+    else if (first === 'daily') assert.equal(second, 'hourly', 'rotates daily → hourly');
+    else assert.notEqual(second, first, 'rotates to a different eligible card');
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await s.close(); }

@@ -7,10 +7,11 @@ import { initAvail, availReady } from './avail.js';
 import { initGames, gameReady } from './games.js';
 import { store, subscribe } from './store.js';
 import {
-  SCREEN_ENTITY, MOTION_ENTITY, SHOW_MS, COOLDOWN_MS, DESKTOP_FIRST_MS,
+  SCREEN_ENTITY, MOTION_ENTITY, SHOW_MS, COOLDOWN_MS,
   PENDING_MS, HIDDEN_FALLBACK_MS, VISIBLE_RETRY_MS, FULLY_RETRY_MS, FULLY_RETRY_MAX,
   screensaverOn, hasScreensaverEntity, motionOn, hasMotionEntity, isOffToOn,
-  shouldQueueWalkUp, shouldRetryOnVisible, weatherAlert, scoreSig, pickWalkUpCard, canShowCard,
+  shouldQueueWalkUp, shouldRetryOnVisible, shouldRunIdleCadence, nextIdleDelay,
+  weatherAlert, scoreSig, pickWalkUpCard, canShowCard,
 } from './idle-cards.js';
 
 export const ROTATE_MS = 12000;
@@ -316,7 +317,7 @@ function tryWalkUp(opts = {}) {
     return;
   }
   const cards = cardPrefMap();
-  const card = pickWalkUpCard({ gameReady, cards, games: null, panels });
+  const card = pickWalkUpCard({ gameReady, cards, games: null, panels, lastCard: lastCardKey, rotate: !!lastCardKey });
   const now = Date.now();
   const alert = weatherAlert(payload, store.entities);
   const games = window.__shGames && typeof window.__shGames.data === 'function' ? window.__shGames.data() : null;
@@ -336,7 +337,7 @@ function tryWalkUp(opts = {}) {
   apply(card);
   clearTimeout(hideTimer);
   hideTimer = setTimeout(() => calmNow(), SHOW_MS);
-  if (!hasScreensaverEntity(store.entities)) scheduleDesktop(COOLDOWN_MS);
+  armIdle();
 }
 
 function hookFully() {
@@ -365,23 +366,40 @@ function hookFully() {
   }
 }
 
-function scheduleDesktop(delay) {
+function scheduleIdle(delay) {
   clearTimeout(desktopTimer);
   desktopTimer = 0;
-  if (hasScreensaverEntity(store.entities)) return;
+  if (screensaverOn(store.entities)) return;
+  if (document.body.dataset.view && document.body.dataset.view !== 'home') return;
   desktopTimer = setTimeout(() => {
     desktopTimer = 0;
-    tryWalkUp();
-    scheduleDesktop(COOLDOWN_MS);
-  }, delay != null ? delay : COOLDOWN_MS);
+    const ok = shouldRunIdleCadence({
+      view: document.body.dataset.view,
+      hidden: !!document.hidden,
+      screensaverOn: screensaverOn(store.entities),
+      pinOpen: pinOpen(),
+      npoOpen: npoOpen(),
+      gloOpen: gloOpen(),
+    });
+    if (ok) tryWalkUp({ fromIdle: true });
+    armIdle();
+  }, delay != null ? delay : nextIdleDelay({ lastAt, now: Date.now(), cooldownMs: COOLDOWN_MS }));
   if (desktopTimer && desktopTimer.unref) desktopTimer.unref();
 }
 
-function maybeArmDesktop() {
-  if (hasScreensaverEntity(store.entities)) return;
-  if (desktopArmed) return;
+function armIdle() {
+  if (screensaverOn(store.entities) || (document.body.dataset.view && document.body.dataset.view !== 'home')) {
+    clearTimeout(desktopTimer);
+    desktopTimer = 0;
+    desktopArmed = false;
+    return;
+  }
   desktopArmed = true;
-  scheduleDesktop(DESKTOP_FIRST_MS);
+  let delay = nextIdleDelay({ lastAt, now: Date.now(), cooldownMs: COOLDOWN_MS });
+  // While the WebView is hidden, do not tight-loop a due cadence; wait a full
+  // cooldown and let visibilitychange arm again when the tablet wakes.
+  if (document.hidden) delay = Math.max(delay, COOLDOWN_MS);
+  scheduleIdle(delay);
 }
 
 function onScreenEntity() {
@@ -390,9 +408,13 @@ function onScreenEntity() {
   if (on) {
     if (holdScreensaverCalm && Date.now() < holdScreensaverCalm) { lastScreen = true; return; }
     calmNow();
-  } else if (lastScreen === true && !on) requestWalkUp({ fromScreen: true });
+    lastScreen = true;
+    armIdle();
+    return;
+  }
+  if (lastScreen === true && !on) requestWalkUp({ fromScreen: true });
   lastScreen = present ? on : null;
-  if (!present) maybeArmDesktop();
+  armIdle();
 }
 
 function onMotionEntity() {
@@ -415,10 +437,7 @@ function step() {
 function onView() {
   if (document.body.dataset.view === 'home') {
     if (screensaverOn(store.entities) && !(holdScreensaverCalm && Date.now() < holdScreensaverCalm)) calmNow();
-    else if (!hasScreensaverEntity(store.entities)) {
-      desktopArmed = true;
-      scheduleDesktop(lastAt ? Math.max(DESKTOP_FIRST_MS, (lastAt + COOLDOWN_MS) - Date.now()) : DESKTOP_FIRST_MS);
-    }
+    armIdle();
   } else {
     document.body.classList.remove('avail-full', 'game-spot', 'idle-card');
     clearGameSpotHold();
@@ -443,12 +462,16 @@ function onVisibility() {
   const hiddenFor = hiddenAt ? Date.now() - hiddenAt : 0;
   hiddenAt = 0;
   load();
-  if (!shouldRetryOnVisible({ pendingUntil: pendingWalkUp, now: Date.now(), hiddenFor })) return;
-  clearTimeout(visibleTimer);
-  visibleTimer = setTimeout(() => {
-    visibleTimer = 0;
-    tryWalkUp({ pending: true });
-  }, VISIBLE_RETRY_MS);
+  if (shouldRetryOnVisible({ pendingUntil: pendingWalkUp, now: Date.now(), hiddenFor })) {
+    clearTimeout(visibleTimer);
+    visibleTimer = setTimeout(() => {
+      visibleTimer = 0;
+      tryWalkUp({ pending: true });
+      armIdle();
+    }, VISIBLE_RETRY_MS);
+    return;
+  }
+  armIdle();
 }
 
 async function load() {

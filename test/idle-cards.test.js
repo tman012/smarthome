@@ -4,7 +4,8 @@ const assert = require('node:assert/strict');
 const {
   SCREEN_ENTITY, MOTION_ENTITY, SHOW_MS, COOLDOWN_MS, PENDING_MS, HIDDEN_FALLBACK_MS, VISIBLE_RETRY_MS,
   screensaverOn, hasScreensaverEntity, motionOn, hasMotionEntity, isOffToOn,
-  shouldQueueWalkUp, shouldRetryOnVisible, weatherAlert, scoreSig, pickWalkUpCard, canShowCard,
+  shouldQueueWalkUp, shouldRetryOnVisible, shouldRunIdleCadence, nextIdleDelay,
+  weatherAlert, scoreSig, pickWalkUpCard, canShowCard,
 } = require('../lib/idle-cards');
 
 const ready = (id) => id === 'game1';
@@ -73,4 +74,35 @@ test('a hidden or lagging-screensaver trigger is queued, then retried on visible
   assert.equal(shouldRetryOnVisible({ pendingUntil: now - 1, now, hiddenFor: 1000 }), false);
   assert.equal(shouldRetryOnVisible({ now, hiddenFor: HIDDEN_FALLBACK_MS }), true);
   assert.equal(shouldRetryOnVisible({ now, hiddenFor: HIDDEN_FALLBACK_MS - 1 }), false);
+});
+
+test('show is 25s and walk-up / idle cooldown is 5 minutes', () => {
+  assert.equal(SHOW_MS, 25_000);
+  assert.equal(COOLDOWN_MS, 5 * 60_000);
+  assert.equal(COOLDOWN_MS, 300_000);
+});
+
+test('walk-up cards rotate through eligible cards instead of repeating one', () => {
+  const cards = { game1: true, game2: true, hourly: true, daily: true };
+  const ready = (id) => id === 'game1' || id === 'game2';
+  assert.equal(pickWalkUpCard({ gameReady: ready, cards }), 'game1');
+  assert.equal(pickWalkUpCard({ gameReady: ready, cards, lastCard: 'game1', rotate: true }), 'game2');
+  assert.equal(pickWalkUpCard({ gameReady: ready, cards, lastCard: 'game2', rotate: true }), 'hourly');
+  assert.equal(pickWalkUpCard({ gameReady: ready, cards, lastCard: 'hourly', rotate: true }), 'daily');
+  assert.equal(pickWalkUpCard({ gameReady: ready, cards, lastCard: 'daily', rotate: true }), 'game1');
+  assert.equal(pickWalkUpCard({ gameReady: () => false, cards, lastCard: 'hourly', rotate: true }), 'daily');
+  assert.equal(pickWalkUpCard({ gameReady: () => false, cards, lastCard: 'daily', rotate: true }), 'hourly');
+});
+
+test('the 5-minute idle cadence runs with a screensaver entity off, not when it is on or hidden', () => {
+  const base = { view: 'home', hidden: false, screensaverOn: false, pinOpen: false, npoOpen: false, gloOpen: false };
+  assert.equal(shouldRunIdleCadence({ ...base, screensaverOn: false }), true, 'tablet idle Home with screensaver off');
+  assert.equal(shouldRunIdleCadence({ ...base, screensaverOn: true }), false);
+  assert.equal(shouldRunIdleCadence({ ...base, hidden: true }), false);
+  assert.equal(shouldRunIdleCadence({ ...base, view: 'room' }), false);
+  assert.equal(shouldRunIdleCadence({ ...base, pinOpen: true }), false);
+  const now = 1_000_000;
+  assert.equal(nextIdleDelay({ lastAt: 0, now, cooldownMs: COOLDOWN_MS }), COOLDOWN_MS);
+  assert.equal(nextIdleDelay({ lastAt: now - 60_000, now, cooldownMs: COOLDOWN_MS }), 240_000);
+  assert.equal(nextIdleDelay({ lastAt: now - COOLDOWN_MS, now, cooldownMs: COOLDOWN_MS }), 50);
 });

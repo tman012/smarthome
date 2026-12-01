@@ -3398,13 +3398,21 @@ body[data-view="room"] .n-pop, html:has(.scrim.page) .n-pop { display: none; }
 
 .sheet.hub.homehub .hub-tiles.six {
   display: grid;
-  grid-template-columns: repeat(3, calc(320 * var(--u)));
-  gap: calc(22 * var(--u)) calc(24 * var(--u));
-  align-content: center;
-  justify-content: center;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: calc(16 * var(--u));
+  padding: calc(20 * var(--u));
+  align-content: stretch;
+  justify-content: stretch;
+  box-sizing: border-box;
 }
-.sheet.hub.homehub .hub-tiles.six .hub-tile { width: calc(320 * var(--u)); }
-.sheet.hub.homehub .hub-tiles.six .hub-tile .hub-ic { height: calc(176 * var(--u)); }
+.sheet.hub.homehub .hub-tiles.six .hub-tile {
+  width: auto;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.sheet.hub.homehub .hub-tiles.six .hub-tile .hub-ic { height: 100%; }
 .sheet.hub.homehub .hub-ic-lights {
   background:
     radial-gradient(80% 70% at 80% 0%, rgba(255, 196, 80, 0.28), transparent 55%),
@@ -3512,3 +3520,89 @@ body[data-view="room"] .n-pop, html:has(.scrim.page) .n-pop { display: none; }
   cursor: pointer;
 }
 .lh-pill.on { color: #1a1006; background: #F5A623; }
+
+/* v2.9.133: a larger Echo Show-style idle clock, and 3x2 Home hub tiles that
+   fill the area under < HOME with artwork that stays inside each tile. */
+.clk {
+  left: calc(40 * var(--u));
+  bottom: calc(28 * var(--u) + var(--safe-b));
+  gap: calc(10 * var(--u));
+}
+.clk .clk-line { gap: calc(14 * var(--u)); }
+.clk .clk-date {
+  font-size: calc(42 * var(--u));
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.92);
+}
+.clk .pipe { width: 2px; height: calc(32 * var(--u)); }
+.clk .wx { gap: calc(10 * var(--u)); }
+.clk .wx .wi { width: calc(44 * var(--u)); height: calc(44 * var(--u)); }
+.clk .wx b { font-size: calc(42 * var(--u)); font-weight: 700; color: rgba(255, 255, 255, 0.94); }
+.clk .tm { font-size: calc(148 * var(--u)); font-weight: 400; color: rgba(255, 255, 255, 0.98); }
+
+body.idle-card .wxp { top: 40%; }
+body.idle-card .wxp.game-wrap.idle-fit,
+.wxp.game-wrap.idle-fit {
+  top: 40%;
+  max-height: calc(100% - 280 * var(--u) - var(--safe-b));
+}
+
+.sheet.hub.homehub .hub-tiles.six .hub-ic-climate,
+.sheet.hub.homehub .hub-tiles.six .hub-ic-cameras,
+.sheet.hub.homehub .hub-tiles.six .hub-ic-tvs,
+.sheet.hub.homehub .hub-tiles.six .hub-ic-printer,
+.sheet.hub.homehub .hub-tiles.six .hub-ic-lights,
+.sheet.hub.homehub .hub-tiles.six .hub-ic-rooms {
+  width: 100%;
+  height: 100%;
+}
+.sheet.hub.homehub .hub-tiles.six .hub-tile-body {
+  padding: calc(12 * var(--u)) calc(10 * var(--u)) calc(6 * var(--u));
+  gap: calc(10 * var(--u));
+  justify-content: center;
+  bottom: calc(60 * var(--u));
+}
+.sheet.hub.homehub .hub-tiles.six .hub-tile b {
+  height: calc(60 * var(--u));
+  font-size: calc(30 * var(--u));
+  font-weight: 700;
+}
+.sheet.hub.homehub .hub-tiles.six .hub-tile-ic .ms { font-size: calc(56 * var(--u)) !important; }
+.sheet.hub.homehub .hub-tiles.six .hub-tile-lights .hub-tile-ic .ms,
+.sheet.hub.homehub .hub-tiles.six .hub-tile-rooms .hub-tile-ic .ms { font-size: calc(88 * var(--u)) !important; }
+.sheet.hub.homehub .hub-tiles.six .hub-tile-cameras .hub-tile-ic .ms { font-size: calc(72 * var(--u)) !important; }
+
+.sheet.hub.homehub .hub-tiles.six .hub-glance { gap: calc(24 * var(--u)); }
+.sheet.hub.homehub .hub-tiles.six .hub-glance-item { min-width: 0; gap: calc(6 * var(--u)); }
+.sheet.hub.homehub .hub-tiles.six .hub-glance-item em { font-size: calc(56 * var(--u)); }
+.sheet.hub.homehub .hub-tiles.six .hub-glance-item small { font-size: calc(18 * var(--u)); }
+
+.sheet.hub.homehub .hub-tiles.six .hub-tile-tvs .hub-tile-body {
+  gap: 0;
+  padding: calc(16 * var(--u)) calc(12 * var(--u)) calc(8 * var(--u));
+}
+.sheet.hub.homehub .hub-tiles.six .htv { display: block; width: 78%; max-width: 100%; }
+.sheet.hub.homehub .hub-tiles.six .htv .tvc-tv {
+  --sw: calc(100% - var(--bz) * 2);
+  width: 100%;
+  position: relative;
+  left: auto;
+  bottom: auto;
+  transform: none;
+  margin: 0 auto;
+}
+
+.sheet.hub.homehub .hub-tiles.six .hub-tile-printer .hub-tile-body {
+  justify-content: center;
+  padding-top: calc(36 * var(--u));
+  padding-bottom: calc(8 * var(--u));
+  gap: 0;
+}
+.sheet.hub.homehub .hub-tiles.six .hpr {
+  width: auto;
+  height: auto;
+  max-width: 70%;
+  max-height: 74%;
+  aspect-ratio: 1;
+}

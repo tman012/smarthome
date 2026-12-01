@@ -4,7 +4,7 @@ import { SECURITY_CAMERAS, pickCameras, homeCameras } from './layout.js';
 import { pillStates } from './summary.js';
 import { load } from './lazy.js';
 import { roomList, currentRoom, showRoom, justLeftRoom } from './home.js';
-import { openSheet, sheetHeader, closeSheet, sheetOpen, backRow, bindBack } from './sheet.js';
+import { openSheet, sheetHeader, closeSheet, sheetOpen, backRow, bindBack, sleepSheets } from './sheet.js';
 import { roomStyle, iconSvg, lightsOn, colsFor, rowsFor, accentVars, BULB } from './roomstyle.js';
 
 // The menu's buttons, in order. Video opens Video Home (Movies, TV, Sports, Live TV). Home opens the
@@ -104,7 +104,11 @@ export function openRooms() {
   sheet.el.addEventListener('click', (e) => {
     const el = e.target.closest('.rm[data-room]');
     if (!el) return;
-    sheet.close(true);
+    e.preventDefault();
+    e.stopPropagation();
+    // Keep Home hub + Rooms on a sleeping stack so Back from the room returns to Rooms,
+    // instead of closing Rooms and revealing the Home hub on top of the room plate.
+    sleepSheets();
     showRoom(el.dataset.room);
   });
   return sheet;

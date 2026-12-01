@@ -7,7 +7,7 @@ import { climateText, climateName, findClimate } from './summary.js';
 import { CLIMATE_PILLS } from './layout.js';
 import { load } from './lazy.js';
 import { esc } from './util.js';
-import { svg, sheetOpen } from './sheet.js';
+import { svg, sheetOpen, wakeSheets, sheetsSleeping } from './sheet.js';
 import { initForecast, syncForecast } from './forecast.js';
 import { tileLights } from './alllights-model.js';
 import { xmasRoom, renderXmas, paintXmas, wireXmas, xmasWatches, xmasBusy, leaveXmas } from './xmas.js';
@@ -46,7 +46,23 @@ export function showRoom(key) {
   picked = key;
   screen = 'room';
   renderHome();
+  syncRoomBack();
   document.dispatchEvent(new CustomEvent('sh:room'));
+}
+
+function syncRoomBack() {
+  if (!els || !els.hb) return;
+  const fromRooms = sheetsSleeping();
+  els.hb.classList.toggle('from-rooms', fromRooms);
+  const span = els.hb.querySelector('span');
+  if (span) span.textContent = fromRooms ? 'Rooms' : 'Home';
+}
+
+function exitRoom() {
+  ignoreHomeTap = true;
+  const wake = sheetsSleeping();
+  showHome();
+  if (wake) wakeSheets();
 }
 
 let ignoreHomeTap = false;
@@ -624,15 +640,14 @@ function wireLeaveRoom() {
       && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= SLOP;
     tap = null;
     if (!fire || screen !== 'room') return;
-    ignoreHomeTap = true;
-    showHome();
+    exitRoom();
   });
   document.addEventListener('pointercancel', () => { tap = null; });
 }
 
 function wireButtons() {
   els.tp.addEventListener('click', () => { const id = els.tp.dataset.id; if (id) load('nest').then((m) => m.openThermostats()).catch((err) => console.error(err)); });
-  els.hb.addEventListener('click', () => showHome());
+  els.hb.addEventListener('click', () => exitRoom());
   els.alp.addEventListener('click', () => { const r = current; if (r) load('alllights').then((m) => m.openAllLights(r)).catch((err) => console.error(err)); });
 }
 

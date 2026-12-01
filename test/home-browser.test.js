@@ -585,7 +585,7 @@ test('the menu: a centered popup of big buttons, Home, Music, Video; no Rooms, L
   } finally { await s.close(); }
 });
 
-test('Rooms lists Kitchen and the other rooms; picking one shows its plate, Home goes back, and nothing is saved', { skip }, async () => {
+test('Rooms lists Kitchen and the other rooms; picking one shows its plate, Back returns to Rooms, and nothing is saved', { skip }, async () => {
   const s = await stack();
   try {
     const { ctx, page, errors } = await open(s, { path: '/' });
@@ -627,14 +627,31 @@ test('Rooms lists Kitchen and the other rooms; picking one shows its plate, Home
       assert.ok(/^[1-9]\d*$/.test(c.badge), `${c.key} on-card is missing a lights-on count`);
     }
     await page.click(`.sheet.rooms .rm[data-room="${rooms[2][0]}"]`);
-    await page.waitForSelector('.sheet', { state: 'detached' });
-    await page.waitForSelector('#rv:not([hidden]) .gang[data-id]');
+    await page.waitForSelector('#rv:not([hidden]) .rn');
     assert.equal(await page.$eval('.rn', (e) => e.textContent), rooms[2][1], 'picking a room shows its plate');
+    assert.equal(await page.evaluate(() => document.body.dataset.view), 'room');
+    const overlay = await page.evaluate(() => {
+      const vis = (sel) => {
+        const el = document.querySelector(sel);
+        if (!el) return false;
+        const scrim = el.closest('.scrim');
+        if (scrim && (scrim.classList.contains('under') || getComputedStyle(scrim).visibility === 'hidden')) return false;
+        return !!(el.getClientRects().length);
+      };
+      return { hub: vis('.sheet.hub.homehub'), rooms: vis('.sheet.rooms'), home: vis('#hv:not([hidden])') };
+    });
+    assert.equal(overlay.hub, false, 'Home hub must not sit on top of the room');
+    assert.equal(overlay.rooms, false, 'Rooms must not sit on top of the room');
+    assert.equal(overlay.home, false, 'idle Home must not sit on top of the room');
     assert.equal(await page.evaluate(() => localStorage.getItem('sh.room')), null, 'a pick is not saved');
-    assert.equal(await page.evaluate(() => !!document.querySelector('#homeBtn').getClientRects().length || !!document.querySelector('#hb').getClientRects().length), false, 'no menu or Home button in a room');
-    await leaveRoom(page);
-    await page.waitForFunction(() => document.body.dataset.view === 'home' && document.querySelector('#clkTime') && document.querySelector('#clkTime').textContent);
-    assert.equal(await page.evaluate(() => document.body.dataset.view), 'home');
+    assert.equal(await page.evaluate(() => !!document.querySelector('#homeBtn').getClientRects().length), false, 'no menu button in a room');
+    assert.ok(await page.$eval('#hb', (e) => e.classList.contains('from-rooms') && e.getClientRects().length > 0 && /rooms/i.test(e.textContent)), 'Back is labeled Rooms');
+    await page.click('#hb');
+    await page.waitForSelector('.scrim.in .sheet.rooms .rm');
+    assert.ok(await page.evaluate(() => {
+      const scrim = document.querySelector('.sheet.rooms').closest('.scrim');
+      return scrim && scrim.classList.contains('in') && !scrim.classList.contains('under');
+    }), 'Back from a room returns to Rooms');
     assert.equal(await page.$('.sheet.menu'), null, 'leaving a room does not open the menu');
     await page.reload();
     await page.waitForSelector('#hv:not([hidden])');

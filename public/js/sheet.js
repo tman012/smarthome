@@ -115,6 +115,8 @@ export function closeAllSheets(immediate = false) {
 }
 
 // Hide every open page without destroying it (the Game Day wrap sits on top, then Back wakes this stack).
+export function sheetsSleeping() { return sleeping.length > 0; }
+
 export function sleepSheets() {
   const all = [];
   if (active) all.push(active);

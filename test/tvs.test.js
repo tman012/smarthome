@@ -327,7 +327,7 @@ test('Settings TV rows: the 26 live entries make 5 TV rows in order, the Foyer h
   const main = rows.filter((r) => !r.other);
   const other = rows.filter((r) => r.other);
   assert.deepEqual(main.map((r) => [r.def, r.room]), [
-    ['Family Room SHIELD', 'family_room'], ['Master Bedroom TV', 'master_bedroom'], ['Living Room TV', 'living_room'], ['Basement TV', 'backyard'], ['Foyer SHIELD', 'foyer'],
+    ['Family Room SHIELD', 'family_room'], ['Master Bedroom TV', 'master_bedroom'], ['Living Room TV', 'living_room'], ['Basement TV', 'basement'], ['Foyer SHIELD', 'foyer'],
   ]);
   assert.deepEqual(other.map((r) => r.def), ['Office Chromecast', 'JMGO Projector']);
   assert.equal(rows.reduce((n, r) => n + r.ids.length, 0), LIVE_ROSTER.length, 'every entry is in exactly one row');
@@ -450,4 +450,60 @@ test('the Basement TV: Android TV Remote, ADB screen capture and Cast entries ar
   assert.equal(out.ab, 'tv');
   assert.equal(out.screen, '/api/media/media_player.basement_basement_tv?v=abc', 'the Basement TV ADB capture is kept on the card');
   assert.equal(out.art, '', 'a screen capture ranks below library art and stays in screen until the server promotes it');
+});
+
+test('a Backyard-named entity in the Basement area resolves to basement, and a Settings override still wins', () => {
+  const ids = ['media_player.basement_backyard', 'media_player.basement_basement_tv', 'media_player.googletv8764'];
+  const empty = { tvs: { names: {}, rooms: {} } };
+  assert.equal(T.roomOf(empty, { id: ids[0], def: 'Backyard', area: 'basement' }), 'basement');
+  const roster = [
+    { id: ids[0], def: 'Backyard', area: 'basement', source: 'Home Assistant' },
+    { id: ids[1], def: 'TV', area: 'basement', source: 'Home Assistant' },
+    { id: ids[2], def: 'Backyard', area: '', source: 'Home Assistant' },
+  ];
+  assert.equal(T.roomOf(empty, roster[2], roster), 'basement', 'a group member with no area follows the live HA area');
+  const summer = { tvs: { names: {}, rooms: Object.fromEntries(ids.map((id) => [id, 'backyard'])) } };
+  assert.equal(T.roomOf(summer, { id: ids[0], def: 'Backyard', area: 'basement' }), 'backyard');
+});
+
+test('the Basement/Backyard TV: a Plex client named Backyard does not create a second card', () => {
+  const ids = ['media_player.basement_backyard', 'media_player.basement_basement_tv', 'media_player.googletv8764'];
+  const empty = { tvs: { names: {}, rooms: {} } };
+  const entries = [
+    { id: ids[0], def: 'Backyard', area: 'basement', state: 'playing', source: 'Home Assistant', play: { title: 'TiviGlass', sub: '', app: 'TiviGlass', pos: 0, dur: 0, art: '', scr: false } },
+    { id: ids[1], def: 'TV', area: 'basement', state: 'off', source: 'Home Assistant', play: null },
+    { id: ids[2], def: 'Backyard', area: '', state: 'off', source: 'Home Assistant', play: null },
+    { id: 'plex:69b1e1869392a918-com-plexapp-android', def: 'Backyard', area: '', state: 'off', source: 'Plex', play: null },
+  ];
+  T.assignRooms(empty, entries);
+  assert.ok(entries.every((t) => t.room === 'basement'), `rooms=${entries.map((t) => `${t.id}:${t.room}`).join(',')}`);
+  const plex = entries[3];
+  assert.equal(T.deviceKey(plex), T.deviceKey({ id: ids[0] }), 'the Plex client inherits the group deviceKey');
+  const out = T.cards({
+    rooms: [{ key: 'basement', name: 'Basement' }, { key: 'backyard', name: 'Backyard' }],
+    entries,
+  });
+  const rooms = out.filter((c) => c.room === 'basement' || c.room === 'backyard');
+  assert.equal(rooms.length, 1, `expected one card, got ${rooms.map((c) => c.room).join(',')}`);
+  assert.equal(rooms[0].room, 'basement');
+});
+
+test('changing the Basement TV HA area to backyard moves the single card without a Settings edit', () => {
+  const ids = ['media_player.basement_backyard', 'media_player.basement_basement_tv', 'media_player.googletv8764'];
+  const empty = { tvs: { names: {}, rooms: {} } };
+  const entries = [
+    { id: ids[0], def: 'Backyard', area: 'backyard', state: 'off', source: 'Home Assistant', play: null },
+    { id: ids[1], def: 'TV', area: 'backyard', state: 'off', source: 'Home Assistant', play: null },
+    { id: ids[2], def: 'Backyard', area: 'backyard', state: 'off', source: 'Home Assistant', play: null },
+    { id: 'plex:69b1e1869392a918-com-plexapp-android', def: 'Backyard', area: '', state: 'off', source: 'Plex', play: null },
+  ];
+  T.assignRooms(empty, entries);
+  assert.ok(entries.every((t) => t.room === 'backyard'), `rooms=${entries.map((t) => `${t.id}:${t.room}`).join(',')}`);
+  const out = T.cards({
+    rooms: [{ key: 'basement', name: 'Basement' }, { key: 'backyard', name: 'Backyard' }],
+    entries,
+  });
+  const rooms = out.filter((c) => c.room === 'basement' || c.room === 'backyard');
+  assert.equal(rooms.length, 1, `expected one card, got ${rooms.map((c) => c.room).join(',')}`);
+  assert.equal(rooms[0].room, 'backyard');
 });

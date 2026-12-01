@@ -1,5 +1,5 @@
 'use strict';
-// v2.9.133: the 3x2 Home hub fills the area under < HOME without clipping,
+// v2.9.134: the 3x2 Home hub sits at a happy-medium size under < HOME without clipping,
 // and the idle clock/weather/date is large enough to read across the room.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -219,15 +219,19 @@ test('the 3x2 Home hub fills the Fire tablet and desktop viewports with no clipp
       console.log('HUB', tag, JSON.stringify(m));
       assert.equal(m.tiles.length, 6, `${tag}: expected 6 tiles`);
       assert.deepEqual(m.tiles.map((t) => t.key), ['climate', 'cameras', 'tvs', 'printer', 'lights', 'rooms']);
-      assert.ok(m.fillW >= 88, `${tag}: grid width fill ${m.fillW}%`);
-      assert.ok(m.fillH >= 88, `${tag}: grid height fill under header ${m.fillH}%`);
-      assert.ok(m.above >= 8 && m.below >= 8 && m.left >= 8 && m.right >= 8, `${tag}: padding ${JSON.stringify({ a: m.above, b: m.below, l: m.left, r: m.right })}`);
-      assert.ok(Math.abs(m.above - m.below) <= 3, `${tag}: vertical padding ${m.above} vs ${m.below}`);
+      assert.ok(m.fillW >= 80 && m.fillW <= 90, `${tag}: grid width fill ${m.fillW}% (want ~82-86)`);
+      assert.ok(m.fillH >= 66 && m.fillH <= 82, `${tag}: grid height fill under header ${m.fillH}% (want ~70-78)`);
+      assert.ok(m.above >= 8 && m.below >= 8 && m.left >= 24 && m.right >= 24, `${tag}: padding ${JSON.stringify({ a: m.above, b: m.below, l: m.left, r: m.right })}`);
+      assert.ok(Math.abs(m.above - m.below) <= 6, `${tag}: vertical padding ${m.above} vs ${m.below}`);
       assert.ok(Math.abs(m.left - m.right) <= 3, `${tag}: horizontal padding ${m.left} vs ${m.right}`);
+      const band = view.width === 1280
+        ? { wMin: 340, wMax: 360, hMin: 230, hMax: 245 }
+        : { wMin: 228, wMax: 240, hMin: 154, hMax: 164 };
       for (const t of m.tiles) {
         assert.equal(t.clipped.length, 0, `${tag} ${t.key} clipped ${JSON.stringify(t.clipped)}`);
         assert.equal(t.labelInside, true, `${tag} ${t.key} label "${t.label}" is clipped`);
-        assert.ok(t.w >= 200 && t.h >= 160, `${tag} ${t.key} too small ${t.w}x${t.h}`);
+        assert.ok(t.w >= band.wMin - 1 && t.w <= band.wMax + 1, `${tag} ${t.key} width ${t.w} not in ${band.wMin}-${band.wMax}`);
+        assert.ok(t.h >= band.hMin - 1 && t.h <= band.hMax + 1, `${tag} ${t.key} height ${t.h} not in ${band.hMin}-${band.hMax}`);
       }
       assert.deepEqual(errors, []);
       await ctx.close();

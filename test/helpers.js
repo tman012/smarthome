@@ -101,8 +101,8 @@ async function startStack(opts = {}) {
 // Open the menu: a tap on idle Home. The menu button is hidden on Home and in a room.
 async function openHomeMenu(page) {
   if (await page.$('.sheet.menu')) return;
-  if (await page.$('.sheet')) await closeAllSheets(page);
   if (await page.evaluate(() => document.body.dataset.view === 'room')) await leaveRoom(page);
+  if (await page.$('.sheet')) await closeAllSheets(page);
   const useBtn = await page.evaluate(() => {
     const b = document.getElementById('homeBtn');
     if (!b) return false;

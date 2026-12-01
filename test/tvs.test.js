@@ -299,3 +299,59 @@ test('the Master Bedroom TV: its Android TV Remote entry and its ADB entry are o
   for (const id of ids) assert.equal(T.defaultRoom({ id, name: 'x', area: 'foyer' }), 'master_bedroom', 'Home Assistant files the Cast entry under Foyer');
   assert.equal(T.remoteFor('media_player.chromecast'), 'remote.chromecast');
 });
+
+// v2.9.128: Settings > TV's, one row per physical TV, with the TV's no room takes under Other devices.
+const LIVE_ROSTER = [
+  ['media_player.android_tv_192_168_1_220', 'Home Assistant', 'Android TV 192.168.1.220', 'playing', 'spare_bedroom'],
+  ['media_player.shield', 'Home Assistant', 'SHIELD', 'playing', ''],
+  ['plex:64848452-0cff', 'Plex', 'Living Room TV', '', ''], ['plex:10cd1c04-6c8e', 'Plex', 'SHIELD', '', ''], [`plex:${SMART}`, 'Plex', 'Smart TV', '', ''],
+  ['plex:f1ffa6f2e5d19010-com-plexapp-android', 'Plex', 'Living Room TV', '', ''], ['plex:69b1e1869392a918-com-plexapp-android', 'Plex', 'Backyard', '', ''],
+  ['plex:3d8a78d01e97b28a-com-plexapp-android', 'Plex', 'SHIELD', '', ''], ['plex:4c90c14baaf3beb8-com-plexapp-android', 'Plex', 'Master Bedroom TV', '', ''],
+  ['plex:6bb104da9967cfd5-com-plexapp-android', 'Plex', 'SHIELD', '', ''],
+  ['media_player.android_tv_192_168_1_126', 'Home Assistant', 'Android TV 192.168.1.126', 'off', 'family_room'], ['media_player.family_room_shield', 'Home Assistant', 'Shield', 'off', 'family_room'],
+  ['media_player.christmas_shield', 'Home Assistant', 'Christmas Shield', 'on', 'spare_bedroom'], ['media_player.chromecast', 'Home Assistant', 'Master Bedroom TV', 'on', 'foyer'],
+  ['media_player.shield_2', 'Home Assistant', 'SHIELD', 'off', ''], ['media_player.office_tv', 'Home Assistant', 'TV', 'off', 'office'],
+  ['media_player.googletv8764', 'Home Assistant', 'Backyard', 'off', ''], ['media_player.basement_backyard', 'Home Assistant', 'Backyard', 'on', 'basement'],
+  ['media_player.living_room_tv', 'Home Assistant', 'Living Room TV', 'unavailable', ''], ['media_player.smart_tv', 'Home Assistant', 'Smart TV', 'unavailable', ''],
+  ['media_player.googletv4916', 'Home Assistant', 'GoogleTV4916', 'unavailable', ''], ['media_player.living_room_tv_2', 'Home Assistant', 'Living Room TV', 'unavailable', ''],
+  ['media_player.googletv3056', 'Home Assistant', 'GoogleTV3056', 'unavailable', ''], ['media_player.living_room_tv_3', 'Home Assistant', 'TV', 'unavailable', 'living_room'],
+  ['media_player.android_tv_192_168_1_168', 'Home Assistant', 'Android TV 192.168.1.168', 'unavailable', 'master_bedroom'],
+].map(([id, source, def, state, area]) => ({ id, source, def, state, area }));
+const rowsFor = (settings) => T.settingsRows(LIVE_ROSTER.map((t) => ({ ...t, room: T.roomOf(settings, t) })), settings);
+
+test('Settings TV rows: the 25 live entries make 5 TV rows in order, the Foyer holiday projector among them; Office and the JMGO under Other devices', () => {
+  const st = { tvs: { names: {}, rooms: { 'media_player.shield': 'foyer' } } };
+  const rows = rowsFor(st);
+  const main = rows.filter((r) => !r.other);
+  const other = rows.filter((r) => r.other);
+  assert.deepEqual(main.map((r) => [r.def, r.room]), [
+    ['Family Room SHIELD', 'family_room'], ['Master Bedroom TV', 'master_bedroom'], ['Living Room TV', 'living_room'], ['Basement TV', 'backyard'], ['Foyer SHIELD', 'foyer'],
+  ]);
+  assert.deepEqual(other.map((r) => r.def), ['Office Chromecast', 'JMGO Projector']);
+  assert.equal(rows.reduce((n, r) => n + r.ids.length, 0), LIVE_ROSTER.length, 'every entry is in exactly one row');
+  const by = Object.fromEntries(rows.map((r) => [r.def, r]));
+  assert.deepEqual(by['Family Room SHIELD'].ids.filter((id) => id.startsWith('plex:')).length, 3, 'the three Plex SHIELD clients fold in');
+  assert.ok(by['Master Bedroom TV'].ids.includes('media_player.smart_tv') && by['Master Bedroom TV'].ids.includes(`plex:${SMART}`));
+  assert.ok(by['Living Room TV'].ids.includes('media_player.googletv4916'));
+  assert.equal(by['Living Room TV'].ids.filter((id) => id.startsWith('plex:')).length, 2);
+  assert.deepEqual(by['Basement TV'].ids, ['media_player.basement_backyard', 'media_player.googletv8764', 'plex:69b1e1869392a918-com-plexapp-android']);
+  assert.equal(by['Foyer SHIELD'].state, 'playing');
+  assert.equal(by['Living Room TV'].state, '', 'off on Plex is not unavailable');
+  assert.equal(by['JMGO Projector'].state, 'unavailable');
+});
+
+test('Settings TV rows: "Not shown" moves a TV under Other devices, a saved room brings Office back, and a name shows for the whole TV', () => {
+  const ids = rowsFor({ tvs: { names: {}, rooms: {} } }).find((r) => r.def === 'Basement TV').ids;
+  const rooms = Object.fromEntries(ids.map((id) => [id, 'none']));
+  rooms['media_player.office_tv'] = 'office';
+  const names = Object.fromEntries(ids.map((id) => [id, 'Basement']));
+  const rows = rowsFor({ tvs: { names, rooms } });
+  const bsm = rows.find((r) => r.def === 'Basement TV');
+  assert.equal(bsm.other, true);
+  assert.equal(bsm.name, 'Basement');
+  assert.equal(rows.find((r) => r.def === 'Office Chromecast').other, false);
+  assert.equal(T.defaultRoom({ id: 'media_player.office_tv', name: 'TV', area: 'office' }), 'office', 'the TV screen keeps the Office TV');
+  assert.equal(T.defaultRoom({ id: 'media_player.googletv4916', name: 'GoogleTV4916', area: '' }), 'living_room');
+  assert.deepEqual(T.groupMembers('media_player.googletv8764'), ['media_player.basement_backyard', 'media_player.googletv8764']);
+  assert.equal(T.deviceKey({ id: 'media_player.smart_tv' }), T.deviceKey({ id: 'media_player.chromecast' }));
+});

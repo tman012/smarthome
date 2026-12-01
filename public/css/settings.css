@@ -165,3 +165,14 @@ button.row.act:disabled { opacity: 0.5; cursor: default; }
 .pill:disabled { opacity: 0.5; cursor: default; }
 .txt.find::placeholder { color: var(--muted); }
 .row[hidden] { display: none; }
+
+/* v2.9.128: Settings > TV's, one row per TV; TV's in no room under a collapsed Other devices. */
+.tv-other-btn {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%;
+  min-height: 52px; padding: 12px 20px; border: 0; background: none; cursor: pointer;
+  font: inherit; font-weight: 600; font-style: normal; color: var(--text); text-align: left;
+}
+.tv-other-btn .chev { flex: none; color: var(--muted); }
+.tv-other.open .tv-other-btn .chev { transform: rotate(90deg); }
+.tv-other-list[hidden] { display: none; }
+.tv-other-list .row:first-child { border-top: 1px solid var(--line); }

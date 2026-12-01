@@ -128,21 +128,30 @@ function renderClimate() {
   return `<section class="card">${rows}</section>`;
 }
 
-function renderTvs() {
-  const list = catalog.tvs || [];
-  if (!list.length) return `<section class="card"><p class="empty">No TV's</p></section>`;
+// TV's (v2.9.128): one row per physical TV; a name or room set here goes to every entry of that TV. TV's in no room sit under Other devices.
+let tvOtherOpen = false;
+const tvGroupOf = (key) => (catalog.tvGroups || []).find((g) => g.key === key);
+
+function tvRow(g, rooms) {
   const STATE = { playing: 'Playing', paused: 'Paused', unavailable: 'Unavailable' };
+  const sel = g.room || 'none';
+  const opts = [{ key: 'none', name: 'Not shown' }, ...rooms];
+  if (!opts.some((r) => r.key === sel)) opts.push({ key: sel, name: sel });
+  const options = opts.map((r) => `<option value="${esc(r.key)}"${r.key === sel ? ' selected' : ''}>${esc(r.name)}</option>`).join('');
+  return `<div class="row" data-tv-row="${esc(g.key)}"><input class="txt name" type="text" maxlength="40" value="${esc(g.name || '')}" placeholder="${esc(g.def)}" data-tv-name="${esc(g.key)}" aria-label="${esc(g.def)} name"><select data-tv-room="${esc(g.key)}" aria-label="${esc(g.def)} room">${options}</select><span class="lab tv-meta">${esc(STATE[g.state] || '')}</span></div>`;
+}
+
+function renderTvs() {
+  const list = catalog.tvGroups || [];
+  if (!list.length) return `<section class="card"><p class="empty">No TV's</p></section>`;
   const rooms = catalog.tvRooms || [];
-  const rows = list.map((t) => {
-    const cur = (state.tvs && state.tvs.names && state.tvs.names[t.id]) || '';
-    const sel = (state.tvs && state.tvs.rooms && state.tvs.rooms[t.id]) || t.room || 'none';
-    const opts = [{ key: 'none', name: 'Not shown' }, ...rooms];
-    if (!opts.some((r) => r.key === sel)) opts.push({ key: sel, name: sel });
-    const options = opts.map((r) => `<option value="${esc(r.key)}"${r.key === sel ? ' selected' : ''}>${esc(r.name)}</option>`).join('');
-    const meta = [t.source, STATE[t.state] || ''].filter(Boolean).join(' \u00b7 ');
-    return `<div class="row"><input class="txt name" type="text" maxlength="40" value="${esc(cur)}" placeholder="${esc(t.def)}" data-tv-name="${esc(t.id)}" aria-label="${esc(t.def)} name"><select data-tv-room="${esc(t.id)}" aria-label="${esc(t.def)} room">${options}</select><span class="lab tv-meta">${esc(meta)}</span></div>`;
-  }).join('');
-  return `<section class="card">${rows}</section>`;
+  const main = list.filter((g) => !g.other);
+  const other = list.filter((g) => g.other);
+  const mainHtml = main.length ? `<section class="card" data-tv-main>${main.map((g) => tvRow(g, rooms)).join('')}</section>` : '';
+  const otherHtml = other.length
+    ? `<section class="card tv-other${tvOtherOpen ? ' open' : ''}"><button type="button" class="tv-other-btn" data-tv-other aria-expanded="${tvOtherOpen}"><span>Other devices (${other.length})</span><svg class="chev" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="tv-other-list" data-tv-other-list${tvOtherOpen ? '' : ' hidden'}>${other.map((g) => tvRow(g, rooms)).join('')}</div></section>`
+    : '';
+  return mainHtml + otherHtml;
 }
 
 function ensureGames() {
@@ -501,21 +510,23 @@ function applyDomChange(t) {
   }
   const tvName = t.closest && t.closest('[data-tv-name]');
   if (tvName) {
-    const id = tvName.dataset.tvName;
+    const g = tvGroupOf(tvName.dataset.tvName);
+    if (!g) return false;
     const names = { ...((state.tvs && state.tvs.names) || {}) };
     const v = tvName.value.replace(/\s+/g, ' ').trim().slice(0, 40);
-    if (v) names[id] = v; else delete names[id];
+    for (const id of g.ids) { if (v) names[id] = v; else delete names[id]; }
     state.tvs = { ...state.tvs, names };
-    const row = (catalog.tvs || []).find((x) => x.id === id);
-    if (row) row.name = v;
+    g.name = v;
     return true;
   }
   const tvRoom = t.closest && t.closest('[data-tv-room]');
   if (tvRoom) {
-    const id = tvRoom.dataset.tvRoom;
-    state.tvs = { ...state.tvs, rooms: { ...((state.tvs && state.tvs.rooms) || {}), [id]: tvRoom.value } };
-    const row = (catalog.tvs || []).find((x) => x.id === id);
-    if (row) row.room = tvRoom.value;
+    const g = tvGroupOf(tvRoom.dataset.tvRoom);
+    if (!g) return false;
+    const rooms = { ...((state.tvs && state.tvs.rooms) || {}) };
+    for (const id of g.ids) rooms[id] = tvRoom.value;
+    state.tvs = { ...state.tvs, rooms };
+    g.room = tvRoom.value === 'none' ? '' : tvRoom.value;
     return true;
   }
   const climateName = t.closest && t.closest('[data-climate-name]');
@@ -781,6 +792,16 @@ document.addEventListener('click', (e) => {
   if (frm && state) {
     state.favorites.items = favItems().filter((f) => f.rk !== frm.dataset.favRm);
     paint(); queueSave(); return;
+  }
+  const tvo = e.target.closest && e.target.closest('[data-tv-other]');
+  if (tvo) {
+    tvOtherOpen = !tvOtherOpen;
+    tvo.setAttribute('aria-expanded', String(tvOtherOpen));
+    const card = tvo.closest('.tv-other');
+    if (card) card.classList.toggle('open', tvOtherOpen);
+    const listEl = $('[data-tv-other-list]');
+    if (listEl) listEl.hidden = !tvOtherOpen;
+    return;
   }
   const bshow = e.target.closest && e.target.closest('[data-btn-show]');
   if (bshow) {

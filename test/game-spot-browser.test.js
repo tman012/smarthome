@@ -46,7 +46,7 @@ async function stack() {
   return { mock, app, url: `http://127.0.0.1:${port}`, async close() { await app.close(); await mock.close(); } };
 }
 
-test('a Game Day card fades out Home text and keeps its size; a non-game card brings the text back', { skip }, async () => {
+test('a Game Day card sits mid-screen above the clock lockup; calming brings Home back', { skip }, async () => {
   const s = await stack();
   try {
     const ctx = await browser.newContext({ viewport: TABLET, timezoneId: 'America/New_York', locale: 'en-US' });
@@ -54,12 +54,12 @@ test('a Game Day card fades out Home text and keeps its size; a non-game card br
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(s.url + '/');
-    await page.waitForFunction(() => document.querySelector('.tp-deg') && window.__shForecast && window.__shGames);
+    await page.waitForFunction(() => document.querySelector('#clkTime') && window.__shForecast && window.__shGames);
     const home = await page.evaluate(() => {
       const op = (sel) => parseFloat(getComputedStyle(document.querySelector(sel)).opacity);
-      return { clk: op('.clk'), date: op('.dte'), menu: op('.hc'), tp: op('.tp'), spot: document.body.classList.contains('game-spot'), full: document.body.classList.contains('game-full') };
+      return { clk: op('.clk'), date: op('#clkDate'), menu: op('.hc'), tp: op('.tp'), spot: document.body.classList.contains('game-spot'), full: document.body.classList.contains('game-full') };
     });
-    assert.ok(home.clk > 0.9 && home.date > 0.9, 'clock and date start visible');
+    assert.ok(home.clk > 0.9, 'clock starts visible');
     assert.ok(home.menu > 0.9, 'the menu stays');
     assert.equal(home.spot, false);
     assert.equal(home.full, false);
@@ -68,53 +68,40 @@ test('a Game Day card fades out Home text and keeps its size; a non-game card br
     await page.waitForFunction(() => {
       const e = document.querySelector('#wxGame1');
       const clk = document.querySelector('.clk');
-      return e && e.classList.contains('on') && document.body.classList.contains('game-spot') && clk && getComputedStyle(clk).opacity === '0';
+      return e && e.classList.contains('on') && e.classList.contains('idle-fit') && clk && getComputedStyle(clk).opacity === '1' && !!clk.getClientRects().length;
     });
     const game = await page.evaluate(() => {
-      const op = (sel) => { const e = document.querySelector(sel); return { opacity: parseFloat(getComputedStyle(e).opacity), pe: getComputedStyle(e).pointerEvents }; };
+      const op = (sel) => { const e = document.querySelector(sel); return { opacity: parseFloat(getComputedStyle(e).opacity), pe: getComputedStyle(e).pointerEvents, b: e.getBoundingClientRect() }; };
       const card = document.querySelector('#wxGame1 .gc').getBoundingClientRect();
       const wrap = document.querySelector('#wxGame1').getBoundingClientRect();
       return {
-        clk: op('.clk'), date: op('.dte'), menu: op('.hc'), tp: op('.tp'),
+        clk: op('.clk'), date: op('#clkDate'),
         spot: document.body.classList.contains('game-spot'),
         full: document.body.classList.contains('game-full'),
-        avail: document.body.classList.contains('avail-full'),
         card: { w: card.width, h: card.height, cx: card.x + card.width / 2, cy: card.y + card.height / 2, y: card.y, b: card.bottom },
-        wrap: { w: wrap.width, h: wrap.height, y: wrap.y },
+        wrap: { w: wrap.width, h: wrap.height, y: wrap.y, b: wrap.bottom },
       };
     });
-    assert.equal(game.spot, true);
+    assert.equal(game.spot, false, 'walk-up sports cards do not use game-spot');
     assert.equal(game.full, false, 'the live takeover class is not used');
-    assert.equal(game.clk.opacity, 0);
-    assert.equal(game.date.opacity, 0);
-    assert.equal(game.clk.pe, 'none');
-    assert.equal(game.date.pe, 'none');
-    assert.equal(game.tp.opacity, 0, 'the indoor temperature has faded');
-    assert.ok(game.wrap.w >= 1279 && game.wrap.h >= 799 && game.wrap.y <= 0.5, `the card is full screen (${JSON.stringify(game.wrap)})`);
-    assert.ok(game.card.w >= 1279 && game.card.h >= 799, `the game card fills the panel (${JSON.stringify(game.card)})`);
-    assert.ok(Math.abs(game.card.cx - 640) <= 2, `the card stays horizontally centered (${game.card.cx})`);
-    const type = await page.evaluate(() => {
-      const cs = (s) => parseFloat(getComputedStyle(document.querySelector(s)).fontSize);
-      return { name: cs('.gc-name'), day: cs('.gc-day'), kick: cs('.gc-kick'), rec: cs('.gc-rec') };
-    });
-    assert.ok(Math.abs(type.name - 49.2) <= 1, `names scale with the card (${type.name})`);
-    assert.ok(Math.abs(type.day - 54.12) <= 1, `the weekday scales (${type.day})`);
-    assert.ok(Math.abs(type.kick - 36.9) <= 1, `kickoff scales (${type.kick})`);
-    assert.ok(Math.abs(type.rec - 44.28) <= 1, `records scale (${type.rec})`);
+    assert.ok(game.clk.opacity > 0.9, 'the clock stays visible');
+    assert.ok(game.clk.b.bottom > game.card.b + 8, 'the card sits above the clock lockup');
+    assert.ok(game.card.w >= 600 && game.card.w <= 1100, `the game card is mid-screen (${JSON.stringify(game.card)})`);
+    assert.ok(Math.abs(game.card.cx - 640) <= 8, `the card stays horizontally centered (${game.card.cx})`);
 
     await page.mouse.click(640, 400);
     await page.waitForSelector('.sheet.menu');
     await page.keyboard.press('Escape');
     await page.waitForSelector('.sheet', { state: 'detached' });
 
-    await page.evaluate(() => window.__shForecast.show('temp'));
-    await page.waitForFunction(() => !document.body.classList.contains('game-spot') && document.querySelector('.tp').classList.contains('on') && parseFloat(getComputedStyle(document.querySelector('.clk')).opacity) > 0.9);
+    await page.evaluate(() => window.__shForecast.calm());
+    await page.waitForFunction(() => document.getElementById('wxGame1').classList.contains('off') && parseFloat(getComputedStyle(document.querySelector('.clk')).opacity) > 0.9);
     const back = await page.evaluate(() => {
       const op = (sel) => parseFloat(getComputedStyle(document.querySelector(sel)).opacity);
-      return { clk: op('.clk'), date: op('.dte'), menu: op('.hc'), spot: document.body.classList.contains('game-spot') };
+      return { clk: op('.clk'), date: op('#clkDate'), spot: document.body.classList.contains('game-spot') };
     });
     assert.equal(back.spot, false);
-    assert.ok(back.clk > 0.9 && back.date > 0.9, 'clock and date return with a non-game card');
+    assert.ok(back.clk > 0.9, 'clock stays after the card settles');
     const btn = await page.evaluate(() => getComputedStyle(document.getElementById('homeBtn')).display);
     assert.equal(btn, 'none', 'the menu button stays off Home');
     await page.mouse.click(80, 400);

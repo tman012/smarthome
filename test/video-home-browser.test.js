@@ -78,7 +78,7 @@ async function start() {
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, name) }); };
 const closed = (page) => page.waitForSelector('.sheet', { state: 'detached' });
 
-test('the menu is Home, Music, Video and Rooms; Video Home has tiles, genre pills, and Movies still has rails and Libraries', { skip }, async () => {
+test('the menu is Home, Music, Video; Video Home has tiles, genre pills, and Movies still has rails and Libraries', { skip }, async () => {
   const s = await start();
   try {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, timezoneId: 'America/New_York', locale: 'en-US' });
@@ -86,12 +86,12 @@ test('the menu is Home, Music, Video and Rooms; Video Home has tiles, genre pill
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(`${s.url}/?room=kitchen`);
-    await page.waitForSelector('#clk');
+    await page.waitForSelector('.gang[data-id], #clkTime');
     await page.mouse.click(24, 24);
     await page.waitForFunction(() => document.body.dataset.view === 'home');
     await openHomeMenu(page);
     const btns = await page.$$eval('.sheet.menu [data-pill]', (els) => els.map((e) => [e.dataset.pill, e.querySelector('b').textContent]));
-    assert.deepEqual(btns, [['home', 'Home'], ['audio', 'Music'], ['video', 'Video'], ['rooms', 'Rooms']]);
+    assert.deepEqual(btns, [['home', 'Home'], ['audio', 'Music'], ['video', 'Video']]);
     assert.equal(await page.$('.sheet.menu [data-pill="livetv"], .sheet.menu [data-pill="media"], .sheet.menu [data-pill="climate"], .sheet.menu [data-pill="cameras"]'), null);
     await page.waitForSelector('.scrim.in .sheet.menu');
     await new Promise((r) => setTimeout(r, 200));

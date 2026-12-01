@@ -1,5 +1,6 @@
 'use strict';
-// v2.9.16: on Home, the large indoor temperature, a 5-column hourly forecast (3-hour steps),
+// v2.9.131: on Home, a calm idle screen; walk-up shows a weather or sports card, then settles.
+// Hourly is a 5-column forecast (3-hour steps);
 // a five-day forecast and a Now Available card fade into one another. Weather tests stub Luma
 // so the movie card stays out of the rotation. Skipped without playwright-core or Chrome.
 const { test, before, after } = require('node:test');
@@ -84,21 +85,20 @@ const vis = (page) => page.evaluate(() => {
 });
 
 async function ready(page) {
-  await page.waitForFunction(() => document.querySelector('.tp-deg') && document.querySelector('.tp-deg').textContent === '74°');
+  await page.waitForFunction(() => document.querySelector('#clkTime') && document.querySelector('#clkTime').textContent);
   await page.waitForFunction(() => window.__shForecast && window.__shForecast.data() && window.__shForecast.data().daily && window.__shForecast.data().daily.length >= 3);
 }
 
-test('Home starts on the indoor temperature; hourly and five-day forecasts fade in after it, then back', { skip }, async () => {
+test('Home starts calm; hourly and five-day forecasts are ready, and a walk-up card sits above the clock', { skip }, async () => {
   const s = await stack();
   try {
     const { ctx, page, errors } = await open(s);
     await ready(page);
     let v = await vis(page);
     assert.equal(v.view, 'home');
-    assert.equal(v.temp, true);
+    assert.equal(v.temp, false);
     assert.equal(v.hourly, false);
     assert.equal(v.daily, false);
-    assert.equal(v.tpText, '74°');
     assert.equal(v.hours.length, 5);
     const gaps = v.hours.map((c) => new Date(c.at).getTime());
     assert.ok(gaps.every(Number.isFinite));
@@ -110,34 +110,18 @@ test('Home starts on the indoor temperature; hourly and five-day forecasts fade 
     assert.ok(v.days.every((c) => c.icon && /^\d+°$/.test(c.hi) && /^\d+°$/.test(c.lo)));
     assert.ok(v.days.slice(1).every((c) => /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/.test(c.when)));
 
-    await page.evaluate(() => window.__shForecast.setMs(80));
-    await page.clock.fastForward(80);
+    await page.evaluate(() => window.__shForecast.show('hourly'));
     await page.waitForFunction(() => document.getElementById('wxHourly').classList.contains('on'));
     v = await vis(page);
     assert.equal(v.hourly, true);
-    assert.equal(v.temp, false);
-    assert.equal(v.daily, false);
-
-    await page.clock.fastForward(80);
-    await page.waitForFunction(() => document.getElementById('wxDaily').classList.contains('on'));
-    v = await vis(page);
-    assert.equal(v.daily, true);
-    assert.equal(v.hourly, false);
-    assert.equal(v.temp, false);
-
-    await page.clock.fastForward(80);
-    await page.waitForFunction(() => document.querySelector('.tp').classList.contains('on') && !document.querySelector('.tp').classList.contains('off'));
-    v = await vis(page);
-    assert.equal(v.temp, true);
-    assert.equal(v.hourly, false);
     assert.equal(v.daily, false);
 
     const place = await page.evaluate(() => {
-      const r = (sel) => { const e = document.querySelector(sel); const b = e.getBoundingClientRect(); return { y: b.y, b: b.bottom, cx: b.x + b.width / 2, t: e.textContent }; };
-      return { clk: r('#clkTime'), date: r('#clkDate'), menu: r('#homeBtn'), hourly: r('#wxHourly') };
+      const r = (sel) => { const e = document.querySelector(sel); const b = e.getBoundingClientRect(); return { y: b.y, b: b.bottom, x: b.x, cx: b.x + b.width / 2, t: e.textContent }; };
+      return { clk: r('#clkTime'), date: r('#clkDate'), hourly: r('#wxHourly') };
     });
-    assert.ok(place.hourly.y > place.clk.b + 8, 'the forecast sits below the clock');
-    assert.ok(place.hourly.b < place.date.y - 8, 'and above the date');
+    assert.ok(place.hourly.b < place.clk.y - 8, 'the forecast sits above the bottom-left clock');
+    assert.ok(place.clk.x < 200 && place.clk.b > 700, 'clock is bottom left');
     assert.ok(Math.abs(place.hourly.cx - 640) <= 8, 'centered');
     assert.equal(place.date.t.includes('forecast') || /hourly|chance|high|low/i.test(place.hourly.t), false, 'no helper text');
     assert.deepEqual(errors, []);
@@ -145,7 +129,7 @@ test('Home starts on the indoor temperature; hourly and five-day forecasts fade 
   } finally { await s.close(); }
 });
 
-test('a room plate does not show the forecast, and coming back Home starts on the indoor temperature', { skip }, async () => {
+test('a room plate does not show the forecast, and coming back Home stays calm', { skip }, async () => {
   const s = await stack();
   try {
     const { ctx, page, errors } = await open(s, { path: '/?room=kitchen' });
@@ -155,31 +139,32 @@ test('a room plate does not show the forecast, and coming back Home starts on th
       hourly: !document.getElementById('wxHourly').getClientRects().length,
       daily: !document.getElementById('wxDaily').getClientRects().length,
       tp: !document.querySelector('.tp') || !document.querySelector('.tp').getClientRects().length,
+      clk: !document.querySelector('#clkTime') || !document.querySelector('#clkTime').getClientRects().length,
     }));
     assert.equal(onRoom.view, 'room');
     assert.equal(onRoom.hourly, true);
     assert.equal(onRoom.daily, true);
     assert.equal(onRoom.tp, true);
+    assert.equal(onRoom.clk, true, 'no clock on a room plate');
     await leaveRoom(page);
-    await page.waitForFunction(() => document.body.dataset.view === 'home' && document.querySelector('.tp-deg') && document.querySelector('.tp-deg').textContent === '74°');
+    await page.waitForFunction(() => document.body.dataset.view === 'home' && document.querySelector('#clkTime') && document.querySelector('#clkTime').textContent);
     await page.waitForFunction(() => window.__shForecast && window.__shForecast.data());
     const v = await vis(page);
-    assert.equal(v.temp, true);
     assert.equal(v.hourly, false);
     assert.equal(v.daily, false);
+    assert.equal(v.temp, false);
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await s.close(); }
 });
 
-test('when hourly is missing, Home only rotates the indoor temperature and the five-day forecast', { skip }, async () => {
+test('when hourly is missing, a walk-up shows the five-day forecast', { skip }, async () => {
   const s = await stack({ failForecasts: ['hourly'] });
   try {
     const { ctx, page, errors } = await open(s);
     await ready(page);
     await page.waitForFunction(() => window.__shForecast.data().hourly.length === 0 && window.__shForecast.data().daily.length >= 3);
-    await page.evaluate(() => window.__shForecast.setMs(80));
-    await page.clock.fastForward(80);
+    await page.evaluate(() => window.__shForecast.walkUp({ force: true }));
     await page.waitForFunction(() => document.getElementById('wxDaily').classList.contains('on'));
     const v = await vis(page);
     assert.equal(v.daily, true);
@@ -187,26 +172,26 @@ test('when hourly is missing, Home only rotates the indoor temperature and the f
     assert.equal(v.temp, false);
     assert.equal(v.hours.length, 0);
     assert.equal(v.days.length, 5);
-    await page.clock.fastForward(80);
-    await page.waitForFunction(() => document.querySelector('.tp').classList.contains('on'));
-    assert.equal((await vis(page)).temp, true);
+    await page.evaluate(() => window.__shForecast.calm());
+    await page.waitForFunction(() => !document.getElementById('wxDaily').classList.contains('on'));
+    assert.equal((await vis(page)).daily, false);
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await s.close(); }
 });
 
-test('forecast rotation is not treated as input: a minute idle still goes Home from a room', { skip }, async () => {
+test('forecast cards are not treated as input: a minute idle still goes Home from a room', { skip }, async () => {
   const s = await stack();
   try {
     const { ctx, page } = await open(s, { path: '/?room=kitchen' });
     await page.waitForSelector('.gang[data-id]');
     await page.waitForFunction(() => window.__shIdle && window.__shForecast);
-    await page.evaluate(() => window.__shForecast.setMs(80));
     await page.clock.fastForward(61000);
     await page.waitForFunction(() => document.body.dataset.view === 'home' && !document.querySelector('.scrim') && (!document.getElementById('npo') || document.getElementById('npo').hidden));
     const v = await vis(page);
     assert.equal(v.view, 'home');
-    assert.equal(v.temp, true, 'idle-to-Home starts on the indoor temperature');
+    assert.equal(v.hourly, false, 'idle-to-Home stays calm');
+    assert.equal(v.daily, false);
     await ctx.close();
   } finally { await s.close(); }
 });

@@ -73,11 +73,11 @@ async function stack(payload) {
 
 async function openGame(page, url, slot) {
   await page.goto(url + '/');
-  await page.waitForFunction(() => document.querySelector('.tp-deg') && window.__shForecast && window.__shGames);
+  await page.waitForFunction(() => document.querySelector('#clkTime') && window.__shForecast && window.__shGames);
   await page.evaluate((n) => window.__shForecast.show(n), slot);
   await page.waitForFunction((n) => {
     const e = document.querySelector('#wx' + n[0].toUpperCase() + n.slice(1));
-    return e && e.classList.contains('on') && document.body.classList.contains('game-spot') && e.querySelector('.gc-mid') && e.querySelector('.gc-match');
+    return e && e.classList.contains('on') && e.querySelector('.gc-mid') && e.querySelector('.gc-match');
   }, slot);
 }
 

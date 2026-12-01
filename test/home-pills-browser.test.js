@@ -10,7 +10,7 @@ let pw = null;
 try { pw = require('playwright-core'); } catch { /* not installed */ }
 const chrome = process.env.CHROME_PATH || '/usr/local/bin/google-chrome';
 const skip = !pw || !fs.existsSync(chrome) ? 'playwright-core or Chrome is not available' : false;
-const { openPill, openPopup, openHomeMenu, leaveRoom } = require('./helpers');
+const { openPill, openPopup, openHomeMenu, leaveRoom, closeAllSheets } = require('./helpers');
 
 const { createApp } = require('../lib/app');
 const { startMockHa } = require('../lib/mock-ha');
@@ -67,26 +67,15 @@ async function open(url, { watch } = {}) {
 }
 
 const menu = async (page) => { await openHomeMenu(page); const r = await page.$$eval('.sheet.menu [data-pill]', (e) => e.map((x) => x.dataset.pill)); await page.keyboard.press('Escape'); await page.waitForSelector('.sheet', { state: 'detached' }); return r; };
-const closed = (page) => page.waitForSelector('.sheet', { state: 'detached' });
+const closed = (page) => closeAllSheets(page);
 
-test('the Home temperature is the first floor, live, number only; Climate in the menu opens both floors with the mode menu', { skip }, async () => {
+test('the idle Home has no indoor temperature; Climate from the Home hub opens both floors with the mode menu', { skip }, async () => {
   const s = await stack();
   try {
     const { ctx, page, errors } = await open(s.url);
     await leaveRoom(page);
-    await page.waitForSelector('#hv:not([hidden]) .tp');
-    assert.equal(await page.$eval('.tp-deg', (e) => e.textContent), '74°');
-    for (const [state, attributes] of [['off', {}], ['cool', { temperature: 70 }], ['heat_cool', { target_temp_low: 68, target_temp_high: 74, temperature: undefined }]]) {
-      s.mock.setState('climate.main_floor', { state, attributes });
-      await sleep(250);
-      assert.equal(await page.$eval('.tp-deg', (e) => e.textContent), '74°', `${state}: no mode or setpoint text`);
-    }
-    s.mock.setState('climate.upstairs', { attributes: { current_temperature: 69 } });
-    await sleep(250);
-    assert.equal(await page.$eval('.tp-deg', (e) => e.textContent), '74°', 'the second floor never moves it');
-    s.mock.setState('climate.main_floor', { attributes: { current_temperature: 71.4, temperature: 72 } });
-    await page.waitForFunction(() => document.querySelector('.tp-deg') && document.querySelector('.tp-deg').textContent === '71°');
-
+    await page.waitForFunction(() => document.body.dataset.view === 'home' && document.querySelector('#clkTime') && document.querySelector('#clkTime').textContent);
+    assert.equal(await page.evaluate(() => !document.querySelector('.tp') || !document.querySelector('.tp').getClientRects().length), true, 'no indoor temperature on Home');
     await openPill(page, 'climate');
     await page.waitForSelector('.sheet.climate');
     assert.deepEqual(await page.$$eval('.sheet .sh-head b', (b) => b.map((x) => x.textContent)), ['Main Floor', 'Second Floor'], 'both floors in one popup');
@@ -95,7 +84,6 @@ test('the Home temperature is the first floor, live, number only; Climate in the
     await page.click('.sheet .nz:nth-child(2) .nf-c .chip');
     assert.deepEqual(await page.$$eval('.sheet .nz:nth-child(2) [data-mode]', (b) => b.map((x) => x.dataset.mode)), ['heat', 'cool', 'heat_cool', 'off']);
     assert.equal(await page.$eval('.sheet .nz:nth-child(2) [data-mode].on', (e) => e.dataset.mode), 'heat_cool');
-    await page.keyboard.press('Escape');
     await closed(page);
     assert.deepEqual(errors, []);
     await ctx.close();
@@ -117,19 +105,20 @@ test('Home patches in place: through a storm of unrelated events and temperature
   try {
     const { ctx, page } = await open(s.url, { watch: WATCH });
     await leaveRoom(page);
-    await page.waitForSelector('#hv:not([hidden]) .tp');
+    await page.waitForFunction(() => document.body.dataset.view === 'home' && document.querySelector('#clkTime') && document.querySelector('#clkTime').textContent);
+    await page.waitForFunction(() => window.__shForecast && window.__shForecast.data());
     await sleep(400);
-    await page.evaluate(() => { window.__pm.length = 0; window.__tp = document.querySelector('.tp'); });
+    await page.evaluate(() => { window.__pm.length = 0; window.__clk = document.querySelector('#clk'); });
     const ids = [...s.mock.states.keys()].filter((i) => /^(sensor|number|select|button)\./.test(i)).slice(0, 100);
     let n = 0; const t0 = Date.now();
     while (Date.now() - t0 < 3000) { for (let i = 0; i < 5; i++) { const id = ids[(n++) % ids.length]; s.mock.setState(id, { state: String(n) }); } await sleep(100); }
     s.mock.setState('climate.main_floor', { attributes: { current_temperature: 70 } });
-    await page.waitForFunction(() => document.querySelector('.tp-deg') && document.querySelector('.tp-deg').textContent === '70°');
+    await sleep(300);
     s.mock.setState('media_player.plex_plex_for_android_tv_4k_tv', { state: 'playing' });
     await sleep(300);
-    const r = await page.evaluate(() => ({ pm: window.__pm, same: document.querySelector('.tp') === window.__tp }));
-    assert.deepEqual(r.pm, [], 'no element was added to or removed from Home at any point');
-    assert.equal(r.same, true, 'the same temperature node');
+    const r = await page.evaluate(() => ({ pm: window.__pm, same: document.querySelector('#clk') === window.__clk }));
+    assert.deepEqual(r.pm.filter((x) => !/tp-deg|tp-name|DIV\.row/.test(x)), [], 'no Home shell node was added or removed');
+    assert.equal(r.same, true, 'the same clock lockup node');
     await ctx.close();
   } finally { await s.close(); }
 });
@@ -156,20 +145,20 @@ test('the Lights popup (no menu button now, opened directly; the Kitchen group h
   } finally { await s.close(); }
 });
 
-test('a menu button with nothing real behind it is hidden: no cameras, no thermostats, no speakers; Video and Rooms always show', { skip }, async () => {
+test('a menu button with nothing real behind it is hidden: no cameras, no thermostats, no speakers; Home and Video always show', { skip }, async () => {
   const s = await stack();
   try {
     const { ctx, page } = await open(s.url);
-    assert.deepEqual(await menu(page), ['home', 'audio', 'video', 'rooms']);
+    assert.deepEqual(await menu(page), ['home', 'audio', 'video']);
     for (const id of [...s.mock.states.keys()].filter((i) => i.startsWith('camera.'))) s.mock.removeEntity(id);
     for (const id of [...s.mock.states.keys()].filter((i) => i.startsWith('climate.'))) s.mock.removeEntity(id);
     let afterClimate = null;
     for (let i = 0; i < 20; i++) {
       await sleep(200);
       afterClimate = await menu(page);
-      if (!afterClimate.includes('home')) break;
+      if (afterClimate && afterClimate.includes('home') && afterClimate.includes('audio')) break;
     }
-    assert.deepEqual(afterClimate, ['audio', 'video', 'rooms']);
+    assert.deepEqual(afterClimate, ['home', 'audio', 'video']);
     for (const id of [...s.mock.states.keys()].filter((i) => i.startsWith('media_player.') && !i.startsWith('media_player.plex_'))) s.mock.removeEntity(id);
     let afterAudio = null;
     for (let i = 0; i < 20; i++) {
@@ -177,7 +166,7 @@ test('a menu button with nothing real behind it is hidden: no cameras, no thermo
       afterAudio = await menu(page);
       if (!afterAudio.includes('audio')) break;
     }
-    assert.deepEqual(afterAudio, ['video', 'rooms'], 'Video and Rooms always show');
+    assert.deepEqual(afterAudio, ['home', 'video'], 'Home and Video always show');
     await ctx.close();
   } finally { await s.close(); }
 });

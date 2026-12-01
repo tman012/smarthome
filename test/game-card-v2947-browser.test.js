@@ -71,7 +71,7 @@ function measure() {
   };
 }
 
-test('a Game Day card stays full-bleed while it fades back to Home', { skip }, async () => {
+test('a Game Day card stays mid-screen while it fades back to Home', { skip }, async () => {
   const s = await stack();
   try {
     const ctx = await browser.newContext({ viewport: TABLET, timezoneId: 'America/New_York', locale: 'en-US' });
@@ -79,35 +79,30 @@ test('a Game Day card stays full-bleed while it fades back to Home', { skip }, a
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(s.url + '/');
-    await page.waitForFunction(() => document.querySelector('.tp-deg') && window.__shForecast && window.__shGames);
+    await page.waitForFunction(() => document.querySelector('#clkTime') && window.__shForecast && window.__shGames);
     await page.evaluate(() => window.__shForecast.show('game1'));
-    await page.waitForFunction(() => document.body.classList.contains('game-spot') && document.querySelector('#wxGame1.on .gc'));
+    await page.waitForFunction(() => document.querySelector('#wxGame1.on.idle-fit .gc'));
     await page.waitForFunction(() => {
       const wrap = document.getElementById('wxGame1');
       return wrap && parseFloat(getComputedStyle(wrap).opacity) > 0.99;
     });
     const open = await page.evaluate(measure);
-    assert.ok(open.wrapW >= 1279 && open.wrapH >= 799, `open wrap ${JSON.stringify(open)}`);
-    assert.ok(open.cardW >= 1279 && open.cardH >= 799, `open card ${JSON.stringify(open)}`);
-    assert.equal(open.radius, '0px');
+    assert.ok(open.wrapW >= 600 && open.wrapW <= 1100, `open wrap ${JSON.stringify(open)}`);
+    assert.ok(open.cardW >= 600 && open.cardW <= 1100, `open card ${JSON.stringify(open)}`);
 
-    await page.evaluate(() => window.__shForecast.show('temp'));
-    await page.waitForFunction(() => !document.body.classList.contains('game-spot') && document.querySelector('.tp').classList.contains('on'));
+    const openSize = { w: open.wrapW, h: open.wrapH, y: open.wrapY, g: open.g };
+    await page.evaluate(() => window.__shForecast.calm());
     await page.waitForFunction(() => {
       const wrap = document.getElementById('wxGame1');
       const op = wrap ? parseFloat(getComputedStyle(wrap).opacity) : 0;
       return op > 0.2 && op < 0.9;
     });
-    // Mid-fade: game-spot is already off, but the card must still fill the panel.
     const mid = await page.evaluate(measure);
     assert.equal(mid.spot, false);
-    assert.equal(mid.tempOn, true);
     assert.ok(mid.opacity > 0.2 && mid.opacity < 0.9, `expected a mid-fade opacity, got ${mid.opacity}`);
-    assert.ok(mid.wrapW >= 1279 && mid.wrapH >= 799, `mid wrap shrank ${JSON.stringify(mid)}`);
-    assert.ok(mid.cardW >= 1279 && mid.cardH >= 799, `mid card shrank ${JSON.stringify(mid)}`);
-    assert.ok(mid.wrapY <= 0.5, `mid wrap y ${mid.wrapY}`);
-    assert.equal(mid.radius, '0px', `mid radius ${mid.radius}`);
-    assert.ok(Math.abs(parseFloat(mid.g) - 1.23) < 0.01, `mid --g ${mid.g}`);
+    assert.ok(Math.abs(mid.wrapW - openSize.w) <= 2, `mid wrap shrank ${JSON.stringify(mid)} vs ${JSON.stringify(openSize)}`);
+    assert.ok(Math.abs(mid.wrapY - openSize.y) <= 2, `mid wrap y ${mid.wrapY}`);
+    assert.equal(String(mid.g), String(openSize.g), `mid --g ${mid.g}`);
 
     await page.waitForFunction(() => {
       const wrap = document.getElementById('wxGame1');
@@ -117,10 +112,10 @@ test('a Game Day card stays full-bleed while it fades back to Home', { skip }, a
     assert.ok(done.opacity < 0.02, `done opacity ${done.opacity}`);
     const home = await page.evaluate(() => {
       const op = (sel) => parseFloat(getComputedStyle(document.querySelector(sel)).opacity);
-      return { clk: op('.clk'), date: op('.dte'), temp: op('.tp'), spot: document.body.classList.contains('game-spot') };
+      return { clk: op('.clk'), date: op('#clkDate'), temp: op('.tp'), spot: document.body.classList.contains('game-spot') };
     });
     assert.equal(home.spot, false);
-    assert.ok(home.clk > 0.9 && home.date > 0.9 && home.temp > 0.9);
+    assert.ok(home.clk > 0.9);
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await s.close(); }

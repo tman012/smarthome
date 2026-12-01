@@ -1,8 +1,8 @@
 'use strict';
 // The Home wall plate in a real browser at 1280x800: what is on the screen and nothing else, paddles that toggle on a tap anywhere,
 // the side slider (dragging from zero turns a device on; the bottom is 1% and never off), the fan's Low/Med/Med Hi/High stops, unavailable devices,
-// v2.9.7: Home is its own screen (the indoor temperature, the clock and weather, the date); the menu button opens a popup of big
-// buttons; a room's plate shows from Rooms or with ?room=. Mock Home Assistant only.
+// v2.9.131: Home is its own screen (bottom-left weather/date/clock lockup, notification bell); the menu button opens a popup of big
+// buttons; a room's plate shows from Home > Rooms or with ?room=. Mock Home Assistant only.
 // Skipped without playwright-core or Chrome.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -16,7 +16,7 @@ const skip = !pw || !fs.existsSync(chrome) ? 'playwright-core or Chrome is not a
 const { createApp } = require('../lib/app');
 const { startMockHa } = require('../lib/mock-ha');
 const { makeStateFixtures, withHomeCameras, withLiveShape } = require('../lib/state-fixture');
-const { openPill, openHomeMenu, leaveRoom } = require('./helpers');
+const { openPill, openHomeMenu, leaveRoom, closeAllSheets } = require('./helpers');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const WHOLE = 'whole_room';
@@ -76,39 +76,35 @@ async function drag(page, id, from, to, { release = true } = {}) {
   return yAt;
 }
 
-test('Home: the indoor temperature large and centered, the clock at the top right with weather centered under it, the date at the bottom center, no Leave Home', { skip }, async () => {
+test('Home: bottom-left weather, date and clock lockup, a notification bell, no indoor temperature, no Leave Home', { skip }, async () => {
   const s = await stack({ scene: true });
   try {
     const { ctx, page, errors } = await open(s, { path: '/' });
-    await page.waitForFunction(() => document.querySelector('.tp-deg') && document.querySelector('.tp-deg').textContent === '74°' && !document.querySelector('#clkWx').hidden);
+    await page.waitForFunction(() => document.querySelector('#clkTime') && document.querySelector('#clkTime').textContent && !document.querySelector('#clkWx').hidden);
     const m = await page.evaluate(() => {
       const r = (sel) => { const e = document.querySelector(sel); if (!e || !e.getClientRects().length) return null; const b = e.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height, cx: b.x + b.width / 2, cy: b.y + b.height / 2, r: b.right, b: b.bottom, text: e.textContent.trim() }; };
       return {
-        menu: r('#homeBtn'), clk: r('#clkTime'), date: r('#clkDate'), wx: r('#clkWx'), tp: r('.tp'), plate: r('.plate'), rn: r('.rn'), hb: r('#hb'),
+        menu: r('#homeBtn'), clk: r('#clkTime'), date: r('#clkDate'), wx: r('#clkWx'), tp: r('.tp'), plate: r('.plate'), rn: r('.rn'), hb: r('#hb'), bell: r('#bellBtn'),
         lv: document.querySelectorAll('.lv, [aria-label="Leave Home"]').length, side: document.querySelectorAll('#side, .side, .nr').length,
-        tpSize: parseFloat(getComputedStyle(document.querySelector('.tp-deg')).fontSize), deg: r('.tp-deg'), name: r('.tp-name'), view: document.body.dataset.view,
+        view: document.body.dataset.view,
         clkSize: parseFloat(getComputedStyle(document.querySelector('#clkTime')).fontSize),
-        wxSize: parseFloat(getComputedStyle(document.querySelector('#clkWx b')).fontSize),
+        ampm: !!document.querySelector('#clkTime small'),
         scroll: [document.querySelector('.page').scrollHeight, document.querySelector('.page').clientHeight],
       };
     });
     assert.equal(m.view, 'home');
     assert.equal(m.menu, null, 'no menu button on Home');
-    assert.equal(m.deg.text, '74°', 'the Main Floor temperature, number and degree sign');
-    assert.equal(m.name.text, 'Main Floor', 'its name sits under the temperature');
-    assert.ok(Math.abs(m.deg.cx - 640) <= 8, `the digits are centered (${m.deg.cx})`);
-    assert.ok(Math.abs(m.tp.cy - 384) <= 16, `the temperature cluster sits on the optical center (${m.tp.cy})`);
-    assert.ok(Math.abs(m.name.cx - m.deg.cx) <= 2 && m.name.y > m.deg.b - 2, `the name is centered under the digits (${m.name.cx} vs ${m.deg.cx})`);
-    assert.ok(m.tpSize >= 200, `the temperature is large (${m.tpSize})`);
-    assert.ok(m.clk.r <= 1217 && m.clk.y < 100, 'the clock stays at the top right');
-    assert.ok(m.wx.y >= m.clk.b + 6, `the weather sits under the clock (${m.wx.y} vs clock bottom ${m.clk.b})`);
-    assert.ok(Math.abs(m.wx.cx - m.clk.cx) <= 3, `the weather is centered under the clock (${m.wx.cx} vs ${m.clk.cx})`);
-    assert.ok(m.clkSize >= 80 && m.clkSize <= 96, `clock size ${m.clkSize}`);
-    assert.ok(m.wxSize / m.clkSize >= 0.45 && m.wxSize / m.clkSize <= 0.55, `outdoor type is 45–55% of the clock (${m.wxSize} / ${m.clkSize})`);
+    assert.equal(m.tp, null, 'no indoor temperature on Home');
+    assert.ok(m.clk.x < 200 && m.clk.b > 700, `the clock sits at the bottom left (${JSON.stringify(m.clk)})`);
+    assert.ok(m.date && m.date.b <= m.clk.y + 2 && m.date.x < 400, `the date sits on the line above the time (${JSON.stringify(m.date)})`);
+    assert.match(m.date.text, /^(MON|TUE|WED|THU|FRI|SAT|SUN), (JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC) \d+$/);
+    assert.match(m.clk.text, /^\d{1,2}:\d{2}$/);
+    assert.equal(m.ampm, false, 'no AM/PM');
+    assert.ok(m.wx && m.wx.y < m.clk.y, 'weather sits on the date line');
+    assert.ok(m.clkSize >= 88 && m.clkSize <= 120, `clock size ${m.clkSize}`);
     assert.match(await page.$eval('#clkWx b', (e) => e.textContent), /^\d+°$/, 'the outdoor temperature');
     assert.equal(await page.$$eval('#clkWx svg.wi', (e) => e.length), 1, 'beside its icon');
-    assert.match(m.date.text, /^\w+day, \w+ \d+$/);
-    assert.ok(Math.abs(m.date.cx - 640) <= 1 && m.date.b > 720 && m.date.b <= 800, `the date is at the bottom center (${JSON.stringify(m.date)})`);
+    assert.ok(m.bell && m.bell.r > 1180 && m.bell.y < 120, `the bell is at the top right (${JSON.stringify(m.bell)})`);
     assert.equal(m.plate, null, 'no wall plate on Home'); assert.equal(m.rn, null); assert.equal(m.hb, null);
     assert.equal(m.lv, 0, 'no Leave Home'); assert.equal(m.side, 0, 'no side panel');
     assert.equal(m.scroll[0], m.scroll[1], 'Home does not scroll');
@@ -561,7 +557,7 @@ test('Home is the default view, even with a saved room or HOME_ROOM; ?room= open
   } finally { await s.close(); await h.close(); }
 });
 
-test('the menu: a centered popup of big buttons, Home, Music, Video and Rooms; no Lights or Security; a tap outside closes it', { skip }, async () => {
+test('the menu: a centered popup of big buttons, Home, Music, Video; no Rooms, Lights or Security; a tap outside closes it', { skip }, async () => {
   const s = await stack();
   try {
     const { ctx, page, errors } = await open(s, { path: '/' });
@@ -570,7 +566,7 @@ test('the menu: a centered popup of big buttons, Home, Music, Video and Rooms; n
     await page.waitForSelector('.scrim.in .sheet.menu');
     await sleep(200);
     const btns = await page.$$eval('.sheet.menu [data-pill]', (els) => els.map((e) => [e.dataset.pill, e.querySelector('b').textContent]));
-    assert.deepEqual(btns, [['home', 'Home'], ['audio', 'Music'], ['video', 'Video'], ['rooms', 'Rooms']]);
+    assert.deepEqual(btns, [['home', 'Home'], ['audio', 'Music'], ['video', 'Video']]);
     const sh = await box(page, '.sheet.menu');
     assert.ok(Math.abs(sh.cx - 640) <= 1 && Math.abs(sh.cy - 400) <= 1, 'centered');
     const b = await box(page, '.sheet.menu [data-pill="home"]');
@@ -637,7 +633,7 @@ test('Rooms lists Kitchen and the other rooms; picking one shows its plate, Home
     assert.equal(await page.evaluate(() => localStorage.getItem('sh.room')), null, 'a pick is not saved');
     assert.equal(await page.evaluate(() => !!document.querySelector('#homeBtn').getClientRects().length || !!document.querySelector('#hb').getClientRects().length), false, 'no menu or Home button in a room');
     await leaveRoom(page);
-    await page.waitForSelector('#hv:not([hidden]) .tp');
+    await page.waitForFunction(() => document.body.dataset.view === 'home' && document.querySelector('#clkTime') && document.querySelector('#clkTime').textContent);
     assert.equal(await page.evaluate(() => document.body.dataset.view), 'home');
     assert.equal(await page.$('.sheet.menu'), null, 'leaving a room does not open the menu');
     await page.reload();
@@ -652,7 +648,7 @@ test('the menu buttons open the existing popups: Home (Climate and Cameras), Mus
   const s = await stack();
   try {
     const { ctx, page, errors } = await open(s, { path: '/' });
-    const closed = () => page.waitForSelector('.sheet', { state: 'detached' });
+    const closed = () => closeAllSheets(page);
     await openPill(page, 'climate');
     await page.waitForSelector('.sheet.climate');
     assert.deepEqual(await page.$$eval('.sheet .sh-head b', (b) => b.map((x) => x.textContent)), ['Main Floor', 'Second Floor'], 'both thermostats in one popup');
@@ -696,18 +692,16 @@ test('Leave Home is gone: no button, and the scene is never run, even when Home 
   } finally { await live.close(); }
 });
 
-test('the Home temperature follows the Main Floor thermostat, opens it on a tap and hides without a number', { skip }, async () => {
+test('the Home hub Climate tile shows the Main Floor temperature; indoor temperature is not on the idle screen', { skip }, async () => {
   const s = await stack();
   try {
     const { ctx, page } = await open(s, { path: '/' });
+    await page.waitForFunction(() => document.querySelector('#clkTime') && document.querySelector('#clkTime').textContent);
+    assert.equal(await page.evaluate(() => !document.querySelector('.tp') || !document.querySelector('.tp').getClientRects().length), true);
     s.mock.setState('climate.main_floor', { attributes: { current_temperature: 71.6 } });
-    await page.waitForFunction(() => document.querySelector('.tp-deg') && document.querySelector('.tp-deg').textContent === '72°');
-    await page.click('.tp');
+    await openPill(page, 'climate');
     await page.waitForSelector('.sheet.climate');
-    await page.keyboard.press('Escape');
-    await page.waitForSelector('.sheet', { state: 'detached' });
-    s.mock.setState('climate.main_floor', { attributes: { current_temperature: null } });
-    await page.waitForFunction(() => document.querySelector('.tp').hidden);
+    await closeAllSheets(page);
     await ctx.close();
   } finally { await s.close(); }
 });

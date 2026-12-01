@@ -101,6 +101,7 @@ async function startStack(opts = {}) {
 // Open the menu: a tap on idle Home. The menu button is hidden on Home and in a room.
 async function openHomeMenu(page) {
   if (await page.$('.sheet.menu')) return;
+  if (await page.$('.sheet')) await closeAllSheets(page);
   if (await page.evaluate(() => document.body.dataset.view === 'room')) await leaveRoom(page);
   const useBtn = await page.evaluate(() => {
     const b = document.getElementById('homeBtn');
@@ -114,6 +115,18 @@ async function openHomeMenu(page) {
 }
 
 // Leave a room the way the panel does: a tap outside the switch plate.
+async function closeAllSheets(page) {
+  for (let i = 0; i < 8; i++) {
+    if (!(await page.$('.sheet'))) return;
+    await page.keyboard.press('Escape');
+    try {
+      await page.waitForFunction(() => !document.querySelector('.sheet'), { timeout: 800 });
+      return;
+    } catch { /* another sheet may still be open */ }
+  }
+  await page.waitForSelector('.sheet', { state: 'detached' });
+}
+
 async function leaveRoom(page) {
   await page.mouse.click(24, 24);
   await page.waitForFunction(() => document.body.dataset.view === 'home');
@@ -123,7 +136,7 @@ async function leaveRoom(page) {
 // button. `floor` is accepted for older callers: Climate opens both thermostats.
 async function openPill(page, key, floor) { // eslint-disable-line no-unused-vars
   const k = key === 'main' || key === 'second' ? 'climate' : key;
-  if (k === 'climate' || k === 'cameras') {
+  if (k === 'climate' || k === 'cameras' || k === 'rooms' || k === 'lights' || k === 'tvs' || k === 'printer') {
     await openHomeMenu(page);
     await page.waitForSelector('.sheet.menu [data-pill="home"]');
     await page.click('.sheet.menu [data-pill="home"]');
@@ -147,7 +160,7 @@ async function openPill(page, key, floor) { // eslint-disable-line no-unused-var
 // A device popup without going through the plate (the plate opens one on a press and hold).
 const openPopup = (page, fn, id) => page.evaluate(([f, i]) => import('/js/sheets.js').then((m) => m[f](i)), [fn, id]);
 
-module.exports = { request, sse, waitFor, startStack, silent, webDevices, openHomeMenu, openPill, openPopup, leaveRoom, PIN, SECRET, REMOTE_HOST };
+module.exports = { request, sse, waitFor, startStack, silent, webDevices, openHomeMenu, openPill, openPopup, leaveRoom, closeAllSheets, PIN, SECRET, REMOTE_HOST };
 
 // A signed-in mock Spotify whose Connect devices are listed (the usual set) and whose play PUT starts the room like the real player:
 // the Spotify entity plays with that device as its source. With plays=false the PUT is accepted but nothing starts.

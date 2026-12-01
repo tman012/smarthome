@@ -14,7 +14,6 @@ const ROWS = [
   { key: 'home', ic: 'home', color: '#30D158', name: 'Home' },
   { key: 'audio', ic: 'speaker', color: '#BF5AF2', name: 'Music' },
   { key: 'video', ic: 'movie', color: '#0A84FF', name: 'Video' },
-  { key: 'rooms', ic: 'door_front', color: '#64D2FF', name: 'Rooms' },
 ];
 
 const popup = (name, open) => { load(name).then(open).catch((err) => console.error(err)); };
@@ -35,7 +34,7 @@ export function panelStates(ents, lights) {
   const cameras = { hidden: !camIds.length, value: camIds.length ? (live ? `${live} Live` : 'Offline') : '' };
   return {
     climate, lights: st.lights, audio: st.audio, security: st.security, cameras,
-    home: { hidden: climate.hidden && cameras.hidden, value: '' },
+    home: { hidden: false, value: '' },
     video: { hidden: false, value: '' },
     rooms: { hidden: false, value: '' },
   };
@@ -122,7 +121,7 @@ const act = (key) => {
 export function openMenu() {
   const st = panelStates(withOverlays(), store.lights);
   const rows = ROWS.filter((r) => !st[r.key].hidden);
-  const html = `<nav class="hm-grid${rows.length > 4 ? '' : ' few'}" aria-label="Menu">${rows.map((r) => `<button type="button" class="hm-b" data-pill="${r.key}"><span class="pi" style="background:${r.color}">${ms(r.ic, 28)}</span><b>${esc(r.name)}</b></button>`).join('')}</nav>`;
+  const html = `<nav class="hm-grid${rows.length === 3 ? ' three' : rows.length > 4 ? '' : ' few'}" aria-label="Menu">${rows.map((r) => `<button type="button" class="hm-b" data-pill="${r.key}"><span class="pi" style="background:${r.color}">${ms(r.ic, 28)}</span><b>${esc(r.name)}</b></button>`).join('')}</nav>`;
   const btn = document.getElementById('homeBtn');
   const sheet = openSheet({ cls: 'menu', label: 'Menu', html, onClose: () => btn.setAttribute('aria-expanded', 'false') });
   btn.setAttribute('aria-expanded', 'true');

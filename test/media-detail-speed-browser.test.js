@@ -66,7 +66,7 @@ test('a poster opens the detail sheet at once, then the plot fills in', { skip }
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await ctx.newPage();
     await page.goto(`http://127.0.0.1:${port}/?room=kitchen`);
-    await page.waitForSelector('#clk');
+    await page.waitForSelector('.gang[data-id]');
     await openPill(page, 'media');
     await page.waitForSelector('.sheet.media .md-pc');
     await page.click('.sheet.media [data-libs]');

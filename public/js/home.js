@@ -41,7 +41,7 @@ export const roomList = () => rooms;
 export const currentRoom = () => (screen === 'room' ? current : null);
 export const homeView = () => screen;
 
-// Home is the default view: the indoor temperature. A room's wall plate shows when one is picked from Rooms, or with ?room=.
+// Home is the default view: the wallpaper, bottom-left clock lockup, and the notification bell. A room's wall plate shows when one is picked from Rooms, or with ?room=.
 export function showRoom(key) {
   picked = key;
   screen = 'room';
@@ -193,6 +193,12 @@ function paintGang(r, ents) {
 }
 
 function paintTemp(ents) {
+  if (els && els.tp) {
+    els.tp.hidden = true;
+    els.tp.removeAttribute('aria-label');
+    if ('id' in els.tp.dataset) delete els.tp.dataset.id;
+  }
+  return;
   const id = findClimate(ents, CLIMATE_PILLS[0], []);
   const text = id ? climateText(ents[id]) : '';
   const name = id && text ? climateName(ents[id]) : '';
@@ -202,6 +208,7 @@ function paintTemp(ents) {
   const hidden = !text;
   const changed = els.tp.hidden !== hidden || els.tp.innerHTML !== next;
   if (els.tp.hidden !== hidden) els.tp.hidden = hidden;
+  els.tp.hidden = true;
   if (els.tp.innerHTML !== next) els.tp.innerHTML = next;
   const label = [text, name].filter(Boolean).join(', ');
   if (label) els.tp.setAttribute('aria-label', label);

@@ -2,7 +2,7 @@ import { store } from './store.js';
 import { WEATHER } from './layout.js';
 import { WEATHER_LABEL, weatherSvg, isNightAt } from './wx.js';
 
-const DATE = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+const DATE = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 const TIME = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' });
 
 const $ = (id) => document.getElementById(id);
@@ -12,16 +12,12 @@ const put = (el, key, html) => { if (cache[key] !== html) { cache[key] = html; e
 export function paintClock() {
   const now = new Date();
   const date = $('clkDate');
-  const d = DATE.format(now);
-  if (date.textContent !== d) date.textContent = d;
+  const d = DATE.format(now).toUpperCase();
+  if (date && date.textContent !== d) date.textContent = d;
   const parts = TIME.formatToParts(now);
   const hm = parts.filter((p) => p.type !== 'dayPeriod' && !(p.type === 'literal' && /\s/.test(p.value))).map((p) => p.value).join('');
-  const ap = (parts.find((p) => p.type === 'dayPeriod') || { value: '' }).value;
   const time = $('clkTime');
-  if (!time.firstChild) time.append(document.createTextNode(''), document.createElement('small'));
-  const [t, small] = [time.firstChild, time.lastChild];
-  if (t.data !== hm) t.data = hm;
-  if (small.textContent !== ap) small.textContent = ap;
+  if (time && time.textContent !== hm) time.textContent = hm;
 }
 
 function isNight() {
@@ -34,8 +30,10 @@ export function paintWeather() {
   const el = $('clkWx');
   const prefer = (store.settings && store.settings.weather && store.settings.weather.entity) || WEATHER;
   const w = store.entities[prefer] || store.entities[WEATHER] || Object.values(store.entities).find((e) => e && e.domain === 'weather');
-  if (!w || w.state === 'unavailable' || w.state === 'unknown') { el.hidden = true; return; }
+  const pipe = $('clkPipe');
+  if (!w || w.state === 'unavailable' || w.state === 'unknown') { el.hidden = true; if (pipe) pipe.hidden = true; return; }
   el.hidden = false;
+  if (pipe) pipe.hidden = false;
   const ic = weatherSvg(w.state, isNight());
   const t = w.attrs && w.attrs.temperature;
   const temp = t == null || Number.isNaN(Number(t)) ? '' : `<b>${Math.round(Number(t))}°</b>`;

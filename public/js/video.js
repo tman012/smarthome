@@ -6,7 +6,7 @@ import { esc, ms } from './util.js';
 import { openSheet, svg, backRow, bindBack } from './sheet.js';
 import { load } from './lazy.js';
 import { openCameras } from './cameras.js';
-import { panelStates } from './sidebar.js';
+import { panelStates, openRooms } from './sidebar.js';
 import { store, withOverlays, subscribe } from './store.js';
 import { climateGlance } from './summary.js';
 import { homeCameras } from './layout.js';
@@ -39,6 +39,8 @@ const HOME_TILES = [
   { key: 'cameras', cls: 'hub-ic-cameras', mark: 'cameras', name: 'Cameras' },
   { key: 'tvs', cls: 'hub-ic-tvs', mark: 'tvs', name: "TV's" },
   { key: 'printer', cls: 'hub-ic-printer', mark: '3d printer', name: '3D Printer' },
+  { key: 'lights', cls: 'hub-ic-lights', mark: 'lights', name: 'Lights' },
+  { key: 'rooms', cls: 'hub-ic-rooms', mark: 'rooms', name: 'Rooms' },
 ];
 
 // Fixed order and labels from the Echo Show photo. Each maps to a real Plex movie-library genre.
@@ -149,7 +151,7 @@ function tileHtml(t) {
 
 function homeTileHtml(t) {
   if (t.key === 'printer') return printerTileHtml(t.name);
-  const icon = t.key === 'climate' ? ms('thermostat', 36) : t.key === 'tvs' ? ms('tv', 36) : ms('videocam', 36);
+  const icon = t.key === 'climate' ? ms('thermostat', 36) : t.key === 'tvs' ? ms('tv', 36) : t.key === 'lights' ? ms('lightbulb', 36) : t.key === 'rooms' ? ms('door_front', 36) : ms('videocam', 36);
   const photo = t.key === 'cameras' ? '<img class="hub-tile-photo" alt="" decoding="async" hidden>' : '';
   const glance = t.key === 'climate' ? '<span class="hub-glance" data-climate-glance></span>' : '';
   if (t.key === 'tvs') return `<button type="button" class="hub-tile hub-tile-${t.key}" data-hub="${t.key}"><span class="hub-ic ${t.cls}"><span class="hub-tile-wash" aria-hidden="true"></span><span class="hub-tile-body"><span class="htv" aria-hidden="true"><span class="tvc-tv"><span class="tvc-frame"><span class="tvc-screen off" data-tvs-screen><i class="tvc-glare"></i></span></span><span class="tvc-stand"><i class="neck"></i><i class="base"></i></span></span></span></span></span><b>${esc(t.name)}</b></button>`;
@@ -385,13 +387,13 @@ export function openVideoHome() {
 export function openHomeHub() {
   const ents = withOverlays();
   const st = panelStates(ents, store.lights);
-  const tiles = HOME_TILES.filter((t) => t.key === 'tvs' || t.key === 'printer' || (st[t.key] && !st[t.key].hidden));
+  const tiles = HOME_TILES.filter((t) => t.key === 'tvs' || t.key === 'printer' || t.key === 'lights' || t.key === 'rooms' || (st[t.key] && !st[t.key].hidden));
   const html = `
     <div class="hub-bg hub-bg-home" data-hub-bg><img src="/img/wallpaper-blur.jpg" alt="" decoding="async"></div>
     <i class="hub-scr" aria-hidden="true"></i>
     <i class="hub-scr-side" aria-hidden="true"></i>
     ${backRow('Home')}
-    <div class="hub-tiles${tiles.length > 3 ? ' four' : tiles.length > 2 ? ' three' : ''}">${tiles.map(homeTileHtml).join('')}</div>`;
+    <div class="hub-tiles${tiles.length >= 5 ? ' six' : tiles.length > 3 ? ' four' : tiles.length > 2 ? ' three' : ''}">${tiles.map(homeTileHtml).join('')}</div>`;
   let stopPrinter = () => {};
   const sheet = openSheet({ cls: 'hub homehub', label: 'Home', html, page: true, onClose: () => stopPrinter() });
   bindBack(sheet);
@@ -414,6 +416,8 @@ export function openHomeHub() {
     else if (key === 'cameras') openCameras();
     else if (key === 'tvs') import('./tvs.js').then((m) => m.openTvs()).catch((err) => console.error(err));
     else if (key === 'printer') openPrinter();
+    else if (key === 'lights') load('lightshub').then((m) => m.openLightsHub()).catch((err) => console.error(err));
+    else if (key === 'rooms') openRooms();
   });
   return sheet;
 }

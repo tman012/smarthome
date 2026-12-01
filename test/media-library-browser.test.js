@@ -110,7 +110,7 @@ test('Libraries on the Media card: the rails stay, the list opens, a library scr
     const page = await ctx.newPage();
     const errors = []; page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(`http://127.0.0.1:${port}/?room=kitchen`);
-    await page.waitForSelector('#clk');
+    await page.waitForSelector('.gang[data-id]');
     await openPill(page, 'media');
     await page.waitForSelector('.sheet.media .md-pc');
     const rails = await page.$$eval('.sheet.media .md-rail h3', (hs) => hs.map((h) => h.textContent));

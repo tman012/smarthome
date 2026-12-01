@@ -1,6 +1,7 @@
 import { store, subscribe, start } from './store.js';
 import { updateCameras, initCameras } from './cameras.js';
 import { initHeader, paintWeather } from './header.js';
+import { initNotifications } from './notifications.js';
 import { setForecastMs, setForecastCards, reloadForecast } from './forecast.js';
 import { initHome, renderHome } from './home.js';
 import { initSidebar } from './sidebar.js';
@@ -66,6 +67,7 @@ initPress();
 initHome(document.getElementById('content'));
 initSidebar();
 initHeader();
+initNotifications();
 cameras();
 start();
 if (document.readyState === 'complete') prefetchPopups(); else window.addEventListener('load', () => prefetchPopups(), { once: true });

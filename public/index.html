@@ -30,13 +30,24 @@
 <div class="page" id="page">
   <div class="inner" id="inner">
     <header class="head">
-      <div class="clk" id="clk">
-        <div class="tm" id="clkTime"></div>
-        <div class="wx" id="clkWx" hidden></div>
-      </div>
+      <button type="button" class="bell" id="bellBtn" hidden aria-label="Notifications">
+        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 8.5a6 6 0 1 1 12 0c0 7 3 7 3 9.5H3c0-2.5 3-2.5 3-9.5"/>
+          <path d="M10 18.5a2 2 0 0 0 4 0"/>
+        </svg>
+        <span class="bell-badge" id="bellBadge" hidden></span>
+      </button>
     </header>
     <main id="content"></main>
-    <div class="dte" id="clkDate"></div>
+    <div class="clk" id="clk">
+      <div class="clk-line">
+        <span class="wx" id="clkWx" hidden></span>
+        <i class="pipe" id="clkPipe" hidden></i>
+        <span class="clk-date" id="clkDate"></span>
+      </div>
+      <div class="tm" id="clkTime"></div>
+    </div>
+    <div class="n-pop" id="nPop" hidden></div>
   </div>
 </div>
 <button type="button" class="hc" id="homeBtn" aria-label="Menu" aria-expanded="false"></button>

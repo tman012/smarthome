@@ -195,7 +195,8 @@ test('Rooms → room → idle goHome leaves no .scrim.page blocking Home or walk
   try {
     const { ctx, page, errors } = await open(s);
     await page.waitForSelector('#clkTime');
-    await page.click('#houseBtn');
+    await page.waitForFunction(() => window.__shPanel);
+    await page.evaluate(() => window.__shPanel.open('lights'));
     await page.waitForSelector('.cp-nav button[data-tab="more"]');
     await page.click('.cp-nav button[data-tab="more"]');
     await page.waitForSelector('.cp-card[data-hub="rooms"]');

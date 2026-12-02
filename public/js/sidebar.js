@@ -147,9 +147,17 @@ function toggleMenu() {
 }
 
 function onHomeTap(e) {
-  // v2.9.140: Idle Home background taps no longer open the 3x2 popup.
-  // Controls open only from the top-left House icon (notifications still use the bell).
-  return;
+  // The dedicated House button is gone; tapping anywhere on the idle Home background now
+  // opens the Lights-first control panel, as long as nothing else (a sheet, the pin pad,
+  // the glow, Now Playing) is already up front. Specific controls (bell, bottom Menu
+  // button) stop propagation on their own clicks, so they never reach here.
+  if (document.body.dataset.view !== 'home') return;
+  if (pinOpen() || gloOpen() || npoOpen()) return;
+  if (sheetOpen()) return;
+  const panel = window.__shPanel;
+  if (!panel || !panel.open) return;
+  if (panel.isOpen && panel.isOpen()) return;
+  panel.open('lights');
 }
 
 export function initSidebar() {

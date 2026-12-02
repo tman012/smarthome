@@ -145,9 +145,9 @@ test('Media hub: no "Media" heading, five large photo cards that fit the Fire pa
       const cards = [...document.querySelectorAll('.cp-mcard')].map((el) => {
         const r = el.getBoundingClientRect();
         const im = el.querySelector('.cp-mcard-img');
-        return { key: el.dataset.hub, label: el.querySelector('b').textContent, l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height, img: getComputedStyle(im).backgroundImage };
+        return { key: el.dataset.hub, label: el.querySelector('b').textContent, l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height, img: getComputedStyle(im).backgroundImage, svg: el.querySelectorAll('svg').length };
       });
-      return { cards, main: { l: main.left, r: main.right, b: main.bottom }, vh: innerHeight, heading: !!document.querySelector('.cp-main h1, .cp-main .cp-title'), text: document.querySelector('.cp-main').innerText, room };
+      return { cards, main: { l: main.left, r: main.right, b: main.bottom }, vh: innerHeight, heading: !!document.querySelector('.cp-main h1, .cp-main .cp-title'), text: document.querySelector('.cp-main').innerText, room, navSvg: document.querySelectorAll('.cp-nav svg').length };
     });
     assert.equal(hub.heading, false, 'no Media heading');
     assert.doesNotMatch(hub.text, /^\s*Media\b/, 'the pane does not start with the word Media');
@@ -157,8 +157,10 @@ test('Media hub: no "Media" heading, five large photo cards that fit the Fire pa
       assert.ok(c.h >= 120, `${c.label} is a big card (${Math.round(c.h)}px tall, was ~105)`);
       assert.ok(c.w >= 250, `${c.label} is wide (${Math.round(c.w)}px)`);
       assert.match(c.img, new RegExp(`/img/media/${c.key}\\.jpg`), `${c.label} has its own artwork`);
+      assert.equal(c.svg, 0, `${c.label} has no icon, only text`);
       assert.ok(c.l >= hub.main.l - 1 && c.r <= hub.main.r + 1 && c.t >= 0 && c.b <= hub.vh, `${c.label} is fully on screen without scrolling`);
     }
+    assert.ok(hub.navSvg >= 5, 'sidebar nav icons are unchanged');
     const sports = hub.cards[4];
     assert.ok(sports.w > hub.cards[0].w * 1.8, 'Sports is a full-width banner');
     for (let i = 0; i < hub.cards.length; i++) for (let j = i + 1; j < hub.cards.length; j++) {

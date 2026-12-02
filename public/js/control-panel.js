@@ -314,11 +314,11 @@ export function fanStepPct(p, step) {
 
 // Media hub cards carry their own warm photo (public/img/media/<key>.jpg) like the Lights room cards.
 export const MEDIA_CARDS = [
-  { key: 'music', label: 'Music', icon: 'music', img: '/img/media/music.jpg' },
-  { key: 'movies', label: 'Movies', icon: 'movies', img: '/img/media/movies.jpg' },
-  { key: 'shows', label: 'TV Shows', icon: 'shows', img: '/img/media/shows.jpg' },
-  { key: 'livetv', label: 'Live TV', icon: 'live', img: '/img/media/livetv.jpg' },
-  { key: 'sports', label: 'Sports', icon: 'sports', img: '/img/media/sports.jpg' },
+  { key: 'music', label: 'Music', img: '/img/media/music.jpg' },
+  { key: 'movies', label: 'Movies', img: '/img/media/movies.jpg' },
+  { key: 'shows', label: 'TV Shows', img: '/img/media/shows.jpg' },
+  { key: 'livetv', label: 'Live TV', img: '/img/media/livetv.jpg' },
+  { key: 'sports', label: 'Sports', img: '/img/media/sports.jpg' },
 ];
 
 function paintHub(kind) {
@@ -330,7 +330,7 @@ function paintHub(kind) {
     main.innerHTML = `<div class="cp-col cp-media-col">
     <div class="cp-mhub">${MEDIA_CARDS.map((c) => `<button type="button" class="cp-mcard cp-mcard-${esc(c.key)}" data-hub="${esc(c.key)}" aria-label="${esc(c.label)}">
       <span class="cp-mcard-img" style="background-image:url('${esc(c.img)}')"></span>
-      <span class="cp-mcard-lbl">${ICO[c.icon]}<b>${esc(c.label)}</b></span>
+      <span class="cp-mcard-lbl"><b>${esc(c.label)}</b></span>
     </button>`).join('')}</div>
   </div>`;
     return;

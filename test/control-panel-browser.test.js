@@ -261,6 +261,12 @@ test('Media and More hubs open from the sidebar, and Security / Climate / Settin
     assert.equal(await page.locator('.cp-main .cp-title').count(), 0, 'no "Media" heading');
     const media = await page.evaluate(() => [...document.querySelectorAll('.cp-mcard b')].map((b) => b.textContent));
     assert.deepEqual(media, ['Music', 'Movies', 'TV Shows', 'Live TV', 'Sports']);
+    const mediaIcons = await page.evaluate(() => ({
+      cardSvg: document.querySelectorAll('.cp-mcard svg').length,
+      navSvg: document.querySelectorAll('.cp-nav svg').length,
+    }));
+    assert.equal(mediaIcons.cardSvg, 0, 'Media hub cards are text only, no icons');
+    assert.ok(mediaIcons.navSvg >= 5, 'sidebar nav icons are unchanged');
     const mediaHit = await page.evaluate(() => {
       const cards = [...document.querySelectorAll('.cp-mcard')].map((el) => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, name: el.textContent }; });
       const hits = [];

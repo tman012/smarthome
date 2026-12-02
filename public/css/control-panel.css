@@ -578,7 +578,8 @@ html.cp-open .npo, html.cp-open #mpo, html.cp-open .glo { z-index: 41; }
 .cp-card b { font-size: calc(26 * var(--u)); font-weight: 500; letter-spacing: -0.02em; }
 
 /* v2.9.145 Media hub: no heading, five big photo cards sized like the Lights room cards (2 + 2 + a wide
-   Sports banner), each with its own warm photo, a dark scrim and a crisp centered label. */
+   Sports banner), each with its own warm photo, a dark scrim and a crisp centered label.
+   v2.9.147: labels are text only — no icons — matching the Lights room cards. */
 .cp-mhub {
   flex: 0 0 auto;
   display: grid;
@@ -630,16 +631,8 @@ html.cp-open .npo, html.cp-open #mpo, html.cp-open .glo { z-index: 41; }
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: calc(12 * var(--u));
   padding: 0 calc(20 * var(--u));
   pointer-events: none;
-}
-.cp-mcard-lbl svg {
-  flex: none;
-  width: calc(30 * var(--u));
-  height: calc(30 * var(--u));
-  color: #F6D78B;
-  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.8));
 }
 .cp-mcard-lbl b {
   font-size: calc(28 * var(--u));
@@ -872,3 +865,75 @@ html.cp-open .scrim.page:has(> .sheet.climate) {
 @keyframes cp-fan-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .cp-row-ico.spin svg { animation: none; } }
 .cp-tog[disabled] { opacity: .4; pointer-events: none; }
+
+
+/* ---------------------------------------------------------------------------------------------
+   v2.9.147
+   - Media hub buttons are text only (no icons), matching the Lights room cards.
+   - Main Lights room cards grow ~12–13% wider and taller, downward into the leftover
+     space under the 3rd row. The first row's top edge stays exactly where it was
+     (the 56u column padding does not change). The compact room-open column is unchanged.
+   - TVs list and the individual TV remote stay inside the pane to the right of the
+     glass sidebar. The left preview flexes down so the whole remote (power, full D-pad
+     including the right arrow, Back, and every app button) fits with a comfortable
+     right margin and no horizontal clipping.
+   --------------------------------------------------------------------------------------------- */
+.cp-root:not(.detail):has(.cp-grid) .cp-col {
+  width: min(calc(100% - calc(48 * var(--u))), calc(918 * var(--u)));
+  max-width: min(calc(100% - calc(48 * var(--u))), calc(918 * var(--u)));
+}
+.cp-root:not(.detail) .cp-grid {
+  --cp-lights-h: calc(232 * var(--u));
+  grid-auto-rows: var(--cp-lights-h);
+  max-height: calc(3 * var(--cp-lights-h) + 2 * (14 * var(--u)));
+}
+.cp-root:not(.detail) .cp-room {
+  height: var(--cp-lights-h, calc(232 * var(--u)));
+}
+
+html.cp-open .scrim.page > .sheet.hub.tvs {
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+html.cp-open .sheet.hub.tvr .tvr-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(24 * var(--u));
+  padding: 0 calc(28 * var(--u)) 0 calc(16 * var(--u));
+  box-sizing: border-box;
+  overflow: hidden;
+}
+html.cp-open .sheet.hub.tvr .tvr-left {
+  position: relative;
+  left: auto;
+  top: auto;
+  bottom: auto;
+  width: auto;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding-top: calc(48 * var(--u));
+  box-sizing: border-box;
+}
+html.cp-open .sheet.hub.tvr .tvr-tv {
+  --sw: min(calc(620 * var(--u)), calc(100vw - var(--cp-side) - 428 * var(--u)));
+  width: calc(var(--sw) + var(--bz) * 2);
+  max-width: 100%;
+}
+html.cp-open .sheet.hub.tvr .tvr-np {
+  width: min(calc(620 * var(--u)), 100%);
+}
+html.cp-open .sheet.hub.tvr .tvr-remote {
+  position: relative;
+  left: auto;
+  top: auto;
+  flex: none;
+  height: min(calc(756 * var(--u)), 100%);
+  max-height: 100%;
+}

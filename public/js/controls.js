@@ -43,6 +43,21 @@ export function lightState(v) {
   };
 }
 
+// True when the light is actually showing a saturated color (not white / color_temp).
+export function saturatedColor(v) {
+  const a = (v && v.attrs) || {};
+  const mode = String(a.color_mode || '');
+  if (!mode || mode === 'color_temp' || mode === 'white' || mode === 'brightness' || mode === 'onoff') return false;
+  if (Array.isArray(a.hs_color) && a.hs_color.length >= 2) return Number(a.hs_color[1]) > 25;
+  if (Array.isArray(a.rgb_color) && a.rgb_color.length >= 3) {
+    const r = Number(a.rgb_color[0]) || 0, g = Number(a.rgb_color[1]) || 0, b = Number(a.rgb_color[2]) || 0;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    const sat = max === 0 ? 0 : ((max - min) / max) * 100;
+    return sat > 25;
+  }
+  return mode === 'hs' || mode === 'xy' || mode === 'rgb' || mode === 'rgbw' || mode === 'rgbww';
+}
+
 export function setBrightness(id, pct) {
   const p = clamp(Math.round(pct), 1, 100);
   return call(id, 'light', 'turn_on', { brightness_pct: p }, { state: 'on', attrs: { brightness: Math.max(1, Math.round(p * 2.55)) } }, { mode: 'throttle', delay: TIMING.brightnessThrottleMs });

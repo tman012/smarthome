@@ -1,6 +1,6 @@
 import { store, subscribe, start } from './store.js';
 import { updateCameras, initCameras } from './cameras.js';
-import { initHeader, paintWeather } from './header.js';
+import { initHeader, paintWeather, paintFloor } from './header.js';
 import { initNotifications } from './notifications.js';
 import { setForecastMs, setForecastCards, reloadForecast } from './forecast.js';
 import { initHome, renderHome } from './home.js';
@@ -10,6 +10,7 @@ import { load, prefetchPopups } from './lazy.js';
 import { initIdle, setIdleMs, setIdleMusic, setIdleLive } from './idle.js';
 import { applyMode } from './mode.js';
 import { initWallpaper } from './wallpaper.js';
+import { initControlPanel } from './control-panel.js';
 import { homeCameras, AUDIO_ROOMS, AUDIO_SPOTIFY } from './layout.js';
 
 // Back from the Spotify sign-in: the result is in the query string; take it off the address.
@@ -44,7 +45,7 @@ function applySettings(s) {
     setForecastMs((Number(s.home.interval) || 12) * 1000);
     setForecastCards(s.home.cards);
   }
-  paintWeather();
+  paintWeather(); paintFloor();
   renderHome();
   const wx = (s.weather && s.weather.entity) || '';
   if (lastWx !== null && wx !== lastWx) reloadForecast();
@@ -54,11 +55,12 @@ function applySettings(s) {
 
 subscribe((type, id) => {
   if (type === 'mode') applyMode(store.mode);
-  else if (type === 'snapshot') { cameras(); paintWeather(); watchMedia(); applySettings(store.settings); }
+  else if (type === 'snapshot') { cameras(); paintWeather(); paintFloor(); watchMedia(); applySettings(store.settings); }
   else if (type === 'settings') { cameras(); applySettings(store.settings); }
   else if (type === 'entity') {
     if (MEDIA_IDS.has(id)) watchMedia();
     if (id.startsWith('weather.') || id === 'sun.sun') paintWeather();
+    if (id.startsWith('climate.')) paintFloor();
   }
 });
 
@@ -73,6 +75,7 @@ start();
 if (document.readyState === 'complete') prefetchPopups(); else window.addEventListener('load', () => prefetchPopups(), { once: true });
 initIdle();
 initWallpaper();
+initControlPanel();
 setTimeout(() => load('moviepl').then((m) => m.initMovieNow()).catch((err) => console.error(err)), 1200);
 
 const BUILD = document.documentElement.dataset.build || '';

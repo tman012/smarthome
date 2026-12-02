@@ -81,9 +81,9 @@ export function showHome() {
 }
 
 function build(root) {
-  root.innerHTML = `<section class="hv" id="hv" aria-label="Home"><div class="hs" id="hs"><button type="button" class="tp on" id="tp" hidden></button><div class="wxp off" id="wxHourly" aria-hidden="true"></div><div class="wxp off" id="wxDaily" aria-hidden="true"></div><div class="wxp na-wrap off" id="wxAvail" aria-hidden="true"></div><div class="wxp game-wrap off" id="wxGame1" aria-hidden="true"></div><div class="wxp game-wrap off" id="wxGame2" aria-hidden="true"></div></div></section>
+  root.innerHTML = `<section class="hv" id="hv" aria-label="Home"><div class="hs" id="hs"><button type="button" class="tp on" id="tp" hidden></button><div class="wxp off" id="wxHourly" aria-hidden="true"></div><div class="wxp off" id="wxDaily" aria-hidden="true"></div><div class="wxp na-wrap off" id="wxAvail" aria-hidden="true"></div><div class="wxp game-wrap off" id="wxGame1" aria-hidden="true"></div><div class="wxp game-wrap off" id="wxGame2" aria-hidden="true"></div><div class="idle-stack off" id="idleStack" hidden aria-hidden="true"><div class="is-hero" id="idleHero" hidden></div><div class="is-hours" id="idleHours" hidden></div><div class="is-sports" id="idleSports" hidden></div></div></div></section>
 <section class="rv" id="rv" hidden><button type="button" class="hb" id="hb">${svg('back', 24)}<span>Home</span></button><div class="rn" id="rn"></div><div class="plate" id="plate" role="group" aria-label="Switches"></div><button type="button" class="alp" id="alp" hidden>All Lights</button><div class="rtv" id="rtv" hidden></div><div class="xv" id="xv" hidden></div></section>`;
-  els = { hv: root.querySelector('#hv'), rv: root.querySelector('#rv'), rn: root.querySelector('#rn'), plate: root.querySelector('#plate'), alp: root.querySelector('#alp'), rtv: root.querySelector('#rtv'), xv: root.querySelector('#xv'), tp: root.querySelector('#tp'), hb: root.querySelector('#hb'), hourly: root.querySelector('#wxHourly'), daily: root.querySelector('#wxDaily'), avail: root.querySelector('#wxAvail'), game1: root.querySelector('#wxGame1'), game2: root.querySelector('#wxGame2') };
+  els = { hv: root.querySelector('#hv'), rv: root.querySelector('#rv'), rn: root.querySelector('#rn'), plate: root.querySelector('#plate'), alp: root.querySelector('#alp'), rtv: root.querySelector('#rtv'), xv: root.querySelector('#xv'), tp: root.querySelector('#tp'), hb: root.querySelector('#hb'), hourly: root.querySelector('#wxHourly'), daily: root.querySelector('#wxDaily'), avail: root.querySelector('#wxAvail'), game1: root.querySelector('#wxGame1'), game2: root.querySelector('#wxGame2'), stack: root.querySelector('#idleStack'), hero: root.querySelector('#idleHero'), hours: root.querySelector('#idleHours'), sports: root.querySelector('#idleSports') };
 }
 
 const gangHtml = (g, v) => {
@@ -665,5 +665,5 @@ export function initHome(root) {
     else if (type === 'entity' && watched(id)) { if (!held(rows.get(id))) schedule(rows.has(id)); }
   });
   renderHome();
-  initForecast({ tp: els.tp, hourly: els.hourly, daily: els.daily, avail: els.avail, game1: els.game1, game2: els.game2 });
+  initForecast({ tp: els.tp, hourly: els.hourly, daily: els.daily, avail: els.avail, game1: els.game1, game2: els.game2, stack: els.stack, hero: els.hero, hours: els.hours, sports: els.sports });
 }

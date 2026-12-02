@@ -1,9 +1,9 @@
-// On Home, weather and sports cards stay off the calm idle photo until a walk-up
-// (Fully wake / screensaver off) or the 5-minute idle cadence. A burst shows every
-// eligible card for SHOW_MS each, then settles back.
+// On Home, the 3-row weather + hourly + sports stack stays off the calm idle photo
+// until a walk-up (Fully wake / screensaver off) or the 10-minute idle cadence.
+// All rows appear together for SHOW_MS (25s), then fade back to the photo + clock.
 import { sheetOpen } from './sheet.js';
 import { esc } from './util.js';
-import { weatherSvg, deg } from './wx.js';
+import { weatherSvg, deg, WEATHER_LABEL } from './wx.js';
 import { initAvail, availReady } from './avail.js';
 import { initGames, gameReady } from './games.js';
 import { store, subscribe } from './store.js';
@@ -125,6 +125,132 @@ function colDay(row, now) {
 
 const hasTemp = () => !!(els && els.tp && !els.tp.hidden && els.tp.textContent);
 
+function cardPrefOn(id) {
+  if (!cardPref) return true;
+  const c = cardPref.find((x) => x.id === id);
+  return !c || c.on !== false;
+}
+
+function hexToWash(hex, fallback) {
+  const s = String(hex || '').replace(/^#/, '');
+  if (!/^[0-9a-fA-F]{6}$/.test(s)) return fallback;
+  const n = parseInt(s, 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, 0.85)`;
+}
+
+function teamWash(g) {
+  const id = String((g && g.us && g.us.id) || '');
+  const name = String((g && g.us && g.us.name) || '').toLowerCase();
+  if (id === '33' || /raven/.test(name)) return 'rgba(78, 36, 148, 0.85)';
+  if (id === '120' || /terp|maryland/.test(name)) return 'rgba(196, 25, 42, 0.85)';
+  return hexToWash(g && g.us && g.us.color, 'rgba(48, 36, 90, 0.85)');
+}
+
+function kickHour(g) {
+  if (g && g.kickoff) {
+    const d = new Date(g.kickoff);
+    if (!Number.isNaN(d.getTime())) return d.getHours();
+  }
+  const m = String((g && g.time) || '').match(/(\d{1,2})(?::\d{2})?\s*(AM|PM)/i);
+  if (!m) return null;
+  let h = Number(m[1]) % 12;
+  if (/pm/i.test(m[2])) h += 12;
+  return h;
+}
+
+function whenLine(g) {
+  if (g.state === 'in') {
+    const score = (g.us && g.us.score != null && g.us.score !== '' && g.opp && g.opp.score != null && g.opp.score !== '')
+      ? `${g.us.score}–${g.opp.score}` : '';
+    const clock = g.clock || g.quarter || 'Live';
+    return [score, clock].filter(Boolean).join(' • ');
+  }
+  if (g.state === 'post') {
+    const score = (g.us && g.us.score != null && g.opp && g.opp.score != null && g.us.score !== '' && g.opp.score !== '')
+      ? `${g.us.score}–${g.opp.score}` : '';
+    return score ? `Final • ${score}` : 'Final';
+  }
+  const tm = String(g.time || '').replace(/\s*ET\s*$/i, '').trim();
+  let day = g.day || '';
+  if (day === 'Today' || day === 'Tonight') {
+    const h = kickHour(g);
+    day = (h != null && h >= 17) ? 'Tonight' : 'Today';
+  }
+  return [day, tm].filter(Boolean).join(' • ');
+}
+
+function gameCardHtml(g) {
+  const title = `${(g.us && g.us.name) || 'Team'} vs ${(g.opp && g.opp.name) || 'Opponent'}`;
+  const when = whenLine(g);
+  const net = g.network ? `<span class="is-net">${esc(g.network)}</span>` : '';
+  const src = (g.us && g.us.logo) || '';
+  const logo = src ? `<img class="is-logo" src="${esc(src)}" alt="">` : `<span class="is-logo ph"></span>`;
+  return `<div class="is-game" style="--wash:${teamWash(g)}">${logo}<i class="is-game-rule"></i><div class="is-game-meta"><b>${esc(title)}</b><span class="is-when">${esc(when)}</span>${net}</div></div>`;
+}
+
+function nightRow(row) {
+  return row.condition === 'clear-night' || row.date.getHours() < 6 || row.date.getHours() >= 19;
+}
+
+function paintStack() {
+  if (!els || !els.stack) return { hero: false, hours: false, sports: false };
+  const now = new Date();
+  const daily = pickDaily(payload && payload.daily, now);
+  const hourly = pickHourly(payload && payload.hourly, now);
+  const cond = String((payload && (payload.state || payload.condition)) || (daily[0] && daily[0].condition) || '').toLowerCase();
+  const today = daily[0];
+  const rawTemp = payload && payload.temperature != null ? payload.temperature
+    : (hourly[0] && hourly[0].temperature != null ? hourly[0].temperature
+      : (today && today.temperature));
+  const temp = rawTemp;
+  const hi = today && today.temperature != null ? deg(today.temperature) : '';
+  const lo = today && today.templow != null ? deg(today.templow) : '';
+  let heroHtml = '';
+  if (cardPrefOn('daily') && temp != null && !Number.isNaN(Number(temp)) && daily.length >= 3) {
+    const night = cond === 'clear-night' || cond.endsWith('-night');
+    const ic = weatherSvg(cond || 'partlycloudy', night);
+    const label = WEATHER_LABEL[cond] || WEATHER_LABEL[(today && today.condition) || ''] || '';
+    const days = daily.slice(0, 5).map((r) => {
+      const icd = weatherSvg(r.condition, false);
+      const dhi = r.temperature == null ? '' : esc(deg(r.temperature));
+      const dlo = r.templow == null ? '' : esc(deg(r.templow));
+      return `<div class="is-day"><span class="when">${esc(WEEKDAY.format(r.date))}</span>${icd}<b class="is-hi">${dhi}</b><span class="is-lo">${dlo}</span></div>`;
+    }).join('');
+    heroHtml = `<div class="is-hero-now">${ic}<div class="is-now-meta"><div class="is-temp">${esc(deg(temp))}</div><div class="is-cond">${esc(label)}</div><div class="is-hl">${hi ? `H: ${esc(hi)}` : ''}${hi && lo ? '&nbsp;&nbsp;' : ''}${lo ? `L: ${esc(lo)}` : ''}</div></div></div><i class="is-rule"></i><div class="is-days">${days}</div>`;
+  }
+  let hoursHtml = '';
+  if (cardPrefOn('hourly') && hourly.length >= 4) {
+    hoursHtml = hourly.map((r) => {
+      const ic = weatherSvg(r.condition, nightRow(r));
+      const tm = r.temperature == null ? '' : esc(deg(r.temperature));
+      const when = HOUR.format(r.date).replace(/\s+/g, ' ');
+      return `<div class="is-hour"><span class="when">${esc(when)}</span>${ic}<b>${tm}</b></div>`;
+    }).join('');
+  }
+  const games = window.__shGames && typeof window.__shGames.data === 'function' ? window.__shGames.data() : null;
+  const slots = [];
+  for (const id of ['game1', 'game2']) {
+    if (!cardPrefOn(id)) continue;
+    const g = games && games[id];
+    if (g && g.us && g.opp) slots.push(g);
+  }
+  const sportsHtml = slots.map(gameCardHtml).join('');
+  if (els.hero) {
+    if (els.hero.innerHTML !== heroHtml) els.hero.innerHTML = heroHtml;
+    els.hero.hidden = !heroHtml;
+  }
+  if (els.hours) {
+    if (els.hours.innerHTML !== hoursHtml) els.hours.innerHTML = hoursHtml;
+    els.hours.hidden = !hoursHtml;
+  }
+  if (els.sports) {
+    if (els.sports.innerHTML !== sportsHtml) els.sports.innerHTML = sportsHtml;
+    els.sports.hidden = !sportsHtml;
+    els.sports.classList.toggle('one', slots.length === 1);
+  }
+  return { hero: !!heroHtml, hours: !!hoursHtml, sports: !!sportsHtml };
+}
+
 function paintPanels() {
   if (!els) return;
   const now = new Date();
@@ -134,6 +260,7 @@ function paintPanels() {
   const dayHtml = daily.length >= 3 ? `<div class="row">${daily.map((r) => colDay(r, now)).join('')}</div>` : '';
   if (els.hourly.innerHTML !== hourHtml) els.hourly.innerHTML = hourHtml;
   if (els.daily.innerHTML !== dayHtml) els.daily.innerHTML = dayHtml;
+  paintStack();
   const cur = panels[index] || 'temp';
   const on = (id) => {
     if (!cardPref) return true;
@@ -228,24 +355,26 @@ function paintShown(want) {
   const map = { temp: els.tp, hourly: els.hourly, daily: els.daily, avail: els.avail, game1: els.game1, game2: els.game2 };
   for (const [key, el] of Object.entries(map)) {
     if (!el) continue;
-    const on = panelOn(key, el, want);
-    el.classList.toggle('off', !on);
-    el.classList.toggle('on', on);
-    if (key !== 'temp') el.setAttribute('aria-hidden', on ? 'false' : 'true');
+    el.classList.toggle('off', true);
+    el.classList.toggle('on', false);
+    if (key !== 'temp') el.setAttribute('aria-hidden', 'true');
   }
-  const full = want === 'avail' && availReady() && document.body.dataset.view === 'home';
-  document.body.classList.toggle('avail-full', full);
-  // Walk-up sports cards stay mid-screen so the bottom-left clock lockup stays visible.
+  document.body.classList.remove('avail-full', 'game-spot');
   dropGameSpot();
-  for (const el of [els.game1, els.game2]) {
-    if (el) el.classList.add('idle-fit');
+  const stackOn = want === 'stack';
+  if (stackOn) paintStack();
+  if (els.stack) {
+    els.stack.classList.toggle('on', stackOn);
+    els.stack.classList.toggle('off', !stackOn);
+    els.stack.hidden = !stackOn;
+    els.stack.setAttribute('aria-hidden', stackOn ? 'false' : 'true');
   }
-  document.body.classList.toggle('idle-card', !!want && want !== 'temp');
+  document.body.classList.toggle('idle-card', stackOn);
 }
 
 function apply(name, force) {
   if (!els) return;
-  const want = !name ? '' : (name === 'hourly' || name === 'daily' || name === 'avail' || name === 'game1' || name === 'game2' || name === 'temp' ? name : '');
+  const want = !name ? '' : (name === 'stack' || name === 'hourly' || name === 'daily' || name === 'avail' || name === 'game1' || name === 'game2' || name === 'temp' ? (name === 'temp' || name === 'avail' ? '' : 'stack') : '');
   if (want) index = Math.max(0, panels.indexOf(want));
   if (!force && shown === want) { paintShown(want); return; }
   const map = { temp: els.tp, hourly: els.hourly, daily: els.daily, avail: els.avail, game1: els.game1, game2: els.game2 };
@@ -306,7 +435,7 @@ function markLocalWake() {
 function burstBlocked() {
   if (!els || !started) return true;
   if (document.body.dataset.view && document.body.dataset.view !== 'home') return true;
-  if (document.hidden || pinOpen() || npoOpen() || gloOpen() || sheetOpen()) return true;
+  if (document.hidden || pinOpen() || npoOpen() || gloOpen() || sheetOpen() || document.documentElement.classList.contains('cp-open')) return true;
   return haBlocks();
 }
 
@@ -343,16 +472,17 @@ function calmNow() {
   cancelBurst();
 }
 
-function showNextInBurst() {
+function showStackBurst() {
   if (!burstActive) return;
   if (burstBlocked()) { endBurst(); return; }
-  const card = burstQueue.shift();
-  if (!card) { endBurst(); return; }
-  lastCardKey = card;
+  const rows = paintStack();
+  if (!rows.hero && !rows.hours && !rows.sports) { endBurst(); return; }
+  lastCardKey = 'stack';
   if (screensaverOn(store.entities)) holdScreensaverCalm = Date.now() + SHOW_MS;
-  apply(card);
+  apply('stack');
+  decodeImgs(els.stack);
   clearTimeout(hideTimer);
-  hideTimer = setTimeout(() => showNextInBurst(), SHOW_MS);
+  hideTimer = setTimeout(() => endBurst(), SHOW_MS);
 }
 
 function startBurst(opts = {}) {
@@ -366,8 +496,8 @@ function startBurst(opts = {}) {
     if (document.hidden) pendingWalkUp = Date.now() + PENDING_MS;
     return;
   }
-  const cards = cardPrefMap();
-  const list = walkUpEligible({ gameReady, cards, panels });
+  const rows = paintStack();
+  const list = (rows.hero || rows.hours || rows.sports) ? ['stack'] : [];
   const now = Date.now();
   const alert = weatherAlert(payload, store.entities);
   const games = window.__shGames && typeof window.__shGames.data === 'function' ? window.__shGames.data() : null;
@@ -382,8 +512,8 @@ function startBurst(opts = {}) {
   if (!list.length) return;
   pendingWalkUp = 0;
   burstActive = true;
-  burstQueue = list.slice();
-  showNextInBurst();
+  burstQueue = ['stack'];
+  showStackBurst();
 }
 
 function isTrigger(opts) {

@@ -75,10 +75,10 @@ test('a hidden or lagging-screensaver trigger is queued, then retried on visible
   assert.equal(shouldRetryOnVisible({ now, hiddenFor: HIDDEN_FALLBACK_MS - 1 }), false);
 });
 
-test('each card shows 10s and the group cooldown is 5 minutes', () => {
-  assert.equal(SHOW_MS, 10_000);
-  assert.equal(COOLDOWN_MS, 5 * 60_000);
-  assert.equal(COOLDOWN_MS, 300_000);
+test('the unified stack shows for 25s and the shared cooldown is 10 minutes', () => {
+  assert.equal(SHOW_MS, 25_000);
+  assert.equal(COOLDOWN_MS, 10 * 60_000);
+  assert.equal(COOLDOWN_MS, 600_000);
   assert.equal(LOCAL_WAKE_MS, 20_000);
 });
 
@@ -94,7 +94,7 @@ test('walk-up cards rotate through eligible cards instead of repeating one', () 
   assert.equal(pickWalkUpCard({ gameReady: () => false, cards, lastCard: 'daily', rotate: true }), 'hourly');
 });
 
-test('the 5-minute idle cadence runs with a screensaver entity off, not when it is on or hidden', () => {
+test('the 10-minute idle cadence runs with a screensaver entity off, not when it is on or hidden', () => {
   const base = { view: 'home', hidden: false, screensaverOn: false, pinOpen: false, npoOpen: false, gloOpen: false };
   assert.equal(shouldRunIdleCadence({ ...base, screensaverOn: false }), true, 'tablet idle Home with screensaver off');
   assert.equal(shouldRunIdleCadence({ ...base, screensaverOn: true }), false);
@@ -103,7 +103,7 @@ test('the 5-minute idle cadence runs with a screensaver entity off, not when it 
   assert.equal(shouldRunIdleCadence({ ...base, pinOpen: true }), false);
   const now = 1_000_000;
   assert.equal(nextIdleDelay({ lastAt: 0, now, cooldownMs: COOLDOWN_MS }), COOLDOWN_MS);
-  assert.equal(nextIdleDelay({ lastAt: now - 60_000, now, cooldownMs: COOLDOWN_MS }), 240_000);
+  assert.equal(nextIdleDelay({ lastAt: now - 60_000, now, cooldownMs: COOLDOWN_MS }), 540_000);
   assert.equal(nextIdleDelay({ lastAt: now - COOLDOWN_MS, now, cooldownMs: COOLDOWN_MS }), 50);
 });
 
@@ -117,7 +117,7 @@ test('a local wake window ignores a stale HA screensaver-on, but a hidden WebVie
   assert.equal(screensaverBlocking({ hidden: false, haOn: false, now }), false);
 });
 
-test('a group burst lists every eligible card and the 5-minute cooldown starts when it ends', () => {
+test('a group burst lists every eligible row and the 10-minute cooldown starts when it ends', () => {
   const cards = { game1: true, game2: true, hourly: true, daily: true };
   const ready = (id) => id === 'game1';
   assert.deepEqual(walkUpEligible({ gameReady: ready, cards }), ['game1', 'hourly', 'daily']);

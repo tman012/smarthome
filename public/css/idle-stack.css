@@ -1,0 +1,261 @@
+/* v2.9.139 3-row unified Idle Home cards. Separate file so backdrop-filter
+   and fade transitions stay out of the TV-remote CSS slice in app.css. */
+
+.idle-stack {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: calc(104 * var(--u));
+  width: 84%;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  gap: calc(14 * var(--u));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.45s ease;
+}
+.idle-stack.on { opacity: 1; }
+.idle-stack.off,
+.idle-stack[hidden] { opacity: 0; pointer-events: none; }
+html.cp-open .idle-stack { display: none !important; }
+
+.is-hero,
+.is-hours,
+.is-game {
+  position: relative;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background:
+    linear-gradient(180deg, rgba(62, 78, 104, 0.42), rgba(24, 30, 42, 0.52));
+  backdrop-filter: blur(18px) saturate(1.12);
+  -webkit-backdrop-filter: blur(18px) saturate(1.12);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22), inset 0 0.5px 0 rgba(255, 255, 255, 0.2);
+  color: #fff;
+  overflow: hidden;
+}
+.is-hero[hidden],
+.is-hours[hidden],
+.is-sports[hidden] { display: none !important; }
+
+.is-hero {
+  display: grid;
+  grid-template-columns: 36% 1px minmax(0, 1fr);
+  align-items: center;
+  min-height: calc(149 * var(--u));
+  padding: calc(16 * var(--u)) calc(18 * var(--u)) calc(16 * var(--u)) calc(22 * var(--u));
+  border-radius: calc(18 * var(--u));
+  background:
+    radial-gradient(ellipse 52% 110% at 13% 48%, rgba(255, 188, 80, 0.58), rgba(255, 170, 70, 0.18) 42%, transparent 68%),
+    linear-gradient(180deg, rgba(70, 90, 120, 0.44), rgba(28, 36, 50, 0.55));
+}
+.is-hero-now {
+  display: flex;
+  align-items: center;
+  gap: calc(14 * var(--u));
+  min-width: 0;
+  padding-right: calc(10 * var(--u));
+}
+.is-hero-now .wi {
+  width: calc(96 * var(--u));
+  height: calc(96 * var(--u));
+  flex: none;
+  filter: drop-shadow(0 6px 14px rgba(255, 180, 70, 0.35));
+}
+.is-now-meta { min-width: 0; display: flex; flex-direction: column; gap: calc(4 * var(--u)); }
+.is-temp {
+  font-family: 'Amazon Ember Display', 'Amazon Ember', sans-serif;
+  font-size: calc(68 * var(--u));
+  font-weight: 400;
+  letter-spacing: -0.03em;
+  line-height: 0.92;
+  font-feature-settings: 'tnum';
+}
+.is-cond {
+  font-size: calc(20 * var(--u));
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.8);
+  line-height: 1.15;
+}
+.is-hl {
+  font-size: calc(18 * var(--u));
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.7);
+  letter-spacing: 0.02em;
+}
+.is-rule {
+  width: 1px;
+  height: 74%;
+  background: rgba(255, 255, 255, 0.16);
+  justify-self: center;
+}
+.is-days {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  align-items: center;
+  height: 100%;
+  min-width: 0;
+}
+.is-day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(6 * var(--u));
+  text-align: center;
+  padding: 0 calc(4 * var(--u));
+}
+.is-day + .is-day::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 14%;
+  bottom: 14%;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.16);
+}
+.is-day .when {
+  font-size: calc(20 * var(--u));
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.82);
+  line-height: 1;
+}
+.is-day .wi { width: calc(40 * var(--u)); height: calc(40 * var(--u)); display: block; }
+.is-hi {
+  font-size: calc(24 * var(--u));
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  font-feature-settings: 'tnum';
+}
+.is-lo {
+  font-size: calc(18 * var(--u));
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.55);
+  line-height: 1;
+  font-feature-settings: 'tnum';
+}
+
+.is-hours {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  min-height: calc(105 * var(--u));
+  padding: calc(10 * var(--u)) calc(8 * var(--u));
+  border-radius: calc(16 * var(--u));
+  align-items: center;
+}
+.is-hour {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(6 * var(--u));
+  text-align: center;
+}
+.is-hour + .is-hour::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 16%;
+  bottom: 16%;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.16);
+}
+.is-hour .when {
+  font-size: calc(18 * var(--u));
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.8);
+  line-height: 1;
+  white-space: nowrap;
+}
+.is-hour .wi { width: calc(36 * var(--u)); height: calc(36 * var(--u)); display: block; }
+.is-hour b {
+  font-size: calc(26 * var(--u));
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  font-feature-settings: 'tnum';
+}
+
+.is-sports {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: calc(14 * var(--u));
+  min-width: 0;
+}
+.is-sports.one {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: stretch;
+}
+.is-game {
+  display: flex;
+  align-items: center;
+  min-height: calc(110 * var(--u));
+  padding: calc(10 * var(--u)) calc(18 * var(--u)) calc(10 * var(--u)) calc(14 * var(--u));
+  border-radius: calc(16 * var(--u));
+  background:
+    linear-gradient(90deg, var(--wash, rgba(48, 36, 90, 0.85)) 0%, rgba(20, 24, 32, 0.42) 64%),
+    rgba(24, 28, 36, 0.4);
+  min-width: 0;
+}
+.is-game img,
+.is-logo {
+  height: calc(84 * var(--u));
+  width: auto;
+  max-width: calc(108 * var(--u));
+  object-fit: contain;
+  flex: none;
+  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.4));
+}
+.is-logo.ph {
+  width: calc(72 * var(--u));
+  height: calc(72 * var(--u));
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+}
+.is-game-rule {
+  width: 1px;
+  height: 62%;
+  margin: 0 calc(16 * var(--u));
+  background: rgba(255, 255, 255, 0.2);
+  flex: none;
+}
+.is-game-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(5 * var(--u));
+  min-width: 0;
+}
+.is-game-meta b {
+  font-size: calc(26 * var(--u));
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.is-when {
+  font-size: calc(18 * var(--u));
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.8);
+  line-height: 1.15;
+}
+.is-net {
+  display: inline-flex;
+  align-items: center;
+  margin-top: calc(2 * var(--u));
+  padding: calc(3 * var(--u)) calc(8 * var(--u));
+  border-radius: calc(5 * var(--u));
+  font-size: calc(13 * var(--u));
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: none;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.38);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  line-height: 1.2;
+}

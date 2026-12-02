@@ -1,0 +1,423 @@
+// Flagship Control Panel: house icon on Idle Home opens a Lights-first shell
+// with Climate, Media, Security, More, and Settings. No Home item in the nav.
+import { withOverlays, subscribe, call } from './store.js';
+import { roomList, showHome, homeView } from './home.js';
+import { prettyLightLabel } from './lightshub.js';
+import { toggle } from './actions.js';
+import { esc, clamp } from './util.js';
+import { lightState, setBrightness, COLOR_SWATCHES, setColor, saturatedColor } from './controls.js';
+import { pickerKind } from './alllights-model.js';
+import { roomPhotoUrl } from './room-photos.js';
+import { closeAllSheets, sheetOpen } from './sheet.js';
+import { load } from './lazy.js';
+
+const ICO = {
+  house: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3.1c.4 0 .8.14 1.1.4l7.4 6.15c.34.28.5.7.5 1.12V19c0 1.1-.9 2-2 2h-5.15v-6.4H10.15V21H5c-1.1 0-2-.9-2-2v-8.23c0-.43.17-.84.5-1.12L10.9 3.5c.3-.26.7-.4 1.1-.4z"/></svg>',
+  bulb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21h6M10 17h4"/><path d="M8.2 14.2A6.2 6.2 0 1 1 15.8 14.2C14.7 15.4 14 16.6 14 17H10c0-.4-.7-1.6-1.8-2.8z"/></svg>',
+  bulbFill: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#F6D78B" d="M12 2.4a6.4 6.4 0 0 0-3.7 11.6c.7.8 1.1 1.7 1.2 2.5h5c.1-.8.5-1.7 1.2-2.5A6.4 6.4 0 0 0 12 2.4z"/><path fill="#E8C56A" d="M9.8 17.6h4.4c0 .7-.2 1.4-.8 1.8-.3.2-.5.6-.5 1h-1.8c0-.4-.2-.8-.5-1-.6-.4-.8-1.1-.8-1.8z"/></svg>',
+  bulbOff: '<svg viewBox="0 0 24 24" fill="none" stroke="rgba(220,228,240,0.7)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21h6M10 17h4"/><path d="M8.2 14.2A6.2 6.2 0 1 1 15.8 14.2C14.7 15.4 14 16.6 14 17H10c0-.4-.7-1.6-1.8-2.8z"/></svg>',
+  power: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v9"/><path d="M7.2 5.6a7.4 7.4 0 1 0 9.6 0"/></svg>',
+  climate: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3v11.5"/><path d="M12 8h2.2M12 11h2.2"/><circle cx="12" cy="17.5" r="3.4"/></svg>',
+  media: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 8.8v6.4l5.4-3.2z" fill="currentColor" stroke="none"/></svg>',
+  security: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6.2v5.6c0 4.3 3 7.3 7 8.7 4-1.4 7-4.4 7-8.7V6.2L12 3z"/><path d="M9 12.1 11 14l4-4.2"/></svg>',
+  more: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="6" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18" cy="12" r="1.7"/></svg>',
+  gear: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.14 12.94c.04-.31.06-.63.06-.94 0-.31-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.61l-1.92-3.32a.5.5 0 0 0-.59-.22l-2.39.96a7.2 7.2 0 0 0-1.62-.94L14.4 2.81a.5.5 0 0 0-.48-.41h-3.84a.5.5 0 0 0-.47.41L9.25 5.35c-.59.24-1.13.57-1.62.94l-2.39-.96a.5.5 0 0 0-.59.22L2.74 8.87a.5.5 0 0 0 .12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.5.5 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.5.5 0 0 0-.12-.61l-2.03-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>',
+  back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg>',
+  dots: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/></svg>',
+  pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 21s6.5-5.2 6.5-10.2A6.5 6.5 0 0 0 5.5 10.8C5.5 15.8 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/></svg>',
+  music: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>',
+  movies: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5v5l4.5-2.5z" fill="currentColor" stroke="none"/></svg>',
+  shows: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
+  live: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M7 12h3l1.5-3 2 6 1.5-3H17"/></svg>',
+  sports: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3c2.4 2.4 3.6 5.6 3.6 9s-1.2 6.6-3.6 9c-2.4-2.4-3.6-5.6-3.6-9s1.2-6.6 3.6-9zM3 12h18"/></svg>',
+  tvs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg>',
+  printer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 8V4h10v4"/><rect x="4" y="8" width="16" height="8" rx="1.5"/><path d="M7 16h10v4H7z"/></svg>',
+  rooms: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V20H4z"/><path d="M10 20v-6h4v6"/></svg>',
+  chand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 4v3M8 9c0 2.4 1.8 4 4 4s4-1.6 4-4"/><path d="M7 13.5c-1.4.4-2.4 1.5-2.4 3.1 0 .2 0 .3.1.5"/><path d="M17 13.5c1.4.4 2.4 1.5 2.4 3.1 0 .2 0 .3-.1.5"/><path d="M9.2 16.8c0-1.3 1.2-2.2 2.8-2.2s2.8.9 2.8 2.2"/><circle cx="6.6" cy="18.2" r="1.3" fill="currentColor" stroke="none"/><circle cx="17.4" cy="18.2" r="1.3" fill="currentColor" stroke="none"/></svg>',
+  strip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="4" y="8.5" width="16" height="7" rx="1.6"/><path d="M7 10.5h.1M10 10.5h.1M13 10.5h.1M16 10.5h.1M8.5 13.2h.1M11.5 13.2h.1M14.5 13.2h.1"/></svg>',
+  tv: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="11" rx="1.6"/><path d="M9 19.5h6"/></svg>',
+  floor: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 21V11"/><path d="M7.5 11h9L15 6.2A3.2 3.2 0 0 0 9 6.2L7.5 11z"/></svg>',
+  table: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 21V12"/><path d="M7 12h10l-1.4-5.2A3.4 3.4 0 0 0 8.4 6.8L7 12z"/></svg>',
+};
+
+const NAV = [
+  { key: 'lights', label: 'Lights', icon: 'bulb' },
+  { key: 'climate', label: 'Climate', icon: 'climate' },
+  { key: 'media', label: 'Media', icon: 'media' },
+  { key: 'security', label: 'Security', icon: 'security' },
+  { key: 'more', label: 'More', icon: 'more' },
+];
+
+const ROOM_ORDER = ['living_room', 'family_room', 'kitchen', 'dining_room', 'basement', 'master_bedroom', 'primary_bedroom', 'nursery', 'kids_bedroom', 'spare_bedroom', 'office', 'foyer'];
+
+let root = null;
+let stopSub = null;
+let tab = 'lights';
+let selected = '';
+let open = false;
+
+function isLightId(id) {
+  const s = String(id || '');
+  return s.startsWith('light.') || s.startsWith('switch.');
+}
+
+function entriesOf(room, ents) {
+  const out = [];
+  const seen = new Set();
+  for (const s of (room && room.switches) || []) {
+    const id = s.entity || s.id;
+    if (!isLightId(id) || seen.has(id) || String(id).startsWith('fan.')) continue;
+    seen.add(id);
+    out.push({ id, label: prettyLightLabel(id, ents, room, s.label) });
+  }
+  return out;
+}
+
+function membersOf(room, ents) {
+  const m = room && room.whole && Array.isArray(room.whole.members) ? room.whole.members : entriesOf(room, ents).map((e) => e.id);
+  return m.filter((id) => isLightId(id) && !String(id).startsWith('fan.'));
+}
+
+function isOn(id, ents) { return !!(ents && ents[id] && ents[id].state === 'on'); }
+
+function roomsWithLights(list, ents) {
+  return (list || []).filter((r) => membersOf(r, ents).length);
+}
+
+function sortRooms(list, ents) {
+  const rooms = roomsWithLights(list, ents);
+  const rank = (r) => {
+    const i = ROOM_ORDER.indexOf(String(r.key || '').toLowerCase());
+    if (i >= 0) return i;
+    const n = String(r.name || '').toLowerCase();
+    const j = ROOM_ORDER.findIndex((k) => n.replace(/\s+/g, '_') === k || n.includes(k.replace(/_/g, ' ')));
+    return j >= 0 ? j : 200;
+  };
+  return rooms.slice().sort((a, b) => rank(a) - rank(b) || String(a.name || '').localeCompare(String(b.name || '')));
+}
+
+function counts(room, ents) {
+  const ids = membersOf(room, ents);
+  return { on: ids.filter((id) => isOn(id, ents)).length, all: ids.length };
+}
+
+function totals(list, ents) {
+  let on = 0, all = 0;
+  for (const r of roomsWithLights(list, ents)) {
+    const c = counts(r, ents);
+    on += c.on; all += c.all;
+  }
+  return { on, all };
+}
+
+function fixtureIcon(id, label) {
+  const s = `${label || ''} ${String(id).split('.')[1] || ''}`.toLowerCase();
+  if (/backlight|\btv\b|television/.test(s)) return 'tv';
+  if (/strip|cabinet|under|accent|tape|gradient/.test(s)) return 'strip';
+  if (/chand|pendant|ceiling|main light|dining/.test(s)) return 'chand';
+  if (/floor\s*lamp|torchere|standing/.test(s)) return 'floor';
+  if (/table\s*lamp|lamp|nightstand|bedside/.test(s)) return 'table';
+  return 'bulb';
+}
+
+function setRoom(room, on, ents) {
+  const service = on ? 'turn_on' : 'turn_off';
+  for (const id of membersOf(room, ents)) {
+    call(id, String(id).split('.')[0], service, {}, { state: on ? 'on' : 'off' });
+  }
+}
+
+function setAll(list, on, ents) {
+  for (const r of roomsWithLights(list, ents)) setRoom(r, on, ents);
+}
+
+function preferredSelect(rooms, ents) {
+  const prefer = ['family_room', 'living_room'];
+  for (const key of prefer) {
+    const r = rooms.find((x) => String(x.key).toLowerCase() === key && counts(x, ents).on > 0);
+    if (r) return r.key;
+  }
+  const lit = rooms.find((r) => counts(r, ents).on > 0);
+  return (lit || rooms[0] || {}).key || '';
+}
+
+function powerBtn(on, attrs) {
+  return `<button type="button" class="cp-pwr${on ? '' : ' off'}" ${attrs} aria-label="Power">${ICO.power}</button>`;
+}
+
+function paintLights() {
+  if (!root || tab !== 'lights') return;
+  const ents = withOverlays();
+  const rooms = sortRooms(roomList(), ents);
+  const tot = totals(rooms, ents);
+  if (!selected || !rooms.some((r) => r.key === selected)) selected = preferredSelect(rooms, ents);
+  const sel = rooms.find((r) => r.key === selected) || null;
+  root.classList.toggle('detail', !!sel);
+  const main = root.querySelector('.cp-main');
+  if (!main) return;
+
+  const grid = rooms.map((r) => {
+    const c = counts(r, ents);
+    const on = c.on > 0;
+    const photo = roomPhotoUrl(r);
+    const bg = photo ? ` style="background-image:url('${esc(photo)}')"` : '';
+    return `<div class="cp-room${on ? ' on' : ''}${r.key === selected ? ' sel' : ''}" data-room="${esc(r.key)}" role="button" tabindex="0"${bg}>
+      <span class="cp-room-body">
+        <span class="cp-room-left">
+          <span class="cp-bulb">${on ? ICO.bulbFill : ICO.bulbOff}</span>
+          <span><b>${esc(r.name)}</b><em>${c.on} of ${c.all} On</em></span>
+        </span>
+      </span>
+      ${powerBtn(on, `data-room-pwr="${esc(r.key)}"`)}
+    </div>`;
+  }).join('');
+
+  let detail = '';
+  if (sel) {
+    const c = counts(sel, ents);
+    const on = c.on > 0;
+    const photo = roomPhotoUrl(sel);
+    const rows = entriesOf(sel, ents).map((e) => {
+      const v = ents[e.id];
+      const st = v && v.domain === 'light' ? lightState(v) : { on: isOn(e.id, ents), dim: false, color: false, pct: 0 };
+      const lit = !!st.on;
+      const kind = pickerKind(v);
+      const dim = kind === 'bri' || kind === 'full' || st.dim;
+      const color = !!v && saturatedColor(v);
+      const status = !lit ? 'Off' : dim ? `${Math.max(1, st.pct || 0)}%` : 'On';
+      const ctrl = dim
+        ? `<div class="cp-slider" data-slider="${esc(e.id)}" data-color="${color ? '1' : ''}" style="--pct:${lit ? st.pct : 0}"><i class="cp-track"><i class="cp-fill${color ? ' rgb' : ''}"></i></i><i class="cp-thumb"></i></div>`
+        : `<button type="button" class="cp-tog${lit ? ' on' : ''}" data-tog="${esc(e.id)}" aria-label="Toggle ${esc(e.label)}"><i></i></button>`;
+      return `<div class="cp-row${lit ? ' on' : ''}" data-id="${esc(e.id)}">
+        <span class="cp-well">${ICO[fixtureIcon(e.id, e.label)] || ICO.bulb}</span>
+        <span class="cp-row-meta"><b>${esc(e.label)}</b><span>${status}</span></span>
+        <span class="cp-row-ctrl">${ctrl}</span>
+      </div>`;
+    }).join('');
+    detail = `<aside class="cp-detail" data-detail>
+      <div class="cp-dhero" ${photo ? `style="background-image:url('${esc(photo)}')"` : ''}>
+        <div class="cp-dnav">
+          <button type="button" data-detail-close aria-label="Back">${ICO.back}</button>
+          <button type="button" data-room-full aria-label="Room">${ICO.dots}</button>
+        </div>
+        <div class="cp-dfoot">
+          <div><b>${esc(sel.name)}</b><div class="cp-dmeta">${ICO.bulb} ${c.all} Light${c.all === 1 ? '' : 's'}</div></div>
+          ${powerBtn(on, `data-room-pwr="${esc(sel.key)}"`)}
+        </div>
+      </div>
+      <div class="cp-rows">${rows}</div>
+    </aside>`;
+  }
+
+  main.innerHTML = `<div class="cp-col">
+    <h1 class="cp-title">Lights</h1>
+    <div class="cp-hero${tot.on ? '' : ' off'}">
+      <span class="cp-hero-ic">${ICO.bulbFill}</span>
+      <div class="cp-hero-meta"><b>All Lights</b><span>${tot.on} of ${tot.all} On</span></div>
+      ${powerBtn(tot.on > 0, 'data-all-pwr')}
+    </div>
+    <div class="cp-sec">Rooms</div>
+    <div class="cp-grid">${grid}</div>
+  </div>${detail}`;
+}
+
+function paintHub(kind) {
+  if (!root) return;
+  root.classList.remove('detail');
+  const main = root.querySelector('.cp-main');
+  const media = kind === 'media';
+  const cards = media ? [
+    { key: 'music', label: 'Music', icon: 'music' },
+    { key: 'movies', label: 'Movies', icon: 'movies' },
+    { key: 'shows', label: 'TV Shows', icon: 'shows' },
+    { key: 'livetv', label: 'Live TV', icon: 'live' },
+    { key: 'sports', label: 'Sports', icon: 'sports' },
+  ] : [
+    { key: 'tvs', label: "TV's", icon: 'tvs' },
+    { key: 'printer', label: '3D Printer', icon: 'printer' },
+    { key: 'rooms', label: 'Rooms', icon: 'rooms' },
+  ];
+  main.innerHTML = `<div class="cp-col">
+    <h1 class="cp-title">${media ? 'Media' : 'More'}</h1>
+    <div class="cp-hub${media ? ' five' : ''}">${cards.map((c) => `<button type="button" class="cp-card" data-hub="${esc(c.key)}">${ICO[c.icon]}<b>${esc(c.label)}</b></button>`).join('')}</div>
+  </div>`;
+}
+
+function setTab(next) {
+  tab = next;
+  selected = tab === 'lights' ? selected : '';
+  root.querySelectorAll('.cp-nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+  if (tab === 'lights') paintLights();
+  else if (tab === 'media' || tab === 'more') paintHub(tab);
+  else if (tab === 'climate') openExisting(() => import('./nest.js').then((m) => m.openThermostats()));
+  else if (tab === 'security') openExisting(() => import('./cameras.js').then((m) => m.openCameras()));
+}
+
+function openExisting(fn) {
+  root.classList.remove('detail');
+  root.querySelector('.cp-main').innerHTML = `<div class="cp-col"></div>`;
+  Promise.resolve(fn()).catch((err) => console.error(err));
+}
+
+async function openHubCard(key) {
+  try {
+    if (key === 'music') await load('audio').then((m) => m.openAudio());
+    else if (key === 'movies') await load('media').then((m) => m.openMedia());
+    else if (key === 'shows') await load('media').then((m) => m.openMedia({ shows: true }));
+    else if (key === 'livetv') await import('./livetv.js').then((m) => m.openLiveTv());
+    else if (key === 'sports') await import('./games.js').then((m) => m.openSports());
+    else if (key === 'tvs') await import('./tvs.js').then((m) => m.openTvs());
+    else if (key === 'printer') await import('./printer.js').then((m) => m.openPrinter());
+    else if (key === 'rooms') await import('./sidebar.js').then((m) => m.openRooms());
+  } catch (err) { console.error(err); }
+}
+
+function bindSlider(el) {
+  const id = el.dataset.slider;
+  const fill = el.querySelector('.cp-fill');
+  const thumb = el.querySelector('.cp-thumb');
+  const at = (e) => {
+    const r = el.getBoundingClientRect();
+    const p = Math.round(clamp(((e.clientX - r.left) / r.width) * 100, 1, 100));
+    el.style.setProperty('--pct', String(p));
+    if (fill) fill.style.width = `${p}%`;
+    if (thumb) thumb.style.left = `calc(var(--thumb) / 2 + ${p} * (100% - var(--thumb)) / 100)`;
+    setBrightness(id, p);
+  };
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button) return;
+    el.setPointerCapture(e.pointerId);
+    at(e);
+    const move = (ev) => at(ev);
+    const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+  });
+}
+
+function bindLights() {
+  if (!root) return;
+  root.querySelectorAll('[data-slider]').forEach(bindSlider);
+}
+
+function onRootClick(e) {
+  const all = e.target.closest('[data-all-pwr]');
+  if (all) {
+    e.preventDefault();
+    const ents = withOverlays();
+    setAll(roomList(), totals(roomList(), ents).on === 0, ents);
+    return;
+  }
+  const rp = e.target.closest('[data-room-pwr]');
+  if (rp) {
+    e.preventDefault();
+    e.stopPropagation();
+    const key = rp.getAttribute('data-room-pwr');
+    const ents = withOverlays();
+    const room = roomList().find((r) => r.key === key);
+    if (room) setRoom(room, counts(room, ents).on === 0, ents);
+    return;
+  }
+  const card = e.target.closest('[data-room]');
+  if (card && !e.target.closest('[data-room-pwr]')) {
+    selected = card.getAttribute('data-room');
+    paintLights();
+    bindLights();
+    return;
+  }
+  const close = e.target.closest('[data-detail-close]');
+  if (close) {
+    selected = '';
+    root.classList.remove('detail');
+    paintLights();
+    bindLights();
+    return;
+  }
+  const full = e.target.closest('[data-room-full]');
+  if (full) {
+    const key = selected;
+    closeControlPanel();
+    if (key) import('./home.js').then((m) => m.showRoom(key)).catch((err) => console.error(err));
+    return;
+  }
+  const tog = e.target.closest('[data-tog]');
+  if (tog) {
+    const v = withOverlays()[tog.getAttribute('data-tog')];
+    if (v) toggle(v);
+    return;
+  }
+  const well = e.target.closest('.cp-row.on [data-slider], .cp-row .cp-row-meta');
+  const row = e.target.closest('.cp-row');
+  if (row && well && row.querySelector('.cp-fill.rgb') && e.target.closest('.cp-row-meta, .cp-well')) {
+    const id = row.getAttribute('data-id');
+    const sw = COLOR_SWATCHES && COLOR_SWATCHES[0];
+    if (id && sw && sw.hs) setColor(id, sw.hs);
+    return;
+  }
+  const hub = e.target.closest('[data-hub]');
+  if (hub) openHubCard(hub.dataset.hub);
+}
+
+export function isControlPanelOpen() { return open; }
+
+export function closeControlPanel() {
+  if (!open) return;
+  open = false;
+  document.documentElement.classList.remove('cp-open');
+  if (sheetOpen()) closeAllSheets(true);
+  if (stopSub) { stopSub(); stopSub = null; }
+  if (homeView() !== 'home') showHome();
+}
+
+export function openControlPanel(startTab = 'lights') {
+  if (!root) return;
+  if (sheetOpen()) closeAllSheets(true);
+  open = true;
+  document.documentElement.classList.add('cp-open');
+  tab = startTab || 'lights';
+  selected = '';
+  setTab(tab);
+  if (tab === 'lights') bindLights();
+  if (stopSub) stopSub();
+  stopSub = subscribe((type) => {
+    if (!open || tab !== 'lights') return;
+    if (type === 'snapshot' || type === 'entity' || type === 'settings') {
+      const slider = document.querySelector('.cp-slider:active, .cp-slider.drag');
+      if (slider) return;
+      paintLights();
+      bindLights();
+    }
+  });
+}
+
+export function initControlPanel() {
+  if (root) return;
+  root = document.createElement('div');
+  root.className = 'cp-root';
+  root.id = 'cpRoot';
+  root.innerHTML = `
+    <aside class="cp-side">
+      <button type="button" class="cp-side-home" data-cp-close aria-label="Home">${ICO.house}</button>
+      <nav class="cp-nav">${NAV.map((n) => `<button type="button" data-tab="${n.key}">${ICO[n.icon]}<span>${esc(n.label)}</span></button>`).join('')}</nav>
+      <button type="button" class="cp-gear" data-settings aria-label="Settings">${ICO.gear}</button>
+    </aside>
+    <div class="cp-main"></div>`;
+  document.body.appendChild(root);
+  root.addEventListener('click', (e) => {
+    if (e.target.closest('[data-cp-close]')) { closeControlPanel(); return; }
+    if (e.target.closest('[data-settings]')) { location.assign('/settings'); return; }
+    const nav = e.target.closest('[data-tab]');
+    if (nav) {
+      if (sheetOpen()) closeAllSheets(true);
+      setTab(nav.dataset.tab);
+      if (tab === 'lights') bindLights();
+      return;
+    }
+    onRootClick(e);
+  });
+  const house = document.getElementById('houseBtn');
+  if (house) house.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); openControlPanel('lights'); });
+  window.__shPanel = { open: openControlPanel, close: closeControlPanel, isOpen: isControlPanelOpen };
+}
+
+document.addEventListener('sh:idle-home', () => closeControlPanel());

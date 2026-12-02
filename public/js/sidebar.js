@@ -148,10 +148,11 @@ function toggleMenu() {
 
 function onHomeTap(e) {
   if (document.body.dataset.view !== 'home') return;
+  if (document.documentElement.classList.contains('cp-open')) return;
   if (justLeftRoom()) return;
   if (sheetOpen() || pinOpen() || gloOpen()) return;
   if (npoOpen() && e.target.closest && e.target.closest('#npo, #mpo')) return;
-  if (e.target.closest && e.target.closest('.scrim, .sheet, .tp, #homeBtn, #npo, #mpo, #glo, input, textarea, select, [data-close]')) return;
+  if (e.target.closest && e.target.closest('.scrim, .sheet, .tp, #homeBtn, #houseBtn, #houseLock, .cp-root, #npo, #mpo, #glo, input, textarea, select, [data-close]')) return;
   openMenu();
 }
 

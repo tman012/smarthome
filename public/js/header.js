@@ -1,6 +1,7 @@
 import { store } from './store.js';
-import { WEATHER } from './layout.js';
+import { WEATHER, CLIMATE_PILLS } from './layout.js';
 import { WEATHER_LABEL, weatherSvg, isNightAt } from './wx.js';
+import { findClimate, climateText } from './summary.js';
 
 const DATE = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 const TIME = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' });
@@ -49,7 +50,29 @@ function tickClock() {
   clockTimer = setTimeout(tickClock, 60000 - (Date.now() % 60000) + 25);
 }
 
+
+export function paintFloor() {
+  const el = $('houseFloor');
+  const pipe = $('housePipe');
+  if (!el) return;
+  const cfg = CLIMATE_PILLS[0];
+  const id = cfg && findClimate(store.entities, cfg, []);
+  const v = id && store.entities[id];
+  const temp = v ? climateText(v) : '';
+  if (!temp) {
+    el.hidden = true;
+    if (pipe) pipe.hidden = true;
+    el.textContent = '';
+    return;
+  }
+  el.hidden = false;
+  if (pipe) pipe.hidden = false;
+  const label = `${cfg.name} ${temp}`;
+  if (el.textContent !== label) el.textContent = label;
+}
+
 export function initHeader() {
   tickClock();
+  paintFloor();
   document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(clockTimer); clockTimer = 0; } else tickClock(); });
 }

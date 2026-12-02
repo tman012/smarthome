@@ -2,8 +2,8 @@
 // gating, sports-vs-weather preference, and per-card cooldowns without a browser.
 export const SCREEN_ENTITY = 'switch.fire_tablet_screensaver';
 export const MOTION_ENTITY = 'binary_sensor.fire_tablet_motion';
-export const SHOW_MS = 10 * 1000;
-export const COOLDOWN_MS = 5 * 60 * 1000;
+export const SHOW_MS = 25 * 1000;
+export const COOLDOWN_MS = 10 * 60 * 1000;
 export const DESKTOP_FIRST_MS = 8 * 1000;
 export const PENDING_MS = 15 * 1000;
 export const LOCAL_WAKE_MS = 20 * 1000;

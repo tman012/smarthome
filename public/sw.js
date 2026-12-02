@@ -1,6 +1,6 @@
 'use strict';
 // Caches the app shell only. API, SSE, camera and media responses are never touched.
-const VERSION = 'smarthome-shell-v174';
+const VERSION = 'smarthome-shell-v175';
 const SHELL = [
   '/', '/index.html', '/manifest.webmanifest', '/css/app.css',
   '/js/app.js', '/js/idle.js',
@@ -23,6 +23,7 @@ const SHELL = [
   '/img/rooms/basement.jpg', '/img/rooms/family-room.jpg', '/img/rooms/foyer.jpg',
   '/img/rooms/kids-bedroom.jpg', '/img/rooms/kitchen.jpg', '/img/rooms/living-room.jpg',
   '/img/rooms/master-bedroom.jpg', '/img/rooms/nursery.jpg', '/img/rooms/office.jpg',
+  '/img/media/music.jpg', '/img/media/movies.jpg', '/img/media/shows.jpg', '/img/media/livetv.jpg', '/img/media/sports.jpg',
 ];
 // v2.9.11: the page loads its CSS and modules from /v/<build>/ (the build comes in on the registration URL, ?b=).
 const BUILD = (() => { try { return new URL(self.location.href).searchParams.get('b') || ''; } catch { return ''; } })();

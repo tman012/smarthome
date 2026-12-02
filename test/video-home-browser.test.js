@@ -150,7 +150,7 @@ test('the menu is Home, Music, Video; Video Home has tiles, genre pills, and Mov
     await openPill(page, 'media');
     await page.waitForSelector('.sheet.media .md-pc');
     const rails = await page.$$eval('.sheet.media .md-rail h3', (hs) => hs.map((h) => h.textContent));
-    assert.deepEqual(rails, ['Recently Released', 'Recently Added Movies', 'Recently Added TV']);
+    assert.deepEqual(rails, ['Recently Released', 'Recently Added Movies']);
     assert.equal(await page.locator('.sheet.media [data-libs]').textContent(), 'Libraries');
     assert.equal(await page.$eval('.sheet.media > .hub-back', (e) => getComputedStyle(e).fontStyle), 'normal');
     await page.click('.sheet.media .md-pc');

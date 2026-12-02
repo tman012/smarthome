@@ -577,6 +577,79 @@ html.cp-open .npo, html.cp-open #mpo, html.cp-open .glo { z-index: 41; }
 .cp-card svg { width: calc(36 * var(--u)); height: calc(36 * var(--u)); color: #F6D78B; }
 .cp-card b { font-size: calc(26 * var(--u)); font-weight: 500; letter-spacing: -0.02em; }
 
+/* v2.9.145 Media hub: no heading, five big photo cards sized like the Lights room cards (2 + 2 + a wide
+   Sports banner), each with its own warm photo, a dark scrim and a crisp centered label. */
+.cp-mhub {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-auto-rows: var(--cp-room-h);
+  column-gap: calc(16 * var(--u));
+  row-gap: calc(14 * var(--u));
+}
+.cp-mcard {
+  position: relative;
+  height: var(--cp-room-h);
+  padding: 0;
+  border-radius: calc(14 * var(--u));
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+  overflow: visible;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
+  -webkit-tap-highlight-color: transparent;
+}
+.cp-mcard-sports { grid-column: 1 / -1; }
+.cp-mcard:active { transform: scale(0.985); }
+.cp-mcard:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.85); outline-offset: 2px; }
+.cp-mcard-img {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  background: linear-gradient(145deg, #2a2218 0%, #141218 55%, #1a140e 100%) center / cover no-repeat;
+  background-size: cover;
+  background-position: center;
+}
+.cp-mcard-sports .cp-mcard-img { background-position: center 62%; }
+.cp-mcard-img::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 70% 80% at 50% 50%, rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0.12) 75%),
+    linear-gradient(to top, rgba(0, 0, 0, 0.78) 0%, rgba(0, 0, 0, 0.36) 40%, rgba(0, 0, 0, 0.10) 75%, transparent 100%);
+  pointer-events: none;
+}
+.cp-mcard-lbl {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(12 * var(--u));
+  padding: 0 calc(20 * var(--u));
+  pointer-events: none;
+}
+.cp-mcard-lbl svg {
+  flex: none;
+  width: calc(30 * var(--u));
+  height: calc(30 * var(--u));
+  color: #F6D78B;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.8));
+}
+.cp-mcard-lbl b {
+  font-size: calc(28 * var(--u));
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.1;
+  white-space: nowrap;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85), 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
 html.cp-open .sheet.climate > .hub-back,
 html.cp-open .sheet.cams > .hub-back {
   display: none !important;
@@ -607,9 +680,18 @@ html.cp-open .sheet.cams > .hub-back {
 html.cp-open .scrim.page {
   left: var(--cp-side);
   padding: 0;
-  background: #0B0D11;
+  /* v2.9.145: no opaque #0B0D11 slab. The warm ambient room photo (.cp-bg) now stays up on every tab and
+     shows through a smoked-glass page tint, so the glass sidebar beside Movies, TV, Music, Live TV etc.
+     frosts the same warm backdrop it does on Lights instead of reading as a flat black bar. */
+  background: transparent;
   z-index: 40;
 }
+html.cp-open .scrim.page > .sheet:not(.climate):not(.camview) {
+  background: rgba(10, 11, 14, 0.64);
+}
+/* Whatever the panel painted underneath (the Media hub cards, the More hub) must not ghost through
+   the smoked-glass page while a full page is open. */
+html.cp-open:has(.scrim.page:not(.under)) .cp-main { visibility: hidden; }
 html.cp-open .scrim.page > .sheet.hub,
 html.cp-open .scrim.page > .sheet.climate,
 html.cp-open .scrim.page > .sheet.rooms,
@@ -646,3 +728,61 @@ html.cp-open .sheet.page.climate .nz > .sh-head b {
 html.cp-open .scrim.page:has(> .sheet.climate) {
   background: transparent;
 }
+
+/* v2.9.145 TV: "Coming Soon This Week" posters from Luma's TV calendar, with a warm day/time badge. */
+.md-cs .md-when {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 1;
+  display: block;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  box-sizing: border-box;
+  height: 26px;
+  line-height: 26px;
+  padding: 0 10px;
+  border-radius: 13px;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #1A1408;
+  background: linear-gradient(180deg, #F8DE9C, #E9C374);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.md-cs { width: 252px; }
+.md-cs .md-pi { aspect-ratio: 16 / 9; border-radius: 14px; }
+.md-cs .md-pi::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.86) 0%, rgba(0, 0, 0, 0.35) 45%, transparent 75%);
+  pointer-events: none;
+}
+.md-cs .md-when { top: 8px; bottom: auto; }
+.md-cs .md-cs-t {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 9px;
+  z-index: 1;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: #fff;
+  text-align: left;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.md-cs .md-ps { margin-top: 6px; font-size: 14px; }
+.md-cs-rail { margin-bottom: 4px; }
+.md-az.md-az-away { opacity: 0; pointer-events: none; }
+.md-cs:disabled { opacity: 1; cursor: default; color: inherit; }
+.md-tvtop:empty { display: none; }

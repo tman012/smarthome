@@ -115,6 +115,8 @@ test('the design assets ship, and the mock camera images do not', () => {
     'img/rooms/kids-bedroom.jpg', 'img/rooms/kitchen.jpg', 'img/rooms/living-room.jpg',
     'img/rooms/master-bedroom.jpg', 'img/rooms/nursery.jpg', 'img/rooms/office.jpg',
     'img/wallpaper-blur.jpg', 'img/weather/current-sky-bg.jpg',
+    // v2.9.145 Media hub card artwork
+    'img/media/music.jpg', 'img/media/movies.jpg', 'img/media/shows.jpg', 'img/media/livetv.jpg', 'img/media/sports.jpg',
   ];
   assert.deepEqual(files.filter((f) => /\.(jpe?g)$/i.test(f)).sort(), jpgs.slice().sort());
   const weatherIcons = [

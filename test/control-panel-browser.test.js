@@ -257,11 +257,12 @@ test('Media and More hubs open from the sidebar, and Security / Climate / Settin
     await page.evaluate(() => window.__shPanel.open('lights'));
     await page.waitForSelector('.cp-grid');
     await page.click('.cp-nav button[data-tab="media"]');
-    await page.waitForFunction(() => (document.querySelector('.cp-title') || {}).textContent === 'Media');
-    const media = await page.evaluate(() => [...document.querySelectorAll('.cp-card b')].map((b) => b.textContent));
+    await page.waitForSelector('.cp-mhub .cp-mcard');
+    assert.equal(await page.locator('.cp-main .cp-title').count(), 0, 'no "Media" heading');
+    const media = await page.evaluate(() => [...document.querySelectorAll('.cp-mcard b')].map((b) => b.textContent));
     assert.deepEqual(media, ['Music', 'Movies', 'TV Shows', 'Live TV', 'Sports']);
     const mediaHit = await page.evaluate(() => {
-      const cards = [...document.querySelectorAll('.cp-card')].map((el) => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, name: el.textContent }; });
+      const cards = [...document.querySelectorAll('.cp-mcard')].map((el) => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, name: el.textContent }; });
       const hits = [];
       for (let i = 0; i < cards.length; i++) for (let j = i + 1; j < cards.length; j++) {
         const a = cards[i], c = cards[j];

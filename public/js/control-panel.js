@@ -229,27 +229,57 @@ function paintLights() {
   </div>${detail}`;
 }
 
+// Media hub cards carry their own warm photo (public/img/media/<key>.jpg) like the Lights room cards.
+export const MEDIA_CARDS = [
+  { key: 'music', label: 'Music', icon: 'music', img: '/img/media/music.jpg' },
+  { key: 'movies', label: 'Movies', icon: 'movies', img: '/img/media/movies.jpg' },
+  { key: 'shows', label: 'TV Shows', icon: 'shows', img: '/img/media/shows.jpg' },
+  { key: 'livetv', label: 'Live TV', icon: 'live', img: '/img/media/livetv.jpg' },
+  { key: 'sports', label: 'Sports', icon: 'sports', img: '/img/media/sports.jpg' },
+];
+
 function paintHub(kind) {
   if (!root) return;
   root.classList.remove('detail');
   const main = root.querySelector('.cp-main');
-  const media = kind === 'media';
-  const cards = media ? [
-    { key: 'music', label: 'Music', icon: 'music' },
-    { key: 'movies', label: 'Movies', icon: 'movies' },
-    { key: 'shows', label: 'TV Shows', icon: 'shows' },
-    { key: 'livetv', label: 'Live TV', icon: 'live' },
-    { key: 'sports', label: 'Sports', icon: 'sports' },
-  ] : [
+  if (kind === 'media') {
+    // No "Media" heading: five big photo cards fill the pane the way the Lights room cards do.
+    main.innerHTML = `<div class="cp-col cp-media-col">
+    <div class="cp-mhub">${MEDIA_CARDS.map((c) => `<button type="button" class="cp-mcard cp-mcard-${esc(c.key)}" data-hub="${esc(c.key)}" aria-label="${esc(c.label)}">
+      <span class="cp-mcard-img" style="background-image:url('${esc(c.img)}')"></span>
+      <span class="cp-mcard-lbl">${ICO[c.icon]}<b>${esc(c.label)}</b></span>
+    </button>`).join('')}</div>
+  </div>`;
+    return;
+  }
+  const cards = [
     { key: 'tvs', label: "TV's", icon: 'tvs' },
     { key: 'printer', label: '3D Printer', icon: 'printer' },
     { key: 'rooms', label: 'Rooms', icon: 'rooms' },
     { key: 'xmas', label: 'Christmas Lights', icon: 'xmas' },
   ];
   main.innerHTML = `<div class="cp-col">
-    <h1 class="cp-title">${media ? 'Media' : 'More'}</h1>
-    <div class="cp-hub${media ? ' five' : ''}">${cards.map((c) => `<button type="button" class="cp-card" data-hub="${esc(c.key)}">${ICO[c.icon]}<b>${esc(c.label)}</b></button>`).join('')}</div>
+    <h1 class="cp-title">More</h1>
+    <div class="cp-hub">${cards.map((c) => `<button type="button" class="cp-card" data-hub="${esc(c.key)}">${ICO[c.icon]}<b>${esc(c.label)}</b></button>`).join('')}</div>
   </div>`;
+}
+
+// The warm, blurred room photo behind the glass sidebar stays up on EVERY tab (Climate, Media, Movies,
+// TV, Music, Live TV, Security, More), not just Lights, so the sidebar always has something to frost.
+const AMBIENT_FALLBACK = '/img/wallpaper-blur.jpg';
+function keepAmbient() {
+  if (!root) return;
+  const cur = root.style.getPropertyValue('--cp-photo');
+  if (!cur || cur === 'none') {
+    let photo = '';
+    try {
+      const rooms = sortRooms(roomList(), withOverlays());
+      const r = rooms.find((x) => roomPhotoUrl(x));
+      photo = r ? roomPhotoUrl(r) : '';
+    } catch { photo = ''; }
+    root.style.setProperty('--cp-photo', `url('${photo || AMBIENT_FALLBACK}')`);
+  }
+  root.classList.add('has-bg');
 }
 
 function setTab(next) {
@@ -259,10 +289,9 @@ function setTab(next) {
   closeXmasPanel();
   if (tab === 'lights') paintLights();
   else {
-    // Each tab keeps its own background; the sidebar's frost should pick up whatever is
-    // actually behind it on that page (the Lights room photo, or just the plain shell
-    // gradient elsewhere) rather than carrying the Lights photo everywhere.
-    root.classList.remove('has-bg');
+    // v2.9.145: the ambient room photo stays behind the glass sidebar on every tab. Removing it here is
+    // what left the sidebar reading as a flat black bar on Media, Movies and TV.
+    keepAmbient();
     if (tab === 'media' || tab === 'more') paintHub(tab);
     else if (tab === 'climate') openExisting(() => import('./nest.js').then((m) => m.openThermostats()));
     else if (tab === 'security') openExisting(() => import('./cameras.js').then((m) => m.openCameras()));

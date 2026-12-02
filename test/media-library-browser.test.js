@@ -114,7 +114,7 @@ test('Libraries on the Media card: the rails stay, the list opens, a library scr
     await openPill(page, 'media');
     await page.waitForSelector('.sheet.media .md-pc');
     const rails = await page.$$eval('.sheet.media .md-rail h3', (hs) => hs.map((h) => h.textContent));
-    assert.deepEqual(rails, ['Recently Released', 'Recently Added Movies', 'Recently Added TV']);
+    assert.deepEqual(rails, ['Recently Released', 'Recently Added Movies']);
     assert.equal(await page.locator('.sheet.media [data-libs]').textContent(), 'Libraries');
     assert.equal(await page.locator('.sheet.media .md-libs-btn.on').count(), 0);
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'card-with-libraries.png') });
@@ -186,7 +186,7 @@ test('Libraries on the Media card: the rails stay, the list opens, a library scr
     await page.click('.sheet.media [data-hub-back]');
     await page.waitForSelector('.sheet.media .md-rail h3');
     const rails2 = await page.$$eval('.sheet.media .md-rail h3', (hs) => hs.map((h) => h.textContent));
-    assert.deepEqual(rails2, ['Recently Released', 'Recently Added Movies', 'Recently Added TV']);
+    assert.deepEqual(rails2, ['Recently Released', 'Recently Added Movies']);
     assert.equal(errors.join('\n'), '');
     await ctx.close();
   } finally { await app.close(); await mock.close(); }

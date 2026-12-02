@@ -98,7 +98,7 @@ async function api(p, opts = {}) {
 }
 const send = (p, method, body) => api(p, { method, headers: { 'Content-Type': 'application/json' }, body: body == null ? undefined : JSON.stringify(body), timeout: 60000 });
 // kept for the life of the page, so the popup reopens at once
-const MEM = { home: null, det: new Map(), wl: null, wlAt: 0 };
+const MEM = { home: null, det: new Map(), wl: null, wlAt: 0, cs: null };
 const detPath = (kind, rk) => ({ movie: `/movie/${rk}`, show: `/show/${rk}`, tmovie: `/tmovie/${rk}`, tshow: `/tshow/${rk}` }[kind]);
 function loadDetail(kind, rk) {
   const k = `${kind}:${rk}`; const c = MEM.det.get(k);
@@ -188,12 +188,42 @@ export function openMedia(opts = {}) {
   const rowsOn = () => (store.settings && store.settings.media && store.settings.media.rows) || {};
   const homeHtml = (d) => {
     const on = rowsOn();
+    // v2.9.145: Movies shows movie rails only (no Recently Added TV); TV gets Coming Soon above Recently Added TV.
     const html = S.showsOnly
-      ? row('Recently Added TV', d.shows || [])
-      : ((on.released === false ? '' : row('Recently Released', d.released || [])) + (on.movies === false ? '' : row('Recently Added Movies', d.movies || [])) + (on.shows === false ? '' : row('Recently Added TV', d.shows || [])));
+      ? `<div class="md-tvtop" data-tvtop>${tvTopHtml(d)}</div>`
+      : ((on.released === false ? '' : row('Recently Released', d.released || [])) + (on.movies === false ? '' : row('Recently Added Movies', d.movies || [])));
     return html || '<div class="md-empty">Nothing here yet</div>';
   };
-  const firstPosters = (d) => [...(d.released || []).slice(0, 6), ...(d.movies || []).slice(0, 6), ...(d.shows || []).slice(0, 6)];
+  const firstPosters = (d) => (S.showsOnly ? (d.shows || []).slice(0, 6) : [...(d.released || []).slice(0, 6), ...(d.movies || []).slice(0, 6)]);
+  // ---------- v2.9.145 TV: "Coming Soon This Week" (Luma's TV calendar, via /api/luma/coming-soon) above Recently Added TV ----------
+  const csPoster = (x) => `<button type="button" class="md-pc md-cs" data-k="tshow" data-rk="${esc(x.rk || '')}"${x.rk ? '' : ' disabled'}><span class="md-pi"><b>${esc(initials(x.title))}</b>${img(x.art || x.poster)}<i class="md-when">${esc(x.when || x.day || '')}</i><span class="md-cs-t">${esc(x.title)}</span></span><span class="md-ps">${esc([x.code, x.epTitle].filter(Boolean).join(' \u00b7 '))}</span></button>`;
+  const csRow = (list) => (list.length ? `<section class="md-rail md-cs-rail" data-cs><h3>Coming Soon This Week</h3><div class="md-hs">${list.map(csPoster).join('')}</div></section>` : '');
+  const tvTopHtml = (d) => csRow((MEM.cs && MEM.cs.d && MEM.cs.d.items) || []) + `<div data-tv-recent>${row('Recently Added TV', (d && d.shows) || [])}</div>`;
+  function paintTvTop() {
+    const h = scroller.querySelector('[data-tvtop]'); if (!h) return;
+    const html = tvTopHtml(MEM.home && MEM.home.d);
+    if (h.innerHTML === html) return;
+    h.innerHTML = html; settle(h);
+    if (S.view === 'lib' && S.lib) paintGrid(S.lib);
+  }
+  async function fillTvTop() {
+    paintTvTop();
+    const jobs = [];
+    if (!MEM.cs || Date.now() - MEM.cs.at > 10 * 60e3) {
+      jobs.push(api('/coming-soon').then((d) => { MEM.cs = { at: Date.now(), d: d && Array.isArray(d.items) ? d : { items: [] } }; }).catch(() => { if (!MEM.cs) MEM.cs = { at: Date.now() - 9 * 60e3, d: { items: [] } }; }));
+    }
+    if (!MEM.home || Date.now() - MEM.home.at > 60e3) {
+      jobs.push(api('/home').then((d) => { if (d) { MEM.home = { at: Date.now(), d }; lsSet(LS_HOME, JSON.stringify(d)); } }).catch(() => {}));
+    }
+    if (!jobs.length) return;
+    await Promise.all(jobs);
+    if (S.closed) return;
+    const firsts = [...(((MEM.cs && MEM.cs.d.items) || []).slice(0, 6)), ...(((MEM.home && MEM.home.d.shows) || []).slice(0, 6))];
+    await Promise.all(firsts.map((x) => decoded(x.poster, 700)));
+    if (!S.closed) paintTvTop();
+  }
+  const tvTopOn = (name, genre) => S.entry === 'shows' && !genre && !!S.tvLib && name === S.tvLib;
+  const tvTopSlot = (name, genre) => (tvTopOn(name, genre) ? `<div class="md-tvtop" data-tvtop>${tvTopHtml(MEM.home && MEM.home.d)}</div>` : '');
   const LS_SORT = 'sh.media.libSort';
   const SORTS = [
     { id: 'title', label: 'Title', def: 'asc' },
@@ -261,7 +291,11 @@ export function openMedia(opts = {}) {
     const rows = Math.ceil(total / m.cols) || 0;
     host.style.minHeight = `${Math.max(0, rows * m.rowH)}px`;
     host.setAttribute('data-virt', '1');
-    const top = scroller.scrollTop;
+    // v2.9.145: rails can sit above the grid (TV), so rows are measured from the grid's own top
+    const gridTop = Math.max(0, host.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop);
+    const top = Math.max(0, scroller.scrollTop - gridTop);
+    // the A-Z slider steps aside while the TV rails above the grid are in view
+    const azEl = $('[data-az]'); if (azEl) azEl.classList.toggle('md-az-away', gridTop > 60 && scroller.scrollTop < gridTop - 60);
     const viewH = scroller.clientHeight || 800;
     const firstRow = Math.max(0, Math.floor(top / m.rowH) - 2);
     const lastRow = Math.min(rows, Math.ceil((top + viewH) / m.rowH) + 3);
@@ -302,7 +336,8 @@ export function openMedia(opts = {}) {
     const sq = sortQuery(L);
     const paintedFromCache = { on: false };
     if (reset && letter == null && start == null) {
-      paint(`${libHead(head, { sort: true })}<div class="md-grid" data-lib-grid></div>`);
+      paint(`${tvTopSlot(name, L.genre)}${libHead(head, { sort: true })}<div class="md-grid" data-lib-grid></div>`);
+      if (tvTopOn(name, L.genre)) fillTvTop();
       const snap = readGrid(name, L.sort, L.dir, L.genre);
       if (snap && snap.items.length) {
         L.items = snap.items;
@@ -325,7 +360,7 @@ export function openMedia(opts = {}) {
     let d;
     try { d = await api(path); } catch {
       if (seq === S.seq) L.loading = false;
-      if (seq === S.seq && reset && !letter && !paintedFromCache.on) paint(`${libHead(head, { sort: true })}<div class="md-empty">Media is not reachable</div>`);
+      if (seq === S.seq && reset && !letter && !paintedFromCache.on) { paint(`${tvTopSlot(name, L.genre)}${libHead(head, { sort: true })}<div class="md-empty">Media is not reachable</div>`); if (tvTopOn(name, L.genre)) fillTvTop(); }
       return paintedFromCache.on;
     }
     if (seq !== S.seq || S.closed) return false;
@@ -345,7 +380,7 @@ export function openMedia(opts = {}) {
     L.hasBefore = L.start > 0;
     L.letter = letter || L.letter || '';
     L.loading = false;
-    if (!scroller.querySelector('[data-lib-grid]')) paint(`${libHead(head, { sort: true })}<div class="md-grid" data-lib-grid></div>`);
+    if (!scroller.querySelector('[data-lib-grid]')) { paint(`${tvTopSlot(name, L.genre)}${libHead(head, { sort: true })}<div class="md-grid" data-lib-grid></div>`); if (tvTopOn(name, L.genre)) fillTvTop(); }
     paintGrid(L);
     if (reset || letter) prefetchLib(L.items);
     writeGrid(name, L.sort, L.dir, L.genre, L);
@@ -1287,8 +1322,10 @@ function upgradeDetail(d, seq) {
       } catch { list = []; }
     }
     const tv = list.find((l) => l.kind === 'show' && /tv|show/i.test(l.name)) || list.find((l) => l.kind === 'show');
-    if (tv) return renderLib(tv.name);
-    return renderHome();
+    if (tv) { S.tvLib = tv.name; return renderLib(tv.name); }
+    const r = renderHome();
+    fillTvTop();
+    return r;
   }
   S.entry = opts.favorites ? 'favorites' : opts.genre ? 'genre' : opts.library ? 'library' : opts.shows ? 'shows' : 'home';
   setBackLabel(el, opts.favorites ? 'Favorites' : opts.shows ? 'TV Shows' : (opts.genre || opts.library || 'Movies'));

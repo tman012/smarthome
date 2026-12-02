@@ -33,6 +33,7 @@ async function stack() {
 async function open(s) {
   const ctx = await browser.newContext(FIRE);
   const page = await ctx.newPage();
+  page.setDefaultTimeout(6000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(s.url + '/', { waitUntil: 'domcontentloaded' });
@@ -45,26 +46,60 @@ function overlap(a, b, gap = 0) {
 }
 function box(r) { return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; }
 
-test('Idle Home has no dedicated house button, and opening the Lights panel shows it with no overlap or clock', { skip }, async () => {
+test('the app boots straight into the Lights main screen: live AM/PM clock in the sidebar, no Home icon, no Home screen', { skip }, async () => {
   const s = await stack();
   try {
     const { ctx, page, errors } = await open(s);
-    const idle = await page.evaluate(() => {
-      const b = (id) => { const el = document.getElementById(id); if (!el) return null; const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
-      return { house: !!document.getElementById('houseBtn'), bell: b('bellBtn'), clk: b('clk'), view: document.body.dataset.view };
-    });
-    assert.equal(idle.view, 'home');
-    assert.equal(idle.house, false, 'the dedicated house button was removed');
-    const floor = await page.evaluate(() => {
-      const el = document.getElementById('houseFloor');
-      return { text: el && !el.hidden ? el.textContent.trim() : '' };
-    });
-    assert.match(floor.text, /^Main Floor \d+°$/);
-    assert.ok(idle.bell && idle.bell.l > 700, 'bell is top-right');
-    assert.ok(!overlap(idle.bell, idle.clk, 8), 'bell does not overlap the clock');
-
-    await page.evaluate(() => window.__shPanel.open('lights'));
     await page.waitForFunction(() => document.documentElement.classList.contains('cp-open') && document.querySelector('.cp-grid'));
+    const boot = await page.evaluate(() => {
+      const bx = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
+      const vis = (sel) => { const el = document.querySelector(sel); return !!el && getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0; };
+      const t = document.getElementById('cpClockT');
+      const ap = document.getElementById('cpClockAp');
+      const now = new Date();
+      const h = now.getHours();
+      const want = `${h % 12 || 12}:${String(now.getMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+      const prev = new Date(now.getTime() - 60000);
+      const hp = prev.getHours();
+      const wantPrev = `${hp % 12 || 12}:${String(prev.getMinutes()).padStart(2, '0')} ${hp < 12 ? 'AM' : 'PM'}`;
+      const navBtns = [...document.querySelectorAll('.cp-nav button')];
+      return {
+        view: document.body.dataset.view,
+        tab: (document.querySelector('.cp-nav button.on') || {}).textContent,
+        shown: t && ap ? `${t.textContent} ${ap.textContent}` : '',
+        want, wantPrev,
+        clock: bx(document.getElementById('cpClock')),
+        timeEl: bx(t),
+        timeFont: t ? parseFloat(getComputedStyle(t).fontSize) : 0,
+        side: bx(document.querySelector('.cp-side')),
+        firstNav: bx(navBtns[0]),
+        houseBtn: !!document.getElementById('houseBtn'),
+        sideHome: !!document.querySelector('.cp-side-home'),
+        homeLabel: !!document.querySelector('.cp-root [aria-label="Home"]'),
+        houseSvg: !!document.querySelector('.cp-side svg path[d^="M12 3.1c.4"]'),
+        homeScreenVisible: vis('.hv') || vis('.idle-stack') || vis('#clk') || vis('.house-lock'),
+        hasDetail: !!document.querySelector('#cpRoot.detail'),
+        clickableClock: document.getElementById('cpClock').dataset.tab,
+      };
+    });
+    assert.equal(boot.view, 'home');
+    assert.equal(boot.tab.trim(), 'Lights', 'Lights is the default tab on load');
+    assert.equal(boot.houseBtn, false, 'no house button');
+    assert.equal(boot.sideHome, false, 'no sidebar Home icon');
+    assert.equal(boot.homeLabel, false, 'nothing in the panel is labelled Home');
+    assert.equal(boot.houseSvg, false, 'the house glyph is gone from the sidebar');
+    assert.equal(boot.homeScreenVisible, false, 'the old Home screen (clock lockup, walk-up cards) never shows');
+    assert.ok(boot.shown === boot.want || boot.shown === boot.wantPrev, `clock reads "${boot.shown}" (want "${boot.want}")`);
+    assert.match(boot.shown, /^(1[0-2]|[1-9]):[0-5]\d (AM|PM)$/, 'clock is h:mm AM/PM with no leading zero');
+    assert.ok(boot.timeFont >= 36 * 853 / 1280 * 1.0, `clock digits are a good size (${boot.timeFont}px)`);
+    assert.ok(boot.clock.l >= boot.side.l - 0.5 && boot.clock.r <= boot.side.r + 0.5, 'clock stays inside the sidebar');
+    assert.ok(boot.timeEl.l >= boot.side.l && boot.timeEl.r <= boot.side.r, 'clock digits are not clipped by the sidebar');
+    assert.ok(boot.clock.b <= boot.firstNav.t - 4, 'clock does not crowd the Lights pill');
+    assert.ok(boot.clock.t >= 0, 'clock is on screen at the top of the sidebar');
+    assert.equal(boot.clickableClock, 'lights', 'tapping the clock returns to Lights');
+    assert.equal(boot.hasDetail, false);
+
+    // The Lights screen itself is unchanged.
     const panel = await page.evaluate(() => {
       const boxEl = (sel) => { const el = document.querySelector(sel); if (!el) return null; const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height, text: (el.textContent || '').trim() }; };
       const rooms = [...document.querySelectorAll('.cp-room')].map((el) => {
@@ -76,15 +111,12 @@ test('Idle Home has no dedicated house button, and opening the Lights panel show
         const a = rooms[i], c = rooms[j];
         if (a.l < c.r && a.r > c.l && a.t < c.b && a.b > c.t) hits.push([a.name, c.name]);
       }
-      const clk = document.querySelector('.clk');
-      const clkVis = clk && getComputedStyle(clk).display !== 'none' && clk.getClientRects().length > 0;
       const tabs = [...document.querySelectorAll('.cp-nav button')].map((b) => b.textContent.trim());
       return {
         hasTitle: !!document.querySelector('.cp-title'),
         tabs,
         rooms: rooms.length,
         hits,
-        clkVis,
         helper: /manage your home/i.test(document.body.innerText),
         homeTab: tabs.includes('Home'),
         camerasTab: tabs.includes('Cameras'),
@@ -100,7 +132,6 @@ test('Idle Home has no dedicated house button, and opening the Lights panel show
     assert.deepEqual(panel.tabs, ['Lights', 'Climate', 'Media', 'Security', 'More']);
     assert.equal(panel.homeTab, false, 'no Home item in the nav');
     assert.equal(panel.camerasTab, false, 'Security is the cameras entry, not a Cameras tab');
-    assert.equal(panel.clkVis, false, 'no corner clock on the panel');
     assert.equal(panel.helper, false, 'the Lights header and its subtitle were removed');
     assert.equal(panel.allLightsHero, false, 'the All Lights hero card was removed');
     assert.ok(panel.rooms >= 2, 'room cards render');
@@ -130,19 +161,94 @@ test('Idle Home has no dedicated house button, and opening the Lights panel show
     // Tapping the same room again slides the panel back out.
     await page.click('.cp-room.sel');
     await page.waitForFunction(() => !document.querySelector('#cpRoot.detail'));
-
-    await page.click('[data-cp-close]');
-    await page.waitForFunction(() => !document.documentElement.classList.contains('cp-open'));
-    const back = await page.evaluate(() => ({
-      home: document.body.dataset.view,
-      clk: !!(document.getElementById('clk') && getComputedStyle(document.getElementById('clk')).display !== 'none'),
-    }));
-    assert.equal(back.home, 'home');
-    assert.equal(back.clk, true);
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await s.close(); }
 });
+
+test('the sidebar clock follows local time and tapping it returns to Lights from another tab', { skip }, async () => {
+  const s = await stack();
+  try {
+    const { ctx, page, errors } = await open(s);
+    await page.waitForFunction(() => document.querySelector('.cp-grid'));
+    // The clock formatter: midnight, noon, single- and double-digit hours.
+    const fmt = await page.evaluate(async () => {
+      const m = await import('/js/control-panel.js');
+      const f = (h, mi) => { const c = m.clockParts(new Date(2026, 11, 2, h, mi)); return `${c.t} ${c.ap}`; };
+      return [f(0, 5), f(9, 7), f(11, 32), f(12, 0), f(13, 45), f(23, 59)];
+    });
+    assert.deepEqual(fmt, ['12:05 AM', '9:07 AM', '11:32 AM', '12:00 PM', '1:45 PM', '11:59 PM']);
+    await page.click('.cp-nav button[data-tab="more"]');
+    await page.waitForSelector('.cp-card[data-hub="rooms"]');
+    await page.click('#cpClock');
+    await page.waitForSelector('.cp-grid');
+    const tab = await page.evaluate(() => (document.querySelector('.cp-nav button.on') || {}).textContent.trim());
+    assert.equal(tab, 'Lights');
+    assert.equal(await page.evaluate(() => document.documentElement.classList.contains('cp-open')), true, 'the clock never closes the panel');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  } finally { await s.close(); }
+});
+
+test('idle "go home" returns to Lights (never a Home screen), and leaving a full room comes back to Lights', { skip }, async () => {
+  const s = await stack();
+  try {
+    const { ctx, page, errors } = await open(s);
+    await page.waitForFunction(() => document.querySelector('.cp-grid'));
+    // Wander to More, then idle fires.
+    await page.click('.cp-nav button[data-tab="more"]');
+    await page.waitForSelector('.cp-card[data-hub="rooms"]');
+    await page.evaluate(() => window.__shIdle.fire());
+    await page.waitForSelector('.cp-grid');
+    let st = await page.evaluate(() => ({
+      cp: document.documentElement.classList.contains('cp-open'),
+      tab: (document.querySelector('.cp-nav button.on') || {}).textContent.trim(),
+      view: document.body.dataset.view,
+      hv: getComputedStyle(document.getElementById('hv')).display,
+    }));
+    assert.deepEqual(st, { cp: true, tab: 'Lights', view: 'home', hv: 'none' }, 'idle from More lands on Lights');
+    // A selected room is cleared by idle too.
+    await page.click('.cp-room');
+    await page.waitForFunction(() => document.querySelector('#cpRoot.detail'));
+    await page.evaluate(() => window.__shIdle.fire());
+    await page.waitForFunction(() => !document.querySelector('#cpRoot.detail'));
+    // Open a full room from the detail menu: the panel steps aside; leaving the room returns to Lights, not Home.
+    await page.click('.cp-room');
+    await page.waitForSelector('[data-room-full]');
+    await page.click('[data-room-full]');
+    await page.waitForFunction(() => document.body.dataset.view === 'room' && !document.documentElement.classList.contains('cp-open'));
+    await page.evaluate(() => document.getElementById('hb').click());
+    await page.waitForFunction(() => document.body.dataset.view === 'home' && document.documentElement.classList.contains('cp-open') && document.querySelector('.cp-grid'));
+    st = await page.evaluate(() => ({ tab: (document.querySelector('.cp-nav button.on') || {}).textContent.trim(), detail: !!document.querySelector('#cpRoot.detail') }));
+    assert.deepEqual(st, { tab: 'Lights', detail: false });
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  } finally { await s.close(); }
+});
+
+test('walk-up motion never puts Home cards over the Lights main screen', { skip }, async () => {
+  const s = await stack();
+  try {
+    const { ctx, page, errors } = await open(s);
+    await page.waitForFunction(() => document.querySelector('.cp-grid'));
+    await page.evaluate(() => { window.dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('visibilitychange')); });
+    await page.waitForTimeout(600);
+    const st = await page.evaluate(() => {
+      const s = document.getElementById('idleStack');
+      return {
+        cp: document.documentElement.classList.contains('cp-open'),
+        stack: s ? getComputedStyle(s).display : 'none',
+        top: (() => { const el = document.elementFromPoint(426, 300); return el ? !!el.closest('#cpRoot') : false; })(),
+      };
+    });
+    assert.equal(st.cp, true);
+    assert.equal(st.stack, 'none', 'the walk-up stack is never displayed');
+    assert.equal(st.top, true, 'the Lights screen is what is on top');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  } finally { await s.close(); }
+});
+
 
 test('Media and More hubs open from the sidebar, and Security / Climate / Settings are wired', { skip }, async () => {
   const s = await stack();
@@ -252,39 +358,6 @@ test('Christmas Lights opens from More as the existing dashboard, not as a Light
     assert.equal(view.backMore, true, 'subtle back to More is present');
     await page.click('[data-back-more]');
     await page.waitForFunction(() => (document.querySelector('.cp-title') || {}).textContent === 'More');
-    assert.deepEqual(errors, []);
-    await ctx.close();
-  } finally { await s.close(); }
-});
-
-test('tapping Idle Home background opens the Lights control panel, never the old 3x2 popup', { skip }, async () => {
-  const s = await stack();
-  try {
-    const { ctx, page, errors } = await open(s);
-    await page.waitForSelector('#clkTime');
-    await page.mouse.click(426, 300);
-    await page.waitForTimeout(350);
-    const state = await page.evaluate(() => ({
-      menu: !!document.querySelector('.sheet.menu'),
-      cp: document.documentElement.classList.contains('cp-open'),
-    }));
-    assert.equal(state.menu, false, 'background tap never opens the old 3x2 menu');
-    assert.equal(state.cp, true, 'background tap opens the Control Panel');
-    assert.deepEqual(errors, []);
-    await ctx.close();
-  } finally { await s.close(); }
-});
-
-test('tapping the bell does not also open the Lights control panel', { skip }, async () => {
-  const s = await stack();
-  try {
-    const { ctx, page, errors } = await open(s);
-    await page.waitForSelector('#bellBtn');
-    await page.evaluate(() => { document.getElementById('bellBtn').hidden = false; });
-    await page.click('#bellBtn');
-    await page.waitForTimeout(300);
-    const cp = await page.evaluate(() => document.documentElement.classList.contains('cp-open'));
-    assert.equal(cp, false, 'tapping the bell does not open the Control Panel');
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await s.close(); }

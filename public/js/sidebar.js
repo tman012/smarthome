@@ -137,27 +137,9 @@ export function openMenu() {
   return sheet;
 }
 
-const pinOpen = () => !!document.getElementById('dots');
-const gloOpen = () => { const n = document.getElementById('glo'); return !!n && !n.hidden; };
-const npoOpen = () => { const n = document.getElementById('npo'); const m = document.getElementById('mpo'); return (!!n && !n.hidden) || (!!m && !m.hidden); };
-
 function toggleMenu() {
   if (document.querySelector('.sheet.menu')) { closeSheet(); return; }
   openMenu();
-}
-
-function onHomeTap(e) {
-  // The dedicated House button is gone; tapping anywhere on the idle Home background now
-  // opens the Lights-first control panel, as long as nothing else (a sheet, the pin pad,
-  // the glow, Now Playing) is already up front. Specific controls (bell, bottom Menu
-  // button) stop propagation on their own clicks, so they never reach here.
-  if (document.body.dataset.view !== 'home') return;
-  if (pinOpen() || gloOpen() || npoOpen()) return;
-  if (sheetOpen()) return;
-  const panel = window.__shPanel;
-  if (!panel || !panel.open) return;
-  if (panel.isOpen && panel.isOpen()) return;
-  panel.open('lights');
 }
 
 export function initSidebar() {
@@ -166,6 +148,5 @@ export function initSidebar() {
   btn.setAttribute('aria-label', 'Menu');
   btn.setAttribute('aria-haspopup', 'dialog');
   btn.addEventListener('click', (e) => { e.stopPropagation(); });
-  document.addEventListener('click', onHomeTap);
 }
 

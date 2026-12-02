@@ -103,6 +103,8 @@ html.cp-open .n-pop { display: none !important; }
   -webkit-font-smoothing: antialiased;
 }
 html.cp-open .cp-root { display: block; }
+/* The panel is always up now; Now Playing and the live-game screen still take over the whole screen on top of it. */
+html.cp-open .npo, html.cp-open #mpo, html.cp-open .glo { z-index: 41; }
 
 /* Ambient backdrop: the selected room's own photo, blurred and darkened, peeking around
    the floating detail card the way the Lights reference design does. */
@@ -140,18 +142,40 @@ html.cp-open .cp-root { display: block; }
   backdrop-filter: blur(calc(20 * var(--u))) saturate(0.35) brightness(0.8);
   -webkit-backdrop-filter: blur(calc(20 * var(--u))) saturate(0.35) brightness(0.8);
 }
-.cp-side-home {
-  width: calc(52 * var(--u));
-  height: calc(52 * var(--u));
-  margin: calc(4 * var(--u)) 0 calc(36 * var(--u));
-  padding: 0; border: 0; border-radius: 50%;
-  display: grid; place-items: center;
+.cp-side-clock {
+  /* Replaces the old top-left Home icon: the live time, e.g. "11:32" with a smaller "AM". */
+  width: calc(182 * var(--u));
+  height: calc(60 * var(--u));
+  margin: calc(2 * var(--u)) 0 calc(34 * var(--u));
+  padding: 0; border: 0; border-radius: 0;
+  display: flex; align-items: baseline; justify-content: center;
+  gap: calc(6 * var(--u));
   color: #fff;
   background: transparent;
+  font: inherit;
+  line-height: 1;
+  white-space: nowrap;
   cursor: pointer;
   flex: none;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  -webkit-tap-highlight-color: transparent;
 }
-.cp-side-home svg { width: calc(41 * var(--u)); height: calc(41 * var(--u)); display: block; }
+.cp-ck-t {
+  align-self: center;
+  font-size: calc(50 * var(--u));
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.cp-ck-ap {
+  align-self: flex-end;
+  padding-bottom: calc(10 * var(--u));
+  font-size: calc(20 * var(--u));
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.82);
+}
+.cp-side-clock:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.85); outline-offset: 2px; }
 .cp-nav {
   display: flex;
   flex-direction: column;

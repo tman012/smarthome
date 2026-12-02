@@ -1,10 +1,10 @@
-// After a minute with no input, the panel shows the large Now Playing view if music is playing, or Home with nothing
-// open if it is not. Input only stamps the time; one timer wakes, does the work if the view is not already right, and
+// After a minute with no input, the panel shows the large Now Playing view if music is playing, or the Lights main
+// screen with nothing open if it is not. Input only stamps the time; one timer wakes, does the work if the view is not already right, and
 // waits another minute so a later change (music stopping while the player is up) is handled too.
 import { withOverlays } from './store.js';
 import { closeSheet, closeAllSheets, sheetOpen, sheetsSleeping } from './sheet.js';
 import { showHome, homeView } from './home.js';
-import { closeControlPanel, isControlPanelOpen } from './control-panel.js';
+import { controlPanelAtRest, showLightsMain } from './control-panel.js';
 import { load } from './lazy.js';
 
 export const IDLE_MS = 60000;
@@ -62,9 +62,10 @@ function goHome() {
   // in the DOM, and `sheetOpen()` is false while those sleep, so Home (and walk-up
   // cards inside `.hv`) stayed hidden.
   if (sheetsSleeping() || sheetOpen()) closeAllSheets(true);
-  if (isControlPanelOpen()) closeControlPanel();
   if (npoOpen() || gloOpen()) document.dispatchEvent(new Event('sh:idle-home'));
   if (homeView() !== 'home') showHome();
+  // There is no Home screen any more: "home" is the Lights main screen.
+  showLightsMain();
 }
 
 const arm = (delay) => {
@@ -81,7 +82,7 @@ async function idleFire() {
     if (liveGames && await Promise.resolve(liveFns.isLive && liveFns.isLive())) await liveFns.show();
     else if (music && await musicPlaying()) await showMusic();
     else if (music && await moviePlaying()) await showMovie();
-    else if (homeView() !== 'home' || sheetOpen() || npoOpen() || gloOpen() || isControlPanelOpen()) goHome();
+    else if (homeView() !== 'home' || sheetOpen() || npoOpen() || gloOpen() || !controlPanelAtRest()) goHome();
   } catch (err) { console.error(err); }
   last = performance.now();
   arm(ms);

@@ -1,7 +1,8 @@
-// Flagship Control Panel: house icon on Idle Home opens a Lights-first shell
-// with Climate, Media, Security, More, and Settings. No Home item in the nav.
+// Flagship Control Panel: now THE main screen. It boots open on Lights and any "go home"
+// (idle, wake, leaving a room) returns here. Sidebar: live clock, Lights, Climate, Media,
+// Security, More, and Settings. There is no Home screen, house icon, or Home nav item.
 import { withOverlays, subscribe, call } from './store.js';
-import { roomList, showHome, homeView } from './home.js';
+import { roomList, homeView } from './home.js';
 import { prettyLightLabel } from './lightshub.js';
 import { toggle } from './actions.js';
 import { esc, clamp } from './util.js';
@@ -12,7 +13,6 @@ import { closeAllSheets, sheetOpen } from './sheet.js';
 import { load } from './lazy.js';
 
 const ICO = {
-  house: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3.1c.4 0 .8.14 1.1.4l7.4 6.15c.34.28.5.7.5 1.12V19c0 1.1-.9 2-2 2h-5.15v-6.4H10.15V21H5c-1.1 0-2-.9-2-2v-8.23c0-.43.17-.84.5-1.12L10.9 3.5c.3-.26.7-.4 1.1-.4z"/></svg>',
   bulb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21h6M10 17h4"/><path d="M8.2 14.2A6.2 6.2 0 1 1 15.8 14.2C14.7 15.4 14 16.6 14 17H10c0-.4-.7-1.6-1.8-2.8z"/></svg>',
   bulbFill: '<svg viewBox="0 0 24 24" aria-hidden="true" overflow="visible"><defs><linearGradient id="cpbGlass" x1="50%" y1="4%" x2="50%" y2="100%"><stop offset="0%" stop-color="#FFF4D6" stop-opacity=".16"/><stop offset="28%" stop-color="#E8B86A" stop-opacity=".38"/><stop offset="50%" stop-color="#F6D78B" stop-opacity=".92"/><stop offset="70%" stop-color="#FFF8E8" stop-opacity="1"/><stop offset="100%" stop-color="#F0C25E" stop-opacity="1"/></linearGradient><radialGradient id="cpbSheen" cx="32%" cy="26%" r="48%"><stop offset="0%" stop-color="#FFFDF8" stop-opacity=".5"/><stop offset="60%" stop-color="#FFF4D6" stop-opacity="0"/></radialGradient></defs><path fill="url(#cpbGlass)" stroke="#FFF4D6" stroke-width="1.35" stroke-linejoin="round" d="M12 2.85c-3.5 0-6.25 2.78-6.25 6.25 0 2.2 1.08 4.08 2.74 5.22.5.34.86.84 1 1.42h5.02c.14-.58.5-1.08 1-1.42 1.66-1.14 2.74-3.02 2.74-5.22 0-3.47-2.75-6.25-6.25-6.25z"/><path fill="url(#cpbSheen)" d="M8.7 5.05c-1.2 1.2-1.75 2.7-1.55 4.35.15-1.8 1.25-3.3 3.05-4.15.18-.1.28-.35.12-.5C10 4.6 9.3 4.75 8.7 5.05z"/><g fill="none" stroke="#FFF4D6" stroke-width="1.28" stroke-linecap="round"><path d="M9.05 16.85h5.9"/><path d="M8.9 18.15h6.2"/><path d="M9.25 19.45h5.5"/></g><path fill="#FFF4D6" d="M10.85 20.15c.18.9.55 1.35 1.15 1.35s.97-.45 1.15-1.35z"/></svg>',
   bulbOff: '<svg viewBox="0 0 24 24" fill="none" stroke="rgba(220,228,240,0.7)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21h6M10 17h4"/><path d="M8.2 14.2A6.2 6.2 0 1 1 15.8 14.2C14.7 15.4 14 16.6 14 17H10c0-.4-.7-1.6-1.8-2.8z"/></svg>',
@@ -507,7 +507,20 @@ export function closeControlPanel() {
   if (sheetOpen()) closeAllSheets(true);
   closeXmasPanel();
   if (stopSub) { stopSub(); stopSub = null; }
-  if (homeView() !== 'home') showHome();
+}
+
+// True when the panel is already showing the plain Lights screen (nothing selected, no sheet, no
+// sub-panel), so an idle "go home" has nothing to put back.
+export function controlPanelAtRest() {
+  return open && tab === 'lights' && !selected && !sheetOpen() && !(root && root.querySelector('.cp-xmas-col'));
+}
+
+// Back to the main screen: Lights, nothing selected, every sheet closed. Used on boot, idle, wake,
+// and whenever the app returns from a room.
+export function showLightsMain() {
+  if (!root) return;
+  closeXmasPanel();
+  openControlPanel('lights');
 }
 
 export function openControlPanel(startTab = 'lights') {
@@ -538,7 +551,7 @@ export function initControlPanel() {
   root.innerHTML = `
     <div class="cp-bg" data-cp-bg></div>
     <aside class="cp-side">
-      <button type="button" class="cp-side-home" data-cp-close aria-label="Home">${ICO.house}</button>
+      <button type="button" class="cp-side-clock" data-tab="lights" id="cpClock" aria-label="Time"><span class="cp-ck-t" id="cpClockT"></span><span class="cp-ck-ap" id="cpClockAp"></span></button>
       <nav class="cp-nav">${NAV.map((n) => `<button type="button" data-tab="${n.key}">${ICO[n.icon]}<span>${esc(n.label)}</span></button>`).join('')}</nav>
       <button type="button" class="cp-gear" data-settings aria-label="Settings">${ICO.gear}</button>
     </aside>
@@ -549,7 +562,6 @@ export function initControlPanel() {
     // onHomeTap), via a document-level listener. Nothing inside the panel should bubble
     // up to that or it re-opens itself the instant you close it.
     e.stopPropagation();
-    if (e.target.closest('[data-cp-close]')) { closeControlPanel(); return; }
     if (e.target.closest('[data-settings]')) { location.assign('/settings'); return; }
     const backMore = e.target.closest('[data-back-more]');
     if (backMore) {
@@ -567,7 +579,40 @@ export function initControlPanel() {
     }
     onRootClick(e);
   });
-  window.__shPanel = { open: openControlPanel, close: closeControlPanel, isOpen: isControlPanelOpen };
+  window.__shPanel = { open: openControlPanel, close: closeControlPanel, isOpen: isControlPanelOpen, home: showLightsMain };
+  startClock();
+  // The panel is the main screen: boot straight into Lights (unless ?room= asked for a room's wall plate).
+  if (homeView() === 'home') openControlPanel('lights');
 }
 
-document.addEventListener('sh:idle-home', () => closeControlPanel());
+// Leaving a room (or any other path that lands on the old Home view) returns to the Lights main screen.
+document.addEventListener('sh:room', () => {
+  if (root && !open && homeView() === 'home') openControlPanel('lights');
+});
+
+// Sidebar clock, e.g. "11:32" with a smaller "AM", local time, no leading zero. Wakes once a minute on the
+// minute, and repaints at once when the page becomes visible again.
+let clockTimer = 0;
+export function clockParts(now = new Date()) {
+  const h = now.getHours();
+  return { t: `${h % 12 || 12}:${String(now.getMinutes()).padStart(2, '0')}`, ap: h < 12 ? 'AM' : 'PM' };
+}
+function paintClock() {
+  const t = document.getElementById('cpClockT');
+  const ap = document.getElementById('cpClockAp');
+  if (!t || !ap) return;
+  const c = clockParts();
+  if (t.textContent !== c.t) t.textContent = c.t;
+  if (ap.textContent !== c.ap) ap.textContent = c.ap;
+  const b = document.getElementById('cpClock');
+  if (b) b.setAttribute('aria-label', `${c.t} ${c.ap}`);
+}
+function tickClock() {
+  clearTimeout(clockTimer);
+  paintClock();
+  clockTimer = setTimeout(tickClock, 60000 - (Date.now() % 60000) + 25);
+}
+function startClock() {
+  tickClock();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') tickClock(); });
+}

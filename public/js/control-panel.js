@@ -264,6 +264,7 @@ function paintLights() {
 
   main.innerHTML = `<div class="cp-col">
     <h1 class="cp-title">Lights</h1>
+    <p class="cp-sub">Manage your home lighting</p>
     <div class="cp-hero${tot.on ? '' : ' off'}">
       <span class="cp-hero-ic">${ICO.bulbFill}</span>
       <div class="cp-hero-meta"><b>All Lights</b><span>${tot.on} of ${tot.all} On</span></div>

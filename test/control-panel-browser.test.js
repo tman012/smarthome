@@ -110,7 +110,7 @@ test('Idle Home shows a top-left house icon that opens the Lights panel, with no
     assert.equal(panel.homeTab, false, 'no Home item in the nav');
     assert.equal(panel.camerasTab, false, 'Security is the cameras entry, not a Cameras tab');
     assert.equal(panel.clkVis, false, 'no corner clock on the panel');
-    assert.equal(panel.helper, false, 'no helper subtitle');
+    assert.equal(panel.helper, true, 'Lights has Manage your home lighting subtitle');
     assert.ok(panel.allLights, 'All Lights hero is present');
     assert.ok(panel.rooms >= 2, 'room cards render');
     const xmasCard = await page.evaluate(() => [...document.querySelectorAll('.cp-room b')].some((b) => /christmas/i.test(b.textContent || '')));

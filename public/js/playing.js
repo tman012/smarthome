@@ -27,8 +27,48 @@ function moving(v) {
   if (s.until > t) recheck = Math.min(recheck, s.until - t);
   return s.until > t;
 }
-// An Echo that can be listed as playing or paused: a 'playing' one only with a live position.
-const believed = (v) => titled(v) && (v.state !== 'playing' || moving(v));
+// A finished track still reported as 'playing' (v2.9.146). When a Spotify Connect session on an Echo runs out, Spotify's
+// cloud (and so the Spotify entity, re-polled every ~30 s) can keep saying is_playing with the position parked on the very
+// end: "Christmas In My Home Town" at 2:05 / 2:05 for half an hour, which kept Now Playing up on the wall tablet. A 'playing'
+// entity with a duration is treated as finished when its raw position has sat at the end of the same track for END_MS
+// (a real track change takes a second or two), or when its last written position, moved on by the time since, is more than
+// PAST_S past the end. Streams with no duration (radio) and anything paused are never touched.
+const END_MS = 20000;
+const PAST_S = 45;
+const ends = new Map();
+export function ended(v, t = performance.now()) {
+  if (!v || v.state !== 'playing') return false;
+  const a = v.attrs || {};
+  const dur = a.dur; const rp = a.rp;
+  if (!(typeof dur === 'number' && dur > 0 && typeof rp === 'number')) { ends.delete(v.id); return false; }
+  const age = typeof a.age === 'number' && a.age >= 0 ? a.age : 0;
+  const track = `${a.media_title || ''}|${a.media_artist || ''}|${dur}`;
+  let s = ends.get(v.id);
+  if (!s || s.track !== track || s.upd !== a.upd || s.rp !== rp) {
+    // How long it has sat at the end: carried over while the same track stays parked there; otherwise from when the position
+    // was written (age). The very first sight of a player (a page load, a wake) already parked at the end is a finished
+    // track at once: a real session is seen mid-track first, and then gets the full END_MS for the next track to arrive.
+    const atEnd = rp >= dur - 1;
+    const since = !s ? t - END_MS - age * 1000 : s.track === track && s.atEnd && atEnd ? s.since : t - age * 1000;
+    s = { track, upd: a.upd, rp, atEnd, since, seenAt: t - age * 1000 };
+    ends.set(v.id, s);
+  }
+  if (s.atEnd) {
+    const left = END_MS - (t - s.since);
+    if (left > 0) { recheck = Math.min(recheck, left); return false; }
+    return true;
+  }
+  const past = rp + (t - s.seenAt) / 1000 - dur;
+  if (past > PAST_S) return true;
+  recheck = Math.min(recheck, (PAST_S - past) * 1000 + 50);
+  return false;
+}
+// What a finished-but-'playing' entity is shown as: paused on its last track, so Music still names it but nothing treats
+// it as live (Now Playing is not raised or held, idle goes home).
+const settled = (v) => (ended(v) ? { ...v, state: 'paused', ended: true } : v);
+
+// An Echo that can be listed as playing or paused: a 'playing' one only with a live position that is not parked at the end.
+const believed = (v) => titled(v) && (v.state !== 'playing' || (moving(v) && !ended(v)));
 
 // Does the Spotify entity's current Connect device name this room's Echo?
 const onEcho = (sp, r) => { const src = String(sp.attrs.source || '').toLowerCase(); return !!src && src.includes(r.short.toLowerCase()); };
@@ -38,9 +78,10 @@ const onEcho = (sp, r) => { const src = String(sp.attrs.source || '').toLowerCas
 // paused or playing somewhere else never replaces what the Echo reports, so a stale session cannot show up here. With no Echo
 // playing: Spotify when it has something, else the first paused Echo.
 export function nowDevice(e) {
-  const sp = e[AUDIO_SPOTIFY];
+  const sp0 = e[AUDIO_SPOTIFY];
+  const sp = sp0 ? settled(sp0) : sp0;
   const rooms = liveRooms(e);
-  const echos = rooms.map((r) => e[r.entity]).filter(believed);
+  const echos = rooms.map((r) => e[r.entity]).filter(believed).map(settled);
   const heard = rooms.filter((r) => believed(e[r.entity]) && e[r.entity].state === 'playing');
   if (heard.length) {
     // A source that names no single room (Everywhere, a group) covers the Echos only when several of them are playing.

@@ -786,3 +786,89 @@ html.cp-open .scrim.page:has(> .sheet.climate) {
 .md-az.md-az-away { opacity: 0; pointer-events: none; }
 .md-cs:disabled { opacity: 1; cursor: default; color: inherit; }
 .md-tvtop:empty { display: none; }
+
+/* ---------------------------------------------------------------------------------------------
+   v2.9.146
+   - Compact room column (a room is open): fills the column's full height with slightly shorter cards,
+     so every selected room (Foyer included) is on screen in a typical house, and scrolls when there are more.
+   - Room power button: unmistakable over any photo, bright or dark. Solid smoked-glass disc, crisp white
+     ring and icon when off; a glowing gold ring, gold disc tint and bright icon when on. 64 px finger target.
+   - Fan rows in the room card: a fan icon before the name (it turns slowly while the fan runs).
+   --------------------------------------------------------------------------------------------- */
+.cp-root.detail .cp-col {
+  --cp-room-h: calc(128 * var(--u));
+}
+.cp-root.detail .cp-grid {
+  flex: 1 1 auto;
+  max-height: none;
+  row-gap: calc(12 * var(--u));
+  align-content: start;
+  padding-bottom: calc(16 * var(--u));
+  overscroll-behavior: contain;
+}
+.cp-grid { overscroll-behavior: contain; }
+
+.cp-dnav { align-items: center; }
+.cp-dnav button[data-room-full] {
+  width: calc(56 * var(--u));
+  height: calc(56 * var(--u));
+  background: rgba(10, 11, 14, 0.62);
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+}
+.cp-dnav .cp-pwr,
+.cp-dnav .cp-pwr.off,
+.cp-dnav .cp-pwr.on {
+  width: calc(64 * var(--u));
+  height: calc(64 * var(--u));
+  border-radius: 50%;
+  backdrop-filter: blur(10px) saturate(1.2);
+  -webkit-backdrop-filter: blur(10px) saturate(1.2);
+  transition: background-color .2s ease, border-color .2s ease, box-shadow .2s ease, color .2s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+/* A bigger invisible hit area around the 64 px disc. */
+.cp-dnav .cp-pwr { position: relative; }
+.cp-dnav .cp-pwr::before { content: ''; position: absolute; inset: calc(-10 * var(--u)); border-radius: 50%; }
+.cp-dnav .cp-pwr svg {
+  width: calc(30 * var(--u));
+  height: calc(30 * var(--u));
+  stroke-width: 2.6;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.7));
+}
+.cp-dnav .cp-pwr.off {
+  background: rgba(10, 11, 14, 0.74);
+  border: 2.5px solid rgba(255, 255, 255, 0.92);
+  color: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), 0 3px 14px rgba(0, 0, 0, 0.65);
+}
+.cp-dnav .cp-pwr.on {
+  background: radial-gradient(circle at 50% 40%, rgba(120, 88, 30, 0.85), rgba(46, 34, 12, 0.88) 72%);
+  border: 3px solid #FFD36B;
+  color: #FFF1C4;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.45),
+    0 0 0 5px rgba(255, 211, 107, 0.28),
+    0 0 26px rgba(255, 200, 90, 0.75),
+    inset 0 0 14px rgba(255, 211, 107, 0.35);
+}
+.cp-dnav .cp-pwr:active { transform: scale(0.94); }
+
+.cp-fan-row .cp-row-meta b { display: flex; align-items: center; gap: calc(8 * var(--u)); }
+.cp-fan-row .cp-row-name { flex: 1 1 auto; min-width: 0; font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-row-meta b .cp-row-ico {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: calc(22 * var(--u));
+  height: calc(22 * var(--u));
+  color: rgba(220, 228, 240, 0.75);
+}
+.cp-row-meta b .cp-row-ico svg { width: 100%; height: 100%; display: block; }
+.cp-fan-row.on .cp-row-ico { color: #F6D78B; }
+.cp-row-ico.spin svg { animation: cp-fan-spin 2.4s linear infinite; transform-origin: 50% 50%; }
+@keyframes cp-fan-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .cp-row-ico.spin svg { animation: none; } }
+.cp-tog[disabled] { opacity: .4; pointer-events: none; }

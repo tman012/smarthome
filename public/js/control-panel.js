@@ -6,7 +6,7 @@ import { roomList, homeView } from './home.js';
 import { prettyLightLabel } from './lightshub.js';
 import { toggle } from './actions.js';
 import { esc, clamp } from './util.js';
-import { lightState, setBrightness, COLOR_SWATCHES, setColor, saturatedColor } from './controls.js';
+import { lightState, setBrightness, COLOR_SWATCHES, setColor, saturatedColor, fanState, setFanPercentage } from './controls.js';
 import { pickerKind } from './alllights-model.js';
 import { roomPhotoUrl } from './room-photos.js';
 import { closeAllSheets, sheetOpen } from './sheet.js';
@@ -38,6 +38,7 @@ const ICO = {
   strip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="4" y="8.5" width="16" height="7" rx="1.6"/><path d="M7 10.5h.1M10 10.5h.1M13 10.5h.1M16 10.5h.1M8.5 13.2h.1M11.5 13.2h.1M14.5 13.2h.1"/></svg>',
   tv: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="11" rx="1.6"/><path d="M9 19.5h6"/></svg>',
   floor: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 21V11"/><path d="M7.5 11h9L15 6.2A3.2 3.2 0 0 0 9 6.2L7.5 11z"/></svg>',
+  fan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1.9"/><path d="M12 10.1c-.4-2.6.2-5.6 2.4-6.6 2-.9 3.9.6 3.3 2.5-.6 1.9-2.9 3.3-5.7 4.1z"/><path d="M13.7 12.9c2.4 1 4.6 3.1 4.3 5.5-.3 2.2-2.6 2.9-4 1.5-1.4-1.4-1.4-4.1-.3-7z"/><path d="M10.3 13c-2 1.6-4.9 2.6-6.8 1.1-1.7-1.4-1.3-3.7.6-4.2 1.9-.5 4.3.8 6.2 3.1z"/></svg>',
   table: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 21V12"/><path d="M7 12h10l-1.4-5.2A3.4 3.4 0 0 0 8.4 6.8L7 12z"/></svg>',
 };
 
@@ -62,21 +63,38 @@ function isLightId(id) {
   return s.startsWith('light.') || s.startsWith('switch.');
 }
 
+const isFanId = (id) => String(id || '').startsWith('fan.');
+
+// The rows of a room's detail card: its lights and switches, then (v2.9.146) its fans. Fans come from the same
+// Settings room list as the lights (a room's own Home Assistant area, or one added in Settings > Rooms).
 function entriesOf(room, ents) {
   const out = [];
+  const fans = [];
   const seen = new Set();
   for (const s of (room && room.switches) || []) {
     const id = s.entity || s.id;
-    if (!isLightId(id) || seen.has(id) || String(id).startsWith('fan.')) continue;
+    if (seen.has(id)) continue;
+    if (isFanId(id)) { seen.add(id); fans.push({ id, fan: true, label: fanLabel(prettyLightLabel(id, ents, room, s.label), s.label) }); continue; }
+    if (!isLightId(id)) continue;
     seen.add(id);
     out.push({ id, label: prettyLightLabel(id, ents, room, s.label) });
   }
-  return out;
+  return out.concat(fans);
 }
+
+// Home Assistant names a fan after its device ("Emma's Fan Ceiling Fan"); the room card already names the room, so a
+// plain "Ceiling Fan" reads better. A label set in Settings is shown exactly.
+function fanLabel(name, custom) {
+  const n = String(name || '').trim();
+  if (custom) return n;
+  return /\S\s+ceiling fan$/i.test(n) ? 'Ceiling Fan' : n;
+}
+
+function fansOf(room, ents) { return entriesOf(room, ents).filter((e) => e.fan).map((e) => e.id); }
 
 function membersOf(room, ents) {
   const m = room && room.whole && Array.isArray(room.whole.members) ? room.whole.members : entriesOf(room, ents).map((e) => e.id);
-  return m.filter((id) => isLightId(id) && !String(id).startsWith('fan.'));
+  return m.filter((id) => isLightId(id) && !isFanId(id));
 }
 
 function isOn(id, ents) { return !!(ents && ents[id] && ents[id].state === 'on'); }
@@ -85,8 +103,9 @@ function isXmasRoom(r) {
   return !!(r && (r.xmas || String(r.key || '').toLowerCase() === 'christmas_lights' || /christmas/i.test(r.name || '')));
 }
 
+// Every room Settings shows that has a light, switch or fan to control.
 function roomsWithLights(list, ents) {
-  return (list || []).filter((r) => !isXmasRoom(r) && membersOf(r, ents).length);
+  return (list || []).filter((r) => !isXmasRoom(r) && (membersOf(r, ents).length || fansOf(r, ents).length));
 }
 
 function sortRooms(list, ents) {
@@ -116,7 +135,7 @@ function setRoom(room, on, ents) {
 }
 
 function dimmableIds(room, ents) {
-  return entriesOf(room, ents).filter((e) => {
+  return entriesOf(room, ents).filter((e) => !e.fan).filter((e) => {
     const v = ents[e.id];
     if (!v || v.domain !== 'light') return false;
     const kind = pickerKind(v);
@@ -148,8 +167,15 @@ function powerBtn(on, attrs, kind = '') {
   return `<button type="button" class="cp-pwr${extra}${on ? ' on' : ' off'}" ${attrs} aria-label="Power" aria-pressed="${on ? 'true' : 'false'}">${ICO.power}</button>`;
 }
 
+// The DOM was changed by hand (a drag, an optimistic power tap): the next paint must not skip as "unchanged".
+function forgetPaint() {
+  const m = root && root.querySelector('.cp-main');
+  if (m) m.__cpHtml = '';
+}
+
 function lightPowerBtn(btn, on) {
   if (!btn) return;
+  forgetPaint();
   btn.classList.toggle('on', !!on);
   btn.classList.toggle('off', !on);
   btn.setAttribute('aria-pressed', String(!!on));
@@ -190,6 +216,7 @@ function paintLights() {
     const photo = roomPhotoUrl(sel);
     const rows = entriesOf(sel, ents).map((e) => {
       const v = ents[e.id];
+      if (e.fan) return fanRow(e, v);
       const st = v && v.domain === 'light' ? lightState(v) : { on: isOn(e.id, ents), dim: false, color: false, pct: 0 };
       const lit = !!st.on;
       const kind = pickerKind(v);
@@ -223,10 +250,66 @@ function paintLights() {
       </div>`;
   }
   const detail = `<aside class="cp-detail" data-detail>${detailInner}</aside>`;
-
-  main.innerHTML = `<div class="cp-col">
+  const html = `<div class="cp-col">
     <div class="cp-grid">${grid}</div>
   </div>${detail}`;
+
+  // v2.9.146: every Home Assistant event (any of ~1,150 entities, several a second) lands here. Re-setting the same
+  // markup tore down the scrolling room grid and put it back at the top, so Foyer (the 7th room, below the 2x3 fold)
+  // could never be scrolled to: it snapped back up within a second. Unchanged markup is now left alone, and a real
+  // change keeps the grid's and the detail rows' scroll positions.
+  if (main.__cpHtml === html && main.__cpFirst && main.firstElementChild === main.__cpFirst) return false;
+  const oldGrid = main.querySelector('.cp-grid');
+  const oldRows = main.querySelector('.cp-rows');
+  const keep = {
+    grid: oldGrid ? oldGrid.scrollTop : 0,
+    rows: oldRows ? oldRows.scrollTop : 0,
+    detail: root.dataset.cpSel || '',
+  };
+  main.innerHTML = html;
+  main.__cpHtml = html;
+  main.__cpFirst = main.firstElementChild;
+  root.dataset.cpSel = selected || '';
+  const grid2 = main.querySelector('.cp-grid');
+  if (grid2) {
+    grid2.scrollTop = keep.grid;
+    // Opening (or switching) a room shrinks the cards into the compact column: keep the picked card in view.
+    if (keep.detail !== (selected || '')) {
+      const card = selected && grid2.querySelector(`.cp-room[data-room="${CSS.escape(selected)}"]`);
+      if (card) {
+        const g = grid2.getBoundingClientRect(); const c = card.getBoundingClientRect();
+        if (c.top < g.top) grid2.scrollTop -= g.top - c.top;
+        else if (c.bottom > g.bottom) grid2.scrollTop += c.bottom - g.bottom;
+      }
+    }
+  }
+  const rows2 = main.querySelector('.cp-rows');
+  if (rows2 && keep.detail === (selected || '')) rows2.scrollTop = keep.rows;
+  return true;
+}
+
+// A fan row in the room card: fan icon, name, On/Off or speed %, the same on/off pill as a light and, when the fan
+// has speeds, the same drag slider (fan.set_percentage, snapped to the fan's own speed steps).
+function fanRow(e, v) {
+  const st = v ? fanState(v) : { on: false, speed: false, pct: 0, step: 1 };
+  const lit = !!st.on;
+  const pct = lit ? Math.max(1, st.pct || 0) : 0;
+  const status = !v ? 'Unavailable' : !lit ? 'Off' : st.speed ? `${pct}%` : 'On';
+  const toggle = `<button type="button" class="cp-tog${lit ? ' on' : ''}" data-tog="${esc(e.id)}" aria-label="Toggle ${esc(e.label)}"${v ? '' : ' disabled'}><i></i></button>`;
+  const ctrl = st.speed
+    ? `<div class="cp-row-dim"><div class="cp-slider cp-fan-slider" data-fan-slider="${esc(e.id)}" data-step="${esc(String(st.step || 1))}" style="--pct:${pct}"><i class="cp-track"><i class="cp-fill"></i></i><i class="cp-thumb"></i></div>${toggle}</div>`
+    : toggle;
+  return `<div class="cp-row cp-fan-row${lit ? ' on' : ''}" data-id="${esc(e.id)}" data-kind="fan">
+        <span class="cp-row-meta"><b><i class="cp-row-ico${lit ? ' spin' : ''}">${ICO.fan}</i><em class="cp-row-name">${esc(e.label)}</em></b><span>${status}</span></span>
+        <span class="cp-row-ctrl">${ctrl}</span>
+      </div>`;
+}
+
+// Snap a dragged fan percentage to the fan's own speed steps (e.g. 8.33% on a 12-speed fan); never 0 from a drag.
+export function fanStepPct(p, step) {
+  const s = Number(step) > 0 ? Number(step) : 1;
+  const n = Math.max(1, Math.round(clamp(p, 0, 100) / s));
+  return clamp(Math.round(n * s), 1, 100);
 }
 
 // Media hub cards carry their own warm photo (public/img/media/<key>.jpg) like the Lights room cards.
@@ -425,6 +508,7 @@ function bindDimSlider(el, { zeroOk, commit }) {
       apply(ev, true);
       el.dataset.dragging = '';
       el.classList.remove('drag');
+      forgetPaint();
       holdPaint(DRAG_HOLD_MS);
     };
     function cleanup() {
@@ -440,13 +524,24 @@ function bindDimSlider(el, { zeroOk, commit }) {
 
 function bindLights() {
   if (!root) return;
+  // paintLights now leaves unchanged markup in place, so the same slider can be seen here more than once.
+  const fresh = (el) => { if (el.__cpBound) return false; el.__cpBound = true; return true; };
+  root.querySelectorAll('[data-fan-slider]').forEach((el) => {
+    if (!fresh(el)) return;
+    bindDimSlider(el, {
+      zeroOk: false,
+      commit: (p) => setFanPercentage(el.dataset.fanSlider, fanStepPct(p, el.dataset.step)),
+    });
+  });
   root.querySelectorAll('[data-slider]').forEach((el) => {
+    if (!fresh(el)) return;
     bindDimSlider(el, {
       zeroOk: false,
       commit: (p) => setBrightness(el.dataset.slider, p),
     });
   });
   root.querySelectorAll('[data-room-bri]').forEach((el) => {
+    if (!fresh(el)) return;
     bindDimSlider(el, {
       zeroOk: true,
       commit: (p) => {

@@ -395,7 +395,7 @@ test('the detail header power button lights up immediately with .on and stays li
     }, btnSel);
     assert.equal(immediate.on, true, 'button gets .on immediately');
     assert.equal(immediate.off, false, 'button is not .off');
-    assert.ok(/246,\s*215,\s*139|246,\s*200,\s*100|#f6d78b/i.test(immediate.border + immediate.shadow), `gold ring/glow visible, got border=${immediate.border} shadow=${immediate.shadow}`);
+    assert.ok(/246,\s*215,\s*139|246,\s*200,\s*100|255,\s*211,\s*107|#f6d78b/i.test(immediate.border + immediate.shadow), `gold ring/glow visible, got border=${immediate.border} shadow=${immediate.shadow}`);
     await page.waitForTimeout(400);
     const later = await page.evaluate((sel) => {
       const btn = document.querySelector(sel);

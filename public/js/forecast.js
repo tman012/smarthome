@@ -1,5 +1,6 @@
-// On Home, weather and sports cards stay off the calm idle photo until a walk-up (screensaver
-// off / Fully motion) or a calm desktop cadence. A shown card holds SHOW_MS, then settles back.
+// On Home, weather and sports cards stay off the calm idle photo until a walk-up
+// (Fully wake / screensaver off) or the 5-minute idle cadence. A burst shows every
+// eligible card for SHOW_MS each, then settles back.
 import { sheetOpen } from './sheet.js';
 import { esc } from './util.js';
 import { weatherSvg, deg } from './wx.js';
@@ -8,10 +9,10 @@ import { initGames, gameReady } from './games.js';
 import { store, subscribe } from './store.js';
 import {
   SCREEN_ENTITY, MOTION_ENTITY, SHOW_MS, COOLDOWN_MS,
-  PENDING_MS, HIDDEN_FALLBACK_MS, VISIBLE_RETRY_MS, FULLY_RETRY_MS, FULLY_RETRY_MAX,
-  screensaverOn, hasScreensaverEntity, motionOn, hasMotionEntity, isOffToOn,
-  shouldQueueWalkUp, shouldRetryOnVisible, shouldRunIdleCadence, nextIdleDelay,
-  weatherAlert, scoreSig, pickWalkUpCard, canShowCard,
+  PENDING_MS, LOCAL_WAKE_MS, HIDDEN_FALLBACK_MS, VISIBLE_RETRY_MS, FULLY_RETRY_MS, FULLY_RETRY_MAX,
+  screensaverOn, hasScreensaverEntity, screensaverBlocking, motionOn, hasMotionEntity, isOffToOn,
+  shouldQueueWalkUp, shouldRunIdleCadence, nextIdleDelay,
+  weatherAlert, scoreSig, walkUpEligible, canStartBurst,
 } from './idle-cards.js';
 
 export const ROTATE_MS = 12000;
@@ -275,6 +276,9 @@ let pendingWalkUp = 0;
 let hiddenAt = 0;
 let visibleTimer = 0;
 let holdScreensaverCalm = 0;
+let localWakeUntil = 0;
+let burstActive = false;
+let burstQueue = [];
 
 function cardPrefMap() {
   const out = {};
@@ -286,11 +290,100 @@ function cardPrefMap() {
   return out;
 }
 
-function calmNow() {
+function haBlocks() {
+  return screensaverBlocking({
+    hidden: !!document.hidden,
+    haOn: screensaverOn(store.entities),
+    localWakeUntil,
+    now: Date.now(),
+  });
+}
+
+function markLocalWake() {
+  localWakeUntil = Date.now() + LOCAL_WAKE_MS;
+}
+
+function burstBlocked() {
+  if (!els || !started) return true;
+  if (document.body.dataset.view && document.body.dataset.view !== 'home') return true;
+  if (document.hidden || pinOpen() || npoOpen() || gloOpen() || sheetOpen()) return true;
+  return haBlocks();
+}
+
+function fadeToCalm() {
   clearTimeout(hideTimer);
   hideTimer = 0;
   holdScreensaverCalm = 0;
   apply('');
+}
+
+function endBurst() {
+  const was = burstActive;
+  burstActive = false;
+  burstQueue = [];
+  clearTimeout(hideTimer);
+  hideTimer = 0;
+  holdScreensaverCalm = 0;
+  fadeToCalm();
+  if (was) lastAt = Date.now();
+  armIdle();
+}
+
+function cancelBurst() {
+  if (!burstActive && !shown) {
+    clearTimeout(hideTimer);
+    hideTimer = 0;
+    apply('');
+    return;
+  }
+  endBurst();
+}
+
+function calmNow() {
+  cancelBurst();
+}
+
+function showNextInBurst() {
+  if (!burstActive) return;
+  if (burstBlocked()) { endBurst(); return; }
+  const card = burstQueue.shift();
+  if (!card) { endBurst(); return; }
+  lastCardKey = card;
+  if (screensaverOn(store.entities)) holdScreensaverCalm = Date.now() + SHOW_MS;
+  apply(card);
+  clearTimeout(hideTimer);
+  hideTimer = setTimeout(() => showNextInBurst(), SHOW_MS);
+}
+
+function startBurst(opts = {}) {
+  if (!els || !started) return;
+  if (document.body.dataset.view && document.body.dataset.view !== 'home') return;
+  if (document.hidden || pinOpen() || npoOpen() || gloOpen()) {
+    if (document.hidden) pendingWalkUp = Date.now() + PENDING_MS;
+    return;
+  }
+  if (burstBlocked()) {
+    if (document.hidden) pendingWalkUp = Date.now() + PENDING_MS;
+    return;
+  }
+  const cards = cardPrefMap();
+  const list = walkUpEligible({ gameReady, cards, panels });
+  const now = Date.now();
+  const alert = weatherAlert(payload, store.entities);
+  const games = window.__shGames && typeof window.__shGames.data === 'function' ? window.__shGames.data() : null;
+  const sig = scoreSig(games);
+  const scoreChanged = !!sig && sig !== lastScoreSig && /:in:/.test(sig);
+  if (sig) lastScoreSig = sig;
+  if (!canStartBurst({
+    list, lastAt, now, cooldownMs: COOLDOWN_MS,
+    scoreChanged, alertChanged: alert && !lastAlert, force: !!opts.force, burstActive,
+  })) return;
+  lastAlert = alert;
+  if (!list.length) return;
+  pendingWalkUp = 0;
+  burstActive = true;
+  burstQueue = list.slice();
+  showNextInBurst();
 }
 
 function isTrigger(opts) {
@@ -298,61 +391,32 @@ function isTrigger(opts) {
 }
 
 function requestWalkUp(opts = {}) {
+  markLocalWake();
   pendingWalkUp = Date.now() + PENDING_MS;
   if (shouldQueueWalkUp({ hidden: !!document.hidden, screensaverOn: screensaverOn(store.entities), fromTrigger: isTrigger(opts) }) && document.hidden) return;
-  tryWalkUp(opts);
+  startBurst(opts);
 }
 
 function tryWalkUp(opts = {}) {
-  if (!els || !started) return;
-  if (document.body.dataset.view && document.body.dataset.view !== 'home') return;
-  const fromTrigger = isTrigger(opts);
-  if (screensaverOn(store.entities) && !fromTrigger) { calmNow(); return; }
-  if (document.hidden || pinOpen() || npoOpen() || gloOpen()) {
-    if (document.hidden) pendingWalkUp = Date.now() + PENDING_MS;
-    return;
-  }
-  if (screensaverOn(store.entities) && fromTrigger && document.hidden) {
-    pendingWalkUp = Date.now() + PENDING_MS;
-    return;
-  }
-  const cards = cardPrefMap();
-  const card = pickWalkUpCard({ gameReady, cards, games: null, panels, lastCard: lastCardKey, rotate: !!lastCardKey });
-  const now = Date.now();
-  const alert = weatherAlert(payload, store.entities);
-  const games = window.__shGames && typeof window.__shGames.data === 'function' ? window.__shGames.data() : null;
-  const sig = scoreSig(games);
-  const scoreChanged = !!sig && sig !== lastScoreSig && /:in:/.test(sig);
-  if (sig) lastScoreSig = sig;
-  if (!canShowCard({
-    card, lastCard: lastCardKey, lastAt: lastAt, now,
-    cooldownMs: COOLDOWN_MS, scoreChanged, alertChanged: alert && !lastAlert, force: !!opts.force,
-  })) return;
-  lastAlert = alert;
-  if (!card) return;
-  lastCardKey = card;
-  lastAt = now;
-  pendingWalkUp = 0;
-  if (screensaverOn(store.entities)) holdScreensaverCalm = now + SHOW_MS;
-  apply(card);
-  clearTimeout(hideTimer);
-  hideTimer = setTimeout(() => calmNow(), SHOW_MS);
-  armIdle();
+  startBurst(opts);
 }
 
 function hookFully() {
   try {
     const wake = () => { try { requestWalkUp({ fromMotion: true }); } catch { /* ignore */ } };
     const stop = () => { try { requestWalkUp({ fromScreen: true }); } catch { /* ignore */ } };
+    const start = () => { try { localWakeUntil = 0; cancelBurst(); } catch { /* ignore */ } };
     if (!hookedGlobals) {
       window.onMotion = wake;
       window.onScreensaverStop = stop;
+      window.onScreensaverStart = start;
       hookedGlobals = true;
     }
     const f = window.fully;
     if (!fullyBound && f && typeof f.bind === 'function') {
       try { f.bind('onMotion', wake); } catch { /* older Fully */ }
       try { f.bind('onScreensaverStop', stop); } catch { /* older Fully */ }
+      try { f.bind('onScreensaverStart', start); } catch { /* older Fully */ }
       fullyBound = true;
     }
   } catch { /* desktop browsers have no Fully */ }
@@ -369,26 +433,26 @@ function hookFully() {
 function scheduleIdle(delay) {
   clearTimeout(desktopTimer);
   desktopTimer = 0;
-  if (screensaverOn(store.entities)) return;
+  if (haBlocks()) return;
   if (document.body.dataset.view && document.body.dataset.view !== 'home') return;
   desktopTimer = setTimeout(() => {
     desktopTimer = 0;
     const ok = shouldRunIdleCadence({
       view: document.body.dataset.view,
       hidden: !!document.hidden,
-      screensaverOn: screensaverOn(store.entities),
+      screensaverOn: haBlocks(),
       pinOpen: pinOpen(),
       npoOpen: npoOpen(),
       gloOpen: gloOpen(),
     });
-    if (ok) tryWalkUp({ fromIdle: true });
+    if (ok && !burstActive) startBurst({ fromIdle: true });
     armIdle();
   }, delay != null ? delay : nextIdleDelay({ lastAt, now: Date.now(), cooldownMs: COOLDOWN_MS }));
   if (desktopTimer && desktopTimer.unref) desktopTimer.unref();
 }
 
 function armIdle() {
-  if (screensaverOn(store.entities) || (document.body.dataset.view && document.body.dataset.view !== 'home')) {
+  if (haBlocks() || (document.body.dataset.view && document.body.dataset.view !== 'home')) {
     clearTimeout(desktopTimer);
     desktopTimer = 0;
     desktopArmed = false;
@@ -396,9 +460,8 @@ function armIdle() {
   }
   desktopArmed = true;
   let delay = nextIdleDelay({ lastAt, now: Date.now(), cooldownMs: COOLDOWN_MS });
-  // While the WebView is hidden, do not tight-loop a due cadence; wait a full
-  // cooldown and let visibilitychange arm again when the tablet wakes.
   if (document.hidden) delay = Math.max(delay, COOLDOWN_MS);
+  if (burstActive) delay = Math.max(delay, SHOW_MS);
   scheduleIdle(delay);
 }
 
@@ -406,8 +469,20 @@ function onScreenEntity() {
   const present = hasScreensaverEntity(store.entities);
   const on = present && screensaverOn(store.entities);
   if (on) {
-    if (holdScreensaverCalm && Date.now() < holdScreensaverCalm) { lastScreen = true; return; }
-    calmNow();
+    const genuineStart = lastScreen === false;
+    if (genuineStart) {
+      localWakeUntil = 0;
+      lastScreen = true;
+      cancelBurst();
+      armIdle();
+      return;
+    }
+    if ((localWakeUntil && Date.now() < localWakeUntil) || burstActive || (holdScreensaverCalm && Date.now() < holdScreensaverCalm)) {
+      lastScreen = true;
+      return;
+    }
+    localWakeUntil = 0;
+    cancelBurst();
     lastScreen = true;
     armIdle();
     return;
@@ -431,20 +506,19 @@ function arm() {
 
 function step() {
   timer = 0;
-  tryWalkUp();
+  startBurst();
 }
 
 function onView() {
   if (document.body.dataset.view === 'home') {
-    if (screensaverOn(store.entities) && !(holdScreensaverCalm && Date.now() < holdScreensaverCalm)) calmNow();
+    if (haBlocks() && !burstActive) fadeToCalm();
     armIdle();
   } else {
+    cancelBurst();
     document.body.classList.remove('avail-full', 'game-spot', 'idle-card');
     clearGameSpotHold();
     shown = '';
     fadeToken += 1;
-    clearTimeout(hideTimer);
-    hideTimer = 0;
     clearTimeout(timer);
     timer = 0;
     clearTimeout(desktopTimer);
@@ -454,24 +528,39 @@ function onView() {
   }
 }
 
+function onPointerCancel() {
+  if (burstActive) cancelBurst();
+}
+
 function onVisibility() {
   if (document.hidden || document.visibilityState === 'hidden') {
     if (!hiddenAt) hiddenAt = Date.now();
+    localWakeUntil = 0;
+    if (burstActive) cancelBurst();
     return;
   }
-  const hiddenFor = hiddenAt ? Date.now() - hiddenAt : 0;
+  const wasHidden = hiddenAt > 0;
   hiddenAt = 0;
+  markLocalWake();
   load();
-  if (shouldRetryOnVisible({ pendingUntil: pendingWalkUp, now: Date.now(), hiddenFor })) {
-    clearTimeout(visibleTimer);
-    visibleTimer = setTimeout(() => {
-      visibleTimer = 0;
-      tryWalkUp({ pending: true });
-      armIdle();
-    }, VISIBLE_RETRY_MS);
-    return;
-  }
-  armIdle();
+  clearTimeout(visibleTimer);
+  visibleTimer = setTimeout(() => {
+    visibleTimer = 0;
+    startBurst({ pending: true, fromScreen: wasHidden });
+    armIdle();
+  }, VISIBLE_RETRY_MS);
+}
+
+function onFocusWake() {
+  if (document.hidden) return;
+  if (!hiddenAt) return;
+  markLocalWake();
+  clearTimeout(visibleTimer);
+  visibleTimer = setTimeout(() => {
+    visibleTimer = 0;
+    startBurst({ pending: true, fromScreen: true });
+    armIdle();
+  }, VISIBLE_RETRY_MS);
 }
 
 async function load() {
@@ -520,6 +609,9 @@ export function initForecast(rootEls) {
   initGames({ game1: els.game1, game2: els.game2 }, { onChange: onReady });
   document.addEventListener('sh:room', onView);
   document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('focus', onFocusWake);
+  window.addEventListener('pageshow', onFocusWake);
+  document.addEventListener('pointerdown', onPointerCancel, { capture: true });
   if (document.hidden) hiddenAt = Date.now();
   hookFully();
   subscribe((type, id) => {
@@ -534,7 +626,7 @@ export function initForecast(rootEls) {
     setMs: setForecastMs,
     show: (name) => apply(name, true),
     data: () => payload,
-    tick: () => tryWalkUp({ force: true }),
+    tick: () => startBurst({ force: true }),
     walkUp: (opts) => requestWalkUp(opts || {}),
     calm: calmNow,
     shown: () => shown,
@@ -544,5 +636,8 @@ export function initForecast(rootEls) {
     pendingUntil: () => pendingWalkUp,
     fullyBound: () => fullyBound,
     hookFully,
+    burstActive: () => burstActive,
+    localWakeUntil: () => localWakeUntil,
+    markLocalWake,
   };
 }

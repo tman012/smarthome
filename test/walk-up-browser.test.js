@@ -1,7 +1,6 @@
 'use strict';
-// v2.9.136–137: walk-up cards after a hidden WebView wakes, Fully motion
-// with a lagging screensaver, HA motion, Rooms → idle goHome, a 5-minute
-// shared cooldown, and a 5-minute idle cadence on the Fire tablet.
+// v2.9.136–138: instant wake despite a stale HA screensaver, group bursts
+// of 10s cards, Rooms → idle goHome, and a shared 5-minute cooldown.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -32,7 +31,21 @@ function addEntity(fx, entity_id, state, attributes = {}) {
   }];
 }
 
-async function stack({ screensaver = 'off', motion } = {}) {
+const liveGames = {
+  async cards() {
+    return {
+      ttl: 8000,
+      game1: {
+        slot: 'game1', state: 'in', clock: 'Q2 8:42',
+        us: { id: '33', name: 'Ravens', score: '14', color: '#29126f' },
+        opp: { id: '34', name: 'Texans', score: '7', color: '#03202f' },
+      },
+    };
+  },
+  async teams() { return { nfl: [], cfb: [] }; },
+};
+
+async function stack({ screensaver = 'off', motion, games } = {}) {
   const base = makeStateFixtures();
   const { fx } = withHomeCameras(base, { clear: 'both' });
   const fixtures = withLiveShape(fx);
@@ -49,7 +62,7 @@ async function stack({ screensaver = 'off', motion } = {}) {
     }
     return false;
   } };
-  const app = createApp({ haUrl: mock.url, haToken: mock.token, mock: true, hosts: [], pin: '', secret: '', log: quiet, luma });
+  const app = createApp({ haUrl: mock.url, haToken: mock.token, mock: true, hosts: [], pin: '', secret: '', log: quiet, luma, ...(games ? { games } : {}) });
   app.start();
   const port = await app.listen(0, '127.0.0.1');
   return { mock, app, url: `http://127.0.0.1:${port}`, async close() { await app.close(); await mock.close(); } };
@@ -201,24 +214,81 @@ test('Rooms → room → idle goHome leaves no .scrim.page blocking Home or walk
   } finally { await s.close(); }
 });
 
-test('a 5-minute idle cadence shows a 25s card even when switch.fire_tablet_screensaver is off', { skip }, async () => {
+
+test('visibilitychange to visible shows the first card immediately even while HA still says the screensaver is on', { skip }, async () => {
+  const s = await stack({ screensaver: 'on' });
+  try {
+    const { ctx, page, errors } = await open(s);
+    await ready(page);
+    assert.equal(await page.evaluate(cardOn), false, 'starts calm under a stale screensaver-on');
+    const t0 = Date.now();
+    await setPageHidden(page, true);
+    await setPageHidden(page, false);
+    await page.waitForFunction(cardOn, null, { timeout: 2000 });
+    const ms = Date.now() - t0;
+    assert.ok(ms < 800, `card 1 must appear in well under a second, got ${ms}ms`);
+    const first = await page.evaluate(shownCard);
+    assert.ok(first, 'first card of the group is visible');
+    assert.equal(await page.evaluate(() => window.__shForecast.localWakeUntil() > Date.now()), true, 'a local wake window is active');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  } finally { await s.close(); }
+});
+
+test('a 5-minute idle cadence plays the whole group at 10s each, then fades, even with the screensaver entity off', { skip }, async () => {
   const s = await stack({ screensaver: 'off' });
   try {
     const { ctx, page, errors } = await open(s, { clock: true });
     await ready(page);
     assert.equal(await page.evaluate(() => window.__shForecast.cooldownMs()), 300_000);
-    assert.equal(await page.evaluate(() => window.__shForecast.showMs()), 25_000);
+    assert.equal(await page.evaluate(() => window.__shForecast.showMs()), 10_000);
     assert.equal(await page.evaluate(cardOn), false, 'starts calm');
     await page.clock.fastForward(300_000);
     await page.waitForFunction(cardOn, null, { timeout: 3000 });
     const first = await page.evaluate(shownCard);
-    assert.ok(first, 'periodic idle show fires with the screensaver entity present and off');
-    await page.clock.fastForward(25_000);
+    assert.equal(first, 'hourly', 'burst starts with the first eligible card');
+    await page.clock.fastForward(10_000);
     await page.waitForFunction(() => {
-      const el = (id) => document.getElementById(id);
-      return !['wxHourly', 'wxDaily', 'wxGame1', 'wxGame2'].some((id) => el(id) && el(id).classList.contains('on'));
+      const el = document.getElementById('wxDaily');
+      return !!(el && el.classList.contains('on'));
     }, null, { timeout: 3000 });
-    assert.equal(await page.evaluate(cardOn), false, 'card fades after 25 seconds');
+    assert.equal(await page.evaluate(shownCard), 'daily', 'second card follows after 10s');
+    await page.clock.fastForward(10_000);
+    await page.waitForFunction(() => !document.querySelector('.wxp.on'), null, { timeout: 3000 });
+    assert.equal(await page.evaluate(cardOn), false, 'group fades after the last card');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  } finally { await s.close(); }
+});
+
+test('a group burst includes a ready sports card, 10s each, then fades', { skip }, async () => {
+  const s = await stack({ screensaver: 'off', games: liveGames });
+  try {
+    const { ctx, page, errors } = await open(s, { clock: true });
+    await ready(page);
+    await page.waitForFunction(() => window.__shGames && typeof window.__shGames.data === 'function' && window.__shGames.data() && window.__shGames.data().game1 && window.__shGames.data().game1.us, null, { timeout: 4000 });
+    await page.evaluate(() => window.__shForecast.walkUp({ force: true }));
+    await page.waitForFunction(cardOn, null, { timeout: 3000 });
+    const order = [];
+    order.push(await page.evaluate(shownCard));
+    await page.clock.fastForward(10_000);
+    await page.waitForFunction((prev) => {
+      const on = (id) => { const el = document.getElementById(id); return !!(el && el.classList.contains('on') && !el.classList.contains('off')); };
+      const cur = on('wxHourly') ? 'hourly' : on('wxDaily') ? 'daily' : on('wxGame1') ? 'game1' : on('wxGame2') ? 'game2' : '';
+      return cur && cur !== prev;
+    }, order[0], { timeout: 3000 });
+    order.push(await page.evaluate(shownCard));
+    await page.clock.fastForward(10_000);
+    await page.waitForFunction((prev) => {
+      const on = (id) => { const el = document.getElementById(id); return !!(el && el.classList.contains('on') && !el.classList.contains('off')); };
+      const cur = on('wxHourly') ? 'hourly' : on('wxDaily') ? 'daily' : on('wxGame1') ? 'game1' : on('wxGame2') ? 'game2' : '';
+      return cur && cur !== prev;
+    }, order[1], { timeout: 3000 });
+    order.push(await page.evaluate(shownCard));
+    assert.deepEqual(order, ['game1', 'hourly', 'daily'], `group order was ${order.join(' → ')}`);
+    await page.clock.fastForward(10_000);
+    await page.waitForFunction(() => !document.querySelector('.wxp.on'), null, { timeout: 3000 });
+    assert.equal(await page.evaluate(cardOn), false, 'fades after the last card');
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await s.close(); }
@@ -247,27 +317,58 @@ test('the 5-minute idle cadence does not fire when the screensaver is on or the 
   } finally { await s2.close(); }
 });
 
-test('walk-up shares the 5-minute cooldown and rotates to the next eligible card', { skip }, async () => {
+test('walk-up shares the 5-minute cooldown after the group burst finishes', { skip }, async () => {
   const s = await stack({ screensaver: 'off' });
   try {
     const { ctx, page, errors } = await open(s, { clock: true });
     await ready(page);
     await page.evaluate(() => window.__shForecast.walkUp());
     await page.waitForFunction(cardOn, null, { timeout: 3000 });
-    const first = await page.evaluate(shownCard);
-    assert.ok(first === 'hourly' || first === 'daily' || first === 'game1' || first === 'game2', first);
+    assert.equal(await page.evaluate(shownCard), 'hourly');
     await page.evaluate(() => window.__shForecast.walkUp());
-    assert.equal(await page.evaluate(shownCard), first, 'a second walk-up inside the cooldown does not change the card');
-    await page.clock.fastForward(25_000);
+    assert.equal(await page.evaluate(shownCard), 'hourly', 'a second walk-up mid-burst does not restart the group');
+    await page.clock.fastForward(10_000);
+    assert.equal(await page.evaluate(shownCard), 'daily');
+    await page.clock.fastForward(10_000);
     await page.waitForFunction(() => !document.querySelector('.wxp.on'), null, { timeout: 3000 });
+    await page.evaluate(() => window.__shForecast.walkUp());
+    assert.equal(await page.evaluate(cardOn), false, 'cooldown starts when the burst ends, not when it begins');
     await page.clock.fastForward(300_000);
     await page.waitForFunction(cardOn, null, { timeout: 3000 });
-    const second = await page.evaluate(shownCard);
-    assert.ok(second, 'next cadence show appears after 5 minutes');
-    if (first === 'hourly') assert.equal(second, 'daily', 'rotates hourly → daily');
-    else if (first === 'daily') assert.equal(second, 'hourly', 'rotates daily → hourly');
-    else assert.notEqual(second, first, 'rotates to a different eligible card');
+    assert.equal(await page.evaluate(shownCard), 'hourly', 'the next burst starts the group again');
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await s.close(); }
+});
+
+test('navigating away or the screensaver turning on mid-burst cancels remaining cards', { skip }, async () => {
+  const s = await stack({ screensaver: 'off' });
+  try {
+    const { ctx, page, errors } = await open(s, { clock: true });
+    await ready(page);
+    await page.evaluate(() => window.__shForecast.walkUp({ force: true }));
+    await page.waitForFunction(cardOn, null, { timeout: 3000 });
+    assert.equal(await page.evaluate(() => window.__shForecast.burstActive()), true);
+    await page.goto(s.url + '/?room=kitchen');
+    await page.waitForSelector('.gang[data-id]');
+    assert.equal(await page.evaluate(() => document.body.dataset.view), 'room');
+    assert.equal(await page.evaluate(() => !document.getElementById('wxHourly') || !document.getElementById('wxHourly').getClientRects().length), true);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  } finally { await s.close(); }
+
+  const s2 = await stack({ screensaver: 'off' });
+  try {
+    const { ctx, page, errors } = await open(s2, { clock: true });
+    await ready(page);
+    await page.evaluate(() => window.__shForecast.walkUp({ force: true }));
+    await page.waitForFunction(cardOn, null, { timeout: 3000 });
+    assert.equal(await page.evaluate(shownCard), 'hourly');
+    s2.mock.setState(SCREEN, { state: 'on' });
+    await page.waitForFunction(() => !document.querySelector('.wxp.on') && !(window.__shForecast && window.__shForecast.burstActive()), null, { timeout: 4000 });
+    await page.clock.fastForward(10_000);
+    assert.equal(await page.evaluate(cardOn), false, 'later cards do not appear after screensaver turns on');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  } finally { await s2.close(); }
 });

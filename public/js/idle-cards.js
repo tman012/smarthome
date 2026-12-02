@@ -2,10 +2,11 @@
 // gating, sports-vs-weather preference, and per-card cooldowns without a browser.
 export const SCREEN_ENTITY = 'switch.fire_tablet_screensaver';
 export const MOTION_ENTITY = 'binary_sensor.fire_tablet_motion';
-export const SHOW_MS = 25 * 1000;
+export const SHOW_MS = 10 * 1000;
 export const COOLDOWN_MS = 5 * 60 * 1000;
 export const DESKTOP_FIRST_MS = 8 * 1000;
 export const PENDING_MS = 15 * 1000;
+export const LOCAL_WAKE_MS = 20 * 1000;
 export const HIDDEN_FALLBACK_MS = 30 * 1000;
 export const VISIBLE_RETRY_MS = 150;
 export const FULLY_RETRY_MS = 1000;
@@ -19,6 +20,17 @@ export function screensaverOn(entities) {
 
 export function hasScreensaverEntity(entities) {
   return !!(entities && Object.prototype.hasOwnProperty.call(entities, SCREEN_ENTITY));
+}
+
+// Fully can dismiss its screensaver (and fire visibilitychange / onMotion)
+// several seconds before the HA integration polls switch.fire_tablet_screensaver
+// off. A local wake window lets walk-up treat the tablet as awake anyway.
+// A hidden WebView, or a later HA off→on, still blocks / clears the wake.
+export function screensaverBlocking({ hidden, haOn, localWakeUntil, now } = {}) {
+  if (hidden) return true;
+  const t = now != null ? now : Date.now();
+  if (localWakeUntil && t < localWakeUntil) return false;
+  return !!haOn;
 }
 
 export function motionOn(entities) {
@@ -124,6 +136,20 @@ export function canShowCard({ card, lastCard, lastAt, now, cooldownMs, scoreChan
   const wait = cooldownMs != null ? cooldownMs : COOLDOWN_MS;
   if (!lastAt || !lastCard) return true;
   if (now - lastAt >= wait) return true;
+  if (scoreChanged || alertChanged) return true;
+  return false;
+}
+
+// lastAt is when the last group burst *ended* (or was cancelled).
+export function canStartBurst({ list, lastAt, now, cooldownMs, scoreChanged, alertChanged, force, burstActive } = {}) {
+  if (burstActive) return false;
+  const cards = Array.isArray(list) ? list.filter(Boolean) : [];
+  if (force) return cards.length > 0;
+  if (!cards.length) return false;
+  const wait = cooldownMs != null ? cooldownMs : COOLDOWN_MS;
+  const t = now != null ? now : Date.now();
+  if (!lastAt) return true;
+  if (t - lastAt >= wait) return true;
   if (scoreChanged || alertChanged) return true;
   return false;
 }

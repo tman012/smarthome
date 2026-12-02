@@ -2,10 +2,10 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  SCREEN_ENTITY, MOTION_ENTITY, SHOW_MS, COOLDOWN_MS, PENDING_MS, HIDDEN_FALLBACK_MS, VISIBLE_RETRY_MS,
-  screensaverOn, hasScreensaverEntity, motionOn, hasMotionEntity, isOffToOn,
+  SCREEN_ENTITY, MOTION_ENTITY, SHOW_MS, COOLDOWN_MS, PENDING_MS, LOCAL_WAKE_MS, HIDDEN_FALLBACK_MS, VISIBLE_RETRY_MS,
+  screensaverOn, hasScreensaverEntity, screensaverBlocking, motionOn, hasMotionEntity, isOffToOn,
   shouldQueueWalkUp, shouldRetryOnVisible, shouldRunIdleCadence, nextIdleDelay,
-  weatherAlert, scoreSig, pickWalkUpCard, canShowCard,
+  weatherAlert, scoreSig, pickWalkUpCard, canShowCard, canStartBurst, walkUpEligible,
 } = require('../lib/idle-cards');
 
 const ready = (id) => id === 'game1';
@@ -42,7 +42,6 @@ test('weatherAlert and live score signatures', () => {
   assert.equal(weatherAlert({ condition: 'lightning' }), true);
   assert.equal(weatherAlert({ alerts: [{ event: 'Tornado' }] }), true);
   assert.equal(weatherAlert({ condition: 'partlycloudy' }), false);
-  assert.equal(SHOW_MS, 25000);
   const a = scoreSig({ game1: { state: 'in', us: { score: 7 }, opp: { score: 3 } } });
   const b = scoreSig({ game1: { state: 'in', us: { score: 14 }, opp: { score: 3 } } });
   assert.ok(a && a !== b);
@@ -76,10 +75,11 @@ test('a hidden or lagging-screensaver trigger is queued, then retried on visible
   assert.equal(shouldRetryOnVisible({ now, hiddenFor: HIDDEN_FALLBACK_MS - 1 }), false);
 });
 
-test('show is 25s and walk-up / idle cooldown is 5 minutes', () => {
-  assert.equal(SHOW_MS, 25_000);
+test('each card shows 10s and the group cooldown is 5 minutes', () => {
+  assert.equal(SHOW_MS, 10_000);
   assert.equal(COOLDOWN_MS, 5 * 60_000);
   assert.equal(COOLDOWN_MS, 300_000);
+  assert.equal(LOCAL_WAKE_MS, 20_000);
 });
 
 test('walk-up cards rotate through eligible cards instead of repeating one', () => {
@@ -105,4 +105,27 @@ test('the 5-minute idle cadence runs with a screensaver entity off, not when it 
   assert.equal(nextIdleDelay({ lastAt: 0, now, cooldownMs: COOLDOWN_MS }), COOLDOWN_MS);
   assert.equal(nextIdleDelay({ lastAt: now - 60_000, now, cooldownMs: COOLDOWN_MS }), 240_000);
   assert.equal(nextIdleDelay({ lastAt: now - COOLDOWN_MS, now, cooldownMs: COOLDOWN_MS }), 50);
+});
+
+test('a local wake window ignores a stale HA screensaver-on, but a hidden WebView still blocks', () => {
+  const now = 1_000_000;
+  assert.equal(screensaverBlocking({ hidden: true, haOn: false, now }), true);
+  assert.equal(screensaverBlocking({ hidden: false, haOn: true, now }), true);
+  assert.equal(screensaverBlocking({ hidden: false, haOn: true, localWakeUntil: now + 20_000, now }), false);
+  assert.equal(screensaverBlocking({ hidden: true, haOn: true, localWakeUntil: now + 20_000, now }), true);
+  assert.equal(screensaverBlocking({ hidden: false, haOn: true, localWakeUntil: now - 1, now }), true);
+  assert.equal(screensaverBlocking({ hidden: false, haOn: false, now }), false);
+});
+
+test('a group burst lists every eligible card and the 5-minute cooldown starts when it ends', () => {
+  const cards = { game1: true, game2: true, hourly: true, daily: true };
+  const ready = (id) => id === 'game1';
+  assert.deepEqual(walkUpEligible({ gameReady: ready, cards }), ['game1', 'hourly', 'daily']);
+  const now = 2_000_000;
+  assert.equal(canStartBurst({ list: ['hourly', 'daily'], now }), true);
+  assert.equal(canStartBurst({ list: ['hourly'], lastAt: now - 1000, now, cooldownMs: COOLDOWN_MS }), false);
+  assert.equal(canStartBurst({ list: ['hourly'], lastAt: now - COOLDOWN_MS - 1, now }), true);
+  assert.equal(canStartBurst({ list: ['hourly'], lastAt: now - 1000, now, burstActive: true }), false);
+  assert.equal(canStartBurst({ list: [], now, force: true }), false);
+  assert.equal(canStartBurst({ list: ['hourly'], lastAt: now - 1000, now, force: true }), true);
 });

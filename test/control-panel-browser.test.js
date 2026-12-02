@@ -113,10 +113,12 @@ test('Idle Home shows a top-left house icon that opens the Lights panel, with no
     assert.equal(panel.helper, false, 'no helper subtitle');
     assert.ok(panel.allLights, 'All Lights hero is present');
     assert.ok(panel.rooms >= 2, 'room cards render');
+    const xmasCard = await page.evaluate(() => [...document.querySelectorAll('.cp-room b')].some((b) => /christmas/i.test(b.textContent || '')));
+    assert.equal(xmasCard, false, 'Christmas Lights is not a Lights room card');
     assert.deepEqual(panel.hits, [], 'room cards do not overlap');
     assert.deepEqual(panel.raw, [], 'no raw entity ids');
     assert.ok(panel.detail, 'room detail panel is open on landscape');
-    assert.ok(panel.side && panel.side.w > 50 && panel.side.w < 140, `sidebar width ${panel.side && panel.side.w}`);
+    assert.ok(panel.side && panel.side.w > 80 && panel.side.w < 180, `sidebar width ${panel.side && panel.side.w}`);
     if (panel.col && panel.detailBox) {
       assert.ok(!overlap(panel.col, panel.detailBox, -1) || panel.col.r <= panel.detailBox.l + 2, 'main column and detail do not overlap');
     }
@@ -160,7 +162,7 @@ test('Media and More hubs open from the sidebar, and Security / Climate / Settin
     await page.click('.cp-nav button[data-tab="more"]');
     await page.waitForFunction(() => (document.querySelector('.cp-title') || {}).textContent === 'More');
     const more = await page.evaluate(() => [...document.querySelectorAll('.cp-card b')].map((b) => b.textContent));
-    assert.ok(more.includes("TV's") && more.includes('3D Printer') && more.includes('Rooms'));
+    assert.ok(more.includes("TV's") && more.includes('3D Printer') && more.includes('Rooms') && more.includes('Christmas Lights'));
 
     const climate = await page.evaluate(() => document.querySelector('[data-tab="climate"]').dataset.tab);
     const security = await page.evaluate(() => document.querySelector('[data-tab="security"]').dataset.tab);
@@ -198,6 +200,185 @@ test('room power toggles the room without changing the selected detail', { skip 
       }));
       assert.equal(after.sel, before.sel, 'detail stays on the originally selected room');
     }
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  } finally { await s.close(); }
+});
+
+
+test('Christmas Lights opens from More as the existing dashboard, not as a Lights room', { skip }, async () => {
+  const s = await stack();
+  try {
+    const { ctx, page, errors } = await open(s);
+    await page.click('#houseBtn');
+    await page.waitForSelector('.cp-title');
+    await page.click('.cp-nav button[data-tab="more"]');
+    await page.waitForFunction(() => (document.querySelector('.cp-title') || {}).textContent === 'More');
+    await page.click('.cp-card[data-hub="xmas"]');
+    await page.waitForSelector('#cpXmas [data-xpw], #cpXmas .xp, #cpXmas .xpw', { timeout: 4000 });
+    const view = await page.evaluate(() => ({
+      host: !!(document.getElementById('cpXmas') && document.getElementById('cpXmas').children.length),
+      outdoor: !!document.querySelector('#cpXmas [data-xpw="out"], #cpXmas .xo, #cpXmas [aria-label="Outdoor"]'),
+      indoor: !!document.querySelector('#cpXmas [data-xpw="in"], #cpXmas .xi, #cpXmas [aria-label="Indoor"]'),
+      backHome: !![...document.querySelectorAll('#cpXmas .hub-back, #cpRoot .hub-back, #rv .hb')].filter((el) => {
+        const s = getComputedStyle(el);
+        return s.display !== 'none' && s.visibility !== 'hidden' && el.getClientRects().length;
+      }).length,
+      backMore: !!(document.querySelector('[data-back-more]')),
+      cpOpen: document.documentElement.classList.contains('cp-open'),
+    }));
+    assert.equal(view.host, true, 'Christmas dashboard mounted in the panel');
+    assert.equal(view.cpOpen, true);
+    assert.ok(view.outdoor || view.indoor, 'Outdoor/Indoor dashboard is visible');
+    assert.equal(view.backHome, false, 'no redundant Home back header');
+    assert.equal(view.backMore, true, 'subtle back to More is present');
+    await page.click('[data-back-more]');
+    await page.waitForFunction(() => (document.querySelector('.cp-title') || {}).textContent === 'More');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  } finally { await s.close(); }
+});
+
+test('tapping Idle Home background does not open the old 3x2 popup', { skip }, async () => {
+  const s = await stack();
+  try {
+    const { ctx, page, errors } = await open(s);
+    await page.waitForSelector('#clkTime');
+    await page.mouse.click(426, 300);
+    await page.waitForTimeout(350);
+    const state = await page.evaluate(() => ({
+      menu: !!document.querySelector('.sheet.menu'),
+      cp: document.documentElement.classList.contains('cp-open'),
+    }));
+    assert.equal(state.menu, false, 'background tap does not open the 3x2 menu');
+    assert.equal(state.cp, false, 'background tap does not open the Control Panel');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  } finally { await s.close(); }
+});
+
+test('an off room power button lights up immediately with .on and stays lit after refresh', { skip }, async () => {
+  const s = await stack();
+  try {
+    const { ctx, page, errors } = await open(s);
+    await page.click('#houseBtn');
+    await page.waitForSelector('.cp-room [data-room-pwr]');
+    let key = await page.evaluate(() => {
+      const card = [...document.querySelectorAll('.cp-room')].find((el) => el.querySelector('.cp-pwr.off, .cp-pwr:not(.on)'));
+      return card ? card.dataset.room : '';
+    });
+    if (!key) {
+      key = await page.evaluate(() => {
+        const card = [...document.querySelectorAll('.cp-room')].find((el) => el.querySelector('[data-room-pwr]'));
+        return card ? card.dataset.room : '';
+      });
+      assert.ok(key, 'found a room power button');
+      await page.click(`.cp-room[data-room="${key}"] [data-room-pwr]`);
+      await page.waitForTimeout(200);
+    }
+    const btnSel = `.cp-room[data-room="${key}"] [data-room-pwr]`;
+    const isOn = await page.evaluate((sel) => document.querySelector(sel).classList.contains('on'), btnSel);
+    if (isOn) {
+      await page.click(btnSel);
+      await page.waitForFunction((sel) => {
+        const b = document.querySelector(sel);
+        return b && !b.classList.contains('on');
+      }, btnSel, { timeout: 2000 });
+    }
+    await page.click(btnSel);
+    const immediate = await page.evaluate((sel) => {
+      const btn = document.querySelector(sel);
+      if (!btn) return null;
+      const cs = getComputedStyle(btn);
+      return {
+        on: btn.classList.contains('on'),
+        off: btn.classList.contains('off'),
+        border: cs.borderTopColor,
+        shadow: cs.boxShadow,
+      };
+    }, btnSel);
+    assert.equal(immediate.on, true, 'button gets .on immediately');
+    assert.equal(immediate.off, false, 'button is not .off');
+    assert.ok(/246,\s*215,\s*139|246,\s*200,\s*100|#f6d78b/i.test(immediate.border + immediate.shadow), `gold ring/glow visible, got border=${immediate.border} shadow=${immediate.shadow}`);
+    await page.waitForTimeout(400);
+    const later = await page.evaluate((sel) => {
+      const btn = document.querySelector(sel);
+      return btn ? { on: btn.classList.contains('on'), off: btn.classList.contains('off') } : null;
+    }, btnSel);
+    assert.equal(later.on, true, 'button stays .on after state refresh');
+    assert.equal(later.off, false);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  } finally { await s.close(); }
+});
+
+test('overall room slider sits under the light count and dragging updates only the slider until release', { skip }, async () => {
+  const s = await stack();
+  try {
+    const { ctx, page, errors } = await open(s);
+    await page.click('#houseBtn');
+    await page.waitForSelector('[data-room-bri], .cp-slider[data-slider]');
+    const layout = await page.evaluate(() => {
+      const count = document.querySelector('.cp-dmeta');
+      const bri = document.querySelector('.cp-room-bri, [data-room-bri]');
+      const row = document.querySelector('.cp-row');
+      const r = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { t: b.top, b: b.bottom, h: b.height, w: b.width }; };
+      return { count: r(count), bri: r(bri), row: r(row), hasBri: !!document.querySelector('[data-room-bri]') };
+    });
+    assert.equal(layout.hasBri, true, 'overall room brightness slider is present');
+    assert.ok(layout.count && layout.bri && layout.bri.t >= layout.count.t - 2, 'slider is under the light count');
+    if (layout.row) assert.ok(layout.bri.b <= layout.row.t + 2, 'slider sits above the individual lights');
+    assert.ok(layout.bri.h >= 24, `slider hit area is tall enough (${layout.bri.h})`);
+
+    const box = await page.locator('[data-room-bri]').boundingBox();
+    assert.ok(box && box.width > 40, 'room slider has a box');
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + box.width * 0.2, y);
+    await page.mouse.down();
+    const dragging = await page.evaluate(() => {
+      const el = document.querySelector('[data-room-bri]');
+      return { dragging: el.dataset.dragging === '1' || el.classList.contains('drag'), node: true };
+    });
+    await page.mouse.move(box.x + box.width * 0.85, y, { steps: 10 });
+    const live = await page.evaluate(() => {
+      const el = document.querySelector('[data-room-bri]');
+      return { pct: Number(el.style.getPropertyValue('--pct')), connected: el.isConnected, read: (document.querySelector('.cp-room-bri-pct') || {}).textContent };
+    });
+    await page.mouse.up();
+    const dragged = {
+      dragging: dragging.dragging,
+      livePct: live.pct,
+      finalPct: await page.evaluate(() => Number(document.querySelector('[data-room-bri]').style.getPropertyValue('--pct'))),
+      sameNode: live.connected,
+    };
+    assert.equal(dragged.dragging, true, 'slider marked dragging on pointerdown');
+    assert.ok(dragged.livePct >= 70, `fill follows the finger during drag (pct=${dragged.livePct})`);
+    assert.equal(dragged.sameNode, true, 'drag does not replace the slider DOM');
+    assert.ok(dragged.finalPct >= 70, `final pct committed on release (${dragged.finalPct})`);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  } finally { await s.close(); }
+});
+
+test('Lights pages have no top-left back arrow or Home back header', { skip }, async () => {
+  const s = await stack();
+  try {
+    const { ctx, page, errors } = await open(s);
+    await page.click('#houseBtn');
+    await page.waitForSelector('.cp-detail, .cp-hero');
+    const chrome = await page.evaluate(() => {
+      const visible = (el) => {
+        if (!el) return false;
+        const s = getComputedStyle(el);
+        return s.display !== 'none' && s.visibility !== 'hidden' && el.getClientRects().length > 0;
+      };
+      return {
+        detailBack: visible(document.querySelector('[data-detail-close]')),
+        hubBack: [...document.querySelectorAll('.hub-back')].some(visible),
+      };
+    });
+    assert.equal(chrome.detailBack, false, 'no back arrow on the Room Detail hero');
+    assert.equal(chrome.hubBack, false, 'no Home back header on Lights');
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await s.close(); }

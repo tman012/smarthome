@@ -3,7 +3,7 @@
 // scrolls inside its frame. The Outdoor and Indoor buttons are master switches for every enabled switch in that section, never
 // controllers. The Preset bar opens
 // a centered popup. State comes from the store's live events; nothing polls. The Outdoor preset pill follows the Garage WLED controller's current preset (via the shared live websocket), and a pick on this panel is still sent to Home Assistant exactly as it spells the name.
-import { withOverlays, call, cancelPending } from './store.js';
+import { withOverlays, call, cancelPending, store, subscribe } from './store.js';
 import { ledVars } from './paddle.js';
 import { esc } from './util.js';
 import { openSheet } from './sheet.js';
@@ -665,4 +665,29 @@ export function wireXmas(el) {
     const t = e.target.closest && e.target.closest('.xt');
     if (t && e.target === t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); t.click(); }
   });
+}
+
+
+let stopXmasSub = null;
+
+export function openXmas(mount) {
+  if (!mount) return;
+  if (stopXmasSub) { stopXmasSub(); stopXmasSub = null; }
+  renderXmas(mount, withOverlays(), store.settings);
+  if (mount.dataset.xmasWired !== '1') {
+    wireXmas(mount);
+    mount.dataset.xmasWired = '1';
+  }
+  stopXmasSub = subscribe((type) => {
+    if (!mount.isConnected) return;
+    if (type === 'snapshot' || type === 'entity' || type === 'settings') {
+      if (xmasBusy()) return;
+      renderXmas(mount, withOverlays(), store.settings);
+    }
+  });
+}
+
+export function closeXmasPanel() {
+  if (stopXmasSub) { stopXmasSub(); stopXmasSub = null; }
+  leaveXmas();
 }

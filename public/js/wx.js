@@ -127,3 +127,40 @@ export function weatherSvg(condition, night) {
   const body = (ICONS[key] || ICONS.partlycloudy)();
   return svg(body);
 }
+
+
+const WEATHER_ART = {
+  sunny: 'clear-day.png',
+  exceptional: 'clear-day.png',
+  'clear-night': 'clear-night.png',
+  partlycloudy: 'partly-cloudy-day.png',
+  'partlycloudy-night': 'partly-cloudy-night.png',
+  cloudy: 'cloudy.png',
+  'cloudy-night': 'cloudy-night.png',
+  rainy: 'rain.png',
+  pouring: 'pouring.png',
+  lightning: 'thunderstorm.png',
+  'lightning-rainy': 'thunderstorm.png',
+  snowy: 'snow.png',
+  'snowy-rainy': 'snowy-rainy.png',
+  hail: 'snowy-rainy.png',
+  fog: 'fog.png',
+  windy: 'wind.png',
+  'windy-variant': 'wind.png',
+};
+
+export function weatherArtFile(condition, night) {
+  let key = WEATHER_ART[condition] ? condition : 'partlycloudy';
+  if (night) {
+    if (condition === 'sunny' || condition === 'clear-night') key = 'clear-night';
+    else if (condition === 'partlycloudy') key = 'partlycloudy-night';
+    else if (condition === 'cloudy') key = 'cloudy-night';
+    else if (condition === 'rainy' || condition === 'pouring') key = 'rainy-night';
+  } else if (condition === 'clear-night') key = 'clear-night';
+  return WEATHER_ART[key] || WEATHER_ART.partlycloudy;
+}
+
+export function weatherArt(condition, night) {
+  const file = weatherArtFile(condition, night);
+  return `<img class="wi" src="/img/weather/${file}" alt="" draggable="false">`;
+}

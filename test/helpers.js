@@ -98,19 +98,18 @@ async function startStack(opts = {}) {
   };
 }
 
-// Open the menu: a tap on idle Home. The menu button is hidden on Home and in a room.
+// Open the legacy 3x2 menu programmatically. v2.9.140: Idle Home taps and #homeBtn
+// no longer open it — the Control Panel is the user-facing entry.
+async function waitForEntities(page, timeout = 8000) {
+  await page.waitForFunction(() => import('/js/store.js').then((st) => Object.keys(st.withOverlays() || {}).length > 0), { timeout });
+}
+
 async function openHomeMenu(page) {
   if (await page.$('.sheet.menu')) return;
   if (await page.evaluate(() => document.body.dataset.view === 'room')) await leaveRoom(page);
   if (await page.$('.sheet')) await closeAllSheets(page);
-  const useBtn = await page.evaluate(() => {
-    const b = document.getElementById('homeBtn');
-    if (!b) return false;
-    const s = getComputedStyle(b);
-    return s.display !== 'none' && s.visibility !== 'hidden' && parseFloat(s.opacity) > 0 && b.getClientRects().length > 0;
-  });
-  if (useBtn) await page.click('#homeBtn');
-  else await page.mouse.click(80, 400);
+  try { await waitForEntities(page); } catch { /* a fixture may have no entities; still open the menu */ }
+  await page.evaluate(() => import('/js/sidebar.js').then((m) => m.openMenu()));
   await page.waitForSelector('.sheet.menu');
 }
 
@@ -128,7 +127,14 @@ async function closeAllSheets(page) {
 }
 
 async function leaveRoom(page) {
-  await page.mouse.click(24, 24);
+  if (await page.evaluate(() => document.body.dataset.view !== 'room')) return;
+  // #hb is visually hidden on the room view (LP-18) but its click still runs
+  // exitRoom in the live home.js instance. Importing showHome() in evaluate can
+  // miss that instance; a corner mouse click can also miss the plate-outside zone.
+  // Native DOM click works even when #hb is display:none (Playwright's click() does not).
+  const hasHb = await page.$('#hb');
+  if (hasHb) await page.$eval('#hb', (el) => el.click());
+  else await page.mouse.click(24, 24);
   await page.waitForFunction(() => document.body.dataset.view === 'home');
 }
 
@@ -153,8 +159,16 @@ async function openPill(page, key, floor) { // eslint-disable-line no-unused-var
     return;
   }
   await openHomeMenu(page);
-  await page.waitForSelector(`.sheet.menu [data-pill="${k}"]`);
-  await page.click(`.sheet.menu [data-pill="${k}"]`);
+  const pill = `.sheet.menu [data-pill="${k}"]`;
+  if (k === 'audio' && !(await page.$(pill))) {
+    // Music is hidden until live Echos are in the store; open the sheet directly
+    // so audio tests still reach the popup after Idle Home no longer uses the 3x2 menu.
+    if (await page.$('.sheet.menu')) await closeAllSheets(page);
+    await page.evaluate(() => import('/js/audio.js').then((m) => m.openAudio()));
+    return;
+  }
+  await page.waitForSelector(pill);
+  await page.click(pill);
 }
 
 // A device popup without going through the plate (the plate opens one on a press and hold).

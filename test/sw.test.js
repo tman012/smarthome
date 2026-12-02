@@ -110,5 +110,18 @@ test('the design assets ship, and the mock camera images do not', () => {
   assert.ok(files.includes('fonts/MSR.woff2'));
   assert.ok(fs.statSync(path.join(dir, 'fonts', 'MSR.woff2')).size < 200 * 1024, 'icon font is subset');
   assert.deepEqual(files.filter((f) => /mock-cam|wallpaper-raw/i.test(f)), []);
-  assert.deepEqual(files.filter((f) => /\.(jpe?g)$/i.test(f)), ['img/wallpaper-blur.jpg']);
+  const jpgs = [
+    'img/rooms/basement.jpg', 'img/rooms/family-room.jpg', 'img/rooms/foyer.jpg',
+    'img/rooms/kids-bedroom.jpg', 'img/rooms/kitchen.jpg', 'img/rooms/living-room.jpg',
+    'img/rooms/master-bedroom.jpg', 'img/rooms/nursery.jpg', 'img/rooms/office.jpg',
+    'img/wallpaper-blur.jpg', 'img/weather/current-sky-bg.jpg',
+  ];
+  assert.deepEqual(files.filter((f) => /\.(jpe?g)$/i.test(f)).sort(), jpgs.slice().sort());
+  const weatherIcons = [
+    'clear-day', 'clear-night', 'cloudy', 'cloudy-night', 'partly-cloudy-day', 'partly-cloudy-night',
+    'rain', 'rainy-night', 'pouring', 'snow', 'snowy-rainy', 'thunderstorm', 'fog', 'wind',
+  ];
+  for (const name of weatherIcons) {
+    assert.ok(files.includes(`img/weather/${name}.png`), `weather icon ${name}.png should ship`);
+  }
 });

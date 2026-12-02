@@ -45,6 +45,27 @@ const liveGames = {
   async teams() { return { nfl: [], cfb: [] }; },
 };
 
+const twoGames = {
+  async cards() {
+    return {
+      ttl: 8000,
+      game1: {
+        slot: 'game1', league: 'nfl', state: 'pre',
+        day: 'Today', time: '8:15 PM', network: 'Prime Video',
+        us: { id: '33', name: 'Ravens', color: '#241773' },
+        opp: { id: '4', name: 'Bengals', color: '#fb4f14' },
+      },
+      game2: {
+        slot: 'game2', league: 'cfb', state: 'pre',
+        day: 'Wed', time: '7:00 PM', network: 'BTN',
+        us: { id: '120', name: 'Terps', color: '#e03a3e' },
+        opp: { id: '127', name: 'Michigan State', color: '#18453b' },
+      },
+    };
+  },
+  async teams() { return { nfl: [], cfb: [] }; },
+};
+
 async function stack({ screensaver = 'off', motion, games } = {}) {
   const base = makeStateFixtures();
   const { fx } = withHomeCameras(base, { clear: 'both' });
@@ -174,12 +195,12 @@ test('Rooms → room → idle goHome leaves no .scrim.page blocking Home or walk
   try {
     const { ctx, page, errors } = await open(s);
     await page.waitForSelector('#clkTime');
-    await openHomeMenu(page);
-    await page.waitForSelector('.scrim.in .sheet.menu [data-pill="home"]');
-    await page.click('.sheet.menu [data-pill="home"]');
-    await page.waitForSelector('.scrim.in .sheet.hub.homehub .hub-tiles.six');
-    await page.click('.sheet.hub.homehub [data-hub="rooms"]');
-    await page.waitForSelector('.scrim.in .sheet.rooms .rm[data-room="family_room"]');
+    await page.click('#houseBtn');
+    await page.waitForSelector('.cp-nav button[data-tab="more"]');
+    await page.click('.cp-nav button[data-tab="more"]');
+    await page.waitForSelector('.cp-card[data-hub="rooms"]');
+    await page.click('.cp-card[data-hub="rooms"]');
+    await page.waitForSelector('.scrim.in .sheet.rooms .rm[data-room="family_room"], .sheet.rooms .rm[data-room="family_room"]');
     await page.click('.sheet.rooms .rm[data-room="family_room"]');
     await page.waitForFunction(() => {
       const rv = document.querySelector('#rv:not([hidden])');
@@ -372,7 +393,7 @@ test('navigating away or the screensaver turning on mid-burst cancels remaining 
 });
 
 test('the 3-row stack does not overlap the house lockup, bell, or clock and stays inside the viewport', { skip }, async () => {
-  const s = await stack({ screensaver: 'off', games: liveGames });
+  const s = await stack({ screensaver: 'off', games: twoGames });
   try {
     const { ctx, page, errors } = await open(s);
     await ready(page);
@@ -412,6 +433,51 @@ test('the 3-row stack does not overlap the house lockup, bell, or clock and stay
     assert.equal(layout.overlaps.clock, false, 'stack does not overlap the clock');
     assert.deepEqual(layout.clipped, [], 'stack rows stay inside the viewport');
     assert.equal(layout.rows.hero && layout.rows.hours && layout.rows.sports, true, 'all three rows are visible');
+    const vw = await page.evaluate(() => window.innerWidth);
+    const { hero, hours, sports } = layout;
+    assert.ok(Math.abs(hero.w / vw - 0.86) < 0.04, `row 1 width ${hero.w}/${vw} should be ~86%`);
+    assert.ok(Math.abs(hours.w / vw - 0.79) < 0.04, `row 2 width ${hours.w}/${vw} should be ~79%`);
+    assert.ok(Math.abs(sports.w / vw - 0.70) < 0.04, `row 3 width ${sports.w}/${vw} should be ~70%`);
+    assert.ok(hero.w > hours.w && hours.w > sports.w, 'staggered pyramid: daily widest, sports narrowest');
+    assert.ok(hero.h > sports.h && sports.h > hours.h, `daily tallest, sports thicker than hourly (h=${hero.h}/${hours.h}/${sports.h})`);
+    const titles = await page.evaluate(() => [...document.querySelectorAll('.is-game-meta b')].map((b) => b.textContent));
+    assert.ok(titles.some((s) => /Ravens vs /i.test(s)), `Ravens matchup visible: ${titles}`);
+    assert.ok(titles.some((s) => /Terps vs /i.test(s)), `Terps matchup visible: ${titles}`);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  } finally { await s.close(); }
+});
+
+
+test('a single sports card stays compact and centered instead of stretching the row', { skip }, async () => {
+  const s = await stack({ screensaver: 'off', games: liveGames });
+  try {
+    const { ctx, page, errors } = await open(s);
+    await ready(page);
+    await page.waitForFunction(() => window.__shGames && window.__shGames.data && window.__shGames.data() && window.__shGames.data().game1, null, { timeout: 4000 });
+    await page.evaluate(() => window.__shForecast.walkUp({ force: true }));
+    await page.waitForFunction(cardOn, null, { timeout: 3000 });
+    const geo = await page.evaluate(() => {
+      const sports = document.getElementById('idleSports');
+      const game = document.querySelector('#idleSports .is-game');
+      const sr = sports.getBoundingClientRect();
+      const gr = game.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const mid = (gr.left + gr.right) / 2;
+      return {
+        games: document.querySelectorAll('#idleSports .is-game').length,
+        sportsW: sr.width,
+        gameW: gr.width,
+        vw,
+        centered: Math.abs(mid - vw / 2) < 24,
+        title: ((game.querySelector('b') || {}).textContent || ''),
+      };
+    });
+    assert.equal(geo.games, 1, 'only one game is shown');
+    assert.ok(geo.gameW / geo.vw >= 0.28 && geo.gameW / geo.vw <= 0.42, `single card width ${geo.gameW}/${geo.vw} should be ~33-35%`);
+    assert.ok(geo.gameW < geo.sportsW * 0.7, 'single card does not stretch to the full row 3 width');
+    assert.equal(geo.centered, true, 'single card is centered in the row');
+    assert.match(geo.title, /Ravens vs /);
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await s.close(); }

@@ -147,13 +147,9 @@ function toggleMenu() {
 }
 
 function onHomeTap(e) {
-  if (document.body.dataset.view !== 'home') return;
-  if (document.documentElement.classList.contains('cp-open')) return;
-  if (justLeftRoom()) return;
-  if (sheetOpen() || pinOpen() || gloOpen()) return;
-  if (npoOpen() && e.target.closest && e.target.closest('#npo, #mpo')) return;
-  if (e.target.closest && e.target.closest('.scrim, .sheet, .tp, #homeBtn, #houseBtn, #houseLock, .cp-root, #npo, #mpo, #glo, input, textarea, select, [data-close]')) return;
-  openMenu();
+  // v2.9.140: Idle Home background taps no longer open the 3x2 popup.
+  // Controls open only from the top-left House icon (notifications still use the bell).
+  return;
 }
 
 export function initSidebar() {
@@ -161,7 +157,7 @@ export function initSidebar() {
   btn.innerHTML = ms('dock_to_right', 26, 0).replace('<span class="ms"', '<span class="ms" style="transform:scaleX(-1)"');
   btn.setAttribute('aria-label', 'Menu');
   btn.setAttribute('aria-haspopup', 'dialog');
-  btn.addEventListener('click', (e) => { e.stopPropagation(); toggleMenu(); });
+  btn.addEventListener('click', (e) => { e.stopPropagation(); });
   document.addEventListener('click', onHomeTap);
 }
 

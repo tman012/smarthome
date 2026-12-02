@@ -14,7 +14,7 @@ import { load } from './lazy.js';
 const ICO = {
   house: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3.1c.4 0 .8.14 1.1.4l7.4 6.15c.34.28.5.7.5 1.12V19c0 1.1-.9 2-2 2h-5.15v-6.4H10.15V21H5c-1.1 0-2-.9-2-2v-8.23c0-.43.17-.84.5-1.12L10.9 3.5c.3-.26.7-.4 1.1-.4z"/></svg>',
   bulb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21h6M10 17h4"/><path d="M8.2 14.2A6.2 6.2 0 1 1 15.8 14.2C14.7 15.4 14 16.6 14 17H10c0-.4-.7-1.6-1.8-2.8z"/></svg>',
-  bulbFill: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#F6D78B" d="M12 2.4a6.4 6.4 0 0 0-3.7 11.6c.7.8 1.1 1.7 1.2 2.5h5c.1-.8.5-1.7 1.2-2.5A6.4 6.4 0 0 0 12 2.4z"/><path fill="#E8C56A" d="M9.8 17.6h4.4c0 .7-.2 1.4-.8 1.8-.3.2-.5.6-.5 1h-1.8c0-.4-.2-.8-.5-1-.6-.4-.8-1.1-.8-1.8z"/></svg>',
+  bulbFill: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#F6D78B" d="M12 2.2a6.5 6.5 0 0 0-3.85 11.75c.72.85 1.15 1.8 1.25 2.65h5.2c.1-.85.53-1.8 1.25-2.65A6.5 6.5 0 0 0 12 2.2z"/><path fill="#FFF6D0" opacity=".9" d="M12 4.15c-2.05 0-3.6 1.55-3.6 3.55 0 1.35.65 2.35 1.25 3.15.15.2.25.4.25.5h4.2c0-.1.1-.3.25-.5.6-.8 1.25-1.8 1.25-3.15 0-2-1.55-3.55-3.6-3.55z"/><path fill="none" stroke="#FFE089" stroke-width="0.85" stroke-linecap="round" d="M12 6.7v3.8M10.65 8.15l1.35 2.15 1.35-2.15"/><path fill="#E8C56A" d="M9.7 17.7h4.6c0 .75-.2 1.45-.85 1.9-.3.22-.5.6-.5 1.05h-1.9c0-.45-.2-.83-.5-1.05-.65-.45-.85-1.15-.85-1.9z"/></svg>',
   bulbOff: '<svg viewBox="0 0 24 24" fill="none" stroke="rgba(220,228,240,0.7)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21h6M10 17h4"/><path d="M8.2 14.2A6.2 6.2 0 1 1 15.8 14.2C14.7 15.4 14 16.6 14 17H10c0-.4-.7-1.6-1.8-2.8z"/></svg>',
   power: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v9"/><path d="M7.2 5.6a7.4 7.4 0 1 0 9.6 0"/></svg>',
   climate: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3v11.5"/><path d="M12 8h2.2M12 11h2.2"/><circle cx="12" cy="17.5" r="3.4"/></svg>',
@@ -33,6 +33,7 @@ const ICO = {
   tvs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/></svg>',
   printer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 8V4h10v4"/><rect x="4" y="8" width="16" height="8" rx="1.5"/><path d="M7 16h10v4H7z"/></svg>',
   rooms: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V20H4z"/><path d="M10 20v-6h4v6"/></svg>',
+  xmas: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 3 18 10h-2l4 6h-3l4 5H3l4-5H4l4-6H6z" fill="currentColor" fill-opacity=".2"/><path d="M12 3 18 10h-2l4 6h-3l4 5H3l4-5H4l4-6H6z"/><path d="M10 21h4"/><circle cx="12" cy="8" r="0.85" fill="currentColor" stroke="none"/><circle cx="9.5" cy="13" r="0.85" fill="currentColor" stroke="none"/><circle cx="14.5" cy="14" r="0.85" fill="currentColor" stroke="none"/></svg>',
   chand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 4v3M8 9c0 2.4 1.8 4 4 4s4-1.6 4-4"/><path d="M7 13.5c-1.4.4-2.4 1.5-2.4 3.1 0 .2 0 .3.1.5"/><path d="M17 13.5c1.4.4 2.4 1.5 2.4 3.1 0 .2 0 .3-.1.5"/><path d="M9.2 16.8c0-1.3 1.2-2.2 2.8-2.2s2.8.9 2.8 2.2"/><circle cx="6.6" cy="18.2" r="1.3" fill="currentColor" stroke="none"/><circle cx="17.4" cy="18.2" r="1.3" fill="currentColor" stroke="none"/></svg>',
   strip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="4" y="8.5" width="16" height="7" rx="1.6"/><path d="M7 10.5h.1M10 10.5h.1M13 10.5h.1M16 10.5h.1M8.5 13.2h.1M11.5 13.2h.1M14.5 13.2h.1"/></svg>',
   tv: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="11" rx="1.6"/><path d="M9 19.5h6"/></svg>',
@@ -80,8 +81,12 @@ function membersOf(room, ents) {
 
 function isOn(id, ents) { return !!(ents && ents[id] && ents[id].state === 'on'); }
 
+function isXmasRoom(r) {
+  return !!(r && (r.xmas || String(r.key || '').toLowerCase() === 'christmas_lights' || /christmas/i.test(r.name || '')));
+}
+
 function roomsWithLights(list, ents) {
-  return (list || []).filter((r) => membersOf(r, ents).length);
+  return (list || []).filter((r) => !isXmasRoom(r) && membersOf(r, ents).length);
 }
 
 function sortRooms(list, ents) {
@@ -122,13 +127,43 @@ function fixtureIcon(id, label) {
 
 function setRoom(room, on, ents) {
   const service = on ? 'turn_on' : 'turn_off';
+  const jobs = [];
   for (const id of membersOf(room, ents)) {
-    call(id, String(id).split('.')[0], service, {}, { state: on ? 'on' : 'off' });
+    jobs.push(call(id, String(id).split('.')[0], service, {}, { state: on ? 'on' : 'off' }));
   }
+  return Promise.all(jobs);
 }
 
 function setAll(list, on, ents) {
-  for (const r of roomsWithLights(list, ents)) setRoom(r, on, ents);
+  return Promise.all(roomsWithLights(list, ents).map((r) => setRoom(r, on, ents)));
+}
+
+function dimmableIds(room, ents) {
+  return entriesOf(room, ents).filter((e) => {
+    const v = ents[e.id];
+    if (!v || v.domain !== 'light') return false;
+    const kind = pickerKind(v);
+    const st = lightState(v);
+    return kind === 'bri' || kind === 'full' || st.dim;
+  }).map((e) => e.id);
+}
+
+function roomBrightness(room, ents) {
+  const on = dimmableIds(room, ents).filter((id) => isOn(id, ents));
+  if (!on.length) return 0;
+  const sum = on.reduce((s, id) => s + (lightState(ents[id]).pct || 0), 0);
+  return Math.round(sum / on.length);
+}
+
+function setRoomBrightness(room, pct, ents) {
+  const ids = dimmableIds(room, ents);
+  const p = Math.round(clamp(pct, 0, 100));
+  const jobs = [];
+  for (const id of ids) {
+    if (p <= 0) jobs.push(call(id, 'light', 'turn_off', {}, { state: 'off' }));
+    else jobs.push(setBrightness(id, p));
+  }
+  return Promise.all(jobs);
 }
 
 function preferredSelect(rooms, ents) {
@@ -141,8 +176,20 @@ function preferredSelect(rooms, ents) {
   return (lit || rooms[0] || {}).key || '';
 }
 
-function powerBtn(on, attrs) {
-  return `<button type="button" class="cp-pwr${on ? '' : ' off'}" ${attrs} aria-label="Power">${ICO.power}</button>`;
+function powerBtn(on, attrs, kind = '') {
+  const extra = kind ? ` cp-${kind}-pwr` : '';
+  return `<button type="button" class="cp-pwr${extra}${on ? ' on' : ' off'}" ${attrs} aria-label="Power" aria-pressed="${on ? 'true' : 'false'}">${ICO.power}</button>`;
+}
+
+function lightPowerBtn(btn, on) {
+  if (!btn) return;
+  btn.classList.toggle('on', !!on);
+  btn.classList.toggle('off', !on);
+  btn.setAttribute('aria-pressed', String(!!on));
+  const card = btn.closest('.cp-room');
+  if (card) card.classList.toggle('on', !!on);
+  const hero = btn.closest('.cp-hero');
+  if (hero) hero.classList.toggle('off', !on);
 }
 
 function paintLights() {
@@ -168,7 +215,7 @@ function paintLights() {
           <span><b>${esc(r.name)}</b><em>${c.on} of ${c.all} On</em></span>
         </span>
       </span>
-      ${powerBtn(on, `data-room-pwr="${esc(r.key)}"`)}
+      ${powerBtn(on, `data-room-pwr="${esc(r.key)}"`, 'room')}
     </div>`;
   }).join('');
 
@@ -197,15 +244,21 @@ function paintLights() {
     detail = `<aside class="cp-detail" data-detail>
       <div class="cp-dhero" ${photo ? `style="background-image:url('${esc(photo)}')"` : ''}>
         <div class="cp-dnav">
-          <button type="button" data-detail-close aria-label="Back">${ICO.back}</button>
+          <span></span>
           <button type="button" data-room-full aria-label="Room">${ICO.dots}</button>
         </div>
         <div class="cp-dfoot">
           <div><b>${esc(sel.name)}</b><div class="cp-dmeta">${ICO.bulb} ${c.all} Light${c.all === 1 ? '' : 's'}</div></div>
-          ${powerBtn(on, `data-room-pwr="${esc(sel.key)}"`)}
+          ${powerBtn(on, `data-room-pwr="${esc(sel.key)}"`, 'detail')}
         </div>
       </div>
-      <div class="cp-rows">${rows}</div>
+      <div class="cp-rows">
+        <div class="cp-room-bri">
+          <div class="cp-slider" data-room-bri="${esc(sel.key)}" style="--pct:${roomBrightness(sel, ents)}"><i class="cp-track"><i class="cp-fill"></i></i><i class="cp-thumb"></i></div>
+          <span class="cp-room-bri-pct">${roomBrightness(sel, ents)}%</span>
+        </div>
+        ${rows}
+      </div>
     </aside>`;
   }
 
@@ -214,7 +267,7 @@ function paintLights() {
     <div class="cp-hero${tot.on ? '' : ' off'}">
       <span class="cp-hero-ic">${ICO.bulbFill}</span>
       <div class="cp-hero-meta"><b>All Lights</b><span>${tot.on} of ${tot.all} On</span></div>
-      ${powerBtn(tot.on > 0, 'data-all-pwr')}
+      ${powerBtn(tot.on > 0, 'data-all-pwr', 'all')}
     </div>
     <div class="cp-sec">Rooms</div>
     <div class="cp-grid">${grid}</div>
@@ -236,6 +289,7 @@ function paintHub(kind) {
     { key: 'tvs', label: "TV's", icon: 'tvs' },
     { key: 'printer', label: '3D Printer', icon: 'printer' },
     { key: 'rooms', label: 'Rooms', icon: 'rooms' },
+    { key: 'xmas', label: 'Christmas Lights', icon: 'xmas' },
   ];
   main.innerHTML = `<div class="cp-col">
     <h1 class="cp-title">${media ? 'Media' : 'More'}</h1>
@@ -247,6 +301,7 @@ function setTab(next) {
   tab = next;
   selected = tab === 'lights' ? selected : '';
   root.querySelectorAll('.cp-nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+  closeXmasPanel();
   if (tab === 'lights') paintLights();
   else if (tab === 'media' || tab === 'more') paintHub(tab);
   else if (tab === 'climate') openExisting(() => import('./nest.js').then((m) => m.openThermostats()));
@@ -269,35 +324,124 @@ async function openHubCard(key) {
     else if (key === 'tvs') await import('./tvs.js').then((m) => m.openTvs());
     else if (key === 'printer') await import('./printer.js').then((m) => m.openPrinter());
     else if (key === 'rooms') await import('./sidebar.js').then((m) => m.openRooms());
+    else if (key === 'xmas') await openXmasPanel();
   } catch (err) { console.error(err); }
 }
 
-function bindSlider(el) {
-  const id = el.dataset.slider;
+async function openXmasPanel() {
+  if (!root) return;
+  if (sheetOpen()) closeAllSheets(true);
+  root.classList.remove('detail');
+  const main = root.querySelector('.cp-main');
+  main.innerHTML = `<div class="cp-col cp-xmas-col">
+    <button type="button" class="cp-subback" data-back-more>More</button>
+    <div class="cp-xmas-wrap"><div class="cp-xmas-host xv" id="cpXmas"></div></div>
+  </div>`;
+  const host = main.querySelector('#cpXmas');
+  const xmas = await import('./xmas.js');
+  xmas.openXmas(host);
+}
+
+function closeXmasPanel() {
+  import('./xmas.js').then((m) => m.closeXmasPanel && m.closeXmasPanel()).catch(() => {});
+}
+
+let dragLock = false;
+let dragHoldTimer = null;
+const DRAG_HOLD_MS = 1200;
+const BRIGHTNESS_THROTTLE_MS = 250;
+
+function paintBlocked() {
+  return dragLock || !!(root && root.querySelector('.cp-slider[data-dragging="1"]'));
+}
+
+function holdPaint(ms = DRAG_HOLD_MS) {
+  dragLock = true;
+  clearTimeout(dragHoldTimer);
+  dragHoldTimer = setTimeout(() => { dragLock = false; }, ms);
+}
+
+function sliderPctFromEvent(el, e, zeroOk) {
+  const r = el.getBoundingClientRect();
+  const x = (e.clientX != null ? e.clientX : (e.touches && e.touches[0] && e.touches[0].clientX) || 0);
+  const min = zeroOk ? 0 : 1;
+  return Math.round(clamp(((x - r.left) / Math.max(1, r.width)) * 100, min, 100));
+}
+
+function paintSliderEl(el, p, zeroOk) {
+  const min = zeroOk ? 0 : 1;
+  const pct = Math.round(clamp(p, min, 100));
+  el.style.setProperty('--pct', String(pct));
   const fill = el.querySelector('.cp-fill');
-  const thumb = el.querySelector('.cp-thumb');
-  const at = (e) => {
-    const r = el.getBoundingClientRect();
-    const p = Math.round(clamp(((e.clientX - r.left) / r.width) * 100, 1, 100));
-    el.style.setProperty('--pct', String(p));
-    if (fill) fill.style.width = `${p}%`;
-    if (thumb) thumb.style.left = `calc(var(--thumb) / 2 + ${p} * (100% - var(--thumb)) / 100)`;
-    setBrightness(id, p);
+  if (fill) fill.style.width = `${pct}%`;
+  const roomRead = el.closest('.cp-room-bri') && el.closest('.cp-room-bri').querySelector('.cp-room-bri-pct');
+  if (roomRead) roomRead.textContent = `${pct}%`;
+  const rowRead = el.closest('.cp-row') && el.closest('.cp-row').querySelector('.cp-row-meta span');
+  if (rowRead) rowRead.textContent = pct <= 0 ? 'Off' : `${Math.max(1, pct)}%`;
+  return pct;
+}
+
+function bindDimSlider(el, { zeroOk, commit }) {
+  let lastSent = -1;
+  let lastPct = Number(el.style.getPropertyValue('--pct')) || 0;
+  let throttleT = null;
+  const flush = (final) => {
+    if (throttleT) { clearTimeout(throttleT); throttleT = null; }
+    if (final || lastSent !== lastPct) {
+      lastSent = lastPct;
+      commit(lastPct);
+    }
+  };
+  const apply = (e, isFinal) => {
+    lastPct = paintSliderEl(el, sliderPctFromEvent(el, e, zeroOk), zeroOk);
+    if (isFinal) flush(true);
+    else if (!throttleT) {
+      throttleT = setTimeout(() => { throttleT = null; flush(false); }, BRIGHTNESS_THROTTLE_MS);
+    }
   };
   el.addEventListener('pointerdown', (e) => {
     if (e.button) return;
-    el.setPointerCapture(e.pointerId);
-    at(e);
-    const move = (ev) => at(ev);
-    const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); };
+    e.preventDefault();
+    try { el.setPointerCapture(e.pointerId); } catch { /* capture optional */ }
+    el.dataset.dragging = '1';
+    el.classList.add('drag');
+    dragLock = true;
+    clearTimeout(dragHoldTimer);
+    apply(e, false);
+    const move = (ev) => { ev.preventDefault(); apply(ev, false); };
+    const up = (ev) => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+      apply(ev, true);
+      el.dataset.dragging = '';
+      el.classList.remove('drag');
+      holdPaint(DRAG_HOLD_MS);
+    };
     el.addEventListener('pointermove', move);
     el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
   });
 }
 
 function bindLights() {
   if (!root) return;
-  root.querySelectorAll('[data-slider]').forEach(bindSlider);
+  root.querySelectorAll('[data-slider]').forEach((el) => {
+    bindDimSlider(el, {
+      zeroOk: false,
+      commit: (p) => setBrightness(el.dataset.slider, p),
+    });
+  });
+  root.querySelectorAll('[data-room-bri]').forEach((el) => {
+    bindDimSlider(el, {
+      zeroOk: true,
+      commit: (p) => {
+        const ents = withOverlays();
+        const room = roomList().find((r) => r.key === el.dataset.roomBri);
+        if (room) setRoomBrightness(room, p, ents);
+      },
+    });
+  });
 }
 
 function onRootClick(e) {
@@ -305,7 +449,16 @@ function onRootClick(e) {
   if (all) {
     e.preventDefault();
     const ents = withOverlays();
-    setAll(roomList(), totals(roomList(), ents).on === 0, ents);
+    const wantOn = totals(roomList(), ents).on === 0;
+    lightPowerBtn(all, wantOn);
+    root.querySelectorAll('[data-room-pwr], [data-all-pwr]').forEach((btn) => {
+      if (btn.hasAttribute('data-all-pwr') || wantOn) lightPowerBtn(btn, wantOn);
+    });
+    const job = setAll(roomList(), wantOn, ents);
+    if (job && job.then) job.then((results) => {
+      const ok = !results || results.flat(2).every((v) => v !== false);
+      if (!ok) { lightPowerBtn(all, !wantOn); if (!paintBlocked()) { paintLights(); bindLights(); } }
+    });
     return;
   }
   const rp = e.target.closest('[data-room-pwr]');
@@ -315,7 +468,18 @@ function onRootClick(e) {
     const key = rp.getAttribute('data-room-pwr');
     const ents = withOverlays();
     const room = roomList().find((r) => r.key === key);
-    if (room) setRoom(room, counts(room, ents).on === 0, ents);
+    if (room) {
+      const wantOn = counts(room, ents).on === 0;
+      root.querySelectorAll(`[data-room-pwr="${key}"]`).forEach((btn) => lightPowerBtn(btn, wantOn));
+      const job = setRoom(room, wantOn, ents);
+      if (job && job.then) job.then((results) => {
+        const ok = !results || results.every((v) => v !== false);
+        if (!ok) {
+          root.querySelectorAll(`[data-room-pwr="${key}"]`).forEach((btn) => lightPowerBtn(btn, !wantOn));
+          if (!paintBlocked()) { paintLights(); bindLights(); }
+        }
+      });
+    }
     return;
   }
   const card = e.target.closest('[data-room]');
@@ -365,6 +529,7 @@ export function closeControlPanel() {
   open = false;
   document.documentElement.classList.remove('cp-open');
   if (sheetOpen()) closeAllSheets(true);
+  closeXmasPanel();
   if (stopSub) { stopSub(); stopSub = null; }
   if (homeView() !== 'home') showHome();
 }
@@ -382,8 +547,7 @@ export function openControlPanel(startTab = 'lights') {
   stopSub = subscribe((type) => {
     if (!open || tab !== 'lights') return;
     if (type === 'snapshot' || type === 'entity' || type === 'settings') {
-      const slider = document.querySelector('.cp-slider:active, .cp-slider.drag');
-      if (slider) return;
+      if (paintBlocked()) return;
       paintLights();
       bindLights();
     }
@@ -406,6 +570,13 @@ export function initControlPanel() {
   root.addEventListener('click', (e) => {
     if (e.target.closest('[data-cp-close]')) { closeControlPanel(); return; }
     if (e.target.closest('[data-settings]')) { location.assign('/settings'); return; }
+    const backMore = e.target.closest('[data-back-more]');
+    if (backMore) {
+      if (sheetOpen()) closeAllSheets(true);
+      closeXmasPanel();
+      setTab('more');
+      return;
+    }
     const nav = e.target.closest('[data-tab]');
     if (nav) {
       if (sheetOpen()) closeAllSheets(true);

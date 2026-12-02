@@ -1,6 +1,6 @@
 'use strict';
 // Caches the app shell only. API, SSE, camera and media responses are never touched.
-const VERSION = 'smarthome-shell-v169';
+const VERSION = 'smarthome-shell-v170';
 const SHELL = [
   '/', '/index.html', '/manifest.webmanifest', '/css/app.css',
   '/js/app.js', '/js/idle.js',
@@ -10,11 +10,23 @@ const SHELL = [
   '/js/icons.js', '/js/util.js', '/js/press.js', '/js/lazy.js', '/js/standalone.js', '/js/xmas.js', '/js/xmas-model.js', '/js/wallpaper.js',
   '/icons/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png',
   '/fonts/MSR.woff2', '/fonts/AmazonEmber-Light.woff2', '/fonts/AmazonEmber-Regular.woff2', '/fonts/AmazonEmber-Medium.woff2', '/fonts/AmazonEmber-SemiBold.woff2', '/fonts/AmazonEmber-Bold.woff2', '/fonts/AmazonEmber-Italic.woff2', '/fonts/AmazonEmber-SemiBoldItalic.woff2', '/fonts/AmazonEmber-BoldItalic.woff2', '/fonts/AmazonEmberDisplay-Light.woff2', '/fonts/Cinzel-Regular.woff2',
+  '/css/control-panel.css', '/css/idle-stack.css',
+  '/js/control-panel.js', '/js/room-photos.js',
   '/img/wallpaper-blur.jpg',
+  '/img/weather/current-sky-bg.jpg',
+  '/img/weather/clear-day.png', '/img/weather/clear-night.png',
+  '/img/weather/cloudy.png', '/img/weather/cloudy-night.png',
+  '/img/weather/partly-cloudy-day.png', '/img/weather/partly-cloudy-night.png',
+  '/img/weather/rain.png', '/img/weather/rainy-night.png', '/img/weather/pouring.png',
+  '/img/weather/snow.png', '/img/weather/snowy-rainy.png',
+  '/img/weather/thunderstorm.png', '/img/weather/fog.png', '/img/weather/wind.png',
+  '/img/rooms/basement.jpg', '/img/rooms/family-room.jpg', '/img/rooms/foyer.jpg',
+  '/img/rooms/kids-bedroom.jpg', '/img/rooms/kitchen.jpg', '/img/rooms/living-room.jpg',
+  '/img/rooms/master-bedroom.jpg', '/img/rooms/nursery.jpg', '/img/rooms/office.jpg',
 ];
 // v2.9.11: the page loads its CSS and modules from /v/<build>/ (the build comes in on the registration URL, ?b=).
 const BUILD = (() => { try { return new URL(self.location.href).searchParams.get('b') || ''; } catch { return ''; } })();
-const VER = (u) => BUILD && /^\/(css\/app\.css|js\/(?!vendor\/|standalone\.js)[^/]+\.js)$/.test(u) ? `/v/${BUILD}${u}` : u;
+const VER = (u) => BUILD && /^\/(css\/(app|control-panel|idle-stack)\.css|js\/(?!vendor\/|standalone\.js)[^/]+\.js)$/.test(u) ? `/v/${BUILD}${u}` : u;
 for (let i = 0; i < SHELL.length; i++) SHELL[i] = VER(SHELL[i]);
 const isShell = (url) => SHELL.includes(url.pathname);
 const isIndex = (pathname) => pathname === '/' || pathname === '/index.html';

@@ -1,6 +1,6 @@
 import { store } from './store.js';
 import { WEATHER, CLIMATE_PILLS } from './layout.js';
-import { WEATHER_LABEL, weatherSvg, isNightAt } from './wx.js';
+import { WEATHER_LABEL, weatherSvg, weatherArt, isNightAt } from './wx.js';
 import { findClimate, climateText } from './summary.js';
 
 const DATE = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
@@ -35,7 +35,7 @@ export function paintWeather() {
   if (!w || w.state === 'unavailable' || w.state === 'unknown') { el.hidden = true; if (pipe) pipe.hidden = true; return; }
   el.hidden = false;
   if (pipe) pipe.hidden = false;
-  const ic = weatherSvg(w.state, isNight());
+  const ic = weatherArt(w.state, isNight());
   const t = w.attrs && w.attrs.temperature;
   const temp = t == null || Number.isNaN(Number(t)) ? '' : `<b>${Math.round(Number(t))}°</b>`;
   el.setAttribute('aria-label', [temp ? `${Math.round(Number(t))}°` : '', WEATHER_LABEL[w.state] || ''].filter(Boolean).join(' '));

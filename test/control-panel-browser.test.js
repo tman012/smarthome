@@ -548,3 +548,59 @@ test('clicking empty space in the Rooms grid closes the open room detail', { ski
     await ctx.close();
   } finally { await s.close(); }
 });
+
+test('Climate dials are large and side by side, and the sidebar is a transparent glass rail', { skip }, async () => {
+  const s = await stack();
+  try {
+    const { ctx, page, errors } = await open(s);
+    await page.click('.cp-nav button[data-tab="climate"]');
+    await page.waitForSelector('.sheet.climate .nest .nf-c .big');
+    const layout = await page.evaluate(() => {
+      const side = document.querySelector('.cp-side');
+      const cs = getComputedStyle(side);
+      const parseA = (c) => {
+        const m = String(c).match(/rgba?\((\d+)[,\s]+(\d+)[,\s]+(\d+)[,\s\/]+([\d.]+)/);
+        return m ? Number(m[4]) : /rgb\(/.test(c) ? 1 : null;
+      };
+      const nests = [...document.querySelectorAll('.sheet.climate .nz')].map((x) => {
+        const d = x.querySelector('.nest').getBoundingClientRect();
+        const h = x.querySelector('.sh-head b').getBoundingClientRect();
+        return {
+          id: x.dataset.id, label: (x.querySelector('.sh-head b') || {}).textContent,
+          l: d.left, t: d.top, r: d.right, b: d.bottom, w: d.width, h: d.height,
+          hl: h.left, ht: h.top, hr: h.right, hb: h.bottom, hw: h.width,
+          big: ((x.querySelector('.nf-c .big') || {}).textContent || '').trim(),
+        };
+      });
+      return {
+        vw: window.innerWidth, vh: window.innerHeight,
+        side: side.getBoundingClientRect(),
+        sideBg: cs.backgroundColor,
+        sideAlpha: parseA(cs.backgroundColor),
+        blur: cs.backdropFilter || cs.webkitBackdropFilter,
+        clock: (document.getElementById('cpClock') || {}).innerText,
+        climateOn: document.querySelector('.cp-nav button[data-tab="climate"]').classList.contains('on'),
+        nests,
+      };
+    });
+    assert.equal(layout.nests.length, 2, 'both thermostats render');
+    assert.deepEqual(layout.nests.map((n) => n.label), ['Main Floor', 'Second Floor']);
+    const [a, b] = layout.nests;
+    assert.ok(a.r <= b.l - 8, 'dials sit side by side with a gap, not overlapping');
+    assert.ok(Math.abs(a.t - b.t) <= 2, 'dials share one row');
+    for (const n of layout.nests) {
+      assert.ok(n.w >= 290 && n.h >= 290, `${n.label} dial is large enough (${Math.round(n.w)}px), not the old ~181px`);
+      assert.ok(n.l >= layout.side.width - 1, `${n.label} is to the right of the sidebar`);
+      assert.ok(n.t >= 0 && n.b <= layout.vh + 0.5 && n.r <= layout.vw + 0.5, `${n.label} is fully on screen`);
+      assert.ok(n.hb <= n.t + 2, `${n.label} name sits above its dial`);
+      assert.ok(n.ht >= 0, `${n.label} name is not clipped at the top`);
+      assert.ok(n.hw > 20 && n.hw <= n.w + 1, `${n.label} name fits the dial column`);
+    }
+    assert.ok(layout.sideAlpha !== null && layout.sideAlpha <= 0.32, `sidebar alpha is pretty transparent (got ${layout.sideAlpha})`);
+    assert.match(layout.blur, /blur\(/, 'sidebar uses a backdrop blur');
+    assert.equal(layout.climateOn, true, 'Climate pill stays active');
+    assert.match(String(layout.clock), /\d{1,2}:\d{2}\s?(AM|PM)/i, 'clock stays visible on the glass sidebar');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  } finally { await s.close(); }
+});

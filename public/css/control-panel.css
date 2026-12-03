@@ -1137,3 +1137,12 @@ html.cp-open .scrim.page > .sheet.audio { overflow: hidden; overflow: clip; }
 html.cp-open .sheet.audio .au-main { overflow-x: hidden; overflow-x: clip; }
 html.cp-open .sheet.audio .au-scroll { margin-right: -16px; padding-right: 16px; overflow-x: hidden; overscroll-behavior-x: none; }
 html.cp-open .sheet.audio .ly-rail .rows { margin-right: -16px; padding-right: 16px; overscroll-behavior-x: contain; }
+
+/* v2.9.165: the Music bottom bar (art, title, five round controls) inside the shell. At 853×533 the pane is ~710px, the bar ~690px
+   and the controls ended 16px from its right edge (its corners are rounded 20px and it clips overflow), so Repeat looked cut
+   off. A wider right padding and slightly tighter buttons keep all five clear of the edge, with the title still the flexible part. */
+html.cp-open .sheet.audio .np-in { padding-right: 30px; }
+html.cp-open .sheet.audio .mn-ctl { gap: 4px; flex: none; }
+html.cp-open .sheet.audio .mn-ctl .nb { width: 50px; flex: none; }
+html.cp-open .sheet.audio .mn-ctl .nb.sm { width: 44px; }
+html.cp-open .sheet.audio .mn-ctl .nb.lead { width: 64px; }

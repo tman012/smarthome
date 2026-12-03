@@ -172,7 +172,7 @@ const capsOf = (c) => (!c || typeof c !== 'object' ? { ...emptyCaps } : {
 export async function spotifyWebStatus() {
   const body = await getJson('/api/spotify/web');
   return body ? {
-    configured: body.configured === true, connected: body.connected === true, playlists: body.playlists === true,
+    configured: body.configured === true, connected: body.connected === true, playlists: body.playlists === true, player: body.player === true,
     caps: capsOf(body.caps), need: Array.isArray(body.need) ? body.need.filter((s) => typeof s === 'string') : [],
   } : null;
 }

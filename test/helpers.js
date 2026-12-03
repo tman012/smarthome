@@ -183,7 +183,7 @@ function webDevices(sp, mock, { plays = true, names = null, echo = false, entity
   sp.behave.devices = names ? names.map((n) => [n, 'Echo']) : MOCK_DEVICES;
   sp.behave.onPlay = ({ device }) => {
     if (!plays) return;
-    mock.setState(entity, { state: 'playing', attributes: { source: device } });
+    if (entity) mock.setState(entity, { state: 'playing', attributes: { source: device } });
     if (echo) {
       const { CONNECT } = require('./../lib/audio');
       const id = Object.keys(CONNECT).find((k) => CONNECT[k] === device);

@@ -96,7 +96,7 @@ const SEARCH_MS = 600;
 const lib = { at: 0, sections: [], items: new Map(), connect: false };
 // The Spotify Web API sign-in, as the server last said. Catalog search is on only while connected.
 const NONE_CAPS = { playlistModify: false, libraryModify: false, libraryRead: false, followModify: false, followRead: false };
-const web = { configured: false, connected: false, playlists: false, caps: { ...NONE_CAPS }, need: [] };
+const web = { configured: false, connected: false, playlists: false, player: false, caps: { ...NONE_CAPS }, need: [] };
 const details = new Map();
 const searches = new Map();
 // An album, a playlist, an artist or a show opens its own view; only songs and episodes go to Play To.
@@ -421,7 +421,7 @@ export function openAudio(opts = {}) {
       spotifyWebStatus().then((st) => {
         webState = 'done';
         if (closed || !st) return;
-        web.configured = st.configured; web.connected = st.connected;
+        web.configured = st.configured; web.connected = st.connected; web.player = st.player === true;
         web.playlists = st.playlists === true;
         if (st.caps) web.caps = st.caps;
         if (Array.isArray(st.need)) web.need = st.need;
@@ -441,7 +441,9 @@ export function openAudio(opts = {}) {
       if (b.classList.contains('on') !== picked) { b.classList.toggle('on', picked); b.classList.toggle('off', !picked); }
       b.setAttribute('aria-pressed', String(picked));
     }
-    const off = dead(sp) || liveRooms(e).length === 0;
+    // v2.9.165: Play and Play To need a speaker and a way to start music. SmartHome's own Spotify sign-in (the Web API player) is that way,
+    // so Home Assistant's Spotify entity being unavailable, unknown or missing no longer greys them out.
+    const off = (dead(sp) && !(web.connected && web.player)) || liveRooms(e).length === 0;
     if (dv) {
       setHidden(tabsEl, true);
       setHidden(res, true);
@@ -610,7 +612,7 @@ export function openAudio(opts = {}) {
   async function refreshWeb() {
     const st = await spotifyWebStatus();
     if (closed || !st) return;
-    web.configured = st.configured; web.connected = st.connected;
+    web.configured = st.configured; web.connected = st.connected; web.player = st.player === true;
     web.playlists = st.playlists === true;
     if (st.caps) web.caps = st.caps;
     if (Array.isArray(st.need)) web.need = st.need;

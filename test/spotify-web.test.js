@@ -19,8 +19,8 @@ const quiet = { log() {}, warn() {}, error() {} };
 
 const NONE_CAPS = { playlistModify: false, libraryModify: false, libraryRead: false, followModify: false, followRead: false };
 const ALL_CAPS = { playlistModify: true, libraryModify: true, libraryRead: true, followModify: true, followRead: true };
-const webOff = (configured) => ({ ok: true, configured, connected: false, playlists: false, caps: { ...NONE_CAPS }, need: [] });
-const webOn = (caps, need) => ({ ok: true, configured: true, connected: true, playlists: true, caps: { ...NONE_CAPS, ...caps }, need });
+const webOff = (configured) => ({ ok: true, configured, connected: false, playlists: false, player: false, caps: { ...NONE_CAPS }, need: [] });
+const webOn = (caps, need) => ({ ok: true, configured: true, connected: true, playlists: true, player: true, caps: { ...NONE_CAPS, ...caps }, need });
 
 const tmpFile = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sw-test-')), 'data', 'spotify.json');
 const b64url = (b) => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');

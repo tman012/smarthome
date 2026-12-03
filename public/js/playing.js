@@ -85,8 +85,11 @@ export function nowDevice(e) {
   const heard = rooms.filter((r) => believed(e[r.entity]) && e[r.entity].state === 'playing');
   if (heard.length) {
     // A source that names no single room (Everywhere, a group) covers the Echos only when several of them are playing.
-    const covers = heard.some((r) => onEcho(sp, r)) || (!!String(sp.attrs.source || '').trim() && !rooms.some((r) => onEcho(sp, r)) && heard.length > 1);
-    if (titled(sp) && sp.state === 'playing' && covers) return sp;
+    // v2.9.165: the Spotify entity may be absent altogether (the Home Assistant integration disabled): the Echo is then the device.
+    if (sp && !dead(sp)) {
+      const covers = heard.some((r) => onEcho(sp, r)) || (!!String(sp.attrs.source || '').trim() && !rooms.some((r) => onEcho(sp, r)) && heard.length > 1);
+      if (titled(sp) && sp.state === 'playing' && covers) return sp;
+    }
     return e[heard[0].entity];
   }
   const all = [...(titled(sp) ? [sp] : []), ...echos];

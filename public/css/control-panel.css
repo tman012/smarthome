@@ -985,3 +985,11 @@ html.cp-open .sheet.hub.tvr .tvr-remote {
   color: rgba(255, 255, 255, 0.58);
   text-align: center;
 }
+
+/* v2.9.160: compact room-open column only — titles shrink ~31% (26u → 18u) so
+   longer names (Master Bedroom, Mikey's Room) fit on one line with clean padding.
+   The full-size main Lights grid keeps .cp-room-name at 26u. */
+.cp-root.detail .cp-room-name {
+  font-size: calc(18 * var(--u));
+  padding: 0 calc(16 * var(--u));
+}

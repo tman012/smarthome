@@ -164,3 +164,41 @@ export function weatherArt(condition, night) {
   const file = weatherArtFile(condition, night);
   return `<img class="wi" src="/img/weather/${file}" alt="" draggable="false">`;
 }
+
+// Thin-line condition icons for the compact sidebar weather strip (24×24, currentColor stroke).
+function lineSvg(inner) {
+  return `<svg class="cp-wx-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${inner}</svg>`;
+}
+
+const LINE = {
+  sunny: () => '<circle cx="12" cy="12" r="3.35"/><path d="M12 3.4v2.1M12 18.5v2.1M3.4 12h2.1M18.5 12h2.1M5.8 5.8l1.5 1.5M16.7 16.7l1.5 1.5M5.8 18.2l1.5-1.5M16.7 7.3l1.5-1.5"/>',
+  'clear-night': () => '<path d="M15.1 4.8A7.3 7.3 0 1 0 19.1 14.2 5.5 5.5 0 0 1 15.1 4.8z"/>',
+  partlycloudy: () => '<circle cx="9.1" cy="8" r="2.55"/><path d="M9.1 3.6v1.35M4.7 8H3.3M5.6 4.6l1 .95M12.6 4.6l-1 .95"/><path d="M7.6 16.8h8.3a3.15 3.15 0 0 0 .15-6.3 4.25 4.25 0 0 0-8-1.25A3.25 3.25 0 0 0 7.6 16.8z"/>',
+  'partlycloudy-night': () => '<path d="M10.6 5.1a3.35 3.35 0 1 0 2.15 5.45"/><path d="M7.6 16.8h8.3a3.15 3.15 0 0 0 .15-6.3 4.25 4.25 0 0 0-8-1.25A3.25 3.25 0 0 0 7.6 16.8z"/>',
+  cloudy: () => '<path d="M7.2 17.2h9.6A3.7 3.7 0 0 0 17 10a4.9 4.9 0 0 0-9.2-1.4A3.85 3.85 0 0 0 7.2 17.2z"/>',
+  rainy: () => '<path d="M7.2 14.4h9.6A3.7 3.7 0 0 0 17 7.2 4.9 4.9 0 0 0 7.8 5.8 3.85 3.85 0 0 0 7.2 14.4z"/><path d="M9 17.2 8.1 20.2M12.2 17.2 11.3 20.2M15.4 17.2 14.5 20.2"/>',
+  pouring: () => '<path d="M7.2 13.6h9.6A3.7 3.7 0 0 0 17 6.4 4.9 4.9 0 0 0 7.8 5 3.85 3.85 0 0 0 7.2 13.6z"/><path d="M8.2 16.2 7.2 19.4M10.6 16.6 9.6 20M13.1 16.2 12.1 19.4M15.6 16.6 14.6 20"/>',
+  snowy: () => '<path d="M7.2 14.4h9.6A3.7 3.7 0 0 0 17 7.2 4.9 4.9 0 0 0 7.8 5.8 3.85 3.85 0 0 0 7.2 14.4z"/><path d="M9.1 17.2v3.2M7.6 18.8h3M12 17.2v3.2M10.5 18.8h3M14.9 17.2v3.2M13.4 18.8h3"/>',
+  'snowy-rainy': () => '<path d="M7.2 14.4h9.6A3.7 3.7 0 0 0 17 7.2 4.9 4.9 0 0 0 7.8 5.8 3.85 3.85 0 0 0 7.2 14.4z"/><path d="M9 17.2 8.1 20.2M14.9 17.2v3.2M13.4 18.8h3"/>',
+  lightning: () => '<path d="M7.2 14.2h9.6A3.7 3.7 0 0 0 17 7 4.9 4.9 0 0 0 7.8 5.6 3.85 3.85 0 0 0 7.2 14.2z"/><path d="M12.6 13.2 10.2 18h2.3L11 21.4"/>',
+  fog: () => '<path d="M7.4 11.4h9.2A3.4 3.4 0 0 0 16.8 5 4.6 4.6 0 0 0 8 3.8 3.55 3.55 0 0 0 7.4 11.4z"/><path d="M5.5 14.6h13M6.5 17.6h11M7.5 20.6h9"/>',
+  windy: () => '<path d="M3.6 8.2h11.2a2.6 2.6 0 1 0-1.1-5"/><path d="M3.6 12.4h13.4a2.8 2.8 0 1 1-1.2 5.3"/><path d="M3.6 16.6h8.4a2.2 2.2 0 1 1-1 4.2"/>',
+};
+
+const LINE_ALIAS = {
+  'lightning-rainy': 'lightning',
+  'windy-variant': 'windy',
+  hail: 'snowy-rainy',
+  exceptional: 'cloudy',
+};
+
+export function weatherLineSvg(condition, night) {
+  const raw = LINE_ALIAS[condition] || condition;
+  let key = LINE[raw] ? raw : 'cloudy';
+  if (night) {
+    if (raw === 'sunny' || raw === 'clear-night') key = 'clear-night';
+    else if (raw === 'partlycloudy') key = 'partlycloudy-night';
+  } else if (raw === 'clear-night') key = 'clear-night';
+  return lineSvg((LINE[key] || LINE.cloudy)());
+}
+

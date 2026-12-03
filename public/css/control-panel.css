@@ -148,7 +148,7 @@ html.cp-open .npo, html.cp-open #mpo, html.cp-open .glo { z-index: 41; }
   /* Replaces the old top-left Home icon: the live time, e.g. "11:32" with a smaller "AM". */
   width: calc(182 * var(--u));
   height: calc(60 * var(--u));
-  margin: calc(2 * var(--u)) 0 calc(34 * var(--u));
+  margin: calc(2 * var(--u)) 0 calc(6 * var(--u));
   padding: 0; border: 0; border-radius: 0;
   display: flex; align-items: baseline; justify-content: center;
   gap: calc(6 * var(--u));
@@ -178,6 +178,67 @@ html.cp-open .npo, html.cp-open #mpo, html.cp-open .glo { z-index: 41; }
   color: rgba(255, 255, 255, 0.82);
 }
 .cp-side-clock:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.85); outline-offset: 2px; }
+/* When the weather strip is hidden, keep the original clock-to-Lights gap. */
+.cp-side:has(.cp-wx[hidden]) .cp-side-clock,
+.cp-side:not(:has(.cp-wx)) .cp-side-clock {
+  margin-bottom: calc(34 * var(--u));
+}
+
+/* v2.9.163: understated weather + Main Floor temp row under the sidebar clock. */
+.cp-wx {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(6 * var(--u));
+  width: calc(182 * var(--u));
+  height: calc(56 * var(--u));
+  margin: 0 0 calc(12 * var(--u));
+  padding: 0 calc(4 * var(--u));
+  border: 0;
+  border-radius: calc(12 * var(--u));
+  background: transparent;
+  color: rgba(255, 255, 255, 0.88);
+  font: inherit;
+  font-size: calc(22 * var(--u));
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.65);
+  -webkit-tap-highlight-color: transparent;
+}
+.cp-wx[hidden] { display: none; }
+.cp-wx:hover { color: #fff; background: rgba(255, 255, 255, 0.06); }
+.cp-wx:active, .cp-wx[data-pr] { color: #fff; background: rgba(255, 255, 255, 0.10); transform: scale(0.98); }
+.cp-wx:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.85); outline-offset: 2px; }
+.cp-wx-half {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(4 * var(--u));
+  min-width: 0;
+}
+.cp-wx-half b { font-weight: 600; }
+.cp-wx svg {
+  width: calc(18 * var(--u));
+  height: calc(18 * var(--u));
+  display: block;
+  flex: none;
+  overflow: visible;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.55));
+}
+.cp-wx-div {
+  flex: none;
+  width: 1px;
+  height: calc(16 * var(--u));
+  background: rgba(255, 255, 255, 0.32);
+  border-radius: 1px;
+}
+
 .cp-nav {
   display: flex;
   flex-direction: column;

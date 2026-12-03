@@ -1,11 +1,14 @@
 // Flagship Control Panel: now THE main screen. It boots open on Lights and any "go home"
-// (idle, wake, leaving a room) returns here. Sidebar: live clock, Lights, Climate, Media,
+// (idle, wake, leaving a room) returns here. Sidebar: live clock, weather + Main Floor temp, Lights, Climate, Media,
 // Security, More, and Settings. There is no Home screen, house icon, or Home nav item.
 import { withOverlays, subscribe, call, store } from './store.js';
 import { roomList, homeView } from './home.js';
 import { prettyLightLabel } from './lightshub.js';
 import { toggle } from './actions.js';
 import { esc, clamp } from './util.js';
+import { WEATHER, CLIMATE_PILLS } from './layout.js';
+import { WEATHER_LABEL, weatherLineSvg, isNightAt } from './wx.js';
+import { findClimate, climateText } from './summary.js';
 import { lightState, setBrightness, COLOR_SWATCHES, setColor, saturatedColor, fanState, setFanPercentage } from './controls.js';
 import { pickerKind } from './alllights-model.js';
 import { roomPhotoUrl } from './room-photos.js';
@@ -710,6 +713,7 @@ export function initControlPanel() {
     <div class="cp-bg" data-cp-bg></div>
     <aside class="cp-side">
       <button type="button" class="cp-side-clock" data-tab="lights" id="cpClock" aria-label="Time"><span class="cp-ck-t" id="cpClockT"></span><span class="cp-ck-ap" id="cpClockAp"></span></button>
+      <button type="button" class="cp-wx" data-tab="climate" id="cpWx" hidden aria-label="Weather and temperature"></button>
       <nav class="cp-nav">${NAV.map((n) => `<button type="button" data-tab="${n.key}">${ICO[n.icon]}<span>${esc(n.label)}</span></button>`).join('')}</nav>
       <button type="button" class="cp-gear" data-settings aria-label="Settings">${ICO.gear}</button>
     </aside>
@@ -748,6 +752,67 @@ document.addEventListener('sh:room', () => {
   if (root && !open && homeView() === 'home') openControlPanel('lights');
 });
 
+const WX_HOUSE = '<svg class="cp-wx-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 10.8 12 4.2l8 6.6V20H4z"/><path d="M10 20v-6h4v6"/></svg>';
+
+function weatherEntity() {
+  const prefer = (store.settings && store.settings.weather && store.settings.weather.entity) || WEATHER;
+  return store.entities[prefer] || store.entities[WEATHER] || Object.values(store.entities).find((e) => e && e.domain === 'weather') || null;
+}
+
+function isNightNow() {
+  const sun = store.entities['sun.sun'];
+  if (sun) return sun.state === 'below_horizon';
+  return isNightAt(new Date());
+}
+
+function outdoorWx() {
+  const w = weatherEntity();
+  if (!w || w.state === 'unavailable' || w.state === 'unknown') return null;
+  const raw = w.attrs && w.attrs.temperature;
+  const n = raw === null || raw === undefined || raw === '' ? NaN : Number(raw);
+  if (!Number.isFinite(n)) return null;
+  const temp = `${Math.round(n)}°`;
+  const cond = w.state || '';
+  return { temp, cond, icon: weatherLineSvg(cond, isNightNow()), label: [temp, WEATHER_LABEL[cond] || ''].filter(Boolean).join(' ') };
+}
+
+function indoorWx() {
+  const cfg = CLIMATE_PILLS[0];
+  const id = cfg && findClimate(store.entities, cfg, []);
+  const v = id && store.entities[id];
+  if (!v || v.state === 'unavailable' || v.state === 'unknown') return null;
+  const temp = climateText(v);
+  if (!temp) return null;
+  return { temp, label: `${cfg.name} ${temp}` };
+}
+
+let wxHtml = '';
+function paintSideWx() {
+  const el = document.getElementById('cpWx');
+  if (!el) return;
+  const out = outdoorWx();
+  const inn = indoorWx();
+  if (!out && !inn) {
+    if (!el.hidden) { el.hidden = true; el.innerHTML = ''; wxHtml = ''; el.setAttribute('aria-label', 'Weather and temperature'); }
+    return;
+  }
+  const parts = [];
+  const label = [];
+  if (out) {
+    parts.push(`<span class="cp-wx-half" data-wx-out>${out.icon}<b>${out.temp}</b></span>`);
+    label.push(out.label);
+  }
+  if (out && inn) parts.push('<span class="cp-wx-div" aria-hidden="true"></span>');
+  if (inn) {
+    parts.push(`<span class="cp-wx-half" data-wx-in>${WX_HOUSE}<b>${inn.temp}</b></span>`);
+    label.push(inn.label);
+  }
+  const html = parts.join('');
+  if (wxHtml !== html) { wxHtml = html; el.innerHTML = html; }
+  if (el.hidden) el.hidden = false;
+  el.setAttribute('aria-label', `${label.join(', ')}. Open Climate`);
+}
+
 // Sidebar clock, e.g. "11:32" with a smaller "AM", local time, no leading zero. Wakes once a minute on the
 // minute, and repaints at once when the page becomes visible again.
 let clockTimer = 0;
@@ -772,5 +837,10 @@ function tickClock() {
 }
 function startClock() {
   tickClock();
+  paintSideWx();
+  subscribe((type, id) => {
+    if (type === 'snapshot' || type === 'settings') paintSideWx();
+    else if (type === 'entity' && (!id || id.startsWith('weather.') || id.startsWith('climate.') || id === 'sun.sun')) paintSideWx();
+  });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') tickClock(); });
 }

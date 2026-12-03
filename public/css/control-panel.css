@@ -1126,3 +1126,14 @@ html.cp-open .sheet.hub.tvr .tvr-remote {
   font-size: calc(18 * var(--u));
   padding: 0 calc(16 * var(--u));
 }
+
+/* v2.9.164: Music inside the shell. The ambient photo (.cp-bg, inset -40u and scaled) makes .cp-root 54px wider than the screen
+   and the sheet's rails ran 4px past the pane, so a hidden-overflow container could still be scrolled sideways (focus, a tapped
+   card at the edge, a drag) and took the whole sidebar with it. clip cannot be scrolled at all, not even programmatically; the
+   rails keep their own horizontal scrolling. */
+html.cp-open .cp-root { overflow: hidden; overflow: clip; }
+html.cp-open .scrim.page { overflow: hidden; overflow: clip; }
+html.cp-open .scrim.page > .sheet.audio { overflow: hidden; overflow: clip; }
+html.cp-open .sheet.audio .au-main { overflow-x: hidden; overflow-x: clip; }
+html.cp-open .sheet.audio .au-scroll { margin-right: -16px; padding-right: 16px; overflow-x: hidden; overscroll-behavior-x: none; }
+html.cp-open .sheet.audio .ly-rail .rows { margin-right: -16px; padding-right: 16px; overscroll-behavior-x: contain; }

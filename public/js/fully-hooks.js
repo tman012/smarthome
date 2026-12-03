@@ -1,5 +1,4 @@
-// Shared Fully Kiosk event hooks. forecast.js and sidebar-autohide.js both subscribe here so
-// neither clobbers the other, regardless of init order.
+// Shared Fully Kiosk event hooks used by forecast.js walk-up cards.
 //
 // Fully's bind() expects a JavaScript *string* that it evaluates later (not a function
 // closure). Binding a function is a no-op or a stale toString() on many Fully builds, which
@@ -7,7 +6,6 @@
 // We bind a string that calls window.__shFullyEvent, so the current subscribers always fire.
 export const FULLY_RETRY_MS = 1000;
 export const FULLY_RETRY_MAX = 20;
-export const FULLY_POLL_MS = 300;
 
 const EVENTS = ['onMotion', 'onScreensaverStop', 'onScreensaverStart', 'screenOn'];
 const listeners = Object.fromEntries(EVENTS.map((e) => [e, new Set()]));
@@ -70,15 +68,6 @@ export function installFullyHooks() {
     if (retryTimer && retryTimer.unref) retryTimer.unref();
   }
   return false;
-}
-
-// true / false when Fully exposes isInScreensaver(); otherwise null (desktop browsers).
-export function fullyIsInScreensaver() {
-  try {
-    const f = window.fully;
-    if (!f || typeof f.isInScreensaver !== 'function') return null;
-    return !!f.isInScreensaver();
-  } catch { return null; }
 }
 
 export function isFullyBound() { return bound; }

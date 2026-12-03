@@ -536,8 +536,7 @@ function tryWalkUp(opts = {}) {
 
 function hookFully() {
   // Subscribe through the shared hook so Fully.bind() uses a JS string that always
-  // reaches the current window globals, and so sidebar-autohide can listen too
-  // without either module overwriting the other.
+  // reaches the current window globals, instead of a stale function closure.
   try {
     const wake = () => { try { requestWalkUp({ fromMotion: true }); } catch { /* ignore */ } };
     const stop = () => { try { requestWalkUp({ fromScreen: true }); } catch { /* ignore */ } };

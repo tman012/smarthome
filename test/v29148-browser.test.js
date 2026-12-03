@@ -55,6 +55,11 @@ test('More hub: no heading, four large artwork cards with centered text and no i
   const s = await stack();
   try {
     const { ctx, page, errors } = await open(s);
+    const lights = await page.evaluate(() => {
+      const el = document.querySelector('.cp-grid .cp-room');
+      const r = el.getBoundingClientRect();
+      return { w: r.width, h: r.height, t: r.top };
+    });
     await page.click('.cp-nav button[data-tab="more"]');
     await page.waitForSelector('.cp-morehub .cp-mcard');
     await sleep(200);
@@ -110,7 +115,7 @@ test('More hub: no heading, four large artwork cards with centered text and no i
       assert.ok(c, `${want.label} is present`);
       assert.match(c.img, new RegExp(want.img.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), `${want.label} has its own artwork`);
       assert.equal(c.svg, 0, `${want.label} has no icon, only text`);
-      assert.ok(c.w >= 240 && c.h >= 140 && c.h <= 175, `${want.label} matches a Lights room card (${c.w.toFixed(1)}x${c.h.toFixed(1)})`);
+      assert.ok(Math.abs(c.w - lights.w) <= 1 && Math.abs(c.h - lights.h) <= 1, `${want.label} ${c.w.toFixed(1)}x${c.h.toFixed(1)} != Lights ${lights.w.toFixed(1)}x${lights.h.toFixed(1)}`);
       assert.ok(c.l >= hub.main.l - 1 && c.r <= hub.main.r + 1 && c.t >= -1 && c.b <= VH + 1, `${want.label} stays inside the pane`);
       assert.equal(c.alignItems, 'center', `${want.label} label is vertically centered`);
       assert.equal(c.justifyContent, 'center', `${want.label} label is horizontally centered`);
@@ -121,6 +126,7 @@ test('More hub: no heading, four large artwork cards with centered text and no i
     // The 2x2 is balanced: two columns, two rows, similar sizes, no overlaps.
     const [a, b, c, d] = hub.cards;
     assert.ok(Math.abs(a.t - b.t) <= 2 && Math.abs(c.t - d.t) <= 2, 'two even rows');
+    assert.ok(Math.abs(a.t - lights.t) <= 2, `More first row top ${a.t} vs Lights ${lights.t}`);
     assert.ok(Math.abs(a.l - c.l) <= 2 && Math.abs(b.l - d.l) <= 2, 'two even columns');
     assert.ok(a.b < c.t - 4 && b.b < d.t - 4, 'rows do not overlap');
     assert.ok(a.r < b.l - 4 && c.r < d.l - 4, 'columns do not overlap');

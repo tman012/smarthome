@@ -5,6 +5,7 @@ const FILES = {
   'living-room': 'living-room.jpg',
   'master-bedroom': 'master-bedroom.jpg',
   'kids-bedroom': 'kids-bedroom.jpg',
+  'mikeys_room': 'kids-bedroom.jpg',
   nursery: 'nursery.jpg',
   office: 'office.jpg',
   basement: 'basement.jpg',

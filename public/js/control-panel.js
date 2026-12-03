@@ -1,7 +1,7 @@
 // Flagship Control Panel: now THE main screen. It boots open on Lights and any "go home"
 // (idle, wake, leaving a room) returns here. Sidebar: live clock, Lights, Climate, Media,
 // Security, More, and Settings. There is no Home screen, house icon, or Home nav item.
-import { withOverlays, subscribe, call } from './store.js';
+import { withOverlays, subscribe, call, store } from './store.js';
 import { roomList, homeView } from './home.js';
 import { prettyLightLabel } from './lightshub.js';
 import { toggle } from './actions.js';
@@ -50,7 +50,7 @@ const NAV = [
   { key: 'more', label: 'More', icon: 'more' },
 ];
 
-const ROOM_ORDER = ['living_room', 'family_room', 'kitchen', 'dining_room', 'basement', 'master_bedroom', 'primary_bedroom', 'nursery', 'kids_bedroom', 'spare_bedroom', 'office', 'foyer'];
+const ROOM_ORDER = ['living_room', 'family_room', 'kitchen', 'dining_room', 'basement', 'master_bedroom', 'primary_bedroom', 'nursery', 'mikeys_room', 'kids_bedroom', 'spare_bedroom', 'office', 'foyer'];
 
 let root = null;
 let stopSub = null;
@@ -67,17 +67,34 @@ const isFanId = (id) => String(id || '').startsWith('fan.');
 
 // The rows of a room's detail card: its lights and switches, then (v2.9.146) its fans. Fans come from the same
 // Settings room list as the lights (a room's own Home Assistant area, or one added in Settings > Rooms).
+function isUsablePaddle(id, ents) {
+  if (!isLightId(id) && !isFanId(id)) return false;
+  const v = ents && ents[id];
+  if (v && (v.hidden || (v.attrs && v.attrs.group))) return false;
+  return true;
+}
+
+function pushEntry(out, fans, seen, id, ents, room, label) {
+  if (seen.has(id) || !isUsablePaddle(id, ents)) return;
+  seen.add(id);
+  if (isFanId(id)) fans.push({ id, fan: true, label: fanLabel(prettyLightLabel(id, ents, room, label), label) });
+  else out.push({ id, label: prettyLightLabel(id, ents, room, label) });
+}
+
 function entriesOf(room, ents) {
   const out = [];
   const fans = [];
   const seen = new Set();
   for (const s of (room && room.switches) || []) {
-    const id = s.entity || s.id;
-    if (seen.has(id)) continue;
-    if (isFanId(id)) { seen.add(id); fans.push({ id, fan: true, label: fanLabel(prettyLightLabel(id, ents, room, s.label), s.label) }); continue; }
-    if (!isLightId(id)) continue;
-    seen.add(id);
-    out.push({ id, label: prettyLightLabel(id, ents, room, s.label) });
+    pushEntry(out, fans, seen, s.entity || s.id, ents, room, s.label);
+  }
+  if (out.length || fans.length) return out.concat(fans);
+  // Selected room whose only paddles were turned off in Settings (common for a switch-only
+  // room after seed, which hides switches that are not on the default lights/fans plate).
+  const key = room && room.key;
+  const block = ((((store.settings || {}).rooms || {}).entities || {})[key]) || {};
+  for (const id of [...(block.order || []), ...(block.added || [])]) {
+    pushEntry(out, fans, seen, id, ents, room);
   }
   return out.concat(fans);
 }
@@ -103,13 +120,14 @@ function isXmasRoom(r) {
   return !!(r && (r.xmas || String(r.key || '').toLowerCase() === 'christmas_lights' || /christmas/i.test(r.name || '')));
 }
 
-// Every room Settings shows that has a light, switch or fan to control.
-function roomsWithLights(list, ents) {
-  return (list || []).filter((r) => !isXmasRoom(r) && (membersOf(r, ents).length || fansOf(r, ents).length));
+// Every room turned on in Settings belongs on the Lights grid, even a room that has no
+// lights, switches or fans yet (v2.9.157). Christmas Lights stays on its own tab.
+function roomsForLights(list) {
+  return (list || []).filter((r) => !isXmasRoom(r));
 }
 
 function sortRooms(list, ents) {
-  const rooms = roomsWithLights(list, ents);
+  const rooms = roomsForLights(list);
   const rank = (r) => {
     const i = ROOM_ORDER.indexOf(String(r.key || '').toLowerCase());
     if (i >= 0) return i;
@@ -214,7 +232,7 @@ function paintLights() {
     const c = counts(sel, ents);
     const on = c.on > 0;
     const photo = roomPhotoUrl(sel);
-    const rows = entriesOf(sel, ents).map((e) => {
+    let rows = entriesOf(sel, ents).map((e) => {
       const v = ents[e.id];
       if (e.fan) return fanRow(e, v);
       const st = v && v.domain === 'light' ? lightState(v) : { on: isOn(e.id, ents), dim: false, color: false, pct: 0 };
@@ -232,6 +250,7 @@ function paintLights() {
         <span class="cp-row-ctrl">${ctrl}</span>
       </div>`;
     }).join('');
+    if (!rows) rows = '<div class="cp-empty-rows">No lights in this room yet</div>';
     detailInner = `<div class="cp-dhero" ${photo ? `style="background-image:url('${esc(photo)}')"` : ''}>
         <div class="cp-dnav">
           ${powerBtn(on, `data-room-pwr="${esc(sel.key)}"`, 'detail')}

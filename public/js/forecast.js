@@ -7,6 +7,7 @@ import { weatherSvg, weatherArt, deg, WEATHER_LABEL } from './wx.js';
 import { initAvail, availReady } from './avail.js';
 import { initGames, gameReady } from './games.js';
 import { store, subscribe } from './store.js';
+import { installFullyHooks, onFullyEvent, isFullyBound } from './fully-hooks.js';
 import {
   SCREEN_ENTITY, MOTION_ENTITY, SHOW_MS, COOLDOWN_MS,
   PENDING_MS, LOCAL_WAKE_MS, HIDDEN_FALLBACK_MS, VISIBLE_RETRY_MS, FULLY_RETRY_MS, FULLY_RETRY_MAX,
@@ -534,25 +535,24 @@ function tryWalkUp(opts = {}) {
 }
 
 function hookFully() {
+  // Subscribe through the shared hook so Fully.bind() uses a JS string that always
+  // reaches the current window globals, and so sidebar-autohide can listen too
+  // without either module overwriting the other.
   try {
     const wake = () => { try { requestWalkUp({ fromMotion: true }); } catch { /* ignore */ } };
     const stop = () => { try { requestWalkUp({ fromScreen: true }); } catch { /* ignore */ } };
     const start = () => { try { localWakeUntil = 0; cancelBurst(); } catch { /* ignore */ } };
     if (!hookedGlobals) {
-      window.onMotion = wake;
-      window.onScreensaverStop = stop;
-      window.onScreensaverStart = start;
+      onFullyEvent('onMotion', wake);
+      onFullyEvent('onScreensaverStop', stop);
+      onFullyEvent('onScreensaverStart', start);
+      onFullyEvent('screenOn', wake);
       hookedGlobals = true;
     }
-    const f = window.fully;
-    if (!fullyBound && f && typeof f.bind === 'function') {
-      try { f.bind('onMotion', wake); } catch { /* older Fully */ }
-      try { f.bind('onScreensaverStop', stop); } catch { /* older Fully */ }
-      try { f.bind('onScreensaverStart', start); } catch { /* older Fully */ }
-      fullyBound = true;
-    }
+    installFullyHooks();
+    fullyBound = isFullyBound();
   } catch { /* desktop browsers have no Fully */ }
-  if (!fullyBound && fullyTries < FULLY_RETRY_MAX && !fullyRetryTimer) {
+  if (!isFullyBound() && fullyTries < FULLY_RETRY_MAX && !fullyRetryTimer) {
     fullyTries += 1;
     fullyRetryTimer = setTimeout(() => {
       fullyRetryTimer = 0;
@@ -560,6 +560,7 @@ function hookFully() {
     }, FULLY_RETRY_MS);
     if (fullyRetryTimer && fullyRetryTimer.unref) fullyRetryTimer.unref();
   }
+  fullyBound = isFullyBound();
 }
 
 function scheduleIdle(delay) {

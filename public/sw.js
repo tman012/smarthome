@@ -1,6 +1,6 @@
 'use strict';
 // Caches the app shell only. API, SSE, camera and media responses are never touched.
-const VERSION = 'smarthome-shell-v179';
+const VERSION = 'smarthome-shell-v180';
 const SHELL = [
   '/', '/index.html', '/manifest.webmanifest', '/css/app.css',
   '/js/app.js', '/js/idle.js',
@@ -11,7 +11,7 @@ const SHELL = [
   '/icons/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png',
   '/fonts/MSR.woff2', '/fonts/AmazonEmber-Light.woff2', '/fonts/AmazonEmber-Regular.woff2', '/fonts/AmazonEmber-Medium.woff2', '/fonts/AmazonEmber-SemiBold.woff2', '/fonts/AmazonEmber-Bold.woff2', '/fonts/AmazonEmber-Italic.woff2', '/fonts/AmazonEmber-SemiBoldItalic.woff2', '/fonts/AmazonEmber-BoldItalic.woff2', '/fonts/AmazonEmberDisplay-Light.woff2', '/fonts/Cinzel-Regular.woff2',
   '/css/control-panel.css', '/css/idle-stack.css',
-  '/js/control-panel.js', '/js/sidebar-autohide.js', '/js/room-photos.js',
+  '/js/control-panel.js', '/js/sidebar-autohide.js', '/js/fully-hooks.js', '/js/room-photos.js',
   '/img/wallpaper-blur.jpg',
   '/img/weather/current-sky-bg.jpg',
   '/img/weather/clear-day.png', '/img/weather/clear-night.png',

@@ -12,6 +12,7 @@ import { applyMode } from './mode.js';
 import { initWallpaper } from './wallpaper.js';
 import { initControlPanel } from './control-panel.js';
 import { initSidebarAutohide } from './sidebar-autohide.js';
+import { installFullyHooks } from './fully-hooks.js';
 import { homeCameras, AUDIO_ROOMS, AUDIO_SPOTIFY } from './layout.js';
 
 // Back from the Spotify sign-in: the result is in the query string; take it off the address.
@@ -65,6 +66,7 @@ subscribe((type, id) => {
   }
 });
 
+installFullyHooks();
 initCameras();
 initPress();
 initHome(document.getElementById('content'));

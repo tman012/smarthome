@@ -2,6 +2,7 @@
 // v2.9.149: the left sidebar auto-hides and comes back on presence (binary_sensor.fire_tablet_motion), a screensaver
 // wake (switch.fire_tablet_screensaver on -> off), or a tap. The 3-minute hold is shortened to HOLD ms here through
 // window.__SH_SIDEBAR_HOLD_MS so the suite does not wait three real minutes.
+// v2.9.150: Fully isInScreensaver poll + bind() strings reveal instantly even while HA still says the saver is on.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -51,6 +52,35 @@ async function open(s, hold = HOLD) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.addInitScript((ms) => { window.__SH_SIDEBAR_HOLD_MS = ms; }, hold);
+  await page.goto(s.url + '/', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => document.documentElement.classList.contains('cp-open') && document.querySelector('.cp-grid .cp-room') && window.__shSidebar);
+  return { ctx, page, errors };
+}
+
+
+async function openWithFully(s, { hold = HOLD, wake = 2500, inScreensaver = true } = {}) {
+  const ctx = await browser.newContext(FIRE);
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(8000);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.addInitScript(({ hold, wake, inScreensaver }) => {
+    window.__SH_SIDEBAR_HOLD_MS = hold;
+    window.__SH_SIDEBAR_LOCAL_WAKE_MS = wake;
+    let inS = !!inScreensaver;
+    const binds = {};
+    window.fully = {
+      isInScreensaver() { return inS; },
+      bind(ev, script) { binds[ev] = script; },
+      __setInS(v) { inS = !!v; },
+      __fire(ev) {
+        const h = binds[ev];
+        if (typeof h === 'function') h();
+        else if (typeof h === 'string') (0, eval)(h);
+      },
+      __binds: binds,
+    };
+  }, { hold, wake, inScreensaver });
   await page.goto(s.url + '/', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => document.documentElement.classList.contains('cp-open') && document.querySelector('.cp-grid .cp-room') && window.__shSidebar);
   return { ctx, page, errors };
@@ -189,6 +219,116 @@ test('hidden: the Lights grid grows to the full width, stays centered, and nothi
     assert.ok(full.cardMinL >= 0 && full.cardMaxR <= 853, 'cards stay on screen');
     assert.ok(full.sw <= full.cw && full.gridL >= 0 && full.gridR <= 853, `no overflow: ${JSON.stringify({ full, withSide })}`);
     assert.ok(full.gridR - full.gridL >= withSide.gridR - withSide.gridL - 1, 'grid is not narrower than with the sidebar');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  } finally { await s.close(); }
+});
+
+test('Fully isInScreensaver() going true→false reveals the sidebar in under 500ms even while HA still says the saver is on', { skip }, async () => {
+  const s = await stack({ screensaver: 'on', motion: 'off' });
+  try {
+    const { ctx, page, errors } = await openWithFully(s, { wake: 2500 });
+    await waitHidden(page, true, 4000);
+    await sleep(200);
+    const t0 = Date.now();
+    await page.evaluate(() => window.fully.__setInS(false));
+    await waitHidden(page, false, 500);
+    const dt = Date.now() - t0;
+    assert.ok(dt < 500, `revealed in ${dt}ms, expected <500ms`);
+    // Stale HA "on" must not hide it again during the local-wake window.
+    s.mock.setState(SCREEN, { state: 'on' });
+    await sleep(900);
+    assert.equal(await isHidden(page), false, 'stale HA screensaver:on did not re-hide the sidebar');
+    s.mock.setState(SCREEN, { state: 'on' });
+    await sleep(900);
+    assert.equal(await isHidden(page), false, 'still open after another lagged HA on event');
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  } finally { await s.close(); }
+});
+
+test('fully.bind onScreensaverStop and onMotion still reveal instantly after forecast.js hookFully runs', { skip }, async () => {
+  const s = await stack({ screensaver: 'on', motion: 'off' });
+  try {
+    const { ctx, page, errors } = await openWithFully(s, { wake: 2500 });
+    await waitHidden(page, true, 4000);
+    const bound = await page.evaluate(() => {
+      if (window.__shForecast && typeof window.__shForecast.hookFully === 'function') window.__shForecast.hookFully();
+      if (window.__shSidebar && typeof window.__shSidebar.hookFully === 'function') window.__shSidebar.hookFully();
+      const b = window.fully.__binds || {};
+      return {
+        stop: String(b.onScreensaverStop || ''),
+        motion: String(b.onMotion || ''),
+        forecast: !!(window.__shForecast && window.__shForecast.hookFully),
+      };
+    });
+    assert.ok(bound.forecast, 'forecast.js hookFully is available');
+    assert.match(bound.stop, /__shFullyEvent/, `onScreensaverStop bind is a live JS string: ${bound.stop}`);
+    assert.match(bound.motion, /__shFullyEvent/, `onMotion bind is a live JS string: ${bound.motion}`);
+
+    const t0 = Date.now();
+    await page.evaluate(() => window.fully.__fire('onScreensaverStop'));
+    await waitHidden(page, false, 500);
+    assert.ok(Date.now() - t0 < 500, 'onScreensaverStop revealed instantly after forecast hookFully');
+
+    // After the local-wake window ends, HA still saying "on" hides the sidebar again; onMotion must bring it back instantly.
+    await waitHidden(page, true, 4000);
+    await page.evaluate(() => {
+      window.__shSidebar.setLocalWakeMs(2500);
+      window.fully.__fire('onMotion');
+    });
+    await waitHidden(page, false, 500);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  } finally { await s.close(); }
+});
+
+test('More hub cards are the same size as the main Lights room cards, with or without the sidebar', { skip }, async () => {
+  const s = await stack();
+  try {
+    const { ctx, page, errors } = await open(s, 60000);
+    await sleep(400);
+    const measureLights = () => page.evaluate(() => {
+      const el = document.querySelector('.cp-grid .cp-room');
+      const r = el.getBoundingClientRect();
+      return { w: r.width, h: r.height, t: r.top, l: r.left };
+    });
+    const measureMore = () => page.evaluate(() => {
+      const cards = [...document.querySelectorAll('.cp-morehub .cp-mcard')].map((el) => {
+        const r = el.getBoundingClientRect();
+        return { w: r.width, h: r.height, t: r.top, l: r.left, r: r.right, b: r.bottom, key: el.dataset.hub };
+      });
+      return { cards, vw: innerWidth, vh: innerHeight, hidden: document.documentElement.classList.contains('cp-side-hidden') };
+    });
+
+    const lights = await measureLights();
+    await page.click('.cp-nav button[data-tab="more"]');
+    await page.waitForSelector('.cp-morehub .cp-mcard');
+    await sleep(300);
+    const shown = await measureMore();
+    assert.equal(shown.cards.length, 4);
+    for (const c of shown.cards) {
+      assert.ok(Math.abs(c.w - lights.w) <= 1, `${c.key} width ${c.w} != lights ${lights.w}`);
+      assert.ok(Math.abs(c.h - lights.h) <= 1, `${c.key} height ${c.h} != lights ${lights.h}`);
+      assert.ok(c.l >= -1 && c.r <= shown.vw + 1 && c.t >= -1 && c.b <= shown.vh + 1, `${c.key} stays on screen`);
+    }
+    // Two even columns, two rows, same as the Lights 2-col grid, first row lines up with Lights.
+    assert.ok(Math.abs(shown.cards[0].t - shown.cards[1].t) <= 2);
+    assert.ok(Math.abs(shown.cards[0].t - lights.t) <= 2, `More first row top ${shown.cards[0].t} vs Lights ${lights.t}`);
+
+    // Hide the sidebar and confirm the cards keep the same height and stay centered without clipping.
+    await page.evaluate(() => window.__shSidebar.setHoldMs(400));
+    await waitHidden(page, true);
+    await sleep(700);
+    const hidden = await measureMore();
+    assert.equal(hidden.hidden, true);
+    for (const c of hidden.cards) {
+      assert.ok(Math.abs(c.h - lights.h) <= 1, `${c.key} hidden-sidebar height ${c.h} != lights ${lights.h}`);
+      assert.ok(c.l >= -1 && c.r <= hidden.vw + 1 && c.t >= -1 && c.b <= hidden.vh + 1, `${c.key} stays on screen with sidebar hidden`);
+    }
+    // Cards should grow only in width as the pane expands, and stay in two even columns.
+    assert.ok(hidden.cards[0].w >= shown.cards[0].w - 1);
+    assert.ok(Math.abs(hidden.cards[0].t - hidden.cards[1].t) <= 2);
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await s.close(); }

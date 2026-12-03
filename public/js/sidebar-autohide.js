@@ -7,9 +7,13 @@
 // grows to the full width (html.cp-pane-full); the pane only re-shrinks once a finger that revealed it lifts, so the tap
 // is never lost to a layout shift.
 import { store, subscribe } from './store.js';
-import { screensaverOn, hasScreensaverEntity, motionOn, hasMotionEntity, LOCAL_WAKE_MS } from './idle-cards.js';
+import { screensaverOn, hasScreensaverEntity, motionOn, hasMotionEntity } from './idle-cards.js';
+import { installFullyHooks, onFullyEvent, fullyIsInScreensaver, FULLY_POLL_MS } from './fully-hooks.js';
 
 export const SIDEBAR_HOLD_MS = 180000;
+// Outlast the ~15–20s Fully→HA poll so a stale switch.fire_tablet_screensaver:on cannot
+// hide the sidebar again after a local wake. Overridable in tests.
+export const SIDEBAR_LOCAL_WAKE_MS = 45000;
 const LIFT_SETTLE_MS = 150;
 const HELD_MAX_MS = 1500;
 
@@ -22,6 +26,7 @@ export function sidebarVisible({ now, present, saverOn, holdUntil, localWakeUnti
 
 let started = false;
 let holdMs = SIDEBAR_HOLD_MS;
+let localWakeMs = SIDEBAR_LOCAL_WAKE_MS;
 let holdUntil = 0;
 let localWakeUntil = 0;
 let prevPresent = null;
@@ -31,21 +36,24 @@ let timer = 0;
 let held = false;
 let heldTimer = 0;
 let settleTimer = 0;
-let fullyBound = false;
-let fullyTries = 0;
+let pollTimer = 0;
+let lastFullySaver = null;
+let hookedFully = false;
 
 const now = () => Date.now();
 const root = () => document.documentElement;
 
-function readHold() {
+function readMs(winKey, queryKey, fallback) {
   try {
-    const w = Number(window.__SH_SIDEBAR_HOLD_MS);
+    const w = Number(window[winKey]);
     if (w > 0) return w;
-    const q = Number(new URLSearchParams(location.search).get('sbHold'));
+    const q = Number(new URLSearchParams(location.search).get(queryKey));
     if (q > 0) return q;
   } catch { /* defaults */ }
-  return SIDEBAR_HOLD_MS;
+  return fallback;
 }
+function readHold() { return readMs('__SH_SIDEBAR_HOLD_MS', 'sbHold', SIDEBAR_HOLD_MS); }
+function readLocalWake() { return readMs('__SH_SIDEBAR_LOCAL_WAKE_MS', 'sbWake', SIDEBAR_LOCAL_WAKE_MS); }
 
 function sensors() {
   const ents = store.entities || {};
@@ -55,15 +63,55 @@ function sensors() {
 function paneFull(on) { root().classList.toggle('cp-pane-full', !!on); }
 
 function setHidden(h) {
-  if (h === hidden && root().classList.contains('cp-side-hidden') === h) return;
+  if (h === hidden && root().classList.contains('cp-side-hidden') === h) {
+    if (h) armPoll();
+    return;
+  }
   hidden = h;
   root().classList.toggle('cp-side-hidden', h);
   root().dataset.cpSide = h ? 'hidden' : 'shown';
   clearTimeout(settleTimer);
   settleTimer = 0;
-  if (h) paneFull(true);
-  else if (!held) paneFull(false);
+  if (h) {
+    paneFull(true);
+    armPoll();
+  } else {
+    stopPoll();
+    if (!held) paneFull(false);
+  }
   // else: a finger is down (it revealed the sidebar); release() re-shrinks the pane once it lifts.
+}
+
+function stopPoll() {
+  clearTimeout(pollTimer);
+  pollTimer = 0;
+}
+
+// While the sidebar is hidden, poll Fully every 300ms. Fully dismisses its screensaver
+// immediately, but HA's switch.fire_tablet_screensaver can lag 15–20s. If Fully says the
+// saver is already off (or just flipped off) while HA still says on, reveal now and arm
+// the local-wake guard so the stale HA state cannot hide it again.
+function tickFully() {
+  pollTimer = 0;
+  if (!hidden) return;
+  const inS = fullyIsInScreensaver();
+  if (inS === false && (lastFullySaver === true || sensors().saver)) {
+    lastFullySaver = false;
+    revealSidebar();
+    return;
+  }
+  if (inS === true) lastFullySaver = true;
+  else if (inS === false) lastFullySaver = false;
+  if (hidden) {
+    pollTimer = setTimeout(tickFully, FULLY_POLL_MS);
+    if (pollTimer && pollTimer.unref) pollTimer.unref();
+  }
+}
+function armPoll() {
+  if (!hidden) return;
+  if (typeof window.fully?.isInScreensaver !== 'function' && fullyIsInScreensaver() === null) return;
+  if (pollTimer) return;
+  tickFully();
 }
 
 function release() {
@@ -93,7 +141,7 @@ function apply() {
 export function revealSidebar() {
   const t = now();
   holdUntil = t + holdMs;
-  localWakeUntil = t + LOCAL_WAKE_MS;
+  localWakeUntil = t + localWakeMs;
   apply();
 }
 
@@ -102,8 +150,9 @@ function onEntities() {
   const t = now();
   if (prevPresent === false && present) { holdUntil = t + holdMs; }
   if (prevPresent === true && !present) holdUntil = t + holdMs;
-  if (prevSaver === true && !saver) { holdUntil = t + holdMs; localWakeUntil = t + LOCAL_WAKE_MS; }
-  if (prevSaver === false && saver) localWakeUntil = 0;
+  if (prevSaver === true && !saver) { holdUntil = t + holdMs; localWakeUntil = t + localWakeMs; }
+  // A lagging HA "screensaver on" must not cancel a local wake while Fully already says the saver is off.
+  if (prevSaver === false && saver && fullyIsInScreensaver() !== false) localWakeUntil = 0;
   prevPresent = present;
   prevSaver = saver;
   apply();
@@ -117,26 +166,21 @@ function onPointerDown() {
 }
 
 function hookFully() {
-  try {
-    // forecast.js owns these globals; chain after it rather than replace it.
-    const chain = (name, fn) => {
-      const prev = window[name];
-      if (prev && prev.__shSidebar) return;
-      const next = function () { try { if (typeof prev === 'function') prev.apply(this, arguments); } finally { fn(); } };
-      next.__shSidebar = true;
-      window[name] = next;
-    };
-    chain('onScreensaverStop', revealSidebar);
-    chain('onMotion', revealSidebar);
-    chain('onScreensaverStart', () => { localWakeUntil = 0; apply(); });
-    fullyBound = true;
-  } catch { /* desktop browsers have no Fully */ }
+  if (!hookedFully) {
+    onFullyEvent('onScreensaverStop', revealSidebar);
+    onFullyEvent('onMotion', revealSidebar);
+    onFullyEvent('screenOn', revealSidebar);
+    onFullyEvent('onScreensaverStart', () => { localWakeUntil = 0; apply(); });
+    hookedFully = true;
+  }
+  installFullyHooks();
 }
 
 export function initSidebarAutohide() {
   if (started) return;
   started = true;
   holdMs = readHold();
+  localWakeMs = readLocalWake();
   const t = now();
   // Fresh load: shown with the full countdown. The first snapshot hides it right away if the screensaver is on and
   // nobody is present.
@@ -161,6 +205,9 @@ export function initSidebarAutohide() {
     holdUntil: () => holdUntil,
     holdMs: () => holdMs,
     setHoldMs(ms) { holdMs = Number(ms) > 0 ? Number(ms) : SIDEBAR_HOLD_MS; revealSidebar(); },
+    setLocalWakeMs(ms) { localWakeMs = Number(ms) > 0 ? Number(ms) : SIDEBAR_LOCAL_WAKE_MS; },
+    localWakeUntil: () => localWakeUntil,
+    hookFully,
     reveal: revealSidebar,
   };
 }

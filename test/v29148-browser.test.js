@@ -110,7 +110,7 @@ test('More hub: no heading, four large artwork cards with centered text and no i
       assert.ok(c, `${want.label} is present`);
       assert.match(c.img, new RegExp(want.img.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), `${want.label} has its own artwork`);
       assert.equal(c.svg, 0, `${want.label} has no icon, only text`);
-      assert.ok(c.w >= 240 && c.h >= 180, `${want.label} is a large card (${c.w.toFixed(1)}x${c.h.toFixed(1)})`);
+      assert.ok(c.w >= 240 && c.h >= 140 && c.h <= 175, `${want.label} matches a Lights room card (${c.w.toFixed(1)}x${c.h.toFixed(1)})`);
       assert.ok(c.l >= hub.main.l - 1 && c.r <= hub.main.r + 1 && c.t >= -1 && c.b <= VH + 1, `${want.label} stays inside the pane`);
       assert.equal(c.alignItems, 'center', `${want.label} label is vertically centered`);
       assert.equal(c.justifyContent, 'center', `${want.label} label is horizontally centered`);

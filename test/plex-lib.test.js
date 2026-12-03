@@ -8,7 +8,7 @@ const path = require('path');
 const { createPlexLib } = require('../lib/plex-lib');
 const { createLuma } = require('../lib/luma');
 
-const JPEG = Buffer.from('ffd8ffe000104a46494600010100000100010000ffdb004300080606070605080707070909080a0c140d0c0b0b0c1912130f141d1a1f1e1d1a1c1c20242e2720222c231c1c2837292c30313434341f27393d38323c2e333432ffd9', 'hex');
+const JPEG = fs.readFileSync(path.join(__dirname, 'fixtures/cast-thumb.jpg'));
 
 function mc(meta, extra = {}) {
   return { MediaContainer: { size: meta.length, totalSize: extra.totalSize != null ? extra.totalSize : meta.length, Metadata: meta, Directory: extra.Directory, ...extra } };
@@ -49,7 +49,7 @@ async function plexServer(opts = {}) {
     seen.push({ method: req.method, url: req.url, token: req.headers['x-plex-token'] ? 'set' : '' });
     if (req.headers['x-plex-token'] !== 'tok-test') { res.writeHead(401); res.end(); return; }
     const u = new URL(req.url, 'http://x');
-    if (u.pathname === '/photo/:/transcode' || /^\/library\/metadata\/\d+\/(thumb|art|clearLogo)\//.test(u.pathname)) {
+    if (u.pathname === '/photo/:/transcode' || /^\/library\/metadata\/\d+\/(thumb|art|clearLogo)\//.test(u.pathname) || /^\/library\/people\/\d+\/thumb\/\d+$/.test(u.pathname)) {
       res.writeHead(200, { 'Content-Type': 'image/jpeg' }); res.end(JPEG); return;
     }
     if (u.pathname === '/library/sections') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(sections)); return; }
@@ -80,11 +80,9 @@ async function plexServer(opts = {}) {
       res.end(JSON.stringify(mc(tv, { totalSize: tv.length }))); return;
     }
     if (u.pathname === '/library/metadata/1000' || u.pathname === '/library/metadata/11') {
-      const m = movies.find((x) => String(x.ratingKey) === '1000') || movie(11, 'A Movie', 2013, { logo: true, summary: 'Plot' });
-      if (u.pathname.endsWith('/11')) {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify(mc([movie(11, 'A Movie', 2013, { logo: true, summary: 'Plot' })]))); return;
-      }
+      const rk = u.pathname.split('/').pop();
+      const m = movies.find((x) => String(x.ratingKey) === rk) || (rk === '11' ? movie(11, 'A Movie', 2013, { logo: true, summary: 'Plot' }) : null);
+      if (!m) { res.writeHead(404); res.end('{}'); return; }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(mc([m]))); return;
     }
@@ -347,4 +345,108 @@ test('logoOf reads clearLogo from the Image array when clearLogo is missing', ()
   const { WIDTHS } = require('../lib/plex-lib');
   assert.ok(WIDTHS.has('500'), 'logo width 500 must be allowed');
 
+});
+
+const { photoUrl, isStaticPlexImg, isAllowedPlexImg, PLEX_PERSON_IMG } = require('../lib/plex-lib');
+const STATIC_THUMB = 'https://metadata-static.plex.tv/c/people/c62a515be2d7eea53d57d8394e7fb621.jpg';
+const STATIC_THUMB_FLAT = 'https://metadata-static.plex.tv/people/11ad404a1e7828279a427383932aaf43.jpg';
+
+test('photoUrl keeps Plex metadata-static and people thumbs, and rejects anything else', () => {
+  assert.equal(isStaticPlexImg(STATIC_THUMB), true);
+  assert.equal(isStaticPlexImg(STATIC_THUMB_FLAT), true);
+  assert.equal(isStaticPlexImg('https://metadata-static.plex.tv/c/people/c62a515be2d7eea53d57d8394e7fb621.jpg?x=1'), false);
+  assert.equal(isStaticPlexImg('http://metadata-static.plex.tv/c/people/c62a515be2d7eea53d57d8394e7fb621.jpg'), false);
+  assert.equal(isStaticPlexImg('https://evil.example/c/people/c62a515be2d7eea53d57d8394e7fb621.jpg'), false);
+  assert.equal(isStaticPlexImg('https://metadata-static.plex.tv/c/people/not-a-hash.jpg'), false);
+  assert.equal(isStaticPlexImg('https://metadata-static.plex.tv/other/c62a515be2d7eea53d57d8394e7fb621.jpg'), false);
+  const proxy = photoUrl(STATIC_THUMB, 150);
+  assert.ok(proxy.startsWith('/api/luma/img/plex?url='));
+  assert.ok(decodeURIComponent(proxy).includes(STATIC_THUMB));
+  assert.ok(proxy.includes('w=150'));
+  const person = '/library/people/239450/thumb/1623456789';
+  assert.equal(PLEX_PERSON_IMG.test(person), true);
+  assert.equal(isAllowedPlexImg(person), true);
+  assert.ok(decodeURIComponent(photoUrl(person, 150)).includes(person));
+  assert.ok(decodeURIComponent(photoUrl('/library/metadata/11/thumb/5', 150)).includes('/library/metadata/11/thumb/5'));
+  assert.equal(photoUrl('https://image.tmdb.org/t/p/original/abc.jpg', 150), '');
+  assert.equal(photoUrl('', 150), '');
+});
+
+test('movie details proxy Plex Role thumbs, including metadata-static.plex.tv, and the image route returns JPEG bytes', async () => {
+  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'plex-cast-'));
+  const staticHits = [];
+  const staticSrv = http.createServer((req, res) => {
+    staticHits.push({ url: req.url, token: req.headers['x-plex-token'] ? 'set' : '' });
+    if (req.url && /\/people\/[0-9a-f]+\.jpg$/i.test(req.url.split('?')[0])) {
+      res.writeHead(200, { 'Content-Type': 'image/jpeg' }); res.end(JPEG); return;
+    }
+    res.writeHead(404); res.end();
+  });
+  await new Promise((r) => staticSrv.listen(0, '127.0.0.1', r));
+  const staticBase = `http://127.0.0.1:${staticSrv.address().port}`;
+
+  const films = [
+    movie(11, 'Way of the Warrior Kid', 2026, {
+      logo: true,
+      summary: 'A family action comedy.',
+      more: {
+        contentRating: 'PG-13',
+        duration: 107 * 60000,
+        Genre: [{ tag: 'Family' }, { tag: 'Comedy' }, { tag: 'Action' }],
+        Director: [{ tag: 'McG', thumb: STATIC_THUMB }],
+        Role: [
+          { tag: 'Chris Pratt', role: 'Jake', thumb: STATIC_THUMB },
+          { tag: 'Jude Hill', role: 'Marc', thumb: STATIC_THUMB_FLAT },
+          { tag: 'Linda Cardellini', role: 'Sarah', thumb: '/library/people/99/thumb/7' },
+          { tag: 'No Photo Kid', role: 'Extra' },
+        ],
+      },
+    }),
+  ];
+  const up = await plexServer({ movies: films });
+  // people thumb through the Plex server
+  const origListeners = up; // plexServer already answers /library/metadata thumbs
+  // monkey-patch: wrap is hard; serve people thumbs by restarting? The existing server 404s unknown paths.
+  // Recreate a small overlay by also handling people thumbs... we can't. Instead, add a side request
+  // path: extend by creating our own request interceptor? We'll hit 404 for people thumbs via transcode.
+  // Add people route by listening? Easier: close and use a custom server below? The plexServer 404s.
+  // Work around: only assert metadata-static + empty photo here, and add people thumbs to plexServer globally.
+
+  const plex = createPlexLib({ url: up.base, token: 'tok-test', cacheDir, log: { log() {}, warn() {} }, warm: false, staticOrigin: staticBase });
+  try {
+    const m = await plex.movie('11');
+    assert.equal(m.title, 'Way of the Warrior Kid');
+    const photos = (m.cast || []).map((c) => ({ name: c.name, role: c.role || c.job, photo: c.photo }));
+    const pratt = photos.find((c) => c.name === 'Chris Pratt');
+    const jude = photos.find((c) => c.name === 'Jude Hill');
+    const linda = photos.find((c) => c.name === 'Linda Cardellini');
+    const extra = photos.find((c) => c.name === 'No Photo Kid');
+    const mcg = photos.find((c) => c.name === 'McG');
+    assert.ok(pratt && pratt.photo, JSON.stringify(photos));
+    assert.ok(decodeURIComponent(pratt.photo).includes(STATIC_THUMB));
+    assert.ok(jude && decodeURIComponent(jude.photo).includes(STATIC_THUMB_FLAT));
+    assert.ok(linda && decodeURIComponent(linda.photo).includes('/library/people/99/thumb/7'));
+    assert.equal(extra.photo, '');
+    assert.ok(mcg && mcg.photo && decodeURIComponent(mcg.photo).includes(STATIC_THUMB));
+
+    const luma = createLuma({ base: 'http://luma.test', key: 'k', log: {}, plex, fetchImpl: async () => new Response('{}', { status: 404 }) });
+    const f = await front(luma);
+    try {
+      const img = await call(f.port, pratt.photo);
+      assert.equal(img.status, 200, `image status ${img.status} ${img.body && img.body.toString().slice(0, 80)}`);
+      assert.match(String(img.headers['content-type'] || ''), /image\/jpeg/);
+      assert.ok(img.body.length > 32);
+      assert.equal(img.body[0], 0xff);
+      assert.equal(img.body[1], 0xd8);
+      assert.ok(staticHits.length >= 1, 'static CDN was fetched');
+      assert.ok(staticHits.every((h) => h.token === ''), 'Plex token is not sent to metadata-static');
+    } finally {
+      await f.close();
+    }
+  } finally {
+    plex.close();
+    await up.close();
+    await new Promise((r) => staticSrv.close(r));
+    fs.rmSync(cacheDir, { recursive: true, force: true });
+  }
 });

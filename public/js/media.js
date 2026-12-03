@@ -168,6 +168,7 @@ export function openMedia(opts = {}) {
 
   // pictures fade in once loaded; one that fails leaves the tile or initials behind it
   el.addEventListener('load', (e) => { if (e.target && e.target.tagName === 'IMG' && !e.target.hasAttribute('data-bd-art') && !e.target.hasAttribute('data-logo')) e.target.classList.add('in'); }, true);
+  el.addEventListener('error', (e) => { if (e.target && e.target.tagName === 'IMG' && e.target.closest('.md-ph')) e.target.remove(); }, true);
   el.addEventListener('error', (e) => { if (e.target && e.target.tagName === 'IMG') e.target.remove(); }, true);
   const settle = (root) => { for (const i of root.querySelectorAll('img.md-fade')) if (i.complete && i.naturalWidth) i.classList.add('in'); };
 

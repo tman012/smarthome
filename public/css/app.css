@@ -1630,7 +1630,9 @@ html[data-mode="night"] .tv-card { background: rgb(36, 29, 22); }
 /* v2.9.13: the logo and the year line end at a fixed line (where v2.9.12 had them over its ratings row and a two-line
    plot); the plot (three lines, tap to open) and the pills hang below it, the pills where they always were. An open plot
    lifts the block by its extra lines (--lift) and settles back when it closes. */
-.md-info { position: absolute; left: 52px; right: 52px; bottom: 236px; text-align: center; translate: 0 calc(-1 * var(--lift, 0px)); transition: transform 0.32s ease, translate 0.32s ease; }
+/* v2.9.161: raise the hanging plot + pill row so Play/Sources/Cast/Reviews sit
+   ~44px above the Fire 853×533 bottom edge (was ~12px with bottom: 236px). */
+.md-info { position: absolute; left: 52px; right: 52px; bottom: 268px; text-align: center; translate: 0 calc(-1 * var(--lift, 0px)); transition: transform 0.32s ease, translate 0.32s ease; }
 .md-low { position: absolute; left: 0; right: 0; top: 100%; }
 .md-low > .md-plot { max-width: 980px; margin-left: auto; margin-right: auto; }
 .md-logo { min-height: 186px; display: grid; place-items: end center; }
@@ -1682,8 +1684,8 @@ html[data-mode="night"] .tv-card { background: rgb(36, 29, 22); }
 .md-shelf .md-hs { margin: 0 -52px; padding: 0 52px 8px; }
 .md-shx { position: absolute; top: 18px; right: 26px; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(255, 255, 255, 0.12); }
 .md-person { flex: none; width: 132px; text-align: center; }
-.md-ph { position: relative; display: grid; place-items: center; width: 116px; height: 116px; margin: 0 auto; border-radius: 50%; overflow: hidden; background: rgba(255, 255, 255, 0.1); }
-.md-ph b { font-size: 26px; font-weight: 700; color: rgba(255, 255, 255, 0.45); }
+.md-ph { position: relative; display: grid; place-items: center; width: 116px; height: 116px; margin: 0 auto; border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 50% 36%, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.07) 48%, rgba(18, 13, 9, 0.72) 100%); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.10); }
+.md-ph b { font-size: 26px; font-weight: 700; color: rgba(255, 255, 255, 0.72); letter-spacing: 0.04em; }
 .md-ph img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .md-person > b { display: block; margin-top: 10px; font-size: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .md-person > span { display: block; margin-top: 2px; font-size: 18px; color: rgba(255, 255, 255, 0.62); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

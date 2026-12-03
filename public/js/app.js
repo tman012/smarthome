@@ -11,6 +11,7 @@ import { initIdle, setIdleMs, setIdleMusic, setIdleLive } from './idle.js';
 import { applyMode } from './mode.js';
 import { initWallpaper } from './wallpaper.js';
 import { initControlPanel } from './control-panel.js';
+import { initSidebarAutohide } from './sidebar-autohide.js';
 import { homeCameras, AUDIO_ROOMS, AUDIO_SPOTIFY } from './layout.js';
 
 // Back from the Spotify sign-in: the result is in the query string; take it off the address.
@@ -76,6 +77,7 @@ if (document.readyState === 'complete') prefetchPopups(); else window.addEventLi
 initIdle();
 initWallpaper();
 initControlPanel();
+initSidebarAutohide();
 setTimeout(() => load('moviepl').then((m) => m.initMovieNow()).catch((err) => console.error(err)), 1200);
 
 const BUILD = document.documentElement.dataset.build || '';

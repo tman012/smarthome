@@ -2,8 +2,13 @@
 
 html {
   --cp-side: calc(215 * var(--u));
+  /* Left edge of the content pane. Equals the sidebar width while the sidebar is showing, and 0 once the
+     sidebar has auto-hidden (html.cp-pane-full, set by sidebar-autohide.js) so the pane uses the full width. */
+  --cp-pane-l: var(--cp-side);
   --cp-detail-w: calc(520 * var(--u));
+  --cp-slide: 320ms cubic-bezier(0.22, 0.8, 0.24, 1);
 }
+html.cp-pane-full { --cp-pane-l: 0px; }
 
 .house-lock {
   position: absolute;
@@ -143,6 +148,20 @@ html.cp-open .npo, html.cp-open #mpo, html.cp-open .glo { z-index: 41; }
   box-shadow: 1px 0 0 rgba(0, 0, 0, 0.18);
   backdrop-filter: blur(18px) saturate(1.15);
   -webkit-backdrop-filter: blur(18px) saturate(1.15);
+  /* v2.9.149: the sidebar auto-hides (html.cp-side-hidden) when nobody is around, and slides back in on
+     presence, a screensaver wake, or any tap. */
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  visibility: visible;
+  transition: transform var(--cp-slide), opacity var(--cp-slide), visibility 0s linear 0s;
+  will-change: transform, opacity;
+}
+html.cp-side-hidden .cp-side {
+  transform: translate3d(-100%, 0, 0);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: transform var(--cp-slide), opacity var(--cp-slide), visibility 0s linear 320ms;
 }
 .cp-side-clock {
   /* Replaces the old top-left Home icon: the live time, e.g. "11:32" with a smaller "AM". */
@@ -236,7 +255,8 @@ html.cp-open .npo, html.cp-open #mpo, html.cp-open .glo { z-index: 41; }
 .cp-main {
   position: absolute;
   top: 0; right: 0; bottom: 0;
-  left: var(--cp-side);
+  left: var(--cp-pane-l);
+  transition: left var(--cp-slide);
   z-index: 1;
   display: flex;
   justify-content: center;
@@ -702,7 +722,8 @@ html.cp-open .sheet.cams > .hub-back {
   inset: 0;
 }
 html.cp-open .scrim.page {
-  left: var(--cp-side);
+  left: var(--cp-pane-l);
+  transition: left var(--cp-slide), opacity 0.1s linear;
   padding: 0;
   /* v2.9.145: no opaque #0B0D11 slab. The warm ambient room photo (.cp-bg) now stays up on every tab and
      shows through a smoked-glass page tint, so the glass sidebar beside Movies, TV, Music, Live TV etc.
@@ -728,7 +749,7 @@ html.cp-open .scrim.page > .sheet.livetv {
    side by side on the Fire tablet (853x533 CSS) without clipping. The old 34vh cap
    left them ~181px, far too small to read or turn from across the room. */
 html.cp-open .sheet.climate {
-  --nd: min(calc((100vw - var(--cp-side) - 36px) * 0.88), calc((100vh - 36px) / 1.14));
+  --nd: min(calc((100vw - var(--cp-pane-l) - 36px) * 0.88), calc((100vh - 36px) / 1.14));
   top: 0;
   padding-top: calc(16 * var(--u));
   padding-bottom: calc(16 * var(--u));
@@ -738,7 +759,7 @@ html.cp-open .sheet.climate {
   box-sizing: border-box;
 }
 html.cp-open .sheet.climate.two {
-  --nd: min(calc((100vw - var(--cp-side) - 36px) / 2.08), calc((100vh - 36px) / 1.14));
+  --nd: min(calc((100vw - var(--cp-pane-l) - 36px) / 2.08), calc((100vh - 36px) / 1.14));
 }
 html.cp-open .sheet.climate .nests {
   align-items: center;
@@ -953,7 +974,7 @@ html.cp-open .sheet.hub.tvr .tvr-left {
   box-sizing: border-box;
 }
 html.cp-open .sheet.hub.tvr .tvr-tv {
-  --sw: min(calc(620 * var(--u)), calc(100vw - var(--cp-side) - 428 * var(--u)));
+  --sw: min(calc(620 * var(--u)), calc(100vw - var(--cp-pane-l) - 428 * var(--u)));
   width: calc(var(--sw) + var(--bz) * 2);
   max-width: 100%;
 }

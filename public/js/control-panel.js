@@ -321,6 +321,21 @@ export const MEDIA_CARDS = [
   { key: 'sports', label: 'Sports', img: '/img/media/sports.jpg' },
 ];
 
+// More hub cards use the same photo-card treatment as Media (public/img/more/<key>.jpg).
+export const MORE_CARDS = [
+  { key: 'tvs', label: "TV's", img: '/img/more/tvs.jpg' },
+  { key: 'printer', label: '3D Printer', img: '/img/more/printer.jpg' },
+  { key: 'rooms', label: 'Rooms', img: '/img/more/rooms.jpg' },
+  { key: 'xmas', label: 'Christmas Lights', img: '/img/more/christmas.jpg' },
+];
+
+function hubCard(c) {
+  return `<button type="button" class="cp-mcard cp-mcard-${esc(c.key)}" data-hub="${esc(c.key)}" aria-label="${esc(c.label)}">
+      <span class="cp-mcard-img" style="background-image:url('${esc(c.img)}')"></span>
+      <span class="cp-mcard-lbl"><b>${esc(c.label)}</b></span>
+    </button>`;
+}
+
 function paintHub(kind) {
   if (!root) return;
   root.classList.remove('detail');
@@ -328,22 +343,13 @@ function paintHub(kind) {
   if (kind === 'media') {
     // No "Media" heading: five big photo cards fill the pane the way the Lights room cards do.
     main.innerHTML = `<div class="cp-col cp-media-col">
-    <div class="cp-mhub">${MEDIA_CARDS.map((c) => `<button type="button" class="cp-mcard cp-mcard-${esc(c.key)}" data-hub="${esc(c.key)}" aria-label="${esc(c.label)}">
-      <span class="cp-mcard-img" style="background-image:url('${esc(c.img)}')"></span>
-      <span class="cp-mcard-lbl"><b>${esc(c.label)}</b></span>
-    </button>`).join('')}</div>
+    <div class="cp-mhub">${MEDIA_CARDS.map(hubCard).join('')}</div>
   </div>`;
     return;
   }
-  const cards = [
-    { key: 'tvs', label: "TV's", icon: 'tvs' },
-    { key: 'printer', label: '3D Printer', icon: 'printer' },
-    { key: 'rooms', label: 'Rooms', icon: 'rooms' },
-    { key: 'xmas', label: 'Christmas Lights', icon: 'xmas' },
-  ];
-  main.innerHTML = `<div class="cp-col">
-    <h1 class="cp-title">More</h1>
-    <div class="cp-hub">${cards.map((c) => `<button type="button" class="cp-card" data-hub="${esc(c.key)}">${ICO[c.icon]}<b>${esc(c.label)}</b></button>`).join('')}</div>
+  // No "More" heading: a balanced 2x2 of large artwork cards, text only, matching Media.
+  main.innerHTML = `<div class="cp-col cp-more-col">
+    <div class="cp-mhub cp-morehub">${MORE_CARDS.map(hubCard).join('')}</div>
   </div>`;
 }
 

@@ -58,8 +58,8 @@ async function shot(page, name) {
   console.log('media', JSON.stringify(media));
 
   await page.click('.cp-nav button[data-tab="more"]');
-  await page.waitForSelector('.cp-card[data-hub="tvs"]');
-  await page.click('.cp-card[data-hub="tvs"]');
+  await page.waitForSelector('.cp-mcard[data-hub="tvs"]');
+  await page.click('.cp-mcard[data-hub="tvs"]');
   await page.waitForSelector('.sheet.hub.tvs .tvc-grid .tvc');
   await page.waitForTimeout(400);
   const fam = await page.$('.tvc[data-room="family_room"]');

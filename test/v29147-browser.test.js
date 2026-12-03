@@ -142,8 +142,8 @@ test('Family Room TV remote, D-pad and app buttons stay fully on the 853x533 Fir
   try {
     const { ctx, page, errors } = await open(s);
     await page.click('.cp-nav button[data-tab="more"]');
-    await page.waitForSelector('.cp-card[data-hub="tvs"]');
-    await page.click('.cp-card[data-hub="tvs"]');
+    await page.waitForSelector('.cp-mcard[data-hub="tvs"]');
+    await page.click('.cp-mcard[data-hub="tvs"]');
     await page.waitForSelector('.sheet.hub.tvs .tvc-grid .tvc');
     const list = await page.evaluate(() => {
       const sheet = document.querySelector('.sheet.hub.tvs').getBoundingClientRect();

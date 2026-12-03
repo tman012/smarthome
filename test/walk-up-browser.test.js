@@ -151,8 +151,8 @@ test('Rooms → room → idle goHome leaves no .scrim.page blocking the Lights m
     await page.waitForFunction(() => window.__shPanel && document.documentElement.classList.contains('cp-open'));
     await page.waitForSelector('.cp-nav button[data-tab="more"]');
     await page.click('.cp-nav button[data-tab="more"]');
-    await page.waitForSelector('.cp-card[data-hub="rooms"]');
-    await page.click('.cp-card[data-hub="rooms"]');
+    await page.waitForSelector('.cp-mcard[data-hub="rooms"]');
+    await page.click('.cp-mcard[data-hub="rooms"]');
     await page.waitForSelector('.scrim.in .sheet.rooms .rm[data-room="family_room"], .sheet.rooms .rm[data-room="family_room"]');
     await page.click('.sheet.rooms .rm[data-room="family_room"]');
     await page.waitForFunction(() => document.body.dataset.view === 'room' && (document.querySelector('#rv .rn') || {}).textContent === 'Family Room');

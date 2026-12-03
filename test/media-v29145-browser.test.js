@@ -268,7 +268,7 @@ test('the glass sidebar holds on Climate, Music, Live TV, Security and More too'
     await page.waitForSelector('.sheet.cams');
     assertGlass(await glass(page), 'Security');
     await page.click('.cp-nav button[data-tab="more"]');
-    await page.waitForSelector('.cp-card[data-hub="rooms"]');
+    await page.waitForSelector('.cp-mcard[data-hub="rooms"]');
     assertGlass(await glass(page), 'More');
     await page.click('.cp-nav button[data-tab="media"]');
     await page.click('.cp-mcard[data-hub="music"]');

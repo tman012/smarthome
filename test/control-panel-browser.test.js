@@ -179,7 +179,7 @@ test('the sidebar clock follows local time and tapping it returns to Lights from
     });
     assert.deepEqual(fmt, ['12:05 AM', '9:07 AM', '11:32 AM', '12:00 PM', '1:45 PM', '11:59 PM']);
     await page.click('.cp-nav button[data-tab="more"]');
-    await page.waitForSelector('.cp-card[data-hub="rooms"]');
+    await page.waitForSelector('.cp-mcard[data-hub="rooms"]');
     await page.click('#cpClock');
     await page.waitForSelector('.cp-grid');
     const tab = await page.evaluate(() => (document.querySelector('.cp-nav button.on') || {}).textContent.trim());
@@ -197,7 +197,7 @@ test('idle "go home" returns to Lights (never a Home screen), and leaving a full
     await page.waitForFunction(() => document.querySelector('.cp-grid'));
     // Wander to More, then idle fires.
     await page.click('.cp-nav button[data-tab="more"]');
-    await page.waitForSelector('.cp-card[data-hub="rooms"]');
+    await page.waitForSelector('.cp-mcard[data-hub="rooms"]');
     await page.evaluate(() => window.__shIdle.fire());
     await page.waitForSelector('.cp-grid');
     let st = await page.evaluate(() => ({
@@ -279,8 +279,9 @@ test('Media and More hubs open from the sidebar, and Security / Climate / Settin
     assert.deepEqual(mediaHit, []);
 
     await page.click('.cp-nav button[data-tab="more"]');
-    await page.waitForFunction(() => (document.querySelector('.cp-title') || {}).textContent === 'More');
-    const more = await page.evaluate(() => [...document.querySelectorAll('.cp-card b')].map((b) => b.textContent));
+    await page.waitForSelector('.cp-morehub .cp-mcard[data-hub="rooms"]');
+    assert.equal(await page.locator('.cp-main .cp-title').count(), 0, 'no "More" heading');
+    const more = await page.evaluate(() => [...document.querySelectorAll('.cp-morehub .cp-mcard b')].map((b) => b.textContent));
     assert.ok(more.includes("TV's") && more.includes('3D Printer') && more.includes('Rooms') && more.includes('Christmas Lights'));
 
     const climate = await page.evaluate(() => document.querySelector('[data-tab="climate"]').dataset.tab);
@@ -344,8 +345,8 @@ test('Christmas Lights opens from More as the existing dashboard, not as a Light
     await page.evaluate(() => window.__shPanel.open('lights'));
     await page.waitForSelector('.cp-grid');
     await page.click('.cp-nav button[data-tab="more"]');
-    await page.waitForFunction(() => (document.querySelector('.cp-title') || {}).textContent === 'More');
-    await page.click('.cp-card[data-hub="xmas"]');
+    await page.waitForSelector('.cp-morehub .cp-mcard[data-hub="xmas"]');
+    await page.click('.cp-mcard[data-hub="xmas"]');
     await page.waitForSelector('#cpXmas [data-xpw], #cpXmas .xp, #cpXmas .xpw', { timeout: 4000 });
     const view = await page.evaluate(() => ({
       host: !!(document.getElementById('cpXmas') && document.getElementById('cpXmas').children.length),
@@ -364,7 +365,7 @@ test('Christmas Lights opens from More as the existing dashboard, not as a Light
     assert.equal(view.backHome, false, 'no redundant Home back header');
     assert.equal(view.backMore, true, 'subtle back to More is present');
     await page.click('[data-back-more]');
-    await page.waitForFunction(() => (document.querySelector('.cp-title') || {}).textContent === 'More');
+    await page.waitForSelector('.cp-morehub .cp-mcard[data-hub="xmas"]');
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await s.close(); }

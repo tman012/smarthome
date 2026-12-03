@@ -23,8 +23,11 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':
 function sw(checked, attrs) {
   return `<label class="sw"><input type="checkbox" role="switch"${checked ? ' checked' : ''}${attrs}></label>`;
 }
+const CHEV_UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const CHEV_DOWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
 function moves(kind, id, i, n) {
-  return `<span class="moves"><button type="button" data-move="${kind}" data-id="${esc(id)}" data-dir="-1" aria-label="Move up"${i === 0 ? ' disabled' : ''}>↑</button><button type="button" data-move="${kind}" data-id="${esc(id)}" data-dir="1" aria-label="Move down"${i === n - 1 ? ' disabled' : ''}>↓</button></span>`;
+  return `<span class="moves"><button type="button" data-move="${kind}" data-id="${esc(id)}" data-dir="-1" aria-label="Move up"${i === 0 ? ' disabled' : ''}>${CHEV_UP}</button><button type="button" data-move="${kind}" data-id="${esc(id)}" data-dir="1" aria-label="Move down"${i === n - 1 ? ' disabled' : ''}>${CHEV_DOWN}</button></span>`;
 }
 
 function moveItem(list, id, key, dir) {

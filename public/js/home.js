@@ -661,7 +661,7 @@ export function initHome(root) {
   wireXmas(els.xv);
   wireLeaveRoom();
   subscribe((type, id) => {
-    if (type === 'snapshot') { if (anyHeld() || xmasBusy()) needRender = true; else renderHome(); }
+    if (type === 'snapshot' || type === 'settings') { if (anyHeld() || xmasBusy()) needRender = true; else renderHome(); }
     else if (type === 'entity' && watched(id)) { if (!held(rows.get(id))) schedule(rows.has(id)); }
   });
   renderHome();

@@ -60,25 +60,25 @@ async function churn(s, n = 6) {
   await sleep(300);
 }
 
-test('the Lights grid keeps its scroll through Home Assistant updates: scrolled down to Foyer, it stays there', { skip }, async () => {
+test('the Lights grid keeps its scroll through Home Assistant updates: scrolled down to Office, it stays there', { skip }, async () => {
   const s = await stack();
   try {
     const { ctx, page, errors } = await open(s);
     const rooms = await page.$$eval('.cp-room', (els) => els.map((e) => e.dataset.room));
-    assert.ok(rooms.includes('foyer'), `Foyer is in the grid: ${rooms}`);
-    assert.equal((await inView(page, '.cp-room[data-room="foyer"]')).full, false, 'Foyer starts below the 2x3 fold');
+    assert.ok(rooms.includes('office'), `Office is in the grid: ${rooms}`);
+    assert.equal((await inView(page, '.cp-room[data-room="office"]')).full, false, 'Office starts below the 2x3 fold once Lights follows Settings order');
     await page.$eval('.cp-grid', (g) => { g.scrollTop = g.scrollHeight; });
     await sleep(100);
-    const before = await inView(page, '.cp-room[data-room="foyer"]');
-    assert.equal(before.full, true, 'scrolled down, Foyer is fully on screen');
+    const before = await inView(page, '.cp-room[data-room="office"]');
+    assert.equal(before.full, true, 'scrolled down, Office is fully on screen');
     const firstNode = await page.evaluateHandle(() => document.querySelector('.cp-room[data-room="living_room"]'));
     s.mock.setState('sun.sun', { attributes: { elevation: 33 } });
     await sleep(400);
     assert.equal(await page.evaluate((n) => n.isConnected, firstNode), true, 'an update that changes nothing on screen leaves the grid in place');
     await churn(s);
-    const afterChurn = await inView(page, '.cp-room[data-room="foyer"]');
+    const afterChurn = await inView(page, '.cp-room[data-room="office"]');
     assert.equal(afterChurn.top, before.top, 'scrollTop survives a light flipping on and off and other HA events');
-    assert.equal(afterChurn.full, true, 'Foyer is still on screen');
+    assert.equal(afterChurn.full, true, 'Office is still on screen');
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await s.close(); }

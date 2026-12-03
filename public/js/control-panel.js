@@ -126,14 +126,23 @@ function roomsForLights(list) {
   return (list || []).filter((r) => !isXmasRoom(r));
 }
 
-function sortRooms(list, ents) {
+function sortRooms(list) {
   const rooms = roomsForLights(list);
+  const saved = ((((store.settings || {}).rooms || {}).order) || []).filter(Boolean);
+  const fallback = ROOM_ORDER;
+  const order = saved.length ? saved : fallback;
   const rank = (r) => {
-    const i = ROOM_ORDER.indexOf(String(r.key || '').toLowerCase());
+    const key = String(r.key || '').toLowerCase();
+    const i = order.indexOf(r.key);
     if (i >= 0) return i;
-    const n = String(r.name || '').toLowerCase();
-    const j = ROOM_ORDER.findIndex((k) => n.replace(/\s+/g, '_') === k || n.includes(k.replace(/_/g, ' ')));
-    return j >= 0 ? j : 200;
+    const j = order.indexOf(key);
+    if (j >= 0) return j;
+    if (!saved.length) {
+      const n = String(r.name || '').toLowerCase();
+      const k = fallback.findIndex((x) => n.replace(/\s+/g, '_') === x || n.includes(x.replace(/_/g, ' ')));
+      return k >= 0 ? k : 200;
+    }
+    return order.length;
   };
   return rooms.slice().sort((a, b) => rank(a) - rank(b) || String(a.name || '').localeCompare(String(b.name || '')));
 }

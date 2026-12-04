@@ -54,7 +54,7 @@ test('Rooms: the sidebar says Rooms; an open room has no power or menu button, i
         nav: [...document.querySelectorAll('.cp-nav button')].map((b) => b.textContent.trim()),
         pwr: document.querySelectorAll('.cp-pwr, .cp-dnav, [data-room-full]').length,
         hero: r(hero), name: r(name), nameText: name && name.textContent,
-        rows: [...document.querySelectorAll('.cp-rows .cp-row')].map((e) => ({ id: e.dataset.id || e.dataset.main || '', name: (e.querySelector('.cp-row-name, b') || e).textContent.trim(), status: e.querySelector('.cp-row-meta > span').textContent.trim() })),
+        rows: [...document.querySelectorAll('.cp-rows .cp-row')].map((e) => ({ id: e.dataset.id || e.dataset.main || '', name: (e.querySelector('.cp-row-name, b') || e).textContent.trim(), status: (e.querySelector('.cp-val') || e.querySelector('.cp-row-meta > span')).textContent.trim() })),
         main: { slider: !!document.querySelector('.cp-main-row [data-room-bri]'), tog: !!document.querySelector('.cp-main-row [data-room-pwr]') },
         overflow: document.documentElement.scrollWidth > 853 || document.documentElement.scrollHeight > 533,
       };

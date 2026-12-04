@@ -145,7 +145,7 @@ export function roomChoices({ groups = [], entities = {}, rooms = {}, settings }
     const room = { key, name: names[key] || cfg.name || name, ...(area ? { area } : {}), ...(areaIcon ? { areaIcon } : {}), switches, scene: cfg.scene || null, whole: wholeOf(block, switches, pool) };
     const saved = configFor(st, key);
     room.config = saved
-      ? { main: { label: (saved.main && saved.main.label) || '', lights: ((saved.main && saved.main.lights) || []).filter(isMainId) }, items: (saved.items || []).filter((x) => x && x.id) }
+      ? { main: { label: (saved.main && saved.main.label) || '', lights: ((saved.main && saved.main.lights) || []).filter(isMainId) }, items: (saved.items || []).filter((x) => x && x.id), ...(saved.floor ? { floor: saved.floor } : {}) }
       : defaultRoomConfig(room, group, entities);
     room.whole = { label: room.config.main.label || WHOLE_LABEL, members: room.config.main.lights.slice() };
     out.push(room);

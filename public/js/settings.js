@@ -1,9 +1,10 @@
 // Desktop Settings: Rooms (Main and each room's list), Cameras, Climate, Idle, Weather, Media, Favorites, Buttons, and Reconnect Spotify.
 // Rooms and cameras come from Home Assistant; Settings only arranges them. Auto-saves to the server.
+import { FLOORS } from './room-rows.js';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
-const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', wallpaper: 'Wallpaper', idle: 'Idle', weather: 'Weather', media: 'Media', favorites: 'Favorites', buttons: 'Buttons', tvs: "TV's" };
+const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', wallpaper: 'Wallpaper', idle: 'Idle', weather: 'Weather', media: 'Media', favorites: 'Favorites', buttons: 'Buttons', tvs: "TV's", leaving: 'Leaving' };
 const WHOLE_LABEL = 'Main';
 let spotify = { configured: false, connected: false, need: [] };
 const ROW_LABEL = { released: 'Recently Released', movies: 'Recently Added Movies', shows: 'Recently Added TV' };
@@ -75,7 +76,7 @@ function cfgOf(key) {
   if (!state.rooms.config[key]) {
     const r = roomOf(key);
     const c = (r && r.config) || { main: { label: '', lights: [] }, items: [] };
-    state.rooms.config[key] = { main: { label: c.main.label || '', lights: [...(c.main.lights || [])] }, items: (c.items || []).map((x) => ({ ...x })) };
+    state.rooms.config[key] = { main: { label: c.main.label || '', lights: [...(c.main.lights || [])] }, items: (c.items || []).map((x) => ({ ...x })), ...(c.floor ? { floor: c.floor } : {}) };
   }
   state.rooms.v3 = true;
   const c = state.rooms.config[key];
@@ -91,7 +92,9 @@ function renderRoomCfg(r) {
   const k = esc(r.key);
   const lights = (c.main.lights || []).map((id) => `<div class="row ent${ent(id) ? '' : ' missing'}" data-main-light="${esc(id)}"><span class="lab">${esc(entName(id))}<span class="sub">${esc(entSub(id))}</span></span><button type="button" class="icon-btn rm" data-remove="${k}" data-list="main" data-eid="${esc(id)}" aria-label="Remove ${esc(entName(id))}">${RM}</button></div>`).join('');
   const items = (c.items || []).map((it, i) => `<div class="row ent${ent(it.id) ? '' : ' missing'}" data-item="${esc(it.id)}"><span class="lab"><input class="txt iname" type="text" maxlength="40" value="${esc(it.name || '')}" placeholder="${esc(entName(it.id))}" data-item-name="${k}" data-eid="${esc(it.id)}" aria-label="${esc(entName(it.id))} name"><span class="sub">${esc(entSub(it.id))}</span></span>${moves('item', `${r.key}:${it.id}`, i, c.items.length)}<button type="button" class="icon-btn rm" data-remove="${k}" data-list="items" data-eid="${esc(it.id)}" aria-label="Remove ${esc(entName(it.id))}">${RM}</button></div>`).join('');
+  const floorOpts = [['', 'None'], ...FLOORS.map((f) => [f.key, f.label])].map(([v, l]) => `<option value="${v}"${(c.floor || '') === v ? ' selected' : ''}>${l}</option>`).join('');
   return `<div class="rcfg">
+    <div class="grp floor-grp"><div class="row grp-head"><span class="glabel-static">Floor</span><select class="floor-sel" data-room-floor="${k}" aria-label="${esc(r.name)} floor">${floorOpts}</select></div></div>
     <div class="grp main-grp"><div class="row grp-head"><input class="txt glabel" type="text" maxlength="40" value="${esc(c.main.label || '')}" placeholder="${WHOLE_LABEL}" data-main-label="${k}" aria-label="${esc(r.name)} ${WHOLE_LABEL} name"><button type="button" class="pill add" data-pick-open="${k}" data-list="main">${PLUS}<span>Add light</span></button></div>${lights}</div>
     <div class="grp items-grp"><div class="row grp-head"><span class="glabel-static">Devices</span><button type="button" class="pill add" data-pick-open="${k}" data-list="items">${PLUS}<span>Add</span></button></div>${items}</div>
   </div>`;
@@ -106,17 +109,41 @@ function renderRooms() {
   }).join('');
 }
 
+// ---- Leaving: the entities the sidebar's Leaving button puts away (lights, switches, fans, TVs and other media players, covers, locks) ----
+const LEAVING_FILTERS = [
+  { key: 'all', label: 'All' },
+  { key: 'light', label: 'Lights', d: ['light'] },
+  { key: 'switch', label: 'Switches', d: ['switch', 'input_boolean'] },
+  { key: 'fan', label: 'Fans', d: ['fan'] },
+  { key: 'media_player', label: 'Media', d: ['media_player', 'remote'] },
+  { key: 'cover', label: 'Covers', d: ['cover'] },
+  { key: 'lock', label: 'Locks', d: ['lock'] },
+];
+const LEAVING_DOMAINS = new Set(LEAVING_FILTERS.flatMap((f) => f.d || []));
+const LEAVING_KEY = '__leaving';
+function leavingList() {
+  if (!state.leaving || typeof state.leaving !== 'object') state.leaving = { entities: [] };
+  if (!Array.isArray(state.leaving.entities)) state.leaving.entities = [];
+  return state.leaving.entities;
+}
+function renderLeaving() {
+  const ids = leavingList();
+  const rows = ids.map((id, i) => `<div class="row ent${ent(id) ? '' : ' missing'}" data-leaving-item="${esc(id)}"><span class="lab">${esc(entName(id))}<span class="sub">${esc(entSub(id))}</span></span>${moves('leaving', id, i, ids.length)}<button type="button" class="icon-btn rm" data-remove="${LEAVING_KEY}" data-list="leaving" data-eid="${esc(id)}" aria-label="Remove ${esc(entName(id))}">${RM}</button></div>`).join('');
+  return `<section class="card leaving-card"><div class="rcfg"><div class="grp"><div class="row grp-head"><span class="glabel-static">Turn off</span><button type="button" class="pill add" data-pick-open="${LEAVING_KEY}" data-list="leaving">${PLUS}<span>Add</span></button></div>${rows}</div></div></section>`;
+}
+
 // ---- the entity picker: search everything Home Assistant has, narrowed by kind --------------------------------------------------
 const picker = { key: '', list: 'items', q: '', filter: 'all' };
 
 function pickerMatches() {
   const all = (catalog && catalog.entities) || [];
+  const leaving = picker.list === 'leaving';
   const c = state && state.rooms && state.rooms.config && state.rooms.config[picker.key];
   const r = roomOf(picker.key);
   const cur = c || (r && r.config) || { main: { lights: [] }, items: [] };
-  const have = new Set(picker.list === 'main' ? cur.main.lights || [] : (cur.items || []).map((x) => x.id));
-  const f = FILTERS.find((x) => x.key === picker.filter) || FILTERS[0];
-  const allowed = picker.list === 'main' ? new Set(MAIN_FILTERS) : null;
+  const have = new Set(leaving ? leavingList() : picker.list === 'main' ? cur.main.lights || [] : (cur.items || []).map((x) => x.id));
+  const f = (leaving ? LEAVING_FILTERS : FILTERS).find((x) => x.key === picker.filter) || FILTERS[0];
+  const allowed = leaving ? LEAVING_DOMAINS : picker.list === 'main' ? new Set(MAIN_FILTERS) : null;
   const words = picker.q.toLowerCase().split(/\s+/).filter(Boolean);
   const out = [];
   for (const e of all) {
@@ -124,6 +151,7 @@ function pickerMatches() {
     if (allowed && !allowed.has(d)) continue;
     if (f.d && !f.d.includes(d)) continue;
     if (f.key === 'other' && NAMED.has(d)) continue;
+    if (f.key !== 'all' && !f.d && f.key !== 'other') continue;
     if (words.length) {
       const hay = `${e.name} ${e.id} ${e.area || ''} ${DOMAIN_LABEL[d] || d}`.toLowerCase();
       if (!words.every((w) => hay.includes(w))) continue;
@@ -139,10 +167,10 @@ function paintPicker(listOnly) {
   if (!host) return;
   const rows = pickerMatches().map((e) => `<button type="button" class="pick-row${e.added ? ' added' : ''}" data-pick-add="${esc(e.id)}"${e.added ? ' disabled' : ''}><span class="lab">${esc(e.name)}<span class="sub">${esc(entSub(e.id))}</span></span><span class="pick-state">${e.added ? 'Added' : PLUS}</span></button>`).join('') || '<p class="empty">No matches</p>';
   if (listOnly) { const l = host.querySelector('[data-pick-list]'); if (l) { l.innerHTML = rows; return; } }
-  const filters = (picker.list === 'main' ? FILTERS.filter((f) => f.key === 'all' || MAIN_FILTERS.includes(f.key)) : FILTERS)
+  const filters = (picker.list === 'leaving' ? LEAVING_FILTERS : picker.list === 'main' ? FILTERS.filter((f) => f.key === 'all' || MAIN_FILTERS.includes(f.key)) : FILTERS)
     .map((f) => `<button type="button" class="chip${picker.filter === f.key ? ' on' : ''}" data-pick-filter="${f.key}">${f.label}</button>`).join('');
   const r = roomOf(picker.key);
-  const title = picker.list === 'main' ? `${r ? r.name : ''} · ${(viewCfg(r || { key: picker.key }).main.label) || WHOLE_LABEL}` : (r ? r.name : '');
+  const title = picker.list === 'leaving' ? 'Leaving' : picker.list === 'main' ? `${r ? r.name : ''} · ${(viewCfg(r || { key: picker.key }).main.label) || WHOLE_LABEL}` : (r ? r.name : '');
   host.innerHTML = `<div class="picker-scrim"></div><div class="picker" role="dialog" aria-modal="true" aria-label="Add to ${esc(title)}">
     <div class="pick-head"><h2>${esc(title)}</h2><button type="button" class="icon-btn" data-pick-close aria-label="Close">${RM}</button></div>
     <div class="pick-search"><input class="txt find" type="search" autocomplete="off" spellcheck="false" maxlength="80" placeholder="Search" aria-label="Search entities" data-pick-q value="${esc(picker.q)}"></div>
@@ -153,7 +181,7 @@ function paintPicker(listOnly) {
 }
 
 function openPicker(key, list) {
-  picker.key = key; picker.list = list === 'main' ? 'main' : 'items'; picker.q = ''; picker.filter = 'all';
+  picker.key = key; picker.list = list === 'main' || list === 'leaving' ? list : 'items'; picker.q = ''; picker.filter = 'all';
   let host = $('#picker');
   if (!host) { host = document.createElement('div'); host.id = 'picker'; host.className = 'picker-host'; document.body.appendChild(host); }
   paintPicker();
@@ -168,6 +196,14 @@ function closePicker() {
 }
 
 function pickAdd(id) {
+  if (picker.list === 'leaving') {
+    const l = leavingList();
+    if (!ent(id) || !LEAVING_DOMAINS.has(domainOf(id)) || l.includes(id)) return false;
+    l.push(id);
+    closePicker();
+    paint();
+    return true;
+  }
   const c = cfgOf(picker.key);
   if (!c || !ent(id)) return false;
   if (picker.list === 'main') {
@@ -443,7 +479,7 @@ async function loadSpotify() {
 
 function paint() {
   const page = $('#page');
-  const html = { rooms: renderRooms, cameras: renderCameras, christmas: renderChristmas, wallpaper: renderWallpaper, climate: renderClimate, idle: renderIdle, weather: renderWeather, media: renderMedia, favorites: renderFavorites, buttons: renderButtons, tvs: renderTvs }[section]();
+  const html = { rooms: renderRooms, cameras: renderCameras, christmas: renderChristmas, wallpaper: renderWallpaper, climate: renderClimate, idle: renderIdle, weather: renderWeather, media: renderMedia, favorites: renderFavorites, buttons: renderButtons, tvs: renderTvs, leaving: renderLeaving }[section]();
   page.innerHTML = html;
   $('#title').textContent = TITLES[section] || 'Settings';
   for (const a of $$('[data-nav]')) a.classList.toggle('on', a.dataset.nav === section);
@@ -505,6 +541,13 @@ function applyDomChange(t) {
     state.rooms.names = names;
     const r = roomOf(key);
     if (r) { r.custom = v; r.name = v || r.area || r.name; }
+    return true;
+  }
+  const floor = t.closest && t.closest('[data-room-floor]');
+  if (floor) {
+    const c = cfgOf(floor.dataset.roomFloor);
+    if (!c) return false;
+    if (floor.value) c.floor = floor.value; else delete c.floor;
     return true;
   }
   const mainLabel = t.closest && t.closest('[data-main-label]');
@@ -637,6 +680,11 @@ function applyMove(btn) {
     paint();
     return true;
   }
+  if (kind === 'leaving') {
+    state.leaving.entities = moveItem(leavingList(), id, 'id', dir);
+    paint();
+    return true;
+  }
   if (kind === 'item') {
     const i = id.indexOf(':');
     const c = cfgOf(id.slice(0, i));
@@ -649,6 +697,7 @@ function applyMove(btn) {
 }
 
 function removeFrom(key, id, list) {
+  if (list === 'leaving') { state.leaving.entities = leavingList().filter((x) => x !== id); paint(); return true; }
   const c = cfgOf(key);
   if (!c) return false;
   if (list === 'main') c.main.lights = c.main.lights.filter((x) => x !== id);

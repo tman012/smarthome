@@ -70,12 +70,12 @@ function geometry() {
     indoor: inn ? { ...box(inn), text: (inB && inB.textContent) || '', hasIcon: !!inn.querySelector('svg') } : null,
     div: div ? box(div) : null,
     lights: box(document.querySelector('.cp-nav button[data-tab="lights"]')),
-    gear: box(document.querySelector('.cp-gear')),
+    gear: box(document.querySelector('.cp-leave')),
     wrap: wx ? getComputedStyle(wx).whiteSpace : '',
   };
 }
 
-test('the weather strip sits under the clock, stays on one line in the sidebar, and leaves the gear on screen', { skip }, async () => {
+test('the weather strip sits under the clock, stays on one line in the sidebar, and leaves the Leaving button on screen', { skip }, async () => {
   const s = await stack();
   try {
     const { ctx, page, errors } = await open(s);
@@ -91,9 +91,9 @@ test('the weather strip sits under the clock, stays on one line in the sidebar, 
     assert.equal(g.wrap, 'nowrap');
     assert.ok(g.wx.height < 50, `strip should be a single compact row, height ${g.wx.height}`);
     assert.ok(g.scrollWidth <= g.innerWidth + 1, `page overflows horizontally (${g.scrollWidth} > ${g.innerWidth})`);
-    assert.ok(g.gear, 'settings gear is present');
-    assert.ok(g.gear.bottom <= VH + 1, `settings gear bottom ${g.gear.bottom} is past the ${VH}px viewport`);
-    assert.ok(g.gear.top >= g.lights.bottom - 0.5, 'gear should stay under the nav');
+    assert.ok(g.gear, 'Leaving button is present');
+    assert.ok(g.gear.bottom <= VH + 1, `Leaving button bottom ${g.gear.bottom} is past the ${VH}px viewport`);
+    assert.ok(g.gear.top >= g.lights.bottom - 0.5, 'Leaving button should stay under the nav');
     assert.ok(g.out && g.out.hasIcon && g.out.text === '60°', `outdoor should be icon + 60°, got ${JSON.stringify(g.out)}`);
     assert.ok(g.indoor && g.indoor.hasIcon && g.indoor.text === '74°', `Main Floor should be house icon + 74°, got ${JSON.stringify(g.indoor)}`);
     assert.ok(g.div && g.div.width <= 2 && g.div.height > 6, 'a thin vertical divider sits between the halves');

@@ -279,7 +279,7 @@ html.cp-open .npo, html.cp-open #mpo, html.cp-open .glo { z-index: 41; }
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
 }
 .cp-nav button.on svg { color: #F6D78B; }
-.cp-gear {
+.cp-gear, .cp-leave {
   width: calc(48 * var(--u));
   height: calc(48 * var(--u));
   margin-top: auto;
@@ -290,9 +290,9 @@ html.cp-open .npo, html.cp-open #mpo, html.cp-open .glo { z-index: 41; }
   cursor: pointer;
   filter: drop-shadow(0 1px 6px rgba(0, 0, 0, 0.65));
 }
-.cp-gear:hover { color: #fff; }
-.cp-gear:focus-visible { outline: 2px solid rgba(255,255,255,0.85); }
-.cp-gear svg { width: calc(30 * var(--u)); height: calc(30 * var(--u)); display: block; }
+.cp-gear:hover, .cp-leave:hover { color: #fff; }
+.cp-gear:focus-visible, .cp-leave:focus-visible { outline: 2px solid rgba(255,255,255,0.85); }
+.cp-gear svg, .cp-leave svg { width: calc(30 * var(--u)); height: calc(30 * var(--u)); display: block; }
 
 .cp-main {
   position: absolute;
@@ -1173,7 +1173,9 @@ html.cp-open .sheet.hub.weather {
 .cp-side .cp-nav button svg,
 .cp-side .cp-wx svg,
 .cp-side .cp-gear,
-.cp-side .cp-gear svg {
+.cp-side .cp-leave,
+.cp-side .cp-gear svg,
+.cp-side .cp-leave svg {
   filter: drop-shadow(0 1px 8px rgba(0, 0, 0, 0.9)) drop-shadow(0 0 12px rgba(0, 0, 0, 0.65));
 }
 .cp-bleed {
@@ -1232,3 +1234,76 @@ html.cp-open .sheet.hub.weather .wx-sky { left: calc(-1 * var(--cp-side)); }
   color: rgba(255, 255, 255, 0.86);
 }
 .cp-val-row .cp-row-meta span:empty, .cp-row[data-kind="run"] .cp-row-meta span:empty { display: none; }
+
+
+/* v2.9.172: the room's floor temperature sits in the middle of the photo: a big thin numeral with the floor's name small and muted beneath,
+   no box, only a soft shadow so it reads over any photo. */
+.cp-dtemp {
+  position: absolute; inset: 0; z-index: 3;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(6 * var(--u));
+  color: #fff; line-height: 1; pointer-events: none;
+  text-shadow: 0 2px 20px rgba(0, 0, 0, 0.6), 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+.cp-dtemp .t {
+  font-family: 'Amazon Ember Display', 'Amazon Ember', sans-serif;
+  font-weight: 300; font-size: calc(96 * var(--u)); line-height: 0.88;
+  letter-spacing: -0.045em; font-feature-settings: 'tnum';
+}
+.cp-dtemp .deg { font-style: normal; font-size: 0.48em; letter-spacing: 0; position: relative; top: -0.4em; margin-left: 0.02em; }
+.cp-dtemp .f {
+  font-size: calc(15 * var(--u)); font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.74);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.55), 0 0 18px rgba(0, 0, 0, 0.35);
+}
+
+/* v2.9.172: Leaving, at the foot of the sidebar where the gear was. A check shows for a moment after a tap. */
+.cp-leave { transition: color 0.2s ease, transform 0.15s ease; }
+.cp-leave:active { transform: scale(0.94); }
+.cp-leave.done { color: #F6D78B; }
+.cp-leave.done svg { animation: cp-leave-pop 0.35s ease-out; }
+.cp-leave.nope { animation: cp-leave-shake 0.35s ease; }
+@keyframes cp-leave-pop { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes cp-leave-shake { 20% { transform: translateX(-3px); } 50% { transform: translateX(3px); } 80% { transform: translateX(-2px); } }
+
+/* v2.9.172: More now has six cards: Weather and Settings share the last row. Settings is a quiet glass card with a gear. */
+.cp-morehub .cp-mcard-weather { grid-column: auto; }
+.cp-morehub .cp-mcard-settings .cp-mcard-img { background: linear-gradient(150deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.03)), rgba(20, 17, 14, 0.7); border: 1px solid rgba(255, 255, 255, 0.10); }
+.cp-morehub .cp-mcard-settings .cp-mcard-img::after { background: radial-gradient(ellipse 60% 70% at 50% 45%, rgba(246, 215, 139, 0.10), transparent 70%); }
+.cp-morehub .cp-mcard-settings .cp-mcard-lbl { flex-direction: column; gap: calc(14 * var(--u)); }
+.cp-mcard-ico { display: block; width: calc(52 * var(--u)); height: calc(52 * var(--u)); color: rgba(255, 255, 255, 0.86); font-style: normal; }
+.cp-mcard-ico svg { width: 100%; height: 100%; display: block; }
+.cp-morehub .cp-mcard-settings { height: calc(196 * var(--u)); }
+
+
+/* v2.9.172: one shared backdrop under the glass sidebar, on every screen. Until now the picture behind the sidebar came only from the Media
+   detail and Weather pages; everywhere else the ambient layer is darkened and blurred for the page's sake, so the sidebar read as a solid
+   panel. .cp-sidebg draws the same ambient photo, laid out like the full-screen layer and clipped to the sidebar column, lightly dimmed and
+   barely blurred, so the 14% glass sidebar visibly shows a picture through it on Rooms, Climate, Media, Security, More, Music, Movies, TV and
+   the rest. When a page supplies its own art (.art-bleed: Media detail, Weather) that art runs behind the sidebar instead. */
+.cp-sidebg {
+  position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  clip-path: inset(0 calc(100% - var(--cp-side)) 0 0);
+  background-image:
+    linear-gradient(180deg, rgba(10, 8, 6, 0.10) 0%, rgba(10, 8, 6, 0.02) 45%, rgba(10, 8, 6, 0.22) 100%),
+    var(--cp-photo, url('/img/wallpaper-blur.jpg'));
+  background-size: cover, cover; background-position: center, 78% 24%; background-repeat: no-repeat;
+  filter: saturate(1.12) brightness(1.0);
+  opacity: 0; transition: opacity 0.5s ease;
+}
+.cp-root.has-bg .cp-sidebg { opacity: 1; }
+.cp-root.art-bleed .cp-sidebg { opacity: 0; }
+
+
+/* v2.9.172: open-room rows. One grid for every row: a name column, then the control. Sliders all share one width (the control column minus the
+   toggle column) and line up; the read-out (50%, Off) sits centered directly beneath its slider. No row icons. */
+.cp-rows .cp-row { display: grid; grid-template-columns: calc(150 * var(--u)) minmax(0, 1fr); column-gap: calc(14 * var(--u)); align-items: center; }
+.cp-rows .cp-row-meta { width: auto; max-width: none; flex: none; }
+.cp-rows .cp-row-ctrl { display: flex; justify-content: flex-end; align-items: center; min-width: 0; }
+.cp-rows .cp-row-dim { width: 100%; }
+.cp-rows .cp-row-dim { display: grid; grid-template-columns: minmax(0, 1fr) calc(60 * var(--u)); column-gap: calc(16 * var(--u)); align-items: center; }
+.cp-rows .cp-row-dim .cp-tog { justify-self: end; }
+.cp-sl-col { min-width: 0; display: flex; flex-direction: column; align-items: stretch; }
+.cp-sl-col .cp-slider { width: 100%; }
+.cp-sl-col .cp-val { display: block; margin-top: calc(-4 * var(--u)); text-align: center; font-size: calc(16 * var(--u)); font-weight: 400; line-height: 1.1; color: rgba(255, 255, 255, 0.62); font-feature-settings: 'tnum'; }
+.cp-row.on .cp-sl-col .cp-val { color: rgba(255, 255, 255, 0.82); }
+.cp-main-row .cp-row-meta b, .cp-vac-row .cp-row-meta b { display: block; }

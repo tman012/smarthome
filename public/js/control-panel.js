@@ -15,7 +15,7 @@ import { roomPhotoUrl } from './room-photos.js';
 import { closeAllSheets, sheetOpen } from './sheet.js';
 import { load } from './lazy.js';
 import { stripRoom } from './rooms.js';
-import { rowKind, vacuumView, VACUUM_SERVICES, VACUUM_OPTIMISTIC, valueText, climateText as climateRowText, mediaText, coverText } from './room-rows.js';
+import { rowKind, vacuumView, VACUUM_SERVICES, VACUUM_OPTIMISTIC, valueText, climateText as climateRowText, mediaText, coverText, floorTemp } from './room-rows.js';
 
 const ICO = {
   bulb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21h6M10 17h4"/><path d="M8.2 14.2A6.2 6.2 0 1 1 15.8 14.2C14.7 15.4 14 16.6 14 17H10c0-.4-.7-1.6-1.8-2.8z"/></svg>',
@@ -26,6 +26,8 @@ const ICO = {
   media: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 8.8v6.4l5.4-3.2z" fill="currentColor" stroke="none"/></svg>',
   security: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6.2v5.6c0 4.3 3 7.3 7 8.7 4-1.4 7-4.4 7-8.7V6.2L12 3z"/><path d="M9 12.1 11 14l4-4.2"/></svg>',
   more: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="6" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18" cy="12" r="1.7"/></svg>',
+  leave: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 4H6.8A1.8 1.8 0 0 0 5 5.8v12.4A1.8 1.8 0 0 0 6.8 20h3.7"/><path d="M10 12h9.5"/><path d="m16.2 8.4 3.6 3.6-3.6 3.6"/></svg>',
+  leaveDone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5.5 12.6 4.2 4.2 8.8-9.4"/></svg>',
   gear: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.14 12.94c.04-.31.06-.63.06-.94 0-.31-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.61l-1.92-3.32a.5.5 0 0 0-.59-.22l-2.39.96a7.2 7.2 0 0 0-1.62-.94L14.4 2.81a.5.5 0 0 0-.48-.41h-3.84a.5.5 0 0 0-.47.41L9.25 5.35c-.59.24-1.13.57-1.62.94l-2.39-.96a.5.5 0 0 0-.59.22L2.74 8.87a.5.5 0 0 0 .12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.5.5 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.5.5 0 0 0-.12-.61l-2.03-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg>',
   pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 21s6.5-5.2 6.5-10.2A6.5 6.5 0 0 0 5.5 10.8C5.5 15.8 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/></svg>',
@@ -246,7 +248,7 @@ function paintLights() {
     let rows = mainRow(sel, ents) + items;
     if (!rows) rows = '<div class="cp-empty-rows">Nothing in this room yet</div>';
     detailInner = `<div class="cp-dhero" ${photo ? `style="background-image:url('${esc(photo)}')"` : ''}>
-        <div class="cp-dfoot"><b>${esc(sel.name)}</b></div>
+        ${floorBadge(sel, ents)}<div class="cp-dfoot"><b>${esc(sel.name)}</b></div>
       </div>
       <div class="cp-rows">
         ${rows}
@@ -303,15 +305,26 @@ function mainRow(room, ents) {
   const status = !lit ? 'Off' : dim && bri > 0 ? `${bri}%` : 'On';
   const toggle = `<button type="button" class="cp-tog${lit ? ' on' : ''}" data-room-pwr="${esc(room.key)}" aria-label="Toggle ${esc(label)}" aria-pressed="${lit}"><i></i></button>`;
   const ctrl = dim
-    ? `<div class="cp-row-dim"><div class="cp-slider" data-room-bri="${esc(room.key)}" style="--pct:${lit ? bri : 0}"><i class="cp-track"><i class="cp-fill"></i></i><i class="cp-thumb"></i></div>${toggle}</div>`
+    ? sliderCtrl(`<div class="cp-slider" data-room-bri="${esc(room.key)}" style="--pct:${lit ? bri : 0}"><i class="cp-track"><i class="cp-fill"></i></i><i class="cp-thumb"></i></div>`, status, toggle)
     : toggle;
   return `<div class="cp-row cp-main-row${lit ? ' on' : ''}" data-main="${esc(room.key)}">
-        <span class="cp-row-meta"><b><i class="cp-row-ico">${lit ? ICO.bulbFill : ICO.bulb}</i><em class="cp-row-name">${esc(label)}</em></b><span>${status}</span></span>
+        <span class="cp-row-meta"><b><em class="cp-row-name">${esc(label)}</em></b>${dim ? '' : `<span>${status}</span>`}</span>
         <span class="cp-row-ctrl">${ctrl}</span>
       </div>`;
 }
 
+// v2.9.172: every slider row is the same grid: name column, then slider with its read-out (50%, Off) centered directly beneath it, then the
+// toggle in a fixed column, so all sliders have one width and line up from row to row.
+const sliderCtrl = (slider, status, toggle) => `<div class="cp-row-dim"><div class="cp-sl-col">${slider}<span class="cp-val">${status}</span></div>${toggle}</div>`;
+
 const haName = (id, ents) => { const v = ents[id]; return (v && (v.full || v.name || v.fname)) || String(id.split('.')[1] || id).replace(/_/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase()); };
+
+// v2.9.172: the room's floor temperature, big and thin in the middle of the photo with the floor's name small beneath. Nothing when the
+// room has no floor or the reading is unavailable.
+function floorBadge(room, ents) {
+  const ft = floorTemp(room.config && room.config.floor, ents);
+  return ft ? `<div class="cp-dtemp" data-floor-temp><span class="t">${esc(ft.text)}<i class="deg">°</i></span><span class="f">${esc(ft.label)}</span></div>` : '';
+}
 
 function itemLabel(it, room, ents) {
   if (it.name) return it.name;
@@ -324,7 +337,7 @@ function itemLabel(it, room, ents) {
 const actBtn = (id, svc, ico, label, { on = false, disabled = false, cls = '' } = {}) => `<button type="button" class="cp-act${on ? ' on' : ''}${cls ? ` ${cls}` : ''}" data-act="${esc(id)}" data-svc="${esc(svc)}" aria-label="${esc(label)}"${disabled ? ' disabled' : ''}>${ico}</button>`;
 
 function plainRow(id, label, status, ctrl, { lit = false, ico = '', cls = '' } = {}) {
-  const name = ico ? `<b><i class="cp-row-ico">${ico}</i><em class="cp-row-name">${esc(label)}</em></b>` : `<b>${esc(label)}</b>`;
+  const name = `<b>${esc(label)}</b>`;
   return `<div class="cp-row${cls ? ` ${cls}` : ''}${lit ? ' on' : ''}" data-id="${esc(id)}" data-kind="${esc(rowKind(id))}">
         <span class="cp-row-meta">${name}<span>${esc(status)}</span></span>
         <span class="cp-row-ctrl">${ctrl}</span>
@@ -341,10 +354,10 @@ function lightRow(id, label, ents) {
   const status = !v ? 'Unavailable' : !lit ? 'Off' : dim ? `${Math.max(1, st.pct || 0)}%` : 'On';
   const toggle = `<button type="button" class="cp-tog${lit ? ' on' : ''}" data-tog="${esc(id)}" aria-label="Toggle ${esc(label)}"${v ? '' : ' disabled'}><i></i></button>`;
   const ctrl = dim
-    ? `<div class="cp-row-dim"><div class="cp-slider" data-slider="${esc(id)}" data-color="${color ? '1' : ''}" style="--pct:${lit ? st.pct : 0}"><i class="cp-track"><i class="cp-fill${color ? ' rgb' : ''}"></i></i><i class="cp-thumb"></i></div>${toggle}</div>`
+    ? sliderCtrl(`<div class="cp-slider" data-slider="${esc(id)}" data-color="${color ? '1' : ''}" style="--pct:${lit ? st.pct : 0}"><i class="cp-track"><i class="cp-fill${color ? ' rgb' : ''}"></i></i><i class="cp-thumb"></i></div>`, status, toggle)
     : toggle;
   return `<div class="cp-row${lit ? ' on' : ''}" data-id="${esc(id)}">
-        <span class="cp-row-meta"><b>${esc(label)}</b><span>${status}</span></span>
+        <span class="cp-row-meta"><b>${esc(label)}</b>${dim ? '' : `<span>${status}</span>`}</span>
         <span class="cp-row-ctrl">${ctrl}</span>
       </div>`;
 }
@@ -356,7 +369,7 @@ function vacuumRow(id, label, ents) {
     ? actBtn(id, `vacuum.${VACUUM_SERVICES[vw.primary]}`, vw.primary === 'pause' ? ICO.pause : ICO.play, vw.primary === 'pause' ? 'Pause' : 'Start', { on: vw.cleaning, disabled: !vw.canPrimary, cls: 'pri' })
     : '';
   const dock = actBtn(id, `vacuum.${VACUUM_SERVICES.dock}`, ICO.dock, 'Return to dock', { disabled: !vw.canDock });
-  return plainRow(id, label, vw.status, `<div class="cp-acts">${primary}${dock}</div>`, { lit: vw.cleaning, ico: ICO.vacuum, cls: `cp-vac-row${vw.error ? ' err' : ''}${vw.cleaning ? ' busy' : ''}` });
+  return plainRow(id, label, vw.status, `<div class="cp-acts">${primary}${dock}</div>`, { lit: vw.cleaning, cls: `cp-vac-row${vw.error ? ' err' : ''}${vw.cleaning ? ' busy' : ''}` });
 }
 
 // Any entity Settings put in the room: a sensible control for its kind, a plain value for the rest.
@@ -399,10 +412,10 @@ function fanRow(e, v) {
   const status = !v ? 'Unavailable' : !lit ? 'Off' : st.speed ? `${pct}%` : 'On';
   const toggle = `<button type="button" class="cp-tog${lit ? ' on' : ''}" data-tog="${esc(e.id)}" aria-label="Toggle ${esc(e.label)}"${v ? '' : ' disabled'}><i></i></button>`;
   const ctrl = st.speed
-    ? `<div class="cp-row-dim"><div class="cp-slider cp-fan-slider" data-fan-slider="${esc(e.id)}" data-step="${esc(String(st.step || 1))}" style="--pct:${pct}"><i class="cp-track"><i class="cp-fill"></i></i><i class="cp-thumb"></i></div>${toggle}</div>`
+    ? sliderCtrl(`<div class="cp-slider cp-fan-slider" data-fan-slider="${esc(e.id)}" data-step="${esc(String(st.step || 1))}" style="--pct:${pct}"><i class="cp-track"><i class="cp-fill"></i></i><i class="cp-thumb"></i></div>`, status, toggle)
     : toggle;
   return `<div class="cp-row cp-fan-row${lit ? ' on' : ''}" data-id="${esc(e.id)}" data-kind="fan">
-        <span class="cp-row-meta"><b><i class="cp-row-ico${lit ? ' spin' : ''}">${ICO.fan}</i><em class="cp-row-name">${esc(e.label)}</em></b><span>${status}</span></span>
+        <span class="cp-row-meta"><b><em class="cp-row-name">${esc(e.label)}</em></b>${st.speed ? '' : `<span>${status}</span>`}</span>
         <span class="cp-row-ctrl">${ctrl}</span>
       </div>`;
 }
@@ -430,9 +443,11 @@ export const MORE_CARDS = [
   { key: 'rooms', label: 'Rooms', img: '/img/more/rooms.jpg' },
   { key: 'xmas', label: 'Christmas Lights', img: '/img/more/christmas.jpg' },
   { key: 'weather', label: 'Weather', img: '/img/more/weather.jpg' },
+  { key: 'settings', label: 'Settings', img: '' },
 ];
 
 function hubCard(c) {
+  if (c.key === 'settings') return `<button type="button" class="cp-mcard cp-mcard-settings" data-hub="settings" aria-label="Settings"><span class="cp-mcard-img"></span><span class="cp-mcard-lbl"><i class="cp-mcard-ico">${ICO.gear}</i><b>${esc(c.label)}</b></span></button>`;
   return `<button type="button" class="cp-mcard cp-mcard-${esc(c.key)}" data-hub="${esc(c.key)}" aria-label="${esc(c.label)}">
       <span class="cp-mcard-img" style="background-image:url('${esc(c.img)}')"></span>
       <span class="cp-mcard-lbl"><b>${esc(c.label)}</b></span>
@@ -508,6 +523,7 @@ async function openHubCard(key) {
     else if (key === 'rooms') await import('./sidebar.js').then((m) => m.openRooms());
     else if (key === 'xmas') await openXmasPanel();
     else if (key === 'weather') await import('./weather-screen.js').then((m) => m.openWeather());
+    else if (key === 'settings') location.assign('/settings');
   } catch (err) { console.error(err); }
 }
 
@@ -559,7 +575,7 @@ function paintSliderEl(el, p, zeroOk) {
   if (fill) fill.style.width = `${pct}%`;
   const roomRead = el.closest('.cp-room-bri') && el.closest('.cp-room-bri').querySelector('.cp-room-bri-pct');
   if (roomRead) roomRead.textContent = `${pct}%`;
-  const rowRead = el.closest('.cp-row') && el.closest('.cp-row').querySelector('.cp-row-meta span');
+  const rowRead = el.closest('.cp-row') && el.closest('.cp-row').querySelector('.cp-val, .cp-row-meta span');
   if (rowRead) rowRead.textContent = pct <= 0 ? 'Off' : `${Math.max(1, pct)}%`;
   return pct;
 }
@@ -739,6 +755,23 @@ function onRootClick(e) {
   }
 }
 
+// v2.9.172: Leaving. One tap asks the server to put away everything on the Leaving list (Settings); the button answers with a check for a
+// moment. An empty list does nothing but a short shake.
+let leaveBusy = false;
+async function leave(btn) {
+  if (leaveBusy) return;
+  leaveBusy = true;
+  const swap = (cls, ico, ms) => { btn.classList.add(cls); btn.innerHTML = ico; setTimeout(() => { btn.classList.remove(cls); btn.innerHTML = ICO.leave; }, ms); };
+  try {
+    const res = await fetch('/api/leaving', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', credentials: 'same-origin', cache: 'no-store' });
+    if (res.status === 401) { location.replace('/pin.html'); return; }
+    const j = await res.json().catch(() => null);
+    if (res.ok && j && j.ok && !j.empty) swap('done', ICO.leaveDone, 2200);
+    else swap('nope', ICO.leave, 600);
+  } catch { swap('nope', ICO.leave, 600); }
+  finally { setTimeout(() => { leaveBusy = false; }, 900); }
+}
+
 export function isControlPanelOpen() { return open; }
 
 export function closeControlPanel() {
@@ -822,11 +855,12 @@ export function initControlPanel() {
   root.innerHTML = `
     <div class="cp-bg" data-cp-bg></div>
     <div class="cp-bleed" data-cp-bleed aria-hidden="true"></div>
+    <div class="cp-sidebg" aria-hidden="true"></div>
     <aside class="cp-side">
       <button type="button" class="cp-side-clock" data-tab="lights" id="cpClock" aria-label="Time"><span class="cp-ck-t" id="cpClockT"></span><span class="cp-ck-ap" id="cpClockAp"></span></button>
       <button type="button" class="cp-wx" data-tab="climate" id="cpWx" hidden aria-label="Weather and temperature"></button>
       <nav class="cp-nav">${NAV.map((n) => `<button type="button" data-tab="${n.key}">${ICO[n.icon]}<span>${esc(n.label)}</span></button>`).join('')}</nav>
-      <button type="button" class="cp-gear" data-settings aria-label="Settings">${ICO.gear}</button>
+      <button type="button" class="cp-leave" data-leaving aria-label="Leaving">${ICO.leave}</button>
     </aside>
     <div class="cp-main"></div>`;
   document.body.appendChild(root);
@@ -836,7 +870,8 @@ export function initControlPanel() {
     // onHomeTap), via a document-level listener. Nothing inside the panel should bubble
     // up to that or it re-opens itself the instant you close it.
     e.stopPropagation();
-    if (e.target.closest('[data-settings]')) { location.assign('/settings'); return; }
+    const lv = e.target.closest('[data-leaving]');
+    if (lv) { leave(lv); return; }
     const backMore = e.target.closest('[data-back-more]');
     if (backMore) {
       if (sheetOpen()) closeAllSheets(true);

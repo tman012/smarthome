@@ -117,11 +117,11 @@ test('fans: the Kitchen card lists its ceiling fan with an icon, toggle and spee
     await page.click('.cp-room[data-room="kitchen"]');
     await page.waitForSelector('.cp-row[data-id="fan.kitchen_table"]');
     const row = await page.$eval('.cp-row[data-id="fan.kitchen_table"]', (r) => ({
-      kind: r.dataset.kind, ico: !!r.querySelector('.cp-row-ico svg'), slider: !!r.querySelector('[data-fan-slider]'), tog: !!r.querySelector('[data-tog]'),
-      name: r.querySelector('.cp-row-name').textContent, status: r.querySelector('.cp-row-meta > span').textContent,
+      kind: r.dataset.kind, ico: !!r.querySelector('.cp-row-ico'), slider: !!r.querySelector('[data-fan-slider]'), tog: !!r.querySelector('[data-tog]'),
+      name: r.querySelector('.cp-row-name').textContent, status: r.querySelector('.cp-val').textContent,
       last: r === r.parentElement.lastElementChild,
     }));
-    assert.deepEqual({ ...row, name: !!row.name }, { kind: 'fan', ico: true, slider: true, tog: true, name: true, status: 'Off', last: true });
+    assert.deepEqual({ ...row, name: !!row.name }, { kind: 'fan', ico: false, slider: true, tog: true, name: true, status: 'Off', last: true });
     s.mock.calls.length = 0;
     await page.click('.cp-row[data-id="fan.kitchen_table"] [data-tog]');
     await page.waitForFunction(() => document.querySelector('.cp-row[data-id="fan.kitchen_table"].on'));

@@ -244,3 +244,26 @@ button.row.act:disabled { opacity: 0.5; cursor: default; }
 .pick-row.added .pick-state { color: var(--muted); }
 .pick-row .lab > .sub { color: var(--muted); font-weight: 400; }
 .grp .row.ent .lab > .sub { color: var(--muted); font-weight: 400; }
+
+
+/* v2.9.172: the settings sidebar is the same light glass as the panel's: a warm photo behind it, 14% tint, 8px blur. */
+.app { position: relative; }
+.app::before {
+  content: ''; position: fixed; top: 0; left: 0; bottom: 0; width: 240px; z-index: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(10, 8, 6, 0.22), rgba(10, 8, 6, 0.18) 50%, rgba(10, 8, 6, 0.34)), url('/img/wallpaper-blur.jpg') 78% 24% / cover no-repeat;
+  filter: saturate(1.12);
+}
+.nav {
+  position: sticky; z-index: 2; background: rgba(12, 14, 18, 0.14);
+  -webkit-backdrop-filter: blur(8px) saturate(1.1); backdrop-filter: blur(8px) saturate(1.1);
+  overflow-y: auto; scrollbar-width: none;
+}
+.nav::-webkit-scrollbar { display: none; }
+.nav .brand, .nav a[data-nav] { text-shadow: 0 1px 12px rgba(0, 0, 0, 0.95), 0 0 22px rgba(0, 0, 0, 0.7), 0 1px 3px rgba(0, 0, 0, 0.9); }
+.nav a[data-nav] { color: rgba(255, 250, 242, 0.84); }
+.main { position: relative; z-index: 1; }
+
+/* v2.9.172: Floor and Leaving. */
+.floor-sel { margin-left: auto; min-width: 150px; height: 36px; }
+.leaving-card .rcfg { padding-top: 6px; }
+.leaving-card .grp { border-top: 0; }

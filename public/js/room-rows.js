@@ -114,3 +114,22 @@ export function coverText(v) {
   if (st === 'open' && Number.isFinite(pos) && pos > 0 && pos < 100) return `Open · ${Math.round(pos)}%`;
   return titled(st);
 }
+
+// v2.9.172: the floor a room is on. Each floor reads one thermostat's (or sensor's) temperature, shown in the middle of the open room's photo.
+export const FLOORS = [
+  { key: 'main', label: 'Main Floor', entity: 'climate.main_floor' },
+  { key: 'upstairs', label: 'Upstairs', entity: 'climate.upstairs' },
+  { key: 'basement', label: 'Basement', entity: 'sensor.basement_sensor_temperature' },
+];
+
+// -> { label, text } with the whole-degree reading, or null when the room has no floor or the reading is missing, unknown or unavailable.
+export function floorTemp(key, ents = {}) {
+  const f = FLOORS.find((x) => x.key === key);
+  const v = f && ents[f.entity];
+  if (!v) return null;
+  const raw = v.domain === 'climate' || String(f.entity).startsWith('climate.') ? (v.attrs || {}).current_temperature : v.state;
+  if (raw === null || raw === undefined || raw === '' || typeof raw === 'boolean') return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= -100 || n >= 200) return null;
+  return { label: f.label, text: String(Math.round(n)) };
+}

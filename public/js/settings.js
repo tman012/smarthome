@@ -1,10 +1,12 @@
 // Desktop Settings: Rooms (Main and each room's list), Cameras, Climate, Idle, Weather, Media, Favorites, Buttons, and Reconnect Spotify.
 // Rooms and cameras come from Home Assistant; Settings only arranges them. Auto-saves to the server.
 import { FLOORS } from './room-rows.js';
+import { roomMediaIds } from './room-media.js';
+import { overlayOn, setOverlay } from './panel-prefs.js';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
-const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', wallpaper: 'Wallpaper', idle: 'Idle', weather: 'Weather', media: 'Media', favorites: 'Favorites', buttons: 'Buttons', tvs: "TV's", leaving: 'Leaving' };
+const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', wallpaper: 'Wallpaper', idle: 'Idle', weather: 'Weather', media: 'Media', favorites: 'Favorites', buttons: 'Buttons', tvs: "TV's", leaving: 'Leaving', panel: 'This Panel' };
 const WHOLE_LABEL = 'Main';
 let spotify = { configured: false, connected: false, need: [] };
 const ROW_LABEL = { released: 'Recently Released', movies: 'Recently Added Movies', shows: 'Recently Added TV' };
@@ -76,7 +78,7 @@ function cfgOf(key) {
   if (!state.rooms.config[key]) {
     const r = roomOf(key);
     const c = (r && r.config) || { main: { label: '', lights: [] }, items: [] };
-    state.rooms.config[key] = { main: { label: c.main.label || '', lights: [...(c.main.lights || [])] }, items: (c.items || []).map((x) => ({ ...x })), ...(c.floor ? { floor: c.floor } : {}) };
+    state.rooms.config[key] = { main: { label: c.main.label || '', lights: [...(c.main.lights || [])] }, items: (c.items || []).map((x) => ({ ...x })), ...(Array.isArray(c.media) ? { media: c.media.map((x) => ({ ...x })) } : {}), ...(c.floor ? { floor: c.floor } : {}) };
   }
   state.rooms.v3 = true;
   const c = state.rooms.config[key];
@@ -92,10 +94,13 @@ function renderRoomCfg(r) {
   const k = esc(r.key);
   const lights = (c.main.lights || []).map((id) => `<div class="row ent${ent(id) ? '' : ' missing'}" data-main-light="${esc(id)}"><span class="lab">${esc(entName(id))}<span class="sub">${esc(entSub(id))}</span></span><button type="button" class="icon-btn rm" data-remove="${k}" data-list="main" data-eid="${esc(id)}" aria-label="Remove ${esc(entName(id))}">${RM}</button></div>`).join('');
   const items = (c.items || []).map((it, i) => `<div class="row ent${ent(it.id) ? '' : ' missing'}" data-item="${esc(it.id)}"><span class="lab"><input class="txt iname" type="text" maxlength="40" value="${esc(it.name || '')}" placeholder="${esc(entName(it.id))}" data-item-name="${k}" data-eid="${esc(it.id)}" aria-label="${esc(entName(it.id))} name"><span class="sub">${esc(entSub(it.id))}</span></span>${moves('item', `${r.key}:${it.id}`, i, c.items.length)}<button type="button" class="icon-btn rm" data-remove="${k}" data-list="items" data-eid="${esc(it.id)}" aria-label="Remove ${esc(entName(it.id))}">${RM}</button></div>`).join('');
+  const mediaIds = roomMediaIds(r.key, c.media);
+  const media = mediaIds.map((id, i) => `<div class="row ent${ent(id) ? '' : ' missing'}" data-media-item="${esc(id)}"><span class="lab">${esc(entName(id))}<span class="sub">${esc(entSub(id))}</span></span>${moves('media', `${r.key}:${id}`, i, mediaIds.length)}<button type="button" class="icon-btn rm" data-remove="${k}" data-list="media" data-eid="${esc(id)}" aria-label="Remove ${esc(entName(id))}">${RM}</button></div>`).join('');
   const floorOpts = [['', 'None'], ...FLOORS.map((f) => [f.key, f.label])].map(([v, l]) => `<option value="${v}"${(c.floor || '') === v ? ' selected' : ''}>${l}</option>`).join('');
   return `<div class="rcfg">
     <div class="grp floor-grp"><div class="row grp-head"><span class="glabel-static">Floor</span><select class="floor-sel" data-room-floor="${k}" aria-label="${esc(r.name)} floor">${floorOpts}</select></div></div>
     <div class="grp main-grp"><div class="row grp-head"><input class="txt glabel" type="text" maxlength="40" value="${esc(c.main.label || '')}" placeholder="${WHOLE_LABEL}" data-main-label="${k}" aria-label="${esc(r.name)} ${WHOLE_LABEL} name"><button type="button" class="pill add" data-pick-open="${k}" data-list="main">${PLUS}<span>Add light</span></button></div>${lights}</div>
+    <div class="grp media-grp"><div class="row grp-head"><span class="glabel-static">Now Playing</span><button type="button" class="pill add" data-pick-open="${k}" data-list="media">${PLUS}<span>Add</span></button></div>${media}</div>
     <div class="grp items-grp"><div class="row grp-head"><span class="glabel-static">Devices</span><button type="button" class="pill add" data-pick-open="${k}" data-list="items">${PLUS}<span>Add</span></button></div>${items}</div>
   </div>`;
 }
@@ -144,9 +149,10 @@ function pickerMatches() {
   const r = roomOf(picker.key);
   const cur = c || (r && r.config) || { main: { lights: [] }, items: [] };
   const ownRows = new Set((cur.items || []).map((x) => x.id));
-  const have = new Set(leaving ? leavingList() : picker.list === 'main' ? [...(cur.main.lights || []), ...ownRows] : [...ownRows]);
+  const mediaList = picker.list === 'media';
+  const have = new Set(leaving ? leavingList() : mediaList ? roomMediaIds(picker.key, cur.media) : picker.list === 'main' ? [...(cur.main.lights || []), ...ownRows] : [...ownRows]);
   const f = (leaving ? LEAVING_FILTERS : FILTERS).find((x) => x.key === picker.filter) || FILTERS[0];
-  const allowed = leaving ? LEAVING_DOMAINS : picker.list === 'main' ? new Set(MAIN_FILTERS) : null;
+  const allowed = leaving ? LEAVING_DOMAINS : mediaList ? new Set(['media_player']) : picker.list === 'main' ? new Set(MAIN_FILTERS) : null;
   const words = picker.q.toLowerCase().split(/\s+/).filter(Boolean);
   const out = [];
   for (const e of all) {
@@ -170,10 +176,10 @@ function paintPicker(listOnly) {
   if (!host) return;
   const rows = pickerMatches().map((e) => `<button type="button" class="pick-row${e.added ? ' added' : ''}" data-pick-add="${esc(e.id)}"${e.added ? ' disabled' : ''}><span class="lab">${esc(e.name)}<span class="sub">${esc(entSub(e.id))}</span></span><span class="pick-state">${e.own ? 'Own row' : e.added ? 'Added' : PLUS}</span></button>`).join('') || '<p class="empty">No matches</p>';
   if (listOnly) { const l = host.querySelector('[data-pick-list]'); if (l) { l.innerHTML = rows; return; } }
-  const filters = (picker.list === 'leaving' ? LEAVING_FILTERS : picker.list === 'main' ? FILTERS.filter((f) => f.key === 'all' || MAIN_FILTERS.includes(f.key)) : FILTERS)
+  const filters = (picker.list === 'media' ? [] : picker.list === 'leaving' ? LEAVING_FILTERS : picker.list === 'main' ? FILTERS.filter((f) => f.key === 'all' || MAIN_FILTERS.includes(f.key)) : FILTERS)
     .map((f) => `<button type="button" class="chip${picker.filter === f.key ? ' on' : ''}" data-pick-filter="${f.key}">${f.label}</button>`).join('');
   const r = roomOf(picker.key);
-  const title = picker.list === 'leaving' ? 'Leaving' : picker.list === 'main' ? `${r ? r.name : ''} · ${(viewCfg(r || { key: picker.key }).main.label) || WHOLE_LABEL}` : (r ? r.name : '');
+  const title = picker.list === 'leaving' ? 'Leaving' : picker.list === 'media' ? `${r ? r.name : ''} · Now Playing` : picker.list === 'main' ? `${r ? r.name : ''} · ${(viewCfg(r || { key: picker.key }).main.label) || WHOLE_LABEL}` : (r ? r.name : '');
   host.innerHTML = `<div class="picker-scrim"></div><div class="picker" role="dialog" aria-modal="true" aria-label="Add to ${esc(title)}">
     <div class="pick-head"><h2>${esc(title)}</h2><button type="button" class="icon-btn" data-pick-close aria-label="Close">${RM}</button></div>
     <div class="pick-search"><input class="txt find" type="search" autocomplete="off" spellcheck="false" maxlength="80" placeholder="Search" aria-label="Search entities" data-pick-q value="${esc(picker.q)}"></div>
@@ -184,7 +190,7 @@ function paintPicker(listOnly) {
 }
 
 function openPicker(key, list) {
-  picker.key = key; picker.list = list === 'main' || list === 'leaving' ? list : 'items'; picker.q = ''; picker.filter = 'all';
+  picker.key = key; picker.list = list === 'main' || list === 'leaving' || list === 'media' ? list : 'items'; picker.q = ''; picker.filter = 'all';
   let host = $('#picker');
   if (!host) { host = document.createElement('div'); host.id = 'picker'; host.className = 'picker-host'; document.body.appendChild(host); }
   paintPicker();
@@ -209,7 +215,12 @@ function pickAdd(id) {
   }
   const c = cfgOf(picker.key);
   if (!c || !ent(id)) return false;
-  if (picker.list === 'main') {
+  if (picker.list === 'media') {
+    if (!/^media_player\./.test(id)) return false;
+    const have = roomMediaIds(picker.key, c.media);
+    if (have.includes(id)) return false;
+    c.media = [...have, id].map((x) => ({ id: x }));
+  } else if (picker.list === 'main') {
     if (!/^(light|switch)\./.test(id) || c.main.lights.includes(id)) return false;
     c.main.lights.push(id);
   } else {
@@ -317,6 +328,11 @@ function renderTvs() {
 
 function renderIdle() {
   return `<section class="card"><div class="row"><span class="lab">Idle timeout</span><input class="num" type="number" min="10" max="600" step="1" value="${esc(state.idle.timeout)}" data-idle-timeout aria-label="Idle timeout in seconds"> <span class="unit">seconds</span></div><div class="row"><span class="lab">Show music when idle</span>${sw(!!state.idle.music, ' data-idle-music')}</div><div class="row"><span class="lab">Show live games when idle</span>${sw(state.idle.liveGames !== false, ' data-idle-live')}</div></section>`;
+}
+
+// This Panel: choices that belong to the device in your hand. Stored in this browser only, never in the house settings.
+function renderPanel() {
+  return `<section class="card"><h2>Full Screen Now Playing</h2><div class="row"><span class="lab">Movies &amp; TV</span>${sw(overlayOn('movie'), ' data-overlay="movie" aria-label="Movies and TV full screen"')}</div><div class="row"><span class="lab">Music</span>${sw(overlayOn('music'), ' data-overlay="music" aria-label="Music full screen"')}</div></section>`;
 }
 
 function renderWeather() {
@@ -484,7 +500,7 @@ async function loadSpotify() {
 
 function paint() {
   const page = $('#page');
-  const html = { rooms: renderRooms, cameras: renderCameras, christmas: renderChristmas, wallpaper: renderWallpaper, climate: renderClimate, idle: renderIdle, weather: renderWeather, media: renderMedia, favorites: renderFavorites, buttons: renderButtons, tvs: renderTvs, leaving: renderLeaving }[section]();
+  const html = { rooms: renderRooms, cameras: renderCameras, christmas: renderChristmas, wallpaper: renderWallpaper, climate: renderClimate, idle: renderIdle, weather: renderWeather, media: renderMedia, favorites: renderFavorites, buttons: renderButtons, tvs: renderTvs, leaving: renderLeaving, panel: renderPanel }[section]();
   page.innerHTML = html;
   $('#title').textContent = TITLES[section] || 'Settings';
   for (const a of $$('[data-nav]')) a.classList.toggle('on', a.dataset.nav === section);
@@ -698,6 +714,14 @@ function applyMove(btn) {
     paint();
     return true;
   }
+  if (kind === 'media') {
+    const i = id.indexOf(':');
+    const c = cfgOf(id.slice(0, i));
+    if (!c) return false;
+    c.media = moveItem(roomMediaIds(id.slice(0, i), c.media).map((x) => ({ id: x })), id.slice(i + 1), 'id', dir);
+    paint();
+    return true;
+  }
   if (kind === 'item') {
     const i = id.indexOf(':');
     const c = cfgOf(id.slice(0, i));
@@ -713,7 +737,8 @@ function removeFrom(key, id, list) {
   if (list === 'leaving') { state.leaving.entities = leavingList().filter((x) => x !== id); paint(); return true; }
   const c = cfgOf(key);
   if (!c) return false;
-  if (list === 'main') c.main.lights = c.main.lights.filter((x) => x !== id);
+  if (list === 'media') c.media = roomMediaIds(key, c.media).filter((x) => x !== id).map((x) => ({ id: x }));
+  else if (list === 'main') c.main.lights = c.main.lights.filter((x) => x !== id);
   else c.items = c.items.filter((x) => x.id !== id);
   paint();
   return true;
@@ -836,7 +861,11 @@ document.addEventListener('click', (e) => {
   const rm = e.target.closest && e.target.closest('[data-remove]');
   if (rm) { if (removeFrom(rm.dataset.remove, rm.dataset.eid, rm.dataset.list)) queueSave(); }
 });
-document.addEventListener('change', (e) => { if (applyDomChange(e.target)) queueSave(); });
+document.addEventListener('change', (e) => {
+  const ov = e.target.closest && e.target.closest('[data-overlay]');
+  if (ov) { if (setOverlay(ov.dataset.overlay, ov.checked)) flashSaved(); return; }
+  if (applyDomChange(e.target)) queueSave();
+});
 document.addEventListener('input', (e) => {
   if (e.target && e.target.matches && e.target.matches('[data-fav-q], [data-btn-q]')) { queueFind(e.target); return; }
   if (e.target && e.target.matches && e.target.matches('[data-pick-q]')) { picker.q = e.target.value; paintPicker(true); return; }

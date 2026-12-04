@@ -9,6 +9,7 @@
 import { store, subscribe, audioPost, withOverlays } from './store.js';
 import { svg, sheetOpen, playPauseIcons } from './sheet.js';
 import { mountArt, artHtml } from './art.js';
+import { overlayOn as overlayPref } from './panel-prefs.js';
 import * as C from './controls.js';
 import { observe, takeOpen, roomsText, rowVolume, roomList, activeRoom, watchStart, playItemOn } from './playing.js';
 import { openPlayTo } from './playto.js';
@@ -219,6 +220,7 @@ export function initNowPlaying() {
   const blocked = () => sheetOpen() || !!document.getElementById('dots');
   function tryShow() {
     if (overlayOn) return true;
+    if (!overlayPref('music')) return true; // this panel keeps the music screen off: nothing takes it over
     if (blocked()) return false;
     showOverlay(true);
     return true;
@@ -237,7 +239,7 @@ export function initNowPlaying() {
     const t = performance.now();
     if (live) { heldAt = 0; liveId = dev.id; } else if (wasPlaying && overlayOn) { heldAt = t; heldId = liveId; }
     wasPlaying = live;
-    if (takeOpen() && dev) { pending = false; if (!live) { heldAt = t; heldId = dev.id; } showOverlay(true); } else if (pending && view.playing && tryShow()) pending = false;
+    if (takeOpen() && dev && overlayPref('music')) { pending = false; if (!live) { heldAt = t; heldId = dev.id; } showOverlay(true); } else if (pending && view.playing && tryShow()) pending = false;
     clearTimeout(holdTimer);
     const holding = !live && !!dev && dev.id === heldId && heldAt > 0 && t - heldAt < IDLE_MS;
     if (holding) holdTimer = setTimeout(paint, IDLE_MS - (t - heldAt) + 20);

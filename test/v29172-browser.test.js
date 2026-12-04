@@ -53,6 +53,8 @@ async function waitUntil(s, pred) {
 test('Room panel: floor temperature centered on the photo, name lower left, equal sliders with centered read-outs, no row icons', { skip }, async () => {
   const s = await stack();
   try {
+    // v2.9.175: nothing playing, so the photo is exactly as before (a playing room adds the Now Playing strip and lifts the temperature above it).
+    for (const id of ['media_player.android_tv_192_0_2_1220', 'media_player.android_tv_192_0_2_1126', 'media_player.shield_2', 'media_player.shield']) s.mock.setState(id, { state: 'standby' });
     const { ctx, page, errors } = await page0(s);
     await page.waitForSelector('.cp-room[data-room="family_room"]');
     await waitUntil(s, (st) => st.rooms.v3 === true);

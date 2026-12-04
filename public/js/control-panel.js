@@ -6,7 +6,8 @@ import { roomList, homeView } from './home.js';
 import { prettyLightLabel } from './lightshub.js';
 import { toggle } from './actions.js';
 import { esc, clamp } from './util.js';
-import { WEATHER, CLIMATE_PILLS } from './layout.js';
+import { WEATHER, CLIMATE_PILLS, AUDIO_ROOMS } from './layout.js';
+import { nowPlayingFor, roomMediaIds } from './room-media.js';
 import { WEATHER_LABEL, weatherLineSvg, isNightAt } from './wx.js';
 import { findClimate, climateText } from './summary.js';
 import { lightState, setBrightness, COLOR_SWATCHES, setColor, saturatedColor, fanState, setFanPercentage } from './controls.js';
@@ -235,9 +236,11 @@ function paintLights() {
     const on = c.on > 0;
     const photo = roomPhotoUrl(r);
     const bg = photo ? ` style="background-image:url('${esc(photo)}')"` : '';
-    return `<div class="cp-room${on ? ' on' : ''}${r.key === selected ? ' sel' : ''}" data-room="${esc(r.key)}" role="button" tabindex="0">
+    const np = npFor(r, ents);
+    const mini = np ? `<span class="tile-strip" data-tile-np="${np.kind}">${np.art ? `<img src="${esc(np.art)}" alt="" decoding="async">` : `<span class="ph">${np.kind === 'video' ? ICO.tvs : ICO.music}</span>`}<span class="meta"><b>${esc(np.title)}</b>${np.sub ? `<span>${esc(np.sub)}</span>` : ''}</span></span>` : '';
+    return `<div class="cp-room${on ? ' on' : ''}${r.key === selected ? ' sel' : ''}${np ? ' np' : ''}" data-room="${esc(r.key)}" role="button" tabindex="0">
       <span class="cp-room-img"${bg}></span>
-      <span class="cp-room-name">${esc(r.name)}</span>
+      <span class="cp-room-name">${esc(r.name)}</span>${mini}
     </div>`;
   }).join('');
 
@@ -247,8 +250,9 @@ function paintLights() {
     const items = ((sel.config && sel.config.items) || []).map((it) => itemRow(it, sel, ents)).join('');
     let rows = mainRow(sel, ents) + items;
     if (!rows) rows = '<div class="cp-empty-rows">Nothing in this room yet</div>';
-    detailInner = `<div class="cp-dhero" ${photo ? `style="background-image:url('${esc(photo)}')"` : ''}>
-        ${floorBadge(sel, ents)}<div class="cp-dfoot"><b>${esc(sel.name)}</b></div>
+    const strip = npStrip(sel, ents);
+    detailInner = `<div class="cp-dhero${strip ? ' has-np' : ''}" ${photo ? `style="background-image:url('${esc(photo)}')"` : ''}>
+        ${floorBadge(sel, ents)}<div class="cp-dfoot"><b>${esc(sel.name)}</b></div>${strip}
       </div>
       <div class="cp-rows">
         ${rows}
@@ -291,6 +295,51 @@ function paintLights() {
   const rows2 = main.querySelector('.cp-rows');
   if (rows2 && keep.detail === (selected || '')) rows2.scrollTop = keep.rows;
   return true;
+}
+
+// v2.9.175: the Now Playing strip along the foot of the open room's photo: art, title, a second line (TV: device and app; music: artist) and
+// play/pause. Nothing is drawn when nothing plays. A tap on the strip opens that room's TV page with the remote (video) or Music (music); the
+// button only plays or pauses. A player paused from the strip stays on screen for 90 s so it can be resumed.
+let movieMod = null;
+let npHold = null;
+function npFor(room, ents) {
+  return nowPlayingFor({
+    ids: roomMediaIds(room.key, room.config && room.config.media), entities: ents, roomName: room.name || '',
+    movie: movieMod && typeof movieMod.movieNow === 'function' ? movieMod.movieNow() : null,
+    hold: npHold && npHold.room === room.key ? npHold : null,
+  });
+}
+function npStrip(room, ents) {
+  const np = npFor(room, ents);
+  if (!np) return '';
+  const playing = np.state === 'playing';
+  const art = np.art ? `<img class="np-art" src="${esc(np.art)}" alt="" decoding="async">` : `<span class="np-art ph">${np.kind === 'video' ? ICO.tvs : ICO.music}</span>`;
+  return `<div class="np-strip" data-np-room="${esc(room.key)}" data-np-kind="${np.kind}" data-np-id="${esc(np.id)}" role="button" tabindex="0" aria-label="${esc(np.title)}">
+      ${art}
+      <div class="meta"><b>${esc(np.title)}</b>${np.sub ? `<span>${esc(np.sub)}</span>` : ''}</div>
+      ${actBtn(np.id, 'media_player.media_play_pause', playing ? ICO.pause : ICO.play, playing ? 'Pause' : 'Play', { on: playing, cls: 'pri' })}
+    </div>`;
+}
+async function openNowPlaying(el) {
+  const key = el.getAttribute('data-np-room');
+  const id = el.getAttribute('data-np-id');
+  try {
+    if (el.getAttribute('data-np-kind') === 'video') {
+      const tvs = await import('./tvs.js');
+      const j = await tvs.fetchTvs(3000);
+      const card = j && j.rooms.find((x) => x.room === key);
+      if (card) {
+        const remote = await import('./tvremote.js');
+        remote.openRemote(key, card.name || '', { state: card.state, title: card.title, sub: card.sub, app: card.app, ab: card.ab, art: card.art, pos: card.pos, dur: card.dur });
+      } else tvs.openTvs();
+      return;
+    }
+    if (AUDIO_ROOMS.some((r) => r.entity === id)) {
+      const m = await load('nowplaying');
+      m.initNowPlaying();
+      m.showNowPlaying();
+    } else await load('audio').then((m) => m.openAudio());
+  } catch (err) { console.error(err); }
 }
 
 // v2.9.171: Main, the room's lights together (the slider and power that used to sit on the photo). Hidden when Main has no lights.
@@ -713,6 +762,8 @@ function onRootClick(e) {
     const optimistic = vacKey ? { state: VACUUM_OPTIMISTIC[vacKey] } : {};
     act.classList.add('pressed');
     setTimeout(() => act.classList.remove('pressed'), 260);
+    const npEl = act.closest('.np-strip');
+    if (npEl) npHold = { room: npEl.getAttribute('data-np-room'), id, until: Date.now() + 90000 };
     call(id, domain, service, {}, optimistic);
     return;
   }
@@ -930,7 +981,13 @@ export function initControlPanel() {
     </div>`;
   document.body.appendChild(root);
   watchBleed(root);
+  load('moviepl').then((m) => {
+    movieMod = m;
+    m.onMovieNow(() => { if (open && tab === 'lights' && !paintBlocked()) { paintLights(); bindLights(); } });
+  }).catch(() => {});
   document.addEventListener('keydown', (e) => {
+    const strip = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('np-strip') ? document.activeElement : null;
+    if (strip && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openNowPlaying(strip); return; }
     const pad = leavePad();
     if (!pad || pad.hidden) return;
     if (e.key === 'Escape') { e.preventDefault(); closeLeavePad(); return; }
@@ -943,6 +1000,8 @@ export function initControlPanel() {
     // up to that or it re-opens itself the instant you close it.
     e.stopPropagation();
     if (e.target.closest('[data-leave-pad-close]')) { closeLeavePad(); return; }
+    const npTap = e.target.closest('.np-strip');
+    if (npTap && !e.target.closest('[data-act]')) { openNowPlaying(npTap); return; }
     const lk = e.target.closest('[data-leave-key]');
     if (lk) { onLeaveKey(lk.dataset.leaveKey); return; }
     const lv = e.target.closest('[data-leaving]');

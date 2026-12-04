@@ -6,6 +6,7 @@ import { closeSheet, closeAllSheets, sheetOpen, sheetsSleeping } from './sheet.j
 import { showHome, homeView } from './home.js';
 import { controlPanelAtRest, showLightsMain } from './control-panel.js';
 import { load } from './lazy.js';
+import { overlayOn } from './panel-prefs.js';
 
 export const IDLE_MS = 60000;
 
@@ -80,8 +81,8 @@ async function idleFire() {
   if (document.hidden || pinOpen()) { arm(Math.min(ms, 1000)); return; }
   try {
     if (liveGames && await Promise.resolve(liveFns.isLive && liveFns.isLive())) await liveFns.show();
-    else if (music && await musicPlaying()) await showMusic();
-    else if (music && await moviePlaying()) await showMovie();
+    else if (music && overlayOn('music') && await musicPlaying()) await showMusic();
+    else if (music && overlayOn('movie') && await moviePlaying()) await showMovie();
     else if (homeView() !== 'home' || sheetOpen() || npoOpen() || gloOpen() || !controlPanelAtRest()) goHome();
   } catch (err) { console.error(err); }
   last = performance.now();

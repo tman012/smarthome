@@ -145,7 +145,7 @@ export function roomChoices({ groups = [], entities = {}, rooms = {}, settings }
     const room = { key, name: names[key] || cfg.name || name, ...(area ? { area } : {}), ...(areaIcon ? { areaIcon } : {}), switches, scene: cfg.scene || null, whole: wholeOf(block, switches, pool) };
     const saved = configFor(st, key);
     room.config = saved
-      ? { main: { label: (saved.main && saved.main.label) || '', lights: ((saved.main && saved.main.lights) || []).filter(isMainId) }, items: (saved.items || []).filter((x) => x && x.id), ...(saved.floor ? { floor: saved.floor } : {}) }
+      ? { main: { label: (saved.main && saved.main.label) || '', lights: ((saved.main && saved.main.lights) || []).filter(isMainId) }, items: (saved.items || []).filter((x) => x && x.id), ...(Array.isArray(saved.media) ? { media: saved.media.filter((x) => x && x.id) } : {}), ...(saved.floor ? { floor: saved.floor } : {}) }
       : defaultRoomConfig(room, group, entities);
     // A light (or switch) that has its own row in Devices is never also part of Main: Main turns on and off the rest.
     const own = new Set(room.config.items.map((x) => x.id));

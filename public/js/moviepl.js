@@ -6,6 +6,7 @@
 // paused or stopped movie never keeps it up. The entry in Video Home opens it by hand.
 import { sheetOpen, svg } from './sheet.js';
 import { mountArt, artHtml } from './art.js';
+import { overlayOn as overlayPref } from './panel-prefs.js';
 
 const POLL_MS = 5000;
 const STALE_MS = 25000;
@@ -151,6 +152,7 @@ export function initMovieNow() {
   const blocked = () => sheetOpen() || !!document.getElementById('dots');
   function tryShow() {
     if (overlayOn) return true;
+    if (!overlayPref('movie')) return true; // this panel keeps the movie screen off: nothing takes it over
     if (blocked()) return false;
     showOverlay(true);
     return true;

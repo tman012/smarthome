@@ -6,12 +6,9 @@ import { store, subscribe } from './store.js';
 import { WEATHER, CLIMATE_PILLS } from './layout.js';
 import { weatherArt } from './wx.js';
 import { findClimate } from './summary.js';
-import { buildWeather, clock12 } from './weather-model.js';
+import { buildWeather } from './weather-model.js';
 
 const PIN = '<svg class="wx-pin" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5a6.8 6.8 0 0 0-6.8 6.8c0 5 6.8 12.2 6.8 12.2s6.8-7.2 6.8-12.2A6.8 6.8 0 0 0 12 2.5zm0 9.3a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>';
-const REFRESH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></svg>';
-const MIN_REFRESH_MS = 2 * 60 * 1000;
-
 function pickEntity() {
   const prefer = (store.settings && store.settings.weather && store.settings.weather.entity) || WEATHER;
   return store.entities[prefer] || store.entities[WEATHER] || Object.values(store.entities).find((e) => e && e.domain === 'weather') || null;
@@ -34,13 +31,15 @@ function heroHtml(m) {
   const keep = m.details.filter((d) => d.key === 'feels' || d.key === 'wind' || d.key === 'humidity');
   const sub = keep.length ? `<div class="wx-sub" data-wx-sub>${keep.map((d) => `<span data-wx-detail="${esc(d.key)}">${esc(d.text)}</span>`).join('')}</div>` : '';
   return `<div class="wx-hero" data-wx-hero>
-    <div class="wx-hero-row">
-      <div class="wx-hero-art" data-wx-hero-art>${weatherArt(m.condition, m.night)}</div>
-      <div class="wx-hero-tx">
-        ${m.temp != null ? `<div class="wx-temp" data-wx-temp>${m.temp}<span class="deg">°</span></div>` : ''}
-        ${m.label ? `<div class="wx-cond">${esc(m.label)}</div>` : ''}${hl}
-      </div>
-    </div>${sub}
+    <div class="wx-hero-block">
+      <div class="wx-hero-row">
+        <div class="wx-hero-art" data-wx-hero-art>${weatherArt(m.condition, m.night)}</div>
+        <div class="wx-hero-tx">
+          ${m.temp != null ? `<div class="wx-temp" data-wx-temp>${m.temp}<span class="deg">°</span></div>` : ''}
+          ${m.label ? `<div class="wx-cond">${esc(m.label)}</div>` : ''}${hl}
+        </div>
+      </div>${sub}
+    </div>
   </div>`;
 }
 
@@ -57,7 +56,6 @@ const hoursHtml = (m) => (m.slots.length
 function pageHtml() {
   return `<div class="wx-sky" data-wx-sky data-sky="night" data-bleed="/img/weather/sky-night.jpg" aria-hidden="true"></div>${backRow('Weather')}
     <div class="wx-loc" data-wx-loc hidden>${PIN}<span data-wx-loc-t></span></div>
-    <div class="wx-upd" data-wx-upd hidden><span data-wx-upd-t></span><button type="button" class="wx-refresh" data-wx-refresh aria-label="Refresh weather">${REFRESH}</button></div>
     <div class="wx-page" data-wx-page></div>`;
 }
 
@@ -76,7 +74,6 @@ export function openWeather() {
   let alive = true;
   let unsub = () => {};
   let busy = false;
-  let fetchedAt = 0;
   const sheet = openSheet({
     cls: 'hub weather', label: 'Weather', html: pageHtml(), page: true,
     onClose: () => { alive = false; unsub(); },
@@ -84,8 +81,6 @@ export function openWeather() {
   const q = (sel) => sheet.el.querySelector(sel);
   const host = q('[data-wx-page]');
   const locEl = q('[data-wx-loc]');
-  const updEl = q('[data-wx-upd]');
-  const btn = q('[data-wx-refresh]');
   bindBack(sheet);
   const render = () => { if (alive) paint(host, snapshot(forecast)); };
   render();
@@ -96,32 +91,22 @@ export function openWeather() {
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(render);
   });
-  // The server answers from its cache and asks Home Assistant only when that is stale (about every 20 minutes). The refresh
-  // button asks for a new read only when the cache is at least two minutes old, so tapping it never spams Home Assistant.
-  const load = (refresh) => {
+  // The server answers from its cache and asks Home Assistant only when that is stale (about every 20 minutes). Opening
+  // the screen always requests a fresh payload; there is no in-page refresh control.
+  const load = () => {
     if (busy) return Promise.resolve();
     busy = true;
-    btn.classList.add('spin');
-    const spinUntil = Date.now() + 700;
-    return fetch(`/api/weather?${refresh ? 'refresh' : 'fresh'}=1`, { credentials: 'same-origin', cache: 'no-store' })
+    return fetch('/api/weather?fresh=1', { credentials: 'same-origin', cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
         if (!j || typeof j !== 'object' || !alive) return;
-        forecast = j; fetchedAt = Date.now(); render();
+        forecast = j; render();
         const place = typeof j.location === 'string' ? j.location.trim() : '';
         if (place) { q('[data-wx-loc-t]').textContent = place; locEl.hidden = false; }
-        const at = Number(j.updated) > 0 ? Number(j.updated) : Date.now();
-        q('[data-wx-upd-t]').textContent = `Updated ${clock12(at)}`;
-        updEl.hidden = false;
       })
       .catch(() => {})
-      .then(() => new Promise((res) => setTimeout(res, Math.max(0, spinUntil - Date.now()))))
-      .then(() => { busy = false; if (alive) btn.classList.remove('spin'); });
+      .then(() => { busy = false; });
   };
-  btn.addEventListener('click', () => {
-    if (Date.now() - fetchedAt < MIN_REFRESH_MS) { btn.classList.add('spin'); setTimeout(() => btn.classList.remove('spin'), 700); return; }
-    load(true);
-  });
-  load(false);
+  load();
   return sheet;
 }

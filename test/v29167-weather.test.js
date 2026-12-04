@@ -193,9 +193,9 @@ test('model (open layout): details line, five 3-hour slots, five days and the To
   assert.deepEqual(m.details.map((d) => d.key), ['feels', 'wind', 'humidity', 'sunrise', 'sunset', 'indoor']);
   assert.equal(m.details[1].text, '8 mph SW');
   assert.equal(m.details[5].text, '69°');
-  assert.equal(m.slots.length, 8);
+  assert.equal(m.slots.length, 5);
   assert.match(m.sky, /^(night|dusk|day)$/);
-  assert.equal(m.slots[0].label, 'Now');
+  assert.ok(m.slots.every((x) => /^\d{1,2} (AM|PM)$/.test(x.label)), 'v2.9.176: the next five 3-hour slots, no Now');
   assert.equal(m.days.length, 5);
   assert.equal(m.days[0].label, 'Today');
   const at = (h) => { const d = new Date(); d.setHours(h, 0, 0, 0); return d.getTime(); };

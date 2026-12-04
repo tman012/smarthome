@@ -24,15 +24,16 @@ export function roomMediaIds(key, saved) {
 const APPS = {
   'com.edde746.plezy': 'Plezy', 'com.plexapp.android': 'Plex', plex: 'Plex', 'com.google.android.youtube.tv': 'YouTube', 'com.google.android.youtube': 'YouTube', youtube: 'YouTube',
   'com.netflix.ninja': 'Netflix', 'com.amazon.amazonvideo.livingroom': 'Prime Video', 'com.disney.disneyplus': 'Disney+', 'com.hulu.livingroomplus': 'Hulu',
-  'org.videolan.vlc': 'VLC', 'com.tiviglass.iptv': 'TiviGlass', 'ar.tvplayer.tv': 'TiViMate',
+  'org.videolan.vlc': 'VLC', 'com.tiviglass.iptv': 'Live TV', 'ar.tvplayer.tv': 'Live TV', tiviglass: 'Live TV', tivimate: 'Live TV',
 };
-const LIVE_APPS = new Set(['TiviGlass', 'TiViMate']);
+const LIVE_APPS = new Set(['Live TV']);
 const text = (v, n = 120) => (typeof v === 'string' ? v.replace(/[\p{C}<>]/gu, '').replace(/\s+/g, ' ').trim().slice(0, n) : '');
 const appOf = (a) => {
   const raw = text(a.app_name || a.app_id || a.source, 60);
   if (!raw) return '';
   const hit = APPS[raw.toLowerCase()];
   if (hit) return hit;
+  if (/^tivi[ -]?(glass|mate)$/i.test(raw)) return 'Live TV';
   return /^[a-z0-9_]+(\.[a-z0-9_]+)+$/i.test(raw) ? '' : raw;
 };
 const safeArt = (p) => (typeof p === 'string' && /^\/api\/(media\/media_player\.[a-z0-9_]{1,80}|luma\/img\/plex)(\?[A-Za-z0-9%._~=&+-]{0,400})?$/.test(p) ? p : '');
@@ -92,6 +93,8 @@ export function nowPlayingFor({ ids, entities, roomName = '', movie = null, hold
     if (!title && roomMovie) title = text(roomMovie.title);
     if (roomMovie && typeof roomMovie.backdrop === 'string' && roomMovie.backdrop.startsWith('/api/luma/img/plex?')) art = safeArt(roomMovie.backdrop) || art;
     if (!art && c.a.scr) art = safeArt(c.a.art);
+    // The TV's screen capture lives on its ADB entity, which is idle or on while the Remote entry is the one playing.
+    if (!art) for (const id of ids || []) { const x = ents[id]; if (x && x.attrs && x.attrs.scr && /^(on|idle|playing|paused|buffering)$/.test(x.state) && kindOf(x) === 'video') { art = safeArt(x.attrs.art); if (art) break; } }
     if (!title) title = c.app || 'Playing';
     const device = deviceName(ids, ents, roomName);
     const sub = [device, c.app && c.app !== title ? c.app : ''].filter(Boolean).join(' · ');

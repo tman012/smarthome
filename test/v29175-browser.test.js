@@ -81,13 +81,9 @@ test('open room: the strip shows only what plays, video wins, the pause button d
     assert.ok(v.name.left - v.hero.left < v.hero.width * 0.15, 'room name stays lower left');
     await shot(page, 'room-nowplaying-v29175.png');
 
-    // The pause button plays or pauses; it does not open anything.
-    const before0 = s.mock.calls.length;
-    await page.click('.np-strip [data-act]');
-    await sleep(300);
-    const calls = s.mock.calls.slice(before0).filter((c) => c.domain === 'media_player');
-    assert.deepEqual(calls.map((c) => `${c.service} ${c.data.entity_id}`), [`media_play_pause ${SHIELD}`]);
-    assert.equal(await page.locator('.tvr-body, .tvr').count(), 0, 'the button does not open the TV page');
+    // v2.9.176: no yellow play / pause button on the strip; the whole strip is the control.
+    assert.equal(await page.locator('.np-strip .cp-act, .np-strip button, .np-strip [data-act]').count(), 0, 'no play / pause button on the strip');
+    assert.equal(await page.locator('.tvr-body, .tvr').count(), 0);
 
     // A tap on the strip opens the room's TV page with the remote.
     await page.click('.np-strip .meta');

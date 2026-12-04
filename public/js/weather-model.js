@@ -193,7 +193,7 @@ export function buildWeather({ entity, sun, climate, forecast, now = Date.now() 
   const scaleMin = lows.length ? Math.min(...lows) : weekMin;
   const scaleMax = highs.length ? Math.max(...highs) : weekMax;
 
-  // v2.9.168 layout: one quiet line of details, five 3-hour slots and five days.
+  // v2.9.168 layout: one quiet line of details, five 3-hour slots (the next five after now) and five days.
   const tile = Object.fromEntries(tiles.map((t) => [t.key, t]));
   const details = [];
   const det = (key, text) => { if (text) details.push({ key, text }); };
@@ -203,7 +203,7 @@ export function buildWeather({ entity, sun, climate, forecast, now = Date.now() 
   det('sunrise', tile.sunrise ? tile.sunrise.value : '');
   det('sunset', tile.sunset ? tile.sunset.value : '');
   det('indoor', tile.indoor ? tile.indoor.value : '');
-  const slots = [0, 3, 6, 9, 12, 15, 18, 21].map((i) => hourly[i]).filter(Boolean);
+  const slots = [3, 6, 9, 12, 15].map((i) => hourly[i]).filter(Boolean);
   const localHour = new Date(now).getHours();
   const eyebrow = localHour >= 18 || localHour < 5 ? 'Tonight' : 'Today';
 

@@ -217,7 +217,7 @@ test('cards: a picture or a title is only taken from the same physical device, n
   for (const t of ['SV_SpecialDelivery_Win_Standard_H', 'Unknown Album', 'movie.mkv', 'a', '']) assert.equal(T.realTitle(t), false, t);
   for (const t of ['Snowpiercer', 'Ravens at Steelers', 'Rob Lowe: The Outsider']) assert.equal(T.realTitle(t), true, t);
   assert.equal(T.appName('com.nostalgiatv'), 'NostalgiaTV');
-  assert.equal(T.appName('com.tiviglass.iptv'), 'TiviGlass');
+  assert.equal(T.appName('com.tiviglass.iptv'), 'Live TV');
 });
 
 test('/api/tvs: Foyer keeps its file name and gets no other room\u2019s picture, no library lookup for a file name; the same-device capture ranks below library art', async () => {
@@ -255,7 +255,7 @@ test('/api/tvs: Foyer keeps its file name and gets no other room\u2019s picture,
     assert.equal(by.foyer.art, '', 'no picture for it: the page draws the VLC tile');
     assert.ok(!asked.includes('SV_SpecialDelivery_Win_Standard_H') && !asked.includes('Unknown Album'), 'a file name is not looked up');
     assert.match(by.office.art, /^\/api\/media\/media_player\.office_capture_tv\?v=[0-9a-f]{8}$/, 'with no title, the device\u2019s own capture');
-    assert.equal(by.office.app, 'TiviGlass');
+    assert.equal(by.office.app, 'Live TV');
     assert.match(by.living_room.art, /^\/api\/luma\/img\/plex\?/, 'a real title\u2019s library picture ranks above the capture');
     assert.ok(!('screen' in by.foyer) && !('dev' in by.foyer), 'internal fields stay on the server');
     for (const c of r.json.rooms) if (c.room !== 'living_room' && c.art) assert.ok(!c.art.includes('living_capture'), `${c.room} has another room\u2019s picture`);
@@ -358,21 +358,21 @@ test('Settings TV rows: "Not shown" moves a TV under Other devices, a saved room
   assert.equal(T.deviceKey({ id: 'media_player.smart_tv' }), T.deviceKey({ id: 'media_player.chromecast' }));
 });
 
-test('Basement TV on in TiviGlass is playing TiviGlass; Family Room off stays idle', () => {
+test('Basement TV on in Live TV is playing Live TV; Family Room off stays idle', () => {
   const basement = T.haEntry({
     id: 'media_player.basement_backyard', name: 'Backyard', state: 'on', dev: 'bsmt',
     attrs: { app_name: 'com.tiviglass.iptv', device_class: 'tv', volume_level: 0.12 },
   }, 'backyard');
   assert.equal(basement.state, 'playing');
-  assert.equal(basement.play.app, 'TiviGlass');
-  assert.equal(basement.play.title, 'TiviGlass');
+  assert.equal(basement.play.app, 'Live TV');
+  assert.equal(basement.play.title, 'Live TV');
   assert.ok(!String(basement.play.app).includes('com.'));
   const channel = T.haEntry({
     id: 'media_player.basement_backyard', name: 'Backyard', state: 'on', dev: 'bsmt',
     attrs: { app_name: 'com.tiviglass.iptv', media_title: 'ESPN', device_class: 'tv' },
   }, 'backyard');
   assert.equal(channel.play.title, 'ESPN');
-  assert.equal(channel.play.app, 'TiviGlass');
+  assert.equal(channel.play.app, 'Live TV');
   const family = T.haEntry({
     id: 'media_player.family_room_shield', name: 'Shield', state: 'off', dev: 'fam',
     attrs: { device_class: 'tv' },
@@ -387,7 +387,7 @@ test('Basement TV on in TiviGlass is playing TiviGlass; Family Room off stays id
   assert.equal(bareOn.play, null);
 });
 
-test('cards: Backyard shows TiviGlass when the Basement TV is on in that app', () => {
+test('cards: Backyard shows Live TV when the Basement TV is on in that app', () => {
   const entries = [
     { ...T.haEntry({
       id: 'media_player.basement_backyard', name: 'Backyard', state: 'on', dev: '96e4',
@@ -404,8 +404,8 @@ test('cards: Backyard shows TiviGlass when the Basement TV is on in that app', (
   ];
   const by = Object.fromEntries(T.cards({ entries, rooms: [{ key: 'family_room', name: 'Family Room' }, { key: 'backyard', name: 'Backyard' }] }).map((c) => [c.room, c]));
   assert.equal(by.backyard.state, 'playing');
-  assert.equal(by.backyard.app, 'TiviGlass');
-  assert.equal(by.backyard.title, 'TiviGlass');
+  assert.equal(by.backyard.app, 'Live TV');
+  assert.equal(by.backyard.title, 'Live TV');
   assert.equal(by.backyard.ab, 'tv');
   assert.equal(by.family_room.state, 'off');
   assert.equal(by.family_room.title, '');
@@ -438,15 +438,15 @@ test('the Basement TV: Android TV Remote, ADB screen capture and Cast entries ar
   const [out] = T.cards({
     rooms: [{ key: 'basement', name: 'Basement' }],
     entries: [
-      { id: ids[0], room: 'basement', state: 'playing', source: 'Home Assistant', dev: '96e4', play: play({ title: 'TiviGlass', app: 'TiviGlass' }) },
+      { id: ids[0], room: 'basement', state: 'playing', source: 'Home Assistant', dev: '96e4', play: play({ title: 'Live TV', app: 'Live TV' }) },
       { id: ids[2], room: 'basement', state: 'off', source: 'Home Assistant', dev: '60ce', play: null },
-      { id: ids[1], room: 'basement', state: 'playing', source: 'Home Assistant', dev: 'f444', play: play({ title: 'TiviGlass', app: 'TiviGlass', art: '/api/media/media_player.basement_basement_tv?v=abc', scr: true }) },
+      { id: ids[1], room: 'basement', state: 'playing', source: 'Home Assistant', dev: 'f444', play: play({ title: 'Live TV', app: 'Live TV', art: '/api/media/media_player.basement_basement_tv?v=abc', scr: true }) },
     ],
   });
   assert.equal(out.room, 'basement');
   assert.equal(out.state, 'playing');
-  assert.equal(out.app, 'TiviGlass');
-  assert.equal(out.title, 'TiviGlass');
+  assert.equal(out.app, 'Live TV');
+  assert.equal(out.title, 'Live TV');
   assert.equal(out.ab, 'tv');
   assert.equal(out.screen, '/api/media/media_player.basement_basement_tv?v=abc', 'the Basement TV ADB capture is kept on the card');
   assert.equal(out.art, '', 'a screen capture ranks below library art and stays in screen until the server promotes it');
@@ -470,7 +470,7 @@ test('the Basement/Backyard TV: a Plex client named Backyard does not create a s
   const ids = ['media_player.basement_backyard', 'media_player.basement_basement_tv', 'media_player.googletv8764'];
   const empty = { tvs: { names: {}, rooms: {} } };
   const entries = [
-    { id: ids[0], def: 'Backyard', area: 'basement', state: 'playing', source: 'Home Assistant', play: { title: 'TiviGlass', sub: '', app: 'TiviGlass', pos: 0, dur: 0, art: '', scr: false } },
+    { id: ids[0], def: 'Backyard', area: 'basement', state: 'playing', source: 'Home Assistant', play: { title: 'Live TV', sub: '', app: 'Live TV', pos: 0, dur: 0, art: '', scr: false } },
     { id: ids[1], def: 'TV', area: 'basement', state: 'off', source: 'Home Assistant', play: null },
     { id: ids[2], def: 'Backyard', area: '', state: 'off', source: 'Home Assistant', play: null },
     { id: 'plex:69b1e1869392a918-com-plexapp-android', def: 'Backyard', area: '', state: 'off', source: 'Plex', play: null },

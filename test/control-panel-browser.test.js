@@ -140,7 +140,7 @@ test('the app boots straight into the Lights main screen: live AM/PM clock in th
     assert.deepEqual(panel.hits, [], 'room cards do not overlap');
     assert.deepEqual(panel.raw, [], 'no raw entity ids');
     assert.equal(panel.detailOpen, false, 'no room is auto-selected; the grid fills the width until a room is tapped');
-    assert.ok(panel.side && panel.side.w > 80 && panel.side.w < 180, `sidebar width ${panel.side && panel.side.w}`);
+    assert.ok(panel.side && panel.side.w > 80 && panel.side.w < 215, `sidebar width ${panel.side && panel.side.w}`);
     if (panel.col && panel.detailBox) {
       assert.ok(!overlap(panel.col, panel.detailBox, -1) || panel.col.r <= panel.detailBox.l + 2, 'main column and detail do not overlap');
     }
@@ -487,6 +487,7 @@ test('Climate dials are large and side by side, and the sidebar is a transparent
     const { ctx, page, errors } = await open(s);
     await page.click('.cp-nav button[data-tab="climate"]');
     await page.waitForSelector('.sheet.climate .nest .nf-c .big');
+    await page.waitForTimeout(500);
     const layout = await page.evaluate(() => {
       const side = document.querySelector('.cp-side');
       const cs = getComputedStyle(side);

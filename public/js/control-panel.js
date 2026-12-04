@@ -8,7 +8,7 @@ import { toggle } from './actions.js';
 import { esc, clamp } from './util.js';
 import { WEATHER, CLIMATE_PILLS, AUDIO_ROOMS } from './layout.js';
 import { nowPlayingFor, roomMediaIds } from './room-media.js';
-import { WEATHER_LABEL, weatherLineSvg, isNightAt } from './wx.js';
+import { WEATHER_LABEL, weatherLineSvg, weatherArt, isNightAt } from './wx.js';
 import { findClimate, climateText } from './summary.js';
 import { lightState, setBrightness, COLOR_SWATCHES, setColor, saturatedColor, fanState, setFanPercentage } from './controls.js';
 import { pickerKind } from './alllights-model.js';
@@ -66,6 +66,8 @@ const NAV = [
 const ROOM_ORDER = ['living_room', 'family_room', 'kitchen', 'dining_room', 'basement', 'master_bedroom', 'primary_bedroom', 'nursery', 'mikeys_room', 'kids_bedroom', 'spare_bedroom', 'office', 'foyer'];
 
 let root = null;
+let sideEl = null;
+let padEl = null;
 let stopSub = null;
 let tab = 'lights';
 let selected = '';
@@ -312,12 +314,10 @@ function npFor(room, ents) {
 function npStrip(room, ents) {
   const np = npFor(room, ents);
   if (!np) return '';
-  const playing = np.state === 'playing';
   const art = np.art ? `<img class="np-art" src="${esc(np.art)}" alt="" decoding="async">` : `<span class="np-art ph">${np.kind === 'video' ? ICO.tvs : ICO.music}</span>`;
   return `<div class="np-strip" data-np-room="${esc(room.key)}" data-np-kind="${np.kind}" data-np-id="${esc(np.id)}" role="button" tabindex="0" aria-label="${esc(np.title)}">
       ${art}
       <div class="meta"><b>${esc(np.title)}</b>${np.sub ? `<span>${esc(np.sub)}</span>` : ''}</div>
-      ${actBtn(np.id, 'media_player.media_play_pause', playing ? ICO.pause : ICO.play, playing ? 'Pause' : 'Play', { on: playing, cls: 'pri' })}
     </div>`;
 }
 async function openNowPlaying(el) {
@@ -372,7 +372,7 @@ const haName = (id, ents) => { const v = ents[id]; return (v && (v.full || v.nam
 // room has no floor or the reading is unavailable.
 function floorBadge(room, ents) {
   const ft = floorTemp(room.config && room.config.floor, ents);
-  return ft ? `<div class="cp-dtemp" data-floor-temp><span class="t">${esc(ft.text)}<i class="deg">°</i></span><span class="f">${esc(ft.label)}</span></div>` : '';
+  return ft ? `<div class="cp-dtemp" data-floor-temp role="img" aria-label="${esc(ft.label)} ${esc(ft.text)} degrees"><span class="t">${esc(ft.text)}<i class="deg">°</i></span></div>` : '';
 }
 
 function itemLabel(it, room, ents) {
@@ -542,8 +542,9 @@ function setTab(next) {
   closeLeavePad();
   tab = next;
   selected = tab === 'lights' ? selected : '';
-  root.querySelectorAll('.cp-nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+  (sideEl || root).querySelectorAll('.cp-nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
   closeXmasPanel();
+  syncSide();
   if (tab === 'lights') paintLights();
   else {
     // v2.9.145: the ambient room photo stays behind the glass sidebar on every tab. Removing it here is
@@ -811,8 +812,8 @@ function onRootClick(e) {
 let leaveBusy = false;
 let leaveBuf = '';
 
-function leavePad() { return root && root.querySelector('[data-leave-pad]'); }
-function leaveBtn() { return root && root.querySelector('[data-leaving]'); }
+function leavePad() { return padEl; }
+function leaveBtn() { return sideEl && sideEl.querySelector('[data-leaving]'); }
 
 function paintLeaveDots() {
   const pad = leavePad();
@@ -927,36 +928,6 @@ export function openControlPanel(startTab = 'lights') {
   });
 }
 
-// v2.9.169: full-page art (the Media detail backdrop, the Weather sky) is also drawn on a layer under the glass sidebar, laid out
-// exactly like the page art, so the picture continues behind the sidebar instead of stopping at its edge. The pages themselves
-// still lay out in the pane beside the sidebar. Looks for the art on screen; takes it down when the page closes.
-const BLEED_SCRIM = {
-  media: 'linear-gradient(0deg, rgba(14, 10, 7, 0.96) 0%, rgba(14, 10, 7, 0.86) 38%, rgba(14, 10, 7, 0.35) 66%, rgba(14, 10, 7, 0.1) 100%)',
-  weather: 'linear-gradient(180deg, rgba(6, 10, 22, 0.16), rgba(6, 10, 22, 0.02) 40%, rgba(6, 10, 22, 0.26))',
-};
-function watchBleed(rootEl) {
-  const layer = rootEl.querySelector('[data-cp-bleed]');
-  if (!layer || typeof MutationObserver !== 'function') return;
-  let raf = 0;
-  let cur = '';
-  const sync = () => {
-    raf = 0;
-    let src = ''; let kind = '';
-    const sky = document.querySelector('.sheet.hub.weather [data-wx-sky][data-bleed]');
-    const art = document.querySelector('.md-x.in .md-bd-art.in');
-    if (sky) { src = sky.getAttribute('data-bleed'); kind = 'weather'; }
-    else if (art && art.getAttribute('src')) { src = art.getAttribute('src'); kind = 'media'; }
-    const key = src ? `${kind}|${src}` : '';
-    if (key === cur) return;
-    cur = key;
-    if (!src) { rootEl.classList.remove('art-bleed'); layer.style.backgroundImage = ''; return; }
-    layer.style.backgroundImage = `${BLEED_SCRIM[kind]}, url("${src.replace(/"/g, '%22')}")`;
-    rootEl.classList.add('art-bleed');
-  };
-  const kick = () => { if (!raf) raf = requestAnimationFrame(sync); };
-  new MutationObserver(kick).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'src', 'data-bleed'] });
-}
-
 export function initControlPanel() {
   if (root) return;
   root = document.createElement('div');
@@ -964,23 +935,38 @@ export function initControlPanel() {
   root.id = 'cpRoot';
   root.innerHTML = `
     <div class="cp-bg" data-cp-bg></div>
-    <div class="cp-bleed" data-cp-bleed aria-hidden="true"></div>
-    <aside class="cp-side">
-      <button type="button" class="cp-side-clock" data-tab="lights" id="cpClock" aria-label="Time"><span class="cp-ck-t" id="cpClockT"></span><span class="cp-ck-ap" id="cpClockAp"></span></button>
-      <button type="button" class="cp-wx" data-tab="climate" id="cpWx" hidden aria-label="Weather and temperature"></button>
+    <div class="cp-main"></div>
+`;
+  document.body.appendChild(root);
+  // v2.9.176: the sidebar and the Leaving keypad are their own layers on the page, above every screen (the screens run full-viewport
+  // beneath the glass); each screen's backdrop is what the glass frosts, so it is always the backdrop right beside it.
+  sideEl = document.createElement('aside');
+  sideEl.className = 'cp-side';
+  sideEl.id = 'cpSide';
+  sideEl.innerHTML = `
+      <button type="button" class="cp-side-clock" data-tab="lights" id="cpClock" aria-label="Time"><span class="cp-ck-row"><span class="cp-ck-t" id="cpClockT"></span><span class="cp-ck-ap" id="cpClockAp"></span></span><span class="cp-ck-d" id="cpClockD"></span></button>
+      <div class="sd-box" id="cpWxBox" aria-hidden="true">
+        <button type="button" class="sd-card sd-out" id="cpWx" data-open-weather tabindex="-1" aria-label="Outside, open Weather"></button>
+        <button type="button" class="sd-card sd-floor" data-tab="climate" data-floor="upstairs" tabindex="-1" aria-label="Upstairs, open Climate"></button>
+        <button type="button" class="sd-card sd-floor" data-tab="climate" data-floor="main" tabindex="-1" aria-label="Main Floor, open Climate"></button>
+        <i class="sd-rule" aria-hidden="true"></i>
+      </div>
       <nav class="cp-nav">${NAV.map((n) => `<button type="button" data-tab="${n.key}">${ICO[n.icon]}<span>${esc(n.label)}</span></button>`).join('')}</nav>
       <button type="button" class="cp-leave" data-leaving aria-label="Leaving">${ICO.leave}</button>
-    </aside>
-    <div class="cp-main"></div>
-    <div class="cp-pad" data-leave-pad hidden>
+`;
+  document.body.appendChild(sideEl);
+  padEl = document.createElement('div');
+  padEl.className = 'cp-pad';
+  padEl.id = 'cpPad';
+  padEl.setAttribute('data-leave-pad', '');
+  padEl.hidden = true;
+  padEl.innerHTML = `
       <div class="cp-pad-scrim" data-leave-pad-close></div>
       <div class="cp-pad-card" role="dialog" aria-label="Leaving">
         <div class="cp-pad-dots" data-leave-dots><i></i><i></i><i></i><i></i></div>
         <div class="cp-pad-keys">${[1,2,3,4,5,6,7,8,9,'blank',0,'del'].map((k) => k === 'blank' ? '<button type="button" tabindex="-1" data-leave-blank></button>' : k === 'del' ? '<button type="button" data-leave-key="del" aria-label="Delete"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.4 6H20v12H9.4L4 12z"/><path d="m16.2 9.5-5 5"/><path d="m11.2 9.5 5 5"/></svg></button>' : `<button type="button" data-leave-key="${k}">${k}</button>`).join('')}</div>
-      </div>
-    </div>`;
-  document.body.appendChild(root);
-  watchBleed(root);
+      </div>`;
+  document.body.appendChild(padEl);
   load('moviepl').then((m) => {
     movieMod = m;
     m.onMovieNow(() => { if (open && tab === 'lights' && !paintBlocked()) { paintLights(); bindLights(); } });
@@ -994,7 +980,7 @@ export function initControlPanel() {
     if (e.key === 'Backspace') { e.preventDefault(); onLeaveKey('del'); return; }
     if (/^[0-9]$/.test(e.key)) { e.preventDefault(); onLeaveKey(e.key); }
   });
-  root.addEventListener('click', (e) => {
+  const onShellClick = (e) => {
     // The idle Home background now opens this same panel on any tap (see sidebar.js's
     // onHomeTap), via a document-level listener. Nothing inside the panel should bubble
     // up to that or it re-opens itself the instant you close it.
@@ -1019,6 +1005,11 @@ export function initControlPanel() {
       setTab('more');
       return;
     }
+    if (e.target.closest('[data-open-weather]')) {
+      if (sheetOpen()) closeAllSheets(true);
+      openHubCard('weather');
+      return;
+    }
     const nav = e.target.closest('[data-tab]');
     if (nav) {
       if (sheetOpen()) closeAllSheets(true);
@@ -1027,7 +1018,10 @@ export function initControlPanel() {
       return;
     }
     onRootClick(e);
-  });
+  };
+  root.addEventListener('click', onShellClick);
+  sideEl.addEventListener('click', onShellClick);
+  padEl.addEventListener('click', onShellClick);
   window.__shPanel = { open: openControlPanel, close: closeControlPanel, isOpen: isControlPanelOpen, home: showLightsMain };
   startClock();
   // The panel is the main screen: boot straight into Lights (unless ?room= asked for a room's wall plate).
@@ -1073,31 +1067,68 @@ function indoorWx() {
   return { temp, label: `${cfg.name} ${temp}` };
 }
 
+// v2.9.176: the sidebar's weather and thermostat cards (Outside, Upstairs, Main Floor) are drawn only on the Rooms grid (the home page), in a box
+// that always keeps its height, so the navigation below never moves between screens.
+const HOUSE = (hi) => `<svg class="sd-hs" viewBox="0 0 40 36" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${hi === 'up'
+  ? '<path class="hi" d="M5 17 20 5l15 12M9 15v4h22v-4"/><path d="M9 19v11h22V19"/><path d="M9 24.5h22"/>'
+  : '<path d="M5 17 20 5l15 12"/><path d="M9 14v16h22V14"/><path class="hi" d="M9 22.5v7.5h22v-7.5z"/>'}</svg>`;
+const ARROW = (dir) => `<svg class="sd-ar" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${dir === 'up' ? 'M6 10V2M2.5 5.5 6 2l3.5 3.5' : 'M6 2v8M2.5 6.5 6 10l3.5-3.5'}"/></svg>`;
+let sideForecast = null;
+let sideForecastAt = 0;
+let sideForecastBusy = false;
+function loadSideForecast() {
+  if (sideForecastBusy || Date.now() - sideForecastAt < 15 * 60000) return;
+  sideForecastBusy = true;
+  fetch('/api/weather', { credentials: 'same-origin', cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
+    .then((j) => { if (j && typeof j === 'object') { sideForecast = j; sideForecastAt = Date.now(); paintSideWx(); } })
+    .catch(() => {}).then(() => { sideForecastBusy = false; });
+}
+let hiLoMod = null;
+function outsideRange() {
+  if (!sideForecast) return null;
+  if (!hiLoMod) { import('./weather-screen.js').then((m) => { hiLoMod = m; paintSideWx(); }).catch(() => {}); return null; }
+  try { const m = hiLoMod.snapshot(sideForecast); return m && m.range ? m.range : null; } catch { return null; }
+}
+
 let wxHtml = '';
+let floorHtml = '';
 function paintSideWx() {
   const el = document.getElementById('cpWx');
-  if (!el) return;
+  const box = document.getElementById('cpWxBox');
+  if (!el || !box) return;
   const out = outdoorWx();
-  const inn = indoorWx();
-  if (!out && !inn) {
-    if (!el.hidden) { el.hidden = true; el.innerHTML = ''; wxHtml = ''; el.setAttribute('aria-label', 'Weather and temperature'); }
-    return;
-  }
-  const parts = [];
-  const label = [];
-  if (out) {
-    parts.push(`<span class="cp-wx-half" data-wx-out>${out.icon}<b>${out.temp}</b></span>`);
-    label.push(out.label);
-  }
-  if (out && inn) parts.push('<span class="cp-wx-div" aria-hidden="true"></span>');
-  if (inn) {
-    parts.push(`<span class="cp-wx-half" data-wx-in>${WX_HOUSE}<b>${inn.temp}</b></span>`);
-    label.push(inn.label);
-  }
-  const html = parts.join('');
+  const w = weatherEntity();
+  const rng = out ? outsideRange() : null;
+  const html = out
+    ? `<span class="sd-art">${weatherArt(out.cond, isNightNow())}</span><i class="sd-vr" aria-hidden="true"></i><span class="sd-ot"><span class="sd-lb">Outside</span><b data-wx-out>${out.temp}</b></span>${rng ? `<span class="sd-hl"><span class="hi">${ARROW('up')}${rng.hi}°</span><span class="lo">${ARROW('down')}${rng.lo}°</span></span>` : ''}`
+    : '';
   if (wxHtml !== html) { wxHtml = html; el.innerHTML = html; }
-  if (el.hidden) el.hidden = false;
-  el.setAttribute('aria-label', `${label.join(', ')}. Open Climate`);
+  el.classList.toggle('none', !out);
+  el.setAttribute('aria-label', out ? `Outside ${out.temp}${w && WEATHER_LABEL[w.state] ? `, ${WEATHER_LABEL[w.state]}` : ''}. Open Weather` : 'Outside');
+  let fh = '';
+  box.querySelectorAll('.sd-floor').forEach((c) => {
+    const key = c.dataset.floor;
+    const ft = floorTemp(key, store.entities);
+    const h = `${HOUSE(key === 'upstairs' ? 'up' : 'main')}<i class="sd-vr" aria-hidden="true"></i><span class="sd-lb">${key === 'upstairs' ? 'Upstairs' : 'Main Floor'}</span><b data-floor-t>${ft ? `${ft.text}°` : ''}</b>`;
+    fh += h;
+    if (c.dataset.h !== h) { c.dataset.h = h; c.innerHTML = h; }
+    c.classList.toggle('none', !ft);
+    c.setAttribute('aria-label', `${key === 'upstairs' ? 'Upstairs' : 'Main Floor'}${ft ? ` ${ft.text} degrees` : ''}. Open Climate`);
+  });
+  floorHtml = fh;
+}
+
+// The cards are on the home page only: the Rooms grid with no room open and nothing opened over it.
+function syncSide() {
+  if (!sideEl || !root) return;
+  const home = open && tab === 'lights' && !root.classList.contains('detail') && !sheetOpen();
+  if (sideEl.classList.contains('home') !== home) {
+    sideEl.classList.toggle('home', home);
+    document.documentElement.classList.toggle('cp-home', home);
+    const box = document.getElementById('cpWxBox');
+    if (box) { box.setAttribute('aria-hidden', String(!home)); box.querySelectorAll('button').forEach((b) => { b.tabIndex = home ? 0 : -1; }); }
+  }
+  if (home) loadSideForecast();
 }
 
 // Sidebar clock, e.g. "11:32" with a smaller "AM", local time, no leading zero. Wakes once a minute on the
@@ -1107,6 +1138,7 @@ export function clockParts(now = new Date()) {
   const h = now.getHours();
   return { t: `${h % 12 || 12}:${String(now.getMinutes()).padStart(2, '0')}`, ap: h < 12 ? 'AM' : 'PM' };
 }
+export function dateLine(now = new Date()) { return now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); }
 function paintClock() {
   const t = document.getElementById('cpClockT');
   const ap = document.getElementById('cpClockAp');
@@ -1114,8 +1146,11 @@ function paintClock() {
   const c = clockParts();
   if (t.textContent !== c.t) t.textContent = c.t;
   if (ap.textContent !== c.ap) ap.textContent = c.ap;
+  const d = document.getElementById('cpClockD');
+  const ds = dateLine();
+  if (d && d.textContent !== ds) d.textContent = ds;
   const b = document.getElementById('cpClock');
-  if (b) b.setAttribute('aria-label', `${c.t} ${c.ap}`);
+  if (b) b.setAttribute('aria-label', `${c.t} ${c.ap}, ${ds}`);
 }
 function tickClock() {
   clearTimeout(clockTimer);
@@ -1125,6 +1160,11 @@ function tickClock() {
 function startClock() {
   tickClock();
   paintSideWx();
+  syncSide();
+  const mo = new MutationObserver(syncSide);
+  mo.observe(root, { attributes: true, attributeFilter: ['class'] });
+  mo.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   subscribe((type, id) => {
     if (type === 'snapshot' || type === 'settings') paintSideWx();
     else if (type === 'entity' && (!id || id.startsWith('weather.') || id.startsWith('climate.') || id === 'sun.sun')) paintSideWx();

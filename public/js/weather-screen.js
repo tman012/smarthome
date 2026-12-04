@@ -27,9 +27,6 @@ export function snapshot(forecast, now = Date.now()) {
 function heroHtml(m) {
   if (!m.ok) return '<div class="wx-hero wx-empty"><b>Weather unavailable</b></div>';
   const hl = m.range ? `<div class="wx-hl" data-wx-hl><span>H <b>${m.range.hi}°</b></span><span>L <b>${m.range.lo}°</b></span></div>` : '';
-  // A quiet line of the most useful details sits under H / L; whatever the feed lacks is simply left out.
-  const keep = m.details.filter((d) => d.key === 'feels' || d.key === 'wind' || d.key === 'humidity');
-  const sub = keep.length ? `<div class="wx-sub" data-wx-sub>${keep.map((d) => `<span data-wx-detail="${esc(d.key)}">${esc(d.text)}</span>`).join('')}</div>` : '';
   return `<div class="wx-hero" data-wx-hero>
     <div class="wx-hero-block">
       <div class="wx-hero-row">
@@ -38,14 +35,14 @@ function heroHtml(m) {
           ${m.temp != null ? `<div class="wx-temp" data-wx-temp>${m.temp}<span class="deg">°</span></div>` : ''}
           ${m.label ? `<div class="wx-cond">${esc(m.label)}</div>` : ''}${hl}
         </div>
-      </div>${sub}
+      </div>
     </div>
   </div>`;
 }
 
 const weekHtml = (m) => (m.days.length
   ? `<div class="wx-week wx-glass" data-wx-days aria-label="Daily forecast">${m.days.map((d) => `<div class="wx-day${d.today ? ' today' : ''}" data-wx-day>
-      <span class="wx-dn">${esc(d.label)}</span><span class="wx-di">${weatherArt(d.condition, false)}</span><b class="wx-dh">${d.hi}°</b><span class="wx-dl">${d.lo}°</span></div>`).join('')}</div>`
+      <span class="wx-dn">${esc(d.label)}</span><span class="wx-di">${weatherArt(d.condition, false)}</span><span class="wx-dt"><b class="wx-dh">${d.hi}°</b><span class="wx-dl">${d.lo}°</span></span></div>`).join('')}</div>`
   : '');
 
 const hoursHtml = (m) => (m.slots.length
@@ -60,7 +57,7 @@ function pageHtml() {
 }
 
 export function paint(host, m) {
-  host.innerHTML = `${heroHtml(m)}${m.ok ? weekHtml(m) : ''}${m.ok ? hoursHtml(m) : ''}`;
+  host.innerHTML = `${heroHtml(m)}${m.ok ? hoursHtml(m) : ''}${m.ok ? weekHtml(m) : ''}`;
   host.classList.toggle('no-hourly', !m.ok || !m.slots.length);
   host.classList.toggle('no-week', !m.ok || !m.days.length);
   host.dataset.night = m.night ? '1' : '0';

@@ -66,14 +66,15 @@ test('Room panel: floor temperature centered on the photo, name lower left, equa
       const r = (el) => el.getBoundingClientRect().toJSON();
       return {
         text: document.querySelector('.cp-dtemp').innerText.replace(/\s+/g, ' ').trim(),
-        hero: r(document.querySelector('.cp-dhero')), t: r(document.querySelector('.cp-dtemp .t')), f: r(document.querySelector('.cp-dtemp .f')), name: r(document.querySelector('.cp-dfoot b')),
+        hero: r(document.querySelector('.cp-dhero')), t: r(document.querySelector('.cp-dtemp .t')), fcount: document.querySelectorAll('.cp-dtemp .f').length, name: r(document.querySelector('.cp-dfoot b')),
       };
     });
-    assert.match(v.text, /^\d+° Main Floor$/i);
+    assert.match(v.text, /^\d+°$/, 'v2.9.176: the number alone, no floor label');
+    assert.equal(v.fcount, 0);
     const midX = v.hero.left + v.hero.width / 2; const midY = v.hero.top + v.hero.height / 2;
-    const tl = Math.min(v.t.left, v.f.left); const tr = Math.max(v.t.right, v.f.right);
+    const tl = v.t.left; const tr = v.t.right;
     assert.ok(Math.abs((tl + tr) / 2 - midX) < 14, `horizontal center ${(tl + tr) / 2} vs ${midX}`);
-    assert.ok(Math.abs((v.t.top + v.f.bottom) / 2 - midY) < 22, `vertical center ${(v.t.top + v.f.bottom) / 2} vs ${midY}`);
+    assert.ok(Math.abs((v.t.top + v.t.bottom) / 2 - midY) < 22, `vertical center ${(v.t.top + v.t.bottom) / 2} vs ${midY}`);
     assert.ok(v.name.left - v.hero.left < v.hero.width * 0.15 && v.name.top - v.hero.top > v.hero.height * 0.55, 'room name stays lower left');
 
     // The Kitchen is on the Basement, whose sensor reads unknown in the mock home: no temperature. Its rows: Main and the fan.

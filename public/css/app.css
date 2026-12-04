@@ -2084,8 +2084,8 @@ html[data-mode="night"] .md-lay .tv-card { background: rgb(36, 29, 22); }
   .sheet.audio .np-prog:not([hidden]) { right: 200px; }
 }
 
-/* v2.9.43: the compact bar keeps Shuffle, Previous, Play/Pause, Next and Repeat in every state, including paused and stopped. */
-.sheet.audio.np-idle .au-np { display: block; }
+/* v2.9.176: with nothing playing the bar is not drawn at all (no 'Not Playing'); the library fills the space. Starting and Failed still show it. */
+.sheet.audio.np-idle .au-np { display: none; }
 @media (max-width: 899px) {
   .sheet.audio .mn-ctl .nb.sm { display: grid; width: 40px; height: 40px; }
   .sheet.audio .np-prog:not([hidden]) { right: 260px; }

@@ -74,7 +74,7 @@ const closed = (page) => page.waitForSelector('.sheet', { state: 'detached' });
 const mini = (page) => page.evaluate(() => ({ idle: document.querySelector('[data-np]').classList.contains('idle'), t: document.querySelector('.mn-t').textContent, by: document.querySelector('.mn-by').textContent, room: document.querySelector('.mn-room span:last-child').textContent, roomShown: !document.querySelector('.mn-room').hidden, pp: !document.querySelector('[data-np-pp]').hidden, m: document.querySelector('[data-np-pp]').dataset.m, next: !document.querySelector('[data-np-next]').hidden, prev: !document.querySelector('[data-np-prev]').hidden, vol: !document.querySelector('[data-np-vol]').hidden, stop: (() => { const b = document.querySelector('[data-np-stop]'); return !!b && !b.disabled; })() }));
 const PLAYING = (extra = {}) => ({ state: 'playing', attributes: { media_title: 'Midnight City', media_artist: 'M83', supported_features: 5644 | 16384 | 1 | 32, ...extra } });
 
-test('the popup is the art-first shell: no title bar, a 56px search field, six 48px chips, the player bar stays up while idle with full transport; centered, tap outside closes, no helper text', { skip }, async () => {
+test('the popup is the art-first shell: no title bar, a 56px search field, six 48px chips, the idle player bar is hidden; centered, tap outside closes, no helper text', { skip }, async () => {
   const s = await stack();
   try {
     const { ctx, page, errors } = await open(s.url);
@@ -87,7 +87,7 @@ test('the popup is the art-first shell: no title bar, a 56px search field, six 4
       const cs = (q) => getComputedStyle(document.querySelector(q));
       const sheet = r('.sheet'); const search = r('.au-sbox'); const chips = r('[data-tabs]'); const m = r('[data-np]'); const x = r('[data-close]');
       return {
-        order: [search.bottom <= chips.top, getComputedStyle(document.querySelector('[data-np]')).display !== 'none', chips.bottom <= sheet.bottom],
+        order: [search.bottom <= chips.top, getComputedStyle(document.querySelector('[data-np]')).display === 'none', chips.bottom <= sheet.bottom],
         search: search.height, close: [x.width, x.height], chips: [...document.querySelectorAll('[data-tab]')].map((b) => b.getBoundingClientRect().height),
         names: [...document.querySelectorAll('[data-tab]')].map((b) => b.textContent), radius: cs('.sheet').borderRadius, mini: m.height,
         cx: Math.abs((sheet.left + sheet.right) / 2 - 640), cy: Math.abs((sheet.top + sheet.bottom) / 2 - 400), inside: sheet.top >= 0 && sheet.bottom <= 800,
@@ -95,7 +95,7 @@ test('the popup is the art-first shell: no title bar, a 56px search field, six 4
         legacy: !!document.querySelector('.sheet [data-room], .sheet [data-go], .sheet [data-vols], .sheet .lr'),
       };
     });
-    assert.deepEqual(g.order, [true, true, true]);
+    assert.deepEqual(g.order, [true, true, true], 'v2.9.176: the idle player bar is hidden');
     assert.equal(g.search, 56);
     assert.deepEqual(g.close, [56, 56]);
     assert.deepEqual(g.chips, [48, 48, 48, 48, 48, 48]);
@@ -107,7 +107,8 @@ test('the popup is the art-first shell: no title bar, a 56px search field, six 4
     assert.equal(g.place, 'Search');
     assert.equal(g.legacy, false, 'no room pills, Play button or per-room sliders');
     const idle = await mini(page);
-    assert.deepEqual([idle.idle, idle.t, idle.pp, idle.next, idle.vol, idle.stop], [true, 'Not Playing', true, true, false, false], 'idle mini: full transport, no volume');
+    assert.deepEqual([idle.idle, idle.t], [true, ''], 'v2.9.176: idle shows no Not Playing text');
+    assert.equal(await page.$eval('.au-np', (e) => getComputedStyle(e).display), 'none', 'v2.9.176: no bar at all when nothing plays');
     assert.equal(await page.$('[data-np-stop]'), null, 'Stop lives in the room picker, not on the panel');
     assert.equal(await page.$$eval('.sheet *', (all) => all.filter((e) => e.children.length === 0 && /tap|select a room|choose|swipe|try/i.test(e.textContent)).length), 0, 'no helper text');
     await page.click('[data-close]');

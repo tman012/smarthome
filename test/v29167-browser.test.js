@@ -110,7 +110,7 @@ test('the Weather card opens the Weather screen: fits the pane, sidebar pinned, 
   } finally { await ctx.close(); await s.close(); }
 });
 
-test('glass layout: hero art + big temp, 5-day glass card, 8-slot hourly glass card, pin + centered location, no Updated or refresh, sky photo', { skip }, async () => {
+test('glass layout (v2.9.176): hero art + big temp, 5-slot hourly glass card top right, 5-day glass card along the bottom, pin + location top right, no Updated or refresh, sky photo', { skip }, async () => {
   const s = await stack();
   const { ctx, page } = await more(s);
   try {
@@ -146,21 +146,18 @@ test('glass layout: hero art + big temp, 5-day glass card, 8-slot hourly glass c
     assert.equal(d.cond, 'Partly Cloudy');
     assert.match(d.hl, /H\s*\d+°/); assert.match(d.hl, /L\s*\d+°/);
     assert.match(d.heroArt, /^\/img\/weather\/[a-z-]+\.png$/); assert.ok(d.heroArtW > 100, 'large hero art');
-    assert.ok(d.sub.length >= 2 && d.sub.length <= 3 && /^Feels like \d+°$/.test(d.sub[0]), `quiet details line ${d.sub}`);
-    assert.equal(d.hours.length, 8); assert.match(d.hours[0], /^Now 48°$/); assert.ok(d.hours.slice(1).every((h) => /^\d{1,2} (AM|PM) \d+°$/.test(h)));
-    assert.equal(d.hourIcons, 8);
+    assert.equal(d.sub.length, 0, 'v2.9.176: no details line under H / L');
+    assert.equal(d.hours.length, 5); assert.ok(d.hours.every((h) => /^\d{1,2} (AM|PM) \d+°$/.test(h)), `five 3-hour slots: ${d.hours}`);
+    assert.equal(d.hourIcons, 5);
     assert.equal(d.days.length, 5); assert.match(d.days[0], /^today \d+° \d+°$/i); assert.equal(d.dayIcons, 5); assert.ok(d.dayCaps);
     assert.ok(d.dayDividers && d.hourDividers, 'hairline dividers between columns');
     for (const g of [d.weekGlass, d.hoursGlass]) { assert.match(g.blur, /blur/); assert.ok(g.radius >= 12 && g.border >= 1 && g.bg, 'frosted glass card'); }
     assert.ok(d.art.every((u) => /^\/img\/weather\/[a-z-]+\.png$/.test(u)), 'the same art as the Home weather cards');
     assert.equal(d.loc, 'Manchester, MD'); assert.ok(d.pin); assert.ok(d.noUpd, 'Updated text and refresh control are gone');
-    const paneMid = (d.pane.l + d.pane.r) / 2, locMid = (d.locBox.l + d.locBox.r) / 2;
-    assert.ok(Math.abs(locMid - paneMid) <= 8, `location centered in the pane (${locMid} vs ${paneMid})`);
+    assert.ok(d.locBox.r >= d.pane.r - 56 && d.locBox.t <= d.back.b, `location top right (${d.locBox.r} vs ${d.pane.r})`);
     assert.ok(d.locBox.l >= d.back.r + 4, `location does not cover the back header (${d.locBox.l} vs ${d.back.r})`);
-    assert.ok(d.locBox.t <= d.back.b && d.locBox.b >= d.back.t, `location shares the header row (${d.locBox.t}-${d.locBox.b} vs ${d.back.t}-${d.back.b})`);
-    const rowMid = (d.heroRow.l + d.heroRow.r) / 2, subMid = (d.subSpans.l + d.subSpans.r) / 2;
-    assert.ok(Math.abs(subMid - rowMid) <= 10, `feels-like line centered under the hero (${subMid} vs ${rowMid})`);
-    assert.ok(d.hero.r <= d.week.l + 2 && d.week.b <= d.hoursBox.t && d.hoursBox.b <= 533, 'hero left of the day card, hourly card at the bottom');
+    assert.ok(d.hero.r <= d.hoursBox.l + 40 && d.hoursBox.b <= d.week.t && d.week.b <= 533, 'hero left of the hourly card, days card along the bottom');
+    assert.ok(d.week.w > d.hoursBox.w * 1.6, 'days card runs the full width');
     assert.match(d.skyImg, /\/img\/weather\/sky-(night|dusk|day)\.jpg/); assert.match(d.sky, /^(night|dusk|day)$/);
     assert.doesNotMatch(d.text, BAD);
     const g = await geometry(page);
@@ -243,14 +240,16 @@ test('Back returns to More; the sidebar weather readout still opens Climate', { 
     await page.waitForFunction(() => !document.querySelector('.sheet.hub.weather'));
     assert.equal(await page.locator('.cp-mcard[data-hub="weather"]').isVisible(), true);
     assert.equal(await page.locator('.cp-nav button[data-tab="more"].on').count(), 1);
-    assert.equal((await page.locator('.cp-mcard').count()), 5);
+    assert.equal((await page.locator('.cp-mcard').count()), 6);
     // reopening works the same
     await openWeather(page);
     await page.click('.sheet.weather .hub-back');
     await page.waitForFunction(() => !document.querySelector('.sheet.hub.weather'));
-    // the sidebar readout is unchanged: it still goes to Climate
-    assert.equal(await page.locator('#cpWx').isVisible(), true);
-    await page.click('#cpWx');
+    // the sidebar's thermostat cards live on the Rooms grid only (v2.9.176): from there they still go to Climate
+    await page.click('.cp-nav button[data-tab="lights"]');
+    await page.waitForSelector('.cp-side.home .sd-floor');
+    await page.waitForTimeout(500);
+    await page.click('.sd-floor[data-floor="main"]');
     await page.waitForFunction(() => document.querySelector('.cp-nav button[data-tab="climate"].on'));
   } finally { await ctx.close(); await s.close(); }
 });
@@ -259,28 +258,27 @@ test('the sidebar is light glass and the page art reaches under it (Weather sky)
   const s = await stack();
   const { ctx, page } = await more(s);
   try {
+    await page.waitForTimeout(500);
     const before = await page.evaluate(() => { const r = document.querySelector('.cp-side').getBoundingClientRect(); return { l: r.left, w: r.width }; });
     await openWeather(page);
     await page.waitForSelector('.sheet.weather .wx-day');
-    await page.waitForFunction(() => document.querySelector('#cpRoot').classList.contains('art-bleed'));
     await page.waitForTimeout(600);
     const d = await page.evaluate(() => {
       const r = document.querySelector('.cp-side').getBoundingClientRect(); const c = getComputedStyle(document.querySelector('.cp-side'));
       const m = c.backgroundColor.match(/rgba?\(([^)]+)\)/)[1].split(',').map(Number);
-      const bl = document.querySelector('[data-cp-bleed]'); const br = bl.getBoundingClientRect();
+      const bl = document.querySelector('.sheet.hub.weather .wx-sky'); const br = bl.getBoundingClientRect();
       const shadow = (sel) => getComputedStyle(document.querySelector(sel)).textShadow;
       const drop = (sel) => getComputedStyle(document.querySelector(sel)).filter;
-      return { l: r.left, w: r.width, alpha: m[3], blur: c.backdropFilter || c.webkitBackdropFilter, bleedImg: bl.style.backgroundImage, bleedL: br.left, bleedW: br.width, bleedOp: getComputedStyle(bl).opacity, docW: document.documentElement.scrollWidth,
-        shadows: { clock: shadow('.cp-side-clock'), wx: shadow('.cp-wx'), nav: shadow('.cp-nav button'), gear: drop('.cp-gear') } };
+      return { l: r.left, w: r.width, alpha: m[3], blur: c.backdropFilter || c.webkitBackdropFilter, bleedImg: getComputedStyle(bl).backgroundImage, bleedL: br.left, bleedW: br.width, bleedOp: getComputedStyle(bl).opacity, docW: document.documentElement.scrollWidth, sideParent: document.querySelector('.cp-side').parentElement.tagName,
+        shadows: { clock: shadow('.cp-side-clock'), date: shadow('.cp-ck-d'), nav: shadow('.cp-nav button'), gear: drop('.cp-leave') } };
     });
     assert.equal(d.l, before.l); assert.equal(d.w, before.w, 'sidebar width and position unchanged');
     assert.ok(d.alpha >= 0.12 && d.alpha <= 0.15, `lighter tint (${d.alpha})`);
     assert.match(d.blur, /blur\(8px/);
     for (const [k, v] of Object.entries(d.shadows)) assert.ok(v && v !== 'none' && /0,\s*0,\s*0/.test(v), `${k} stays readable (${v})`);
-    assert.match(d.bleedImg, /sky-(night|dusk|day)\.jpg/); assert.equal(d.bleedL, 0); assert.equal(d.bleedW, 853); assert.equal(d.bleedOp, '1');
+    assert.match(d.bleedImg, /sky-(night|dusk|day)\.jpg/); assert.equal(d.bleedL, 0); assert.equal(d.bleedW, 853); assert.equal(d.sideParent, 'BODY', 'v2.9.176: the sidebar is a body layer above the page');
     assert.equal(d.docW, 853);
     await page.click('.sheet.weather .hub-back');
     await page.waitForFunction(() => !document.querySelector('.sheet.hub.weather'));
-    await page.waitForFunction(() => !document.querySelector('#cpRoot').classList.contains('art-bleed'));
   } finally { await ctx.close(); await s.close(); }
 });

@@ -247,7 +247,7 @@ export function openAudio(opts = {}) {
       cardId = null;
       cardPlaying = false;
       art.set('');
-      setText(tTitle, wait ? 'Starting…' : bad ? 'Failed' : 'Not Playing');
+      setText(tTitle, wait ? 'Starting…' : bad ? 'Failed' : '');
       setText(tBy, '');
       setText(tRoom, wait ? labelOf(e, starting.room) : bad ? labelOf(e, failedRoom) : '');
       setHidden(tRoomBox, !tRoom.textContent);

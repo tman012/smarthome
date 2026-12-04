@@ -57,3 +57,16 @@ test('floorTemp reads the floor thermostat or sensor; None, unknown and unavaila
   assert.deepEqual(floorTemp('basement', { ...ents, 'sensor.basement_sensor_temperature': { domain: 'sensor', state: '64.4', attrs: {} } }), { label: 'Basement', text: '64' });
   assert.equal(floorTemp('basement', { ...ents, 'sensor.basement_sensor_temperature': { domain: 'sensor', state: 'unavailable', attrs: {} } }), null);
 });
+
+test('a light with its own row in Devices is dropped from Main, in the saved config and in the room the panel shows', async () => {
+  const c = cleanRoomConfig({ k: { main: { lights: ['light.a', 'light.b', 'switch.s'] }, items: [{ id: 'light.b', name: 'Table' }, { id: 'fan.f' }] } });
+  assert.deepEqual(c.k.main.lights, ['light.a', 'switch.s']);
+  assert.deepEqual(c.k.items.map((x) => x.id), ['light.b', 'fan.f']);
+  const R = await load('rooms.js');
+  const groups = [{ kind: 'area', key: 'area:kitchen', name: 'Kitchen', ids: ['light.a', 'light.b'], hiddenIds: [] }];
+  const entities = { 'light.a': { id: 'light.a', domain: 'light', state: 'on', name: 'A', attrs: {} }, 'light.b': { id: 'light.b', domain: 'light', state: 'on', name: 'B', attrs: {} } };
+  const settings = { rooms: { seeded: true, v3: true, order: [], hidden: [], entities: {}, names: {}, config: { kitchen: { main: { label: '', lights: ['light.a', 'light.b'] }, items: [{ id: 'light.b' }] } } } };
+  const room = R.roomChoices({ groups, entities, rooms: {}, settings }).find((r) => r.key === 'kitchen');
+  assert.deepEqual(room.whole.members, ['light.a']);
+  assert.deepEqual(room.config.items, [{ id: 'light.b' }]);
+});

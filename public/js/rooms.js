@@ -147,6 +147,9 @@ export function roomChoices({ groups = [], entities = {}, rooms = {}, settings }
     room.config = saved
       ? { main: { label: (saved.main && saved.main.label) || '', lights: ((saved.main && saved.main.lights) || []).filter(isMainId) }, items: (saved.items || []).filter((x) => x && x.id), ...(saved.floor ? { floor: saved.floor } : {}) }
       : defaultRoomConfig(room, group, entities);
+    // A light (or switch) that has its own row in Devices is never also part of Main: Main turns on and off the rest.
+    const own = new Set(room.config.items.map((x) => x.id));
+    room.config.main.lights = room.config.main.lights.filter((id) => !own.has(id));
     room.whole = { label: room.config.main.label || WHOLE_LABEL, members: room.config.main.lights.slice() };
     out.push(room);
   };

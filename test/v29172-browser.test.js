@@ -194,3 +194,58 @@ test('Shared sidebar backdrop: a picture is behind the glass sidebar on Rooms, C
     await ctx.close();
   } finally { await s.close(); }
 });
+
+test('An individual light added in Settings is its own slider row and is no longer part of Main', { skip }, async () => {
+  const s = await stack();
+  try {
+    const { ctx, page, errors } = await page0(s, '/settings');
+    const card = '.room-card[data-room="family_room"]';
+    await page.waitForSelector(`${card} [data-main-light="light.family_room_lamp"]`);
+    const before = await waitUntil(s, (x) => x.rooms.v3 === true);
+    assert.ok(before.rooms.config.family_room.main.lights.includes('light.family_room_lamp'));
+    // Devices accepts lights: search, Lights filter, add.
+    await page.click(`${card} [data-pick-open][data-list="items"]`);
+    await page.fill('[data-pick-q]', 'family room lamp');
+    await page.click('[data-pick-filter="light"]');
+    await page.click('.pick-row[data-pick-add="light.family_room_lamp"]');
+    const st = await waitUntil(s, (x) => x.rooms.config.family_room.items.some((i) => i.id === 'light.family_room_lamp'));
+    assert.ok(!st.rooms.config.family_room.main.lights.includes('light.family_room_lamp'), 'it left Main');
+    assert.ok(st.rooms.config.family_room.main.lights.length >= 1, 'Main keeps the others');
+    assert.equal(await page.locator(`${card} [data-main-light="light.family_room_lamp"]`).count(), 0);
+    // Main's own picker marks it as having its own row and will not add it back.
+    await page.click(`${card} [data-pick-open][data-list="main"]`);
+    await page.fill('[data-pick-q]', 'family room lamp');
+    const own = await page.$eval('.pick-row[data-pick-add="light.family_room_lamp"]', (b) => ({ dis: b.disabled, text: b.querySelector('.pick-state').textContent }));
+    assert.deepEqual(own, { dis: true, text: 'Own row' });
+    await page.keyboard.press('Escape');
+    await ctx.close();
+
+    const tab = await page0(s);
+    await tab.page.waitForSelector('.cp-room[data-room="family_room"]');
+    await tab.page.click('.cp-room[data-room="family_room"]');
+    await tab.page.waitForSelector('.cp-row[data-id="light.family_room_lamp"] [data-slider]');
+    const v = await tab.page.evaluate(() => {
+      const r = (el) => el.getBoundingClientRect().toJSON();
+      const row = document.querySelector('.cp-row[data-id="light.family_room_lamp"]');
+      const main = document.querySelector('.cp-main-row [data-room-bri]');
+      const sl = row.querySelector('[data-slider]'); const val = row.querySelector('.cp-val');
+      return { a: r(sl), m: r(main), dx: Math.abs((r(val).left + r(val).width / 2) - (r(sl).left + r(sl).width / 2)), below: r(val).top >= r(sl).bottom - 6, tog: !!row.querySelector('[data-tog]'), ico: row.querySelectorAll('.cp-row-ico').length, meta: row.querySelectorAll('.cp-row-meta span').length, name: row.querySelector('.cp-row-meta b').textContent };
+    });
+    assert.ok(Math.abs(v.a.left - v.m.left) < 0.6 && Math.abs(v.a.width - v.m.width) < 0.6, `same slider as Main: ${JSON.stringify([v.a.left, v.a.width, v.m.left, v.m.width])}`);
+    assert.ok(v.dx < 1.5 && v.below && v.tog && v.ico === 0 && v.meta === 0, JSON.stringify(v));
+    // Main turns off the other lights only; the lamp's own toggle turns off just the lamp.
+    s.mock.calls.length = 0;
+    await tab.page.click('.cp-main-row [data-room-pwr]');
+    for (let i = 0; i < 30 && !s.mock.calls.length; i++) await sleep(100);
+    await sleep(300);
+    const ids = s.mock.calls.flatMap((c) => [].concat(c.data.entity_id));
+    assert.ok(ids.length > 0 && !ids.includes('light.family_room_lamp'), `Main left the lamp alone: ${ids}`);
+    s.mock.calls.length = 0;
+    await tab.page.click('.cp-row[data-id="light.family_room_lamp"] [data-tog]');
+    for (let i = 0; i < 30 && !s.mock.calls.length; i++) await sleep(100);
+    assert.deepEqual(s.mock.calls.map((c) => [].concat(c.data.entity_id).join()), ['light.family_room_lamp']);
+    assert.deepEqual(tab.errors, []);
+    assert.deepEqual(errors, []);
+    await tab.ctx.close();
+  } finally { await s.close(); }
+});

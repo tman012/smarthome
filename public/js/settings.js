@@ -141,7 +141,8 @@ function pickerMatches() {
   const c = state && state.rooms && state.rooms.config && state.rooms.config[picker.key];
   const r = roomOf(picker.key);
   const cur = c || (r && r.config) || { main: { lights: [] }, items: [] };
-  const have = new Set(leaving ? leavingList() : picker.list === 'main' ? cur.main.lights || [] : (cur.items || []).map((x) => x.id));
+  const ownRows = new Set((cur.items || []).map((x) => x.id));
+  const have = new Set(leaving ? leavingList() : picker.list === 'main' ? [...(cur.main.lights || []), ...ownRows] : [...ownRows]);
   const f = (leaving ? LEAVING_FILTERS : FILTERS).find((x) => x.key === picker.filter) || FILTERS[0];
   const allowed = leaving ? LEAVING_DOMAINS : picker.list === 'main' ? new Set(MAIN_FILTERS) : null;
   const words = picker.q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -156,7 +157,7 @@ function pickerMatches() {
       const hay = `${e.name} ${e.id} ${e.area || ''} ${DOMAIN_LABEL[d] || d}`.toLowerCase();
       if (!words.every((w) => hay.includes(w))) continue;
     }
-    out.push({ ...e, added: have.has(e.id) });
+    out.push({ ...e, added: have.has(e.id), own: picker.list === 'main' && ownRows.has(e.id) });
     if (out.length >= 80) break;
   }
   return out;
@@ -165,7 +166,7 @@ function pickerMatches() {
 function paintPicker(listOnly) {
   const host = $('#picker');
   if (!host) return;
-  const rows = pickerMatches().map((e) => `<button type="button" class="pick-row${e.added ? ' added' : ''}" data-pick-add="${esc(e.id)}"${e.added ? ' disabled' : ''}><span class="lab">${esc(e.name)}<span class="sub">${esc(entSub(e.id))}</span></span><span class="pick-state">${e.added ? 'Added' : PLUS}</span></button>`).join('') || '<p class="empty">No matches</p>';
+  const rows = pickerMatches().map((e) => `<button type="button" class="pick-row${e.added ? ' added' : ''}" data-pick-add="${esc(e.id)}"${e.added ? ' disabled' : ''}><span class="lab">${esc(e.name)}<span class="sub">${esc(entSub(e.id))}</span></span><span class="pick-state">${e.own ? 'Own row' : e.added ? 'Added' : PLUS}</span></button>`).join('') || '<p class="empty">No matches</p>';
   if (listOnly) { const l = host.querySelector('[data-pick-list]'); if (l) { l.innerHTML = rows; return; } }
   const filters = (picker.list === 'leaving' ? LEAVING_FILTERS : picker.list === 'main' ? FILTERS.filter((f) => f.key === 'all' || MAIN_FILTERS.includes(f.key)) : FILTERS)
     .map((f) => `<button type="button" class="chip${picker.filter === f.key ? ' on' : ''}" data-pick-filter="${f.key}">${f.label}</button>`).join('');
@@ -212,6 +213,8 @@ function pickAdd(id) {
   } else {
     if (c.items.some((x) => x.id === id)) return false;
     c.items.push({ id });
+    // A light with its own row leaves Main, so Main never moves it.
+    c.main.lights = c.main.lights.filter((x) => x !== id);
   }
   closePicker();
   paint();

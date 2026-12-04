@@ -507,7 +507,7 @@ export const MEDIA_CARDS = [
 
 // More hub cards use the same photo-card treatment as Media (public/img/more/<key>.jpg).
 export const MORE_CARDS = [
-  { key: 'tvs', label: "TV's", img: '/img/more/tvs.jpg' },
+  { key: 'tvs', label: 'TVs', img: '/img/more/tvs.jpg' },
   { key: 'printer', label: '3D Printer', img: '/img/more/printer.jpg' },
   { key: 'rooms', label: 'Rooms', img: '/img/more/rooms.jpg' },
   { key: 'xmas', label: 'Christmas Lights', img: '/img/more/christmas.jpg' },

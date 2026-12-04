@@ -273,7 +273,7 @@ test('Media and More hubs open from the sidebar, and Security / Climate / Settin
     await page.waitForSelector('.cp-morehub .cp-mcard[data-hub="rooms"]');
     assert.equal(await page.locator('.cp-main .cp-title').count(), 0, 'no "More" heading');
     const more = await page.evaluate(() => [...document.querySelectorAll('.cp-morehub .cp-mcard b')].map((b) => b.textContent));
-    assert.ok(more.includes("TV's") && more.includes('3D Printer') && more.includes('Rooms') && more.includes('Christmas Lights') && more.includes('Weather') && more.includes('Settings'));
+    assert.ok(more.includes('TVs') && more.includes('3D Printer') && more.includes('Rooms') && more.includes('Christmas Lights') && more.includes('Weather') && more.includes('Settings'));
 
     const climate = await page.evaluate(() => document.querySelector('[data-tab="climate"]').dataset.tab);
     const security = await page.evaluate(() => document.querySelector('[data-tab="security"]').dataset.tab);

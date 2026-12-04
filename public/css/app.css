@@ -2809,7 +2809,9 @@ html[data-mode="night"] .scrim.page > .sheet.rooms {
 .al-solowell svg { width: 116px; height: 116px; display: block; }
 .al-solo b { font-size: 30px; font-weight: 700; letter-spacing: -0.4px; color: #fff; }
 
-/* TV's (v2.9.105): one card per room, every TV drawn as the Family Room OLED on its stand. */
+/* TVs (v2.9.105): one card per room, every TV drawn as the Family Room OLED on its stand.
+   v2.9.181: the back header keeps the shared size, weight and position (32u / 700 / 48u).
+   text-transform stays none so the label reads "TVs" rather than the uppercase "TVS". */
 .sheet.hub.tvs { background: #0d0a07; }
 .sheet.hub.tvs .hub-back span { text-transform: none; letter-spacing: 0.02em; }
 .tvc-count {

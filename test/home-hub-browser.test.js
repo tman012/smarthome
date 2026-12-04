@@ -42,7 +42,7 @@ test('the Home hub tiles are centered under the header, with upright labels and 
     await page.click('.sheet.menu [data-pill="home"]');
     await page.waitForSelector('.scrim.in .sheet.hub.homehub');
     assert.equal(await page.$eval('.sheet.hub.homehub .hub-back span', (e) => e.textContent), 'Home');
-    assert.deepEqual(await page.$$eval('.sheet.hub.homehub [data-hub]', (b) => b.map((x) => [x.dataset.hub, x.querySelector('b').textContent])), [['climate', 'Climate'], ['cameras', 'Cameras'], ['tvs', "TV's"], ['printer', '3D Printer'], ['lights', 'Lights'], ['rooms', 'Rooms']]);
+    assert.deepEqual(await page.$$eval('.sheet.hub.homehub [data-hub]', (b) => b.map((x) => [x.dataset.hub, x.querySelector('b').textContent])), [['climate', 'Climate'], ['cameras', 'Cameras'], ['tvs', 'TVs'], ['printer', '3D Printer'], ['lights', 'Lights'], ['rooms', 'Rooms']]);
     assert.deepEqual(await page.$$eval('.sheet.hub.homehub .hub-tile b', (els) => els.map((e) => getComputedStyle(e).fontStyle)), ['normal', 'normal', 'normal', 'normal', 'normal', 'normal']);
     const glance = await page.$$eval('.sheet.hub.homehub [data-climate-glance] .hub-glance-item', (els) => els.map((el) => [el.querySelector('em').textContent, el.querySelector('small').textContent]));
     assert.deepEqual(glance, [['74°', 'Main Floor'], ['72°', 'Second Floor']]);

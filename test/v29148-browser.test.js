@@ -20,7 +20,7 @@ const VW = 853;
 const VH = 533;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const WANT = [
-  { key: 'tvs', label: "TV's", img: '/img/more/tvs.jpg' },
+  { key: 'tvs', label: 'TVs', img: '/img/more/tvs.jpg' },
   { key: 'printer', label: '3D Printer', img: '/img/more/printer.jpg' },
   { key: 'rooms', label: 'Rooms', img: '/img/more/rooms.jpg' },
   { key: 'xmas', label: 'Christmas Lights', img: '/img/more/christmas.jpg' },

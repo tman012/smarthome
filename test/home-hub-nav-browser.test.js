@@ -134,7 +134,7 @@ test('Menu → Home → Rooms → Family Room shows the room; Back returns to Ro
       ['lights', '.sheet.lightshub', 'Lights'],
       ['climate', '.sheet.climate', 'Climate'],
       ['cameras', '.sheet.cams', 'Cameras'],
-      ['tvs', '.sheet.hub.tvs', "TV's"],
+      ['tvs', '.sheet.hub.tvs', 'TVs'],
       ['printer', '.sheet.hub.printer', '3D Printer'],
     ];
     for (const [key, sel, label] of pages) {

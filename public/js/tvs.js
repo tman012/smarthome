@@ -106,10 +106,10 @@ export function openTvs() {
     <div class="hub-bg hub-bg-home" data-hub-bg><img src="/img/wallpaper-blur.jpg" alt="" decoding="async"></div>
     <i class="hub-scr" aria-hidden="true"></i>
     <i class="hub-scr-side" aria-hidden="true"></i>
-    ${backRow("TV's")}
+    ${backRow('TVs')}
     <div class="tvc-count" data-tvc-count hidden></div>
     <div class="tvc-grid" data-tvc-grid></div>`;
-  const sheet = openSheet({ cls: 'hub tvs', label: "TV's", html, page: true });
+  const sheet = openSheet({ cls: 'hub tvs', label: 'TVs', html, page: true });
   bindBack(sheet);
   const el = sheet.el;
   const img = el.querySelector('[data-hub-bg] img');
@@ -126,7 +126,7 @@ export function openTvs() {
     anchor = performance.now();
     if (next !== sig) {
       sig = next;
-      grid.innerHTML = j.rooms.length ? j.rooms.map(cardHtml).join('') : `<p class="tvc-empty">No TV's</p>`;
+      grid.innerHTML = j.rooms.length ? j.rooms.map(cardHtml).join('') : `<p class="tvc-empty">No TVs</p>`;
       bindArt(grid);
     } else {
       for (const card of grid.querySelectorAll('.tvc')) {

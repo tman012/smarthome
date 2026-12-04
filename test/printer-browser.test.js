@@ -61,7 +61,7 @@ test('the Home hub is a 3x2 grid with a 3D Printer tile that shows the print pro
   try {
     await openHub(s);
     const tiles = await s.page.$$eval('.sheet.hub.homehub .hub-tile', (els) => els.map((e) => { const r = e.getBoundingClientRect(); return [e.dataset.hub, e.querySelector('b').textContent, Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height), getComputedStyle(e.querySelector('b')).fontStyle]; }));
-    assert.deepEqual(tiles.map((t) => t.slice(0, 2)), [['climate', 'Climate'], ['cameras', 'Cameras'], ['tvs', "TV's"], ['printer', '3D Printer'], ['lights', 'Lights'], ['rooms', 'Rooms']]);
+    assert.deepEqual(tiles.map((t) => t.slice(0, 2)), [['climate', 'Climate'], ['cameras', 'Cameras'], ['tvs', 'TVs'], ['printer', '3D Printer'], ['lights', 'Lights'], ['rooms', 'Rooms']]);
     assert.ok(tiles.every((t) => t[6] === 'normal'));
     assert.equal(tiles[0][3], tiles[1][3]); assert.equal(tiles[1][3], tiles[2][3]);
     assert.equal(tiles[3][3], tiles[4][3]); assert.equal(tiles[4][3], tiles[5][3]);

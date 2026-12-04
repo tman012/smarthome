@@ -176,7 +176,7 @@ test('Menu Home is a 3x2 grid; Lights opens Option B accordion; Rooms opens from
     await page.click('.sheet.menu [data-pill="home"]');
     await page.waitForSelector('.sheet.hub.homehub .hub-tiles.six');
     const tiles = await page.$$eval('.sheet.hub.homehub [data-hub]', (b) => b.map((x) => [x.dataset.hub, x.querySelector('b').textContent]));
-    assert.deepEqual(tiles, [['climate', 'Climate'], ['cameras', 'Cameras'], ['tvs', "TV's"], ['printer', '3D Printer'], ['lights', 'Lights'], ['rooms', 'Rooms']]);
+    assert.deepEqual(tiles, [['climate', 'Climate'], ['cameras', 'Cameras'], ['tvs', 'TVs'], ['printer', '3D Printer'], ['lights', 'Lights'], ['rooms', 'Rooms']]);
     await page.click('.sheet.hub.homehub [data-hub="lights"]');
     await page.waitForSelector('.sheet.lightshub .lh-card');
     assert.equal(await page.$eval('.sheet.lightshub .hub-back span', (e) => e.textContent.trim()), 'Lights');

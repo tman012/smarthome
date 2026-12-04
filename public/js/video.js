@@ -37,7 +37,7 @@ const TILES = [
 const HOME_TILES = [
   { key: 'climate', cls: 'hub-ic-climate', mark: 'climate', name: 'Climate' },
   { key: 'cameras', cls: 'hub-ic-cameras', mark: 'cameras', name: 'Cameras' },
-  { key: 'tvs', cls: 'hub-ic-tvs', mark: 'tvs', name: "TV's" },
+  { key: 'tvs', cls: 'hub-ic-tvs', mark: 'tvs', name: 'TVs' },
   { key: 'printer', cls: 'hub-ic-printer', mark: '3d printer', name: '3D Printer' },
   { key: 'lights', cls: 'hub-ic-lights', mark: 'lights', name: 'Lights' },
   { key: 'rooms', cls: 'hub-ic-rooms', mark: 'rooms', name: 'Rooms' },

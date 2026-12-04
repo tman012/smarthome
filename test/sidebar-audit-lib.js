@@ -90,7 +90,7 @@ const PANEL = [
   { key: 'music-np', name: 'Music, now playing view', open: async (page, s) => { await hub('media', 'music')(page); s.mock.setState('media_player.kitchen_kitchen_echo_show_10', { state: 'playing', attributes: { media_title: 'Blue', media_artist: 'Joni Mitchell', device_class: 'speaker' } }); await sleep(2500); } },
   { key: 'security', name: 'Security', open: tab('security') },
   { key: 'more', name: 'More', open: tab('more') },
-  { key: 'tvs', name: "TV's", open: hub('more', 'tvs') },
+  { key: 'tvs', name: 'TVs', open: hub('more', 'tvs') },
   ...[0, 1, 2, 3, 4, 5].map((n) => ({ key: n ? `tv-remote-${n + 1}` : 'tv-remote', name: `TV remote (TV ${n + 1})`, optional: n > 0, open: async (page) => { await hub('more', 'tvs')(page); await page.waitForSelector('.tvc'); const c = page.locator('.tvc'); if (await c.count() <= n) throw new Error('SKIP no such TV'); await c.nth(n).click(); await page.waitForSelector('.tvr-dpad', { timeout: 8000 }); await sleep(900); } })),
   { key: 'printer', name: '3D Printer', open: hub('more', 'printer') },
   { key: 'rooms-hub', name: 'Rooms (More)', open: hub('more', 'rooms') },

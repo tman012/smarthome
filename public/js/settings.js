@@ -6,7 +6,7 @@ import { overlayOn, setOverlay } from './panel-prefs.js';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
-const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', wallpaper: 'Wallpaper', idle: 'Idle', weather: 'Weather', media: 'Media', favorites: 'Favorites', buttons: 'Buttons', tvs: "TV's", leaving: 'Leaving', panel: 'This Panel' };
+const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', wallpaper: 'Wallpaper', idle: 'Idle', weather: 'Weather', media: 'Media', favorites: 'Favorites', buttons: 'Buttons', tvs: 'TVs', leaving: 'Leaving', panel: 'This Panel' };
 const WHOLE_LABEL = 'Main';
 let spotify = { configured: false, connected: false, need: [] };
 const ROW_LABEL = { released: 'Recently Released', movies: 'Recently Added Movies', shows: 'Recently Added TV' };
@@ -315,7 +315,7 @@ function tvRow(g, rooms) {
 
 function renderTvs() {
   const list = catalog.tvGroups || [];
-  if (!list.length) return `<section class="card"><p class="empty">No TV's</p></section>`;
+  if (!list.length) return `<section class="card"><p class="empty">No TVs</p></section>`;
   const rooms = catalog.tvRooms || [];
   const main = list.filter((g) => !g.other);
   const other = list.filter((g) => g.other);

@@ -490,6 +490,7 @@ function keepAmbient() {
 }
 
 function setTab(next) {
+  closeLeavePad();
   tab = next;
   selected = tab === 'lights' ? selected : '';
   root.querySelectorAll('.cp-nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
@@ -755,27 +756,85 @@ function onRootClick(e) {
   }
 }
 
-// v2.9.172: Leaving. One tap asks the server to put away everything on the Leaving list (Settings); the button answers with a check for a
-// moment. An empty list does nothing but a short shake.
+// v2.9.174: Leaving. The button opens a 4-digit keypad; only the server-checked code runs the list.
 let leaveBusy = false;
-async function leave(btn) {
+let leaveBuf = '';
+
+function leavePad() { return root && root.querySelector('[data-leave-pad]'); }
+function leaveBtn() { return root && root.querySelector('[data-leaving]'); }
+
+function paintLeaveDots() {
+  const pad = leavePad();
+  if (!pad) return;
+  pad.querySelectorAll('[data-leave-dots] i').forEach((el, i) => el.classList.toggle('on', i < leaveBuf.length));
+}
+
+function closeLeavePad() {
+  const pad = leavePad();
+  if (!pad || pad.hidden) return;
+  pad.hidden = true;
+  pad.querySelector('.cp-pad-card')?.classList.remove('nope');
+  leaveBuf = '';
+  paintLeaveDots();
+}
+
+function openLeavePad() {
+  const pad = leavePad();
+  if (!pad) return;
+  leaveBuf = '';
+  pad.hidden = false;
+  pad.querySelector('.cp-pad-card')?.classList.remove('nope');
+  paintLeaveDots();
+}
+
+function shakeLeavePad() {
+  const card = leavePad() && leavePad().querySelector('.cp-pad-card');
+  if (!card) return;
+  card.classList.remove('nope');
+  void card.offsetWidth;
+  card.classList.add('nope');
+  leaveBuf = '';
+  paintLeaveDots();
+  setTimeout(() => card.classList.remove('nope'), 450);
+}
+
+async function submitLeaveCode(code) {
   if (leaveBusy) return;
   leaveBusy = true;
-  const swap = (cls, ico, ms) => { btn.classList.add(cls); btn.innerHTML = ico; setTimeout(() => { btn.classList.remove(cls); btn.innerHTML = ICO.leave; }, ms); };
+  const btn = leaveBtn();
+  const swap = (cls, ico, ms) => {
+    if (!btn) return;
+    btn.classList.add(cls); btn.innerHTML = ico;
+    setTimeout(() => { btn.classList.remove(cls); btn.innerHTML = ICO.leave; }, ms);
+  };
   try {
-    const res = await fetch('/api/leaving', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', credentials: 'same-origin', cache: 'no-store' });
+    const res = await fetch('/api/leaving', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }), credentials: 'same-origin', cache: 'no-store' });
     if (res.status === 401) { location.replace('/pin.html'); return; }
     const j = await res.json().catch(() => null);
-    if (res.ok && j && j.ok && !j.empty) swap('done', ICO.leaveDone, 2200);
-    else swap('nope', ICO.leave, 600);
-  } catch { swap('nope', ICO.leave, 600); }
-  finally { setTimeout(() => { leaveBusy = false; }, 900); }
+    if (res.ok && j && j.ok && !j.empty) { closeLeavePad(); swap('done', ICO.leaveDone, 2200); }
+    else { shakeLeavePad(); }
+  } catch { shakeLeavePad(); }
+  finally { leaveBusy = false; }
+}
+
+function onLeaveKey(key) {
+  if (leaveBusy) return;
+  if (key === 'del') { leaveBuf = leaveBuf.slice(0, -1); paintLeaveDots(); return; }
+  if (!/^[0-9]$/.test(key) || leaveBuf.length >= 4) return;
+  leaveBuf += key;
+  paintLeaveDots();
+  if (leaveBuf.length === 4) {
+    const code = leaveBuf;
+    leaveBuf = '';
+    submitLeaveCode(code);
+  }
 }
 
 export function isControlPanelOpen() { return open; }
 
 export function closeControlPanel() {
   if (!open) return;
+  closeLeavePad();
   open = false;
   document.documentElement.classList.remove('cp-open');
   if (sheetOpen()) closeAllSheets(true);
@@ -855,23 +914,45 @@ export function initControlPanel() {
   root.innerHTML = `
     <div class="cp-bg" data-cp-bg></div>
     <div class="cp-bleed" data-cp-bleed aria-hidden="true"></div>
-    <div class="cp-sidebg" aria-hidden="true"></div>
     <aside class="cp-side">
       <button type="button" class="cp-side-clock" data-tab="lights" id="cpClock" aria-label="Time"><span class="cp-ck-t" id="cpClockT"></span><span class="cp-ck-ap" id="cpClockAp"></span></button>
       <button type="button" class="cp-wx" data-tab="climate" id="cpWx" hidden aria-label="Weather and temperature"></button>
       <nav class="cp-nav">${NAV.map((n) => `<button type="button" data-tab="${n.key}">${ICO[n.icon]}<span>${esc(n.label)}</span></button>`).join('')}</nav>
       <button type="button" class="cp-leave" data-leaving aria-label="Leaving">${ICO.leave}</button>
     </aside>
-    <div class="cp-main"></div>`;
+    <div class="cp-main"></div>
+    <div class="cp-pad" data-leave-pad hidden>
+      <div class="cp-pad-scrim" data-leave-pad-close></div>
+      <div class="cp-pad-card" role="dialog" aria-label="Leaving">
+        <div class="cp-pad-dots" data-leave-dots><i></i><i></i><i></i><i></i></div>
+        <div class="cp-pad-keys">${[1,2,3,4,5,6,7,8,9,'blank',0,'del'].map((k) => k === 'blank' ? '<button type="button" tabindex="-1" data-leave-blank></button>' : k === 'del' ? '<button type="button" data-leave-key="del" aria-label="Delete"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.4 6H20v12H9.4L4 12z"/><path d="m16.2 9.5-5 5"/><path d="m11.2 9.5 5 5"/></svg></button>' : `<button type="button" data-leave-key="${k}">${k}</button>`).join('')}</div>
+      </div>
+    </div>`;
   document.body.appendChild(root);
   watchBleed(root);
+  document.addEventListener('keydown', (e) => {
+    const pad = leavePad();
+    if (!pad || pad.hidden) return;
+    if (e.key === 'Escape') { e.preventDefault(); closeLeavePad(); return; }
+    if (e.key === 'Backspace') { e.preventDefault(); onLeaveKey('del'); return; }
+    if (/^[0-9]$/.test(e.key)) { e.preventDefault(); onLeaveKey(e.key); }
+  });
   root.addEventListener('click', (e) => {
     // The idle Home background now opens this same panel on any tap (see sidebar.js's
     // onHomeTap), via a document-level listener. Nothing inside the panel should bubble
     // up to that or it re-opens itself the instant you close it.
     e.stopPropagation();
+    if (e.target.closest('[data-leave-pad-close]')) { closeLeavePad(); return; }
+    const lk = e.target.closest('[data-leave-key]');
+    if (lk) { onLeaveKey(lk.dataset.leaveKey); return; }
     const lv = e.target.closest('[data-leaving]');
-    if (lv) { leave(lv); return; }
+    if (lv) {
+      const pad = leavePad();
+      if (pad && !pad.hidden) closeLeavePad();
+      else openLeavePad();
+      return;
+    }
+    if (e.target.closest('[data-leave-pad]')) return;
     const backMore = e.target.closest('[data-back-more]');
     if (backMore) {
       if (sheetOpen()) closeAllSheets(true);

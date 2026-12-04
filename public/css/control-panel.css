@@ -290,9 +290,15 @@ html.cp-open .npo, html.cp-open #mpo, html.cp-open .glo { z-index: 41; }
   cursor: pointer;
   filter: drop-shadow(0 1px 6px rgba(0, 0, 0, 0.65));
 }
+.cp-leave {
+  width: calc(80 * var(--u));
+  height: calc(80 * var(--u));
+  margin-bottom: calc(6 * var(--u));
+}
 .cp-gear:hover, .cp-leave:hover { color: #fff; }
 .cp-gear:focus-visible, .cp-leave:focus-visible { outline: 2px solid rgba(255,255,255,0.85); }
 .cp-gear svg, .cp-leave svg { width: calc(30 * var(--u)); height: calc(30 * var(--u)); display: block; }
+.cp-leave svg { width: calc(52 * var(--u)); height: calc(52 * var(--u)); }
 
 .cp-main {
   position: absolute;
@@ -1275,23 +1281,9 @@ html.cp-open .sheet.hub.weather .wx-sky { left: calc(-1 * var(--cp-side)); }
 .cp-morehub .cp-mcard-settings { height: calc(196 * var(--u)); }
 
 
-/* v2.9.172: one shared backdrop under the glass sidebar, on every screen. Until now the picture behind the sidebar came only from the Media
-   detail and Weather pages; everywhere else the ambient layer is darkened and blurred for the page's sake, so the sidebar read as a solid
-   panel. .cp-sidebg draws the same ambient photo, laid out like the full-screen layer and clipped to the sidebar column, lightly dimmed and
-   barely blurred, so the 14% glass sidebar visibly shows a picture through it on Rooms, Climate, Media, Security, More, Music, Movies, TV and
-   the rest. When a page supplies its own art (.art-bleed: Media detail, Weather) that art runs behind the sidebar instead. */
-.cp-sidebg {
-  position: absolute; inset: 0; z-index: 1; pointer-events: none;
-  clip-path: inset(0 calc(100% - var(--cp-side)) 0 0);
-  background-image:
-    linear-gradient(180deg, rgba(10, 8, 6, 0.10) 0%, rgba(10, 8, 6, 0.02) 45%, rgba(10, 8, 6, 0.22) 100%),
-    var(--cp-photo, url('/img/wallpaper-blur.jpg'));
-  background-size: cover, cover; background-position: center, 78% 24%; background-repeat: no-repeat;
-  filter: saturate(1.12) brightness(1.0);
-  opacity: 0; transition: opacity 0.5s ease;
-}
-.cp-root.has-bg .cp-sidebg { opacity: 1; }
-.cp-root.art-bleed .cp-sidebg { opacity: 0; }
+/* v2.9.174: no separate sidebar picture. Each page's own background (.cp-bg on Rooms, Climate, Media,
+   Security, More, Music; .cp-bleed on Weather and Media detail) is already a full-viewport layer under
+   the glass sidebar, so the sidebar simply frosts the same backdrop the content sits on. */
 
 
 /* v2.9.172: open-room rows. One grid for every row: a name column, then the control. Sliders all share one width (the control column minus the
@@ -1307,3 +1299,73 @@ html.cp-open .sheet.hub.weather .wx-sky { left: calc(-1 * var(--cp-side)); }
 .cp-sl-col .cp-val { display: block; margin-top: calc(-4 * var(--u)); text-align: center; font-size: calc(16 * var(--u)); font-weight: 400; line-height: 1.1; color: rgba(255, 255, 255, 0.62); font-feature-settings: 'tnum'; }
 .cp-row.on .cp-sl-col .cp-val { color: rgba(255, 255, 255, 0.82); }
 .cp-main-row .cp-row-meta b, .cp-vac-row .cp-row-meta b { display: block; }
+
+/* v2.9.174: Leaving keypad. A quiet glass pad over the page; no label, no helper text. The four dots
+   fill as digits are entered; a wrong code shakes the pad and clears. */
+.cp-pad { position: absolute; inset: 0; z-index: 80; }
+.cp-pad[hidden] { display: none !important; }
+.cp-pad-scrim { position: absolute; inset: 0; background: rgba(8, 6, 5, 0.42); }
+.cp-pad-card {
+  position: absolute;
+  left: calc(var(--cp-side) + (100% - var(--cp-side)) / 2);
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: calc(400 * var(--u));
+  padding: calc(32 * var(--u)) calc(28 * var(--u)) calc(24 * var(--u));
+  border-radius: calc(32 * var(--u));
+  background: rgba(20, 16, 12, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.5);
+  -webkit-backdrop-filter: blur(22px) saturate(1.15);
+  backdrop-filter: blur(22px) saturate(1.15);
+}
+.cp-pad-card.nope { animation: cp-leave-shake 0.4s ease; }
+.cp-pad-dots {
+  display: flex; justify-content: center; align-items: center;
+  gap: calc(22 * var(--u));
+  height: calc(36 * var(--u));
+  margin: 0 0 calc(26 * var(--u));
+}
+.cp-pad-dots i {
+  width: calc(16 * var(--u)); height: calc(16 * var(--u));
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  background: transparent;
+  display: block;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
+  transition: background-color .12s ease, border-color .12s ease, transform .12s ease;
+}
+.cp-pad-dots i.on {
+  background: #fff; border-color: #fff;
+  transform: scale(1.06);
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.35);
+}
+.cp-pad-keys {
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  gap: calc(12 * var(--u));
+}
+.cp-pad-keys button {
+  height: calc(80 * var(--u));
+  padding: 0; border: 0; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  font-family: 'Amazon Ember Display', 'Amazon Ember', sans-serif;
+  font-size: calc(36 * var(--u));
+  font-weight: 300;
+  letter-spacing: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.cp-pad-keys button:active, .cp-pad-keys button.pressed { background: rgba(255, 255, 255, 0.16); }
+.cp-pad-keys button[data-leave-key="del"] {
+  background: transparent;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: calc(26 * var(--u));
+  font-weight: 400;
+}
+.cp-pad-keys button[data-leave-key="del"] svg {
+  width: calc(32 * var(--u)); height: calc(32 * var(--u)); display: block; margin: 0 auto;
+}
+.cp-pad-keys button[data-leave-key="del"]:active { background: rgba(255, 255, 255, 0.08); color: #fff; }
+.cp-pad-keys button[data-leave-blank] { visibility: hidden; pointer-events: none; }

@@ -129,7 +129,9 @@ function leavingList() {
 function renderLeaving() {
   const ids = leavingList();
   const rows = ids.map((id, i) => `<div class="row ent${ent(id) ? '' : ' missing'}" data-leaving-item="${esc(id)}"><span class="lab">${esc(entName(id))}<span class="sub">${esc(entSub(id))}</span></span>${moves('leaving', id, i, ids.length)}<button type="button" class="icon-btn rm" data-remove="${LEAVING_KEY}" data-list="leaving" data-eid="${esc(id)}" aria-label="Remove ${esc(entName(id))}">${RM}</button></div>`).join('');
-  return `<section class="card leaving-card"><div class="rcfg"><div class="grp"><div class="row grp-head"><span class="glabel-static">Turn off</span><button type="button" class="pill add" data-pick-open="${LEAVING_KEY}" data-list="leaving">${PLUS}<span>Add</span></button></div>${rows}</div></div></section>`;
+  const set = !!(state.leaving && state.leaving.codeSet);
+  const code = `<div class="row leave-code"><span class="lab">Code</span><input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" autocapitalize="off" spellcheck="false" data-leaving-code placeholder="${set ? '••••' : ''}" value=""></div>`;
+  return `<section class="card leaving-card"><div class="rcfg"><div class="grp">${code}<div class="row grp-head"><span class="glabel-static">Turn off</span><button type="button" class="pill add" data-pick-open="${LEAVING_KEY}" data-list="leaving">${PLUS}<span>Add</span></button></div>${rows}</div></div></section>`;
 }
 
 // ---- the entity picker: search everything Home Assistant has, narrowed by kind --------------------------------------------------
@@ -513,6 +515,14 @@ const roomOf = (key) => (catalog.rooms || []).find((r) => r.key === key);
 
 function applyDomChange(t) {
   if (!state || !catalog) return false;
+  if (t.matches && t.matches('[data-leaving-code]')) {
+    const v = String(t.value || '').replace(/\D/g, '').slice(0, 4);
+    if (t.value !== v) t.value = v;
+    if (!state.leaving || typeof state.leaving !== 'object') state.leaving = { entities: [] };
+    if (v.length === 4) { state.leaving.code = v; return true; }
+    delete state.leaving.code;
+    return false;
+  }
   if (t.matches && t.matches('[data-btn-room]')) {
     const b = buttonOf(t.dataset.btnRoom);
     if (!b || !t.value) return false;
@@ -730,6 +740,8 @@ async function save() {
     if (res.ok && j && j.ok && j.settings) {
       state = j.settings;
       if (j.catalog) catalog = j.catalog;
+      const inp = document.querySelector('[data-leaving-code]');
+      if (inp && state.leaving && state.leaving.codeSet) { inp.value = ''; inp.placeholder = '••••'; }
       flashSaved();
     }
   } catch { /* keep the last saved copy */ }
@@ -828,7 +840,7 @@ document.addEventListener('change', (e) => { if (applyDomChange(e.target)) queue
 document.addEventListener('input', (e) => {
   if (e.target && e.target.matches && e.target.matches('[data-fav-q], [data-btn-q]')) { queueFind(e.target); return; }
   if (e.target && e.target.matches && e.target.matches('[data-pick-q]')) { picker.q = e.target.value; paintPicker(true); return; }
-  if (e.target && e.target.matches && e.target.matches('[data-idle-timeout], [data-wp-scrim], [data-btn-cooldown], [data-item-name], [data-main-label]')) {
+  if (e.target && e.target.matches && e.target.matches('[data-idle-timeout], [data-wp-scrim], [data-btn-cooldown], [data-item-name], [data-main-label], [data-leaving-code]')) {
     if (applyDomChange(e.target)) queueSave();
   }
 });

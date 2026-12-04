@@ -97,7 +97,7 @@ test('Room panel: floor temperature centered on the photo, name lower left, equa
   } finally { await s.close(); }
 });
 
-test('Leaving: the sidebar has the Leaving button and no gear; Settings is under More; an empty list sends nothing; a saved list is turned off', { skip }, async () => {
+test('Leaving: a larger sidebar button opens a 4-digit keypad; only the correct server-checked code runs the list', { skip }, async () => {
   const s = await stack();
   try {
     const { ctx, page, errors } = await page0(s);
@@ -105,22 +105,44 @@ test('Leaving: the sidebar has the Leaving button and no gear; Settings is under
     assert.equal(await page.locator('.cp-gear, [data-settings]').count(), 0);
     assert.equal(await page.locator('.cp-side [data-leaving] svg').count(), 1);
     assert.equal((await page.$eval('.cp-side [data-leaving]', (b) => b.textContent.trim())), '', 'icon only');
+    const leaveSize = await page.$eval('.cp-side [data-leaving]', (b) => { const r = b.getBoundingClientRect(); const s = b.querySelector('svg').getBoundingClientRect(); return { w: r.width, h: r.height, iw: s.width, ih: s.height }; });
+    assert.ok(leaveSize.w >= 48 && leaveSize.h >= 48 && leaveSize.iw >= 30, `leave button should be noticeably larger: ${JSON.stringify(leaveSize)}`);
     s.mock.calls.length = 0;
     await page.click('.cp-side [data-leaving]');
-    await sleep(900);
-    assert.equal(s.mock.calls.length, 0, 'default list is empty: nothing is sent');
+    await page.waitForSelector('[data-leave-pad]:not([hidden])');
+    assert.equal(await page.locator('[data-leave-pad] [data-leave-key]').count(), 11);
+    assert.equal((await page.$eval('[data-leave-pad] .cp-pad-card', (el) => el.textContent.replace(/\d/g, '').trim())), '');
+    await page.click('[data-leave-key="1"]');
+    await page.click('[data-leave-key="2"]');
+    await page.click('[data-leave-key="3"]');
+    await page.click('[data-leave-key="4"]');
+    await page.waitForSelector('.cp-pad-card.nope');
+    await sleep(500);
+    assert.equal(s.mock.calls.length, 0, 'no code set: the keypad cannot succeed');
     assert.ok(await page.$eval('.cp-side [data-leaving]', (b) => !b.classList.contains('done')));
-    await sleep(900);
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => document.querySelector('[data-leave-pad]').hidden);
 
-    await saveSettings(s, (st) => { st.leaving = { entities: ['light.kitchen_island_lights', 'fan.kitchen_table', 'sensor.dining_room_temperature', 'climate.main_floor'] }; });
-    const st = await waitUntil(s, (x) => x.leaving.entities.length === 2);
+    await saveSettings(s, (st) => { st.leaving = { entities: ['light.kitchen_island_lights', 'fan.kitchen_table', 'sensor.dining_room_temperature', 'climate.main_floor'], code: '2580' }; });
+    const st = await waitUntil(s, (x) => x.leaving.entities.length === 2 && x.leaving.codeSet === true);
     assert.deepEqual(st.leaving.entities, ['light.kitchen_island_lights', 'fan.kitchen_table'], 'sensors and thermostats cannot be on the list');
+    assert.ok(!('code' in st.leaving) && !('salt' in st.leaving) && !('hash' in st.leaving), 'the code never comes back from the API');
+    const snap = (await s.req({ path: '/api/state' })).json;
+    const lv = snap.settings && snap.settings.leaving;
+    assert.ok(lv && lv.codeSet && !('code' in lv) && !('salt' in lv) && !('hash' in lv), 'state snapshot must not expose the code');
     s.mock.setState('light.kitchen_island_lights', { state: 'on' });
     s.mock.setState('fan.kitchen_table', { state: 'on' });
     await sleep(300);
     s.mock.calls.length = 0;
     await page.click('.cp-side [data-leaving]');
+    await page.waitForSelector('[data-leave-pad]:not([hidden])');
+    await page.keyboard.type('1111');
+    await page.waitForSelector('.cp-pad-card.nope');
+    await sleep(400);
+    assert.equal(s.mock.calls.length, 0, 'wrong code: nothing is sent');
+    await page.keyboard.type('2580');
     await page.waitForSelector('.cp-side [data-leaving].done');
+    assert.ok(await page.$eval('[data-leave-pad]', (el) => el.hidden), 'keypad closes on success');
     const sent = s.mock.calls.map((c) => `${c.domain}.${c.service} ${[].concat(c.data.entity_id)[0]}`).sort();
     assert.deepEqual(sent, ['fan.turn_off fan.kitchen_table', 'light.turn_off light.kitchen_island_lights']);
 
@@ -142,6 +164,14 @@ test('Settings: Leaving picker adds and removes (lights, fans, media only); a ro
     await page.waitForSelector('.leaving-card');
     assert.equal(await page.locator('[data-nav="leaving"]').count(), 1);
     assert.equal(await page.locator('.leaving-card [data-leaving-item]').count(), 0, 'empty by default');
+    const codeInp = page.locator('[data-leaving-code]');
+    assert.equal(await codeInp.getAttribute('type'), 'password');
+    assert.equal(await codeInp.getAttribute('maxlength'), '4');
+    await codeInp.fill('2580');
+    const afterCode = await waitUntil(s, (x) => x.leaving && x.leaving.codeSet === true);
+    assert.ok(!('code' in afterCode.leaving) && !('hash' in afterCode.leaving) && !('salt' in afterCode.leaving));
+    assert.equal(await codeInp.inputValue(), '');
+    assert.equal(await codeInp.getAttribute('placeholder'), '••••');
     await page.click('[data-pick-open="__leaving"]');
     await page.waitForSelector('.picker .pick-row');
     const doms = await page.$$eval('.pick-row[data-pick-add]', (els) => [...new Set(els.map((e) => e.dataset.pickAdd.split('.')[0]))]);
@@ -173,23 +203,62 @@ test('Settings: Leaving picker adds and removes (lights, fans, media only); a ro
   } finally { await s.close(); }
 });
 
-test('Shared sidebar backdrop: a picture is behind the glass sidebar on Rooms, Climate, Media, Security and More', { skip }, async () => {
+test('the page background runs edge to edge under the glass sidebar; there is no separate sidebar picture', { skip }, async () => {
   const s = await stack();
   try {
     const { ctx, page, errors } = await page0(s);
     await page.waitForSelector('.cp-room');
+    await page.waitForFunction(() => document.querySelector('.cp-root.has-bg .cp-bg'));
     for (const tab of ['lights', 'climate', 'media', 'security', 'more']) {
       await page.click(`.cp-nav [data-tab="${tab}"]`);
       await sleep(900);
       const v = await page.evaluate(() => {
-        const bg = document.querySelector('.cp-sidebg'); const cs = getComputedStyle(bg); const side = getComputedStyle(document.querySelector('.cp-side'));
-        const sr = document.querySelector('.cp-side').getBoundingClientRect();
-        return { op: Number(cs.opacity), img: cs.backgroundImage.includes('url('), tint: side.backgroundColor, w: sr.width, vis: document.querySelector('.cp-side').getClientRects().length > 0 };
+        const bg = document.querySelector('.cp-bg');
+        const side = document.querySelector('.cp-side');
+        const main = document.querySelector('.cp-main');
+        const br = bg.getBoundingClientRect();
+        const sr = side.getBoundingClientRect();
+        const mr = main.getBoundingClientRect();
+        const cs = getComputedStyle(side);
+        const bs = getComputedStyle(bg);
+        const blur = `${cs.backdropFilter} ${cs.webkitBackdropFilter}`;
+        return {
+          sidebg: !!document.querySelector('.cp-sidebg'),
+          bgLeft: br.left, bgRight: br.right, bgTop: br.top, bgBottom: br.bottom,
+          sideLeft: sr.left, sideRight: sr.right, mainLeft: mr.left,
+          mainBg: getComputedStyle(main).backgroundColor,
+          tint: cs.backgroundColor, blur, vis: side.getClientRects().length > 0, w: sr.width,
+          hasPhoto: /url\(/.test(bs.backgroundImage), hasBg: document.querySelector('.cp-root').classList.contains('has-bg'),
+        };
       });
-      assert.ok(v.op > 0.9 && v.img, `${tab}: backdrop shown ${JSON.stringify(v)}`);
+      assert.equal(v.sidebg, false, `${tab}: no separate sidebar picture`);
+      assert.ok(v.bgLeft <= 0 && v.bgRight >= 853 && v.bgTop <= 0 && v.bgBottom >= 533, `${tab}: page background is not full viewport ${JSON.stringify(v)}`);
+      assert.ok(v.bgLeft <= v.sideLeft && v.bgRight >= v.sideRight, `${tab}: background does not run under the sidebar`);
+      assert.ok(v.mainLeft >= v.sideRight - 1, `${tab}: content starts right of the sidebar`);
+      assert.ok(v.hasBg && v.hasPhoto, `${tab}: the page's own backdrop is showing`);
       assert.equal(v.tint, 'rgba(12, 14, 18, 0.14)');
+      assert.match(v.blur, /blur\(8px\)/);
       assert.ok(v.vis && v.w > 100);
     }
+    await page.goto(`http://127.0.0.1:${s.port}/settings`);
+    await page.waitForSelector('.nav');
+    const set = await page.evaluate(() => {
+      const nav = document.querySelector('.nav');
+      const app = document.querySelector('.app');
+      const cs = getComputedStyle(nav);
+      const before = getComputedStyle(app, '::before');
+      const body = getComputedStyle(document.body);
+      const main = getComputedStyle(document.querySelector('.main'));
+      return {
+        tint: cs.backgroundColor, blur: `${cs.backdropFilter} ${cs.webkitBackdropFilter}`,
+        beforeImg: before.backgroundImage, beforeW: before.width, bodyBg: body.backgroundColor, mainBg: main.backgroundColor,
+        navLeft: nav.getBoundingClientRect().left,
+      };
+    });
+    assert.ok(set.beforeImg === 'none' || set.beforeW === '0px' || set.beforeW === 'auto', `settings nav must not have its own picture: ${JSON.stringify(set)}`);
+    assert.equal(set.tint, 'rgba(12, 14, 18, 0.14)');
+    assert.match(set.blur, /blur\(8px\)/);
+    assert.equal(set.navLeft, 0);
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await s.close(); }

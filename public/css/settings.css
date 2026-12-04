@@ -32,7 +32,7 @@ button, input, select { font: inherit; color: inherit; }
 .app { display: flex; min-height: 100vh; align-items: stretch; }
 .nav {
   width: 240px; flex: none;
-  background: var(--bg2);
+  background: transparent;
   border-right: 1px solid var(--line);
   padding: 28px 16px 40px;
   position: sticky; top: 0; align-self: flex-start; height: 100vh;
@@ -246,13 +246,9 @@ button.row.act:disabled { opacity: 0.5; cursor: default; }
 .grp .row.ent .lab > .sub { color: var(--muted); font-weight: 400; }
 
 
-/* v2.9.172: the settings sidebar is the same light glass as the panel's: a warm photo behind it, 14% tint, 8px blur. */
+/* v2.9.174: the settings page background is the same color edge to edge, under the glass nav.
+   There is no separate picture behind the sidebar. */
 .app { position: relative; }
-.app::before {
-  content: ''; position: fixed; top: 0; left: 0; bottom: 0; width: 240px; z-index: 0; pointer-events: none;
-  background: linear-gradient(180deg, rgba(10, 8, 6, 0.22), rgba(10, 8, 6, 0.18) 50%, rgba(10, 8, 6, 0.34)), url('/img/wallpaper-blur.jpg') 78% 24% / cover no-repeat;
-  filter: saturate(1.12);
-}
 .nav {
   position: sticky; z-index: 2; background: rgba(12, 14, 18, 0.14);
   -webkit-backdrop-filter: blur(8px) saturate(1.1); backdrop-filter: blur(8px) saturate(1.1);
@@ -267,3 +263,14 @@ button.row.act:disabled { opacity: 0.5; cursor: default; }
 .floor-sel { margin-left: auto; min-width: 150px; height: 36px; }
 .leaving-card .rcfg { padding-top: 6px; }
 .leaving-card .grp { border-top: 0; }
+
+/* v2.9.174: the Leaving code. Masked 4-digit field, quiet, no helper text. */
+.leave-code input[data-leaving-code] {
+  width: 108px; height: 36px; margin-left: auto; flex: none;
+  padding: 0 12px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface2); color: var(--text);
+  letter-spacing: 0.35em; text-align: center; font-size: 16px; font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.leave-code input[data-leaving-code]::placeholder { letter-spacing: 0.28em; color: var(--muted); }
+.leave-code input[data-leaving-code]:focus { outline: 1px solid var(--accent); border-color: var(--accent); }

@@ -70,3 +70,65 @@ test('a light with its own row in Devices is dropped from Main, in the saved con
   assert.deepEqual(room.whole.members, ['light.a']);
   assert.deepEqual(room.config.items, [{ id: 'light.b' }]);
 });
+
+const { hashLeavingCode, verifyLeavingCode, validStored, publicLeaving } = require('../lib/leaving');
+const { publicSettings, createSettings } = require('../lib/settings');
+
+test('a 4-digit Leaving code is hashed; only the right code verifies; public settings never include the code or the hash', () => {
+  assert.equal(hashLeavingCode('12'), null);
+  assert.equal(hashLeavingCode('25800'), null);
+  assert.equal(hashLeavingCode('25a0'), null);
+  const h = hashLeavingCode('2580');
+  assert.ok(validStored(h));
+  assert.equal(verifyLeavingCode('2580', h), true);
+  assert.equal(verifyLeavingCode('2581', h), false);
+  assert.equal(verifyLeavingCode('258', h), false);
+  assert.equal(verifyLeavingCode('', h), false);
+  assert.equal(verifyLeavingCode('2580', {}), false);
+  assert.equal(verifyLeavingCode('2580', null), false);
+  const pub = publicLeaving({ entities: ['light.a'], ...h, code: '2580' });
+  assert.deepEqual(pub, { entities: ['light.a'], codeSet: true });
+  assert.ok(!('salt' in pub) && !('hash' in pub) && !('code' in pub));
+  assert.deepEqual(publicLeaving({ entities: [] }), { entities: [], codeSet: false });
+});
+
+test('cleanLeaving keeps a hash loaded from disk, hashes a new code on save, and ignores a hash the client tries to send', () => {
+  const h = hashLeavingCode('1234');
+  const fromDisk = cleanLeaving({ entities: ['light.a'], salt: h.salt, hash: h.hash });
+  assert.equal(fromDisk.salt, h.salt);
+  assert.equal(fromDisk.hash, h.hash);
+  const saved = cleanLeaving({ entities: ['light.a', 'fan.f'], code: '9876', _prev: fromDisk });
+  assert.ok(verifyLeavingCode('9876', saved));
+  assert.equal(verifyLeavingCode('1234', saved), false);
+  assert.deepEqual(saved.entities, ['light.a', 'fan.f']);
+  const kept = cleanLeaving({ entities: ['light.b'], codeSet: true, salt: 'aa'.repeat(16), hash: 'bb'.repeat(32), _prev: fromDisk });
+  assert.equal(kept.salt, fromDisk.salt, 'a client-supplied hash is ignored');
+  assert.equal(kept.hash, fromDisk.hash);
+  assert.deepEqual(publicSettings({ leaving: kept }).leaving, { entities: ['light.b'], codeSet: true });
+  const unset = cleanLeaving({ entities: ['light.a'] });
+  assert.deepEqual(unset, { entities: ['light.a'] });
+});
+
+test('createSettings stores the hash on disk, never returns it from publicSettings, and a later save that omits leaving keeps the code', () => {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sh-leave-code-'));
+  const s = createSettings({ dataDir: dir, log: { log() {}, warn() {} } });
+  s.save({ leaving: { entities: ['light.a'], code: '2580' } });
+  const stored = s.get().leaving;
+  assert.ok(validStored(stored));
+  assert.deepEqual(stored.entities, ['light.a']);
+  assert.ok(!('code' in stored));
+  const file = JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8'));
+  assert.ok(validStored(file.leaving));
+  assert.ok(!('code' in file.leaving));
+  const pub = publicSettings(s.get()).leaving;
+  assert.deepEqual(pub, { entities: ['light.a'], codeSet: true });
+  s.save({ idle: { timeout: 40 } });
+  assert.equal(s.get().leaving.hash, stored.hash);
+  assert.equal(s.get().idle.timeout, 40);
+  const again = createSettings({ dataDir: dir, log: { log() {}, warn() {} } });
+  assert.equal(verifyLeavingCode('2580', again.get().leaving), true);
+  assert.equal(verifyLeavingCode('0000', again.get().leaving), false);
+});

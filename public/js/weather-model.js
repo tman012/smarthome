@@ -193,7 +193,22 @@ export function buildWeather({ entity, sun, climate, forecast, now = Date.now() 
   const scaleMin = lows.length ? Math.min(...lows) : weekMin;
   const scaleMax = highs.length ? Math.max(...highs) : weekMax;
 
+  // v2.9.168 layout: one quiet line of details, five 3-hour slots and five days.
+  const tile = Object.fromEntries(tiles.map((t) => [t.key, t]));
+  const details = [];
+  const det = (key, text) => { if (text) details.push({ key, text }); };
+  det('feels', feels != null ? `Feels like ${feels}°` : '');
+  det('wind', tile.wind ? [`${tile.wind.value} ${tile.wind.sub}`.trim()].join('') : '');
+  det('humidity', tile.humidity ? tile.humidity.value : '');
+  det('sunrise', tile.sunrise ? tile.sunrise.value : '');
+  det('sunset', tile.sunset ? tile.sunset.value : '');
+  det('indoor', tile.indoor ? tile.indoor.value : '');
+  const slots = [0, 3, 6, 9, 12].map((i) => hourly[i]).filter(Boolean);
+  const localHour = new Date(now).getHours();
+  const eyebrow = localHour >= 18 || localHour < 5 ? 'Tonight' : 'Today';
+
   return {
+    details, slots, days: week.slice(0, 5), eyebrow,
     ok: !bad && (temp != null || !!cond),
     night, unit, temp, condition: cond, label: conditionLabel(cond, night), feels, range, tiles, hourly, week, scaleMin, scaleMax,
   };

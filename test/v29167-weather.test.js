@@ -182,3 +182,55 @@ test('model: wet labels use a chance when there is one, else a measurable amount
   assert.equal(wetLabel({}), '');
   assert.equal(wetLabel({ precipitation: 1.26 }, 'mm'), '1.3 mm');
 });
+
+test('model (open layout): details line, five 3-hour slots, five days and the Today/Tonight eyebrow', async () => {
+  const { buildWeather } = await import('../public/js/weather-model.js');
+  const now = Date.now();
+  const m = buildWeather({
+    entity: ent({}), sun: { state: 'below_horizon', attrs: sunAttrs(new Date(now)) },
+    climate: { state: 'heat', attrs: { current_temperature: 69 } }, forecast: metnoForecasts(new Date(now)), now,
+  });
+  assert.deepEqual(m.details.map((d) => d.key), ['feels', 'wind', 'humidity', 'sunrise', 'sunset', 'indoor']);
+  assert.equal(m.details[1].text, '8 mph SW');
+  assert.equal(m.details[5].text, '69°');
+  assert.equal(m.slots.length, 5);
+  assert.equal(m.slots[0].label, 'Now');
+  assert.equal(m.days.length, 5);
+  assert.equal(m.days[0].label, 'Today');
+  const at = (h) => { const d = new Date(); d.setHours(h, 0, 0, 0); return d.getTime(); };
+  assert.equal(buildWeather({ entity: ent({}), now: at(9) }).eyebrow, 'Today');
+  assert.equal(buildWeather({ entity: ent({}), now: at(19) }).eyebrow, 'Tonight');
+  assert.equal(buildWeather({ entity: ent({}), now: at(2) }).eyebrow, 'Tonight');
+  const bare = buildWeather({ entity: { state: 'cloudy', attrs: { temperature: 51 } }, now });
+  assert.deepEqual(bare.details, []); assert.deepEqual(bare.slots, []); assert.deepEqual(bare.days, []);
+});
+
+test('location: a generic "Home" name is reverse-geocoded once to City, ST and cached on disk; a real name is used as is', async () => {
+  const fs = require('fs'); const os = require('os'); const path = require('path');
+  const { createLocation, formatAddress } = require('../lib/location');
+  assert.equal(formatAddress({ town: 'Manchester', county: 'Carroll County', state: 'Maryland', 'ISO3166-2-lvl4': 'US-MD' }), 'Manchester, MD');
+  assert.equal(formatAddress({ city: 'Paris', state: 'Île-de-France', country: 'France' }), 'Paris, Île-de-France');
+  assert.equal(formatAddress(null), '');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wxloc-'));
+  const cfg = { location_name: 'Home', latitude: 39.6501049, longitude: -76.8918899 };
+  const ha = { fetchPath: async () => ({ ok: true, json: async () => cfg, arrayBuffer: async () => new ArrayBuffer(0) }) };
+  const urls = [];
+  const geo = async (url, o) => { urls.push(url); assert.match(o.headers['User-Agent'], /SmartHome/); return { ok: true, json: async () => ({ address: { town: 'Manchester', state: 'Maryland', 'ISO3166-2-lvl4': 'US-MD' } }) }; };
+  const log = { log() {}, warn() {} };
+  const a = createLocation({ ha, dataDir: dir, fetch: geo, log });
+  assert.equal(await a.get(), 'Manchester, MD'); assert.equal(await a.get(), 'Manchester, MD');
+  assert.equal(urls.length, 1);
+  assert.match(urls[0], /lat=39\.65&lon=-76\.89/, 'coordinates are rounded');
+  // a fresh instance (a restart) answers from disk with no network call
+  const b = createLocation({ ha, dataDir: dir, fetch: async () => { throw new Error('should not be called'); }, log });
+  assert.equal(await b.get(), 'Manchester, MD');
+  // a real HA name wins and never touches the network
+  const named = createLocation({ ha: { fetchPath: async () => ({ ok: true, json: async () => ({ location_name: 'Lake House', latitude: 1, longitude: 2 }) }) }, dataDir: dir, fetch: async () => { throw new Error('no'); }, log });
+  assert.equal(await named.get(), 'Lake House');
+  // failures stay quiet: empty string, no throw, no retry storm
+  let calls = 0;
+  const bad = createLocation({ ha, dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'wxloc-')), fetch: async () => { calls++; throw new Error('offline'); }, log });
+  assert.equal(await bad.get(), ''); assert.equal(await bad.get(), ''); assert.equal(calls, 1);
+  const noCfg = createLocation({ ha: { fetchPath: async () => ({ ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) }) }, dataDir: dir, fetch: geo, log });
+  assert.equal(await noCfg.get(), '');
+});

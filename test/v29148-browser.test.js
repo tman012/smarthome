@@ -51,7 +51,7 @@ async function open(s) {
   return { ctx, page, errors };
 }
 
-test('More hub: no heading, four large artwork cards with centered text and no icons, fit the Fire pane', { skip }, async () => {
+test('More hub: no heading, large artwork cards (2 + 2 + a wide Weather banner) with centered text and no icons, fit the Fire pane', { skip }, async () => {
   const s = await stack();
   try {
     const { ctx, page, errors } = await open(s);
@@ -104,9 +104,10 @@ test('More hub: no heading, four large artwork cards with centered text and no i
 
     assert.equal(hub.heading, false, 'no More heading');
     assert.ok(!/\bMore\b/.test(hub.text.split('\n')[0] || ''), 'the first line is not a More title');
-    assert.equal(hub.cards.length, 4, 'four More cards');
-    assert.deepEqual(hub.cards.map((c) => c.key), WANT.map((c) => c.key));
-    assert.deepEqual(hub.cards.map((c) => c.label), WANT.map((c) => c.label));
+    // v2.9.167: a fifth card, Weather, is the wide banner under the 2x2 (its own checks are in v29167-browser.test.js).
+    assert.equal(hub.cards.length, 5, 'five More cards');
+    assert.deepEqual(hub.cards.map((c) => c.key), [...WANT.map((c) => c.key), 'weather']);
+    assert.deepEqual(hub.cards.map((c) => c.label), [...WANT.map((c) => c.label), 'Weather']);
     assert.ok(hub.navSvg >= 5, 'sidebar nav icons are unchanged');
     assert.ok(hub.grid.scroll <= hub.grid.client + 1, 'More grid does not scroll');
 
@@ -124,14 +125,15 @@ test('More hub: no heading, four large artwork cards with centered text and no i
     }
 
     // The 2x2 is balanced: two columns, two rows, similar sizes, no overlaps.
-    const [a, b, c, d] = hub.cards;
+    const [a, b, c, d, wx] = hub.cards;
+    assert.ok(wx.t > c.b + 4 && wx.b <= VH + 1 && wx.l <= a.l + 2 && wx.r >= b.r - 2, 'the Weather banner spans both columns under the grid');
     assert.ok(Math.abs(a.t - b.t) <= 2 && Math.abs(c.t - d.t) <= 2, 'two even rows');
     assert.ok(Math.abs(a.t - lights.t) <= 2, `More first row top ${a.t} vs Lights ${lights.t}`);
     assert.ok(Math.abs(a.l - c.l) <= 2 && Math.abs(b.l - d.l) <= 2, 'two even columns');
     assert.ok(a.b < c.t - 4 && b.b < d.t - 4, 'rows do not overlap');
     assert.ok(a.r < b.l - 4 && c.r < d.l - 4, 'columns do not overlap');
 
-    for (const want of WANT) {
+    for (const want of [...WANT, { img: '/img/more/weather.jpg' }]) {
       const r = await page.request.get(`${s.url}${want.img}`);
       assert.equal(r.status(), 200, `${want.img} is served`);
       assert.match(r.headers()['content-type'] || '', /image\/jpeg/i);

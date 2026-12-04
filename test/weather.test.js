@@ -35,6 +35,7 @@ test('shapeItem keeps only forecast fields and drops the rest', () => {
     temperature: 51.4,
     templow: 39.6,
     precipitation_probability: 40,
+    humidity: 88, // v2.9.167: the Weather screen's wind/humidity/amount fields are kept; pictures and unknown keys still are not
   });
   assert.equal(shapeItem({ condition: 'sunny', temperature: 70 }), null);
   assert.deepEqual(shapeList(null, 3), []);

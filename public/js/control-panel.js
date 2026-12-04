@@ -358,6 +358,7 @@ export const MORE_CARDS = [
   { key: 'printer', label: '3D Printer', img: '/img/more/printer.jpg' },
   { key: 'rooms', label: 'Rooms', img: '/img/more/rooms.jpg' },
   { key: 'xmas', label: 'Christmas Lights', img: '/img/more/christmas.jpg' },
+  { key: 'weather', label: 'Weather', img: '/img/more/weather.jpg' },
 ];
 
 function hubCard(c) {
@@ -378,7 +379,7 @@ function paintHub(kind) {
   </div>`;
     return;
   }
-  // No "More" heading: a balanced 2x2 of large artwork cards, text only, matching Media.
+  // No "More" heading: a balanced grid of large artwork cards (2 + 2 + a wide Weather banner), text only, matching Media.
   main.innerHTML = `<div class="cp-col cp-more-col">
     <div class="cp-mhub cp-morehub">${MORE_CARDS.map(hubCard).join('')}</div>
   </div>`;
@@ -435,6 +436,7 @@ async function openHubCard(key) {
     else if (key === 'printer') await import('./printer.js').then((m) => m.openPrinter());
     else if (key === 'rooms') await import('./sidebar.js').then((m) => m.openRooms());
     else if (key === 'xmas') await openXmasPanel();
+    else if (key === 'weather') await import('./weather-screen.js').then((m) => m.openWeather());
   } catch (err) { console.error(err); }
 }
 

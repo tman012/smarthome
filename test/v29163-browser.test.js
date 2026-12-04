@@ -76,6 +76,7 @@ function geometry() {
     on: (document.querySelector('.cp-nav button.on') || {}).dataset && document.querySelector('.cp-nav button.on').dataset.tab,
     leave: box(document.querySelector('.cp-leave')),
     pageMainLeft: box(document.querySelector('.cp-main')).left,
+    boxH: wb ? document.getElementById('cpWxBox').getBoundingClientRect().height : 0,
   };
 }
 
@@ -155,7 +156,7 @@ test('tapping the Outside card opens Weather; tapping a floor card opens Climate
   } finally { await s.close(); }
 });
 
-test('every other screen keeps the narrow rail with only the clock, the date, the nav and Leaving; the nav never moves', { skip }, async () => {
+test('every other screen keeps the narrow rail with only the clock, the date, the nav and Leaving; the nav sits under the clock', { skip }, async () => {
   const s = await stack();
   try {
     const { ctx, page, errors } = await open(s);
@@ -170,19 +171,22 @@ test('every other screen keeps the narrow rail with only the clock, the date, th
       assert.equal(g.boxTappable, false, `${name}: card box not tappable`);
       assert.ok(g.side.width < home.side.width - 20, `${name}: rail is narrower than on the home page (${g.side.width} vs ${home.side.width})`);
       assert.ok(Math.abs(g.side.width - 143) < 2, `${name}: narrow rail ${g.side.width}`);
-      assert.ok(Math.abs(g.navTop - home.navTop) < 0.5, `${name}: nav moved from ${home.navTop} to ${g.navTop}`);
-      assert.ok(Math.abs(g.leave.top - home.leave.top) < 0.5, `${name}: Leaving moved`);
+      assert.ok(g.navTop < home.navTop - 80, `${name}: nav should rise under the clock (was ${home.navTop}, now ${g.navTop})`);
+      assert.ok(g.navTop >= g.clock.bottom - 0.5 && g.navTop <= g.clock.bottom + 24, `${name}: nav should sit just under the clock (clock ${g.clock.bottom}, nav ${g.navTop})`);
+      assert.ok(Math.abs(g.leave.top - home.leave.top) < 0.5, `${name}: Leaving should stay at the bottom`);
       assert.match(g.date, /^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}$/);
       assert.ok(g.time, `${name}: clock present`);
       assert.equal(g.scrollWidth <= g.innerWidth + 1, true);
+      return g;
     };
     await page.click('.cp-room');
     await page.waitForSelector('.cp-root.detail');
-    await check('open room');
+    const first = await check('open room');
     for (const tab of ['climate', 'media', 'security', 'more', 'lights']) {
       await page.evaluate((t) => document.querySelector(`.cp-nav button[data-tab="${t}"]`).click(), tab);
       if (tab === 'lights') { await page.waitForSelector('.cp-side.home'); await sleep(550); const g = await page.evaluate(geometry); assert.ok(Math.abs(g.side.width - home.side.width) < 1.5 && Math.abs(g.navTop - home.navTop) < 0.5, 'back on Rooms the rail and nav return exactly'); continue; }
-      await check(tab);
+      const g = await check(tab);
+      assert.ok(Math.abs(g.navTop - first.navTop) < 0.5, `${tab}: nav y should match the other non-home screens`);
     }
     await page.click('#cpWx').catch(() => {});
     await page.waitForSelector('.sheet.hub.weather');

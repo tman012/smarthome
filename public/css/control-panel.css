@@ -1463,8 +1463,7 @@ html.cp-open .scrim.page > .sheet.media.page { overflow: hidden; overflow: clip;
 
 
 /* v2.9.176: the sidebar redesign. A large clock with the date, then (on the Rooms grid only) an Outside card and Upstairs / Main Floor cards
-   in frosted glass, a hairline, and the navigation. The card box always keeps its height so the navigation never moves between screens;
-   it is simply empty (and not tappable) off the home page. The sidebar stays 14% glass over the page's own backdrop everywhere. */
+   in frosted glass, a hairline, and the navigation. The card box is shown only on the home page. Off the home page it collapses so the navigation sits under the clock and date. The sidebar stays 14% glass over the page's own backdrop everywhere. */
 .cp-side { padding: calc(20 * var(--u)) 0 calc(12 * var(--u)); align-items: stretch; }
 .cp-side > * { margin-left: calc(16 * var(--u)); margin-right: calc(16 * var(--u)); }
 .cp-side-clock {
@@ -1560,6 +1559,18 @@ html.cp-home, html.cp-home .cp-root { --cp-side: calc(300 * var(--u)); }
 .cp-side.home .sd-floor .sd-lb { font-size: calc(19 * var(--u)); }
 .cp-side.home .sd-floor b { font-size: calc(32 * var(--u)); }
 .cp-side.home .cp-nav button { font-size: calc(23 * var(--u)); padding: 0 calc(18 * var(--u)); }
-/* The clock and card boxes keep one height in both widths so the navigation stays at the same y on every screen. */
+/* The clock keeps one height in both widths. The card box height is set in the v2.9.177 rule below. */
 .cp-side-clock { height: calc(98 * var(--u)); box-sizing: border-box; flex: none; }
-.sd-box, .cp-side.home .sd-box { height: calc(236 * var(--u)); }
+
+/* v2.9.177: off the home page the weather and floor cards collapse, and the nav rises under the clock and date.
+   The box height eases with the rail width so the move is not a jump. The Leaving button stays at the bottom. The home page is unchanged. */
+.sd-box {
+  height: 0; min-height: 0; margin-top: 0; margin-bottom: 0; overflow: hidden;
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: height 0.28s cubic-bezier(0.3, 0.7, 0.2, 1), opacity 0.2s ease, visibility 0s linear 0.2s;
+}
+.cp-side.home .sd-box {
+  height: calc(236 * var(--u)); min-height: calc(236 * var(--u));
+  opacity: 1; visibility: visible; pointer-events: auto;
+  transition: height 0.28s cubic-bezier(0.3, 0.7, 0.2, 1), opacity 0.25s ease;
+}

@@ -67,8 +67,14 @@ export function ended(v, t = performance.now()) {
 // it as live (Now Playing is not raised or held, idle goes home).
 const settled = (v) => (ended(v) ? { ...v, state: 'paused', ended: true } : v);
 
-// An Echo that can be listed as playing or paused: a 'playing' one only with a live position that is not parked at the end.
-const believed = (v) => titled(v) && (v.state !== 'playing' || (moving(v) && !ended(v)));
+// An Echo that can be listed as playing or paused. Playing: only with a live position that is not parked at the end.
+// Paused: only when the integration wrote the position recently (a leftover Alexa title with no stamp, or one written
+// long ago, is not music — even if the page has seen this Echo before).
+const pausedLive = (v) => {
+  const a = v.attrs || {};
+  return typeof a.upd === 'number' && typeof a.age === 'number' && a.age * 1000 < LIVE_MS;
+};
+const believed = (v) => titled(v) && (v.state === 'paused' ? pausedLive(v) : (moving(v) && !ended(v)));
 
 // Does the Spotify entity's current Connect device name this room's Echo?
 const onEcho = (sp, r) => { const src = String(sp.attrs.source || '').toLowerCase(); return !!src && src.includes(r.short.toLowerCase()); };
@@ -76,7 +82,7 @@ const onEcho = (sp, r) => { const src = String(sp.attrs.source || '').toLowerCas
 // The device the Now Playing views follow. An Echo that is playing is the truth about what is heard in its room: the Spotify entity
 // stands in for it only while it is itself playing on that Echo (its Connect source names the room); a Spotify entity that is idle,
 // paused or playing somewhere else never replaces what the Echo reports, so a stale session cannot show up here. With no Echo
-// playing: Spotify when it has something, else the first paused Echo.
+// playing: Spotify when it has something, else a paused Echo whose position is live (a leftover Alexa title is not).
 export function nowDevice(e) {
   const sp0 = e[AUDIO_SPOTIFY];
   const sp = sp0 ? settled(sp0) : sp0;

@@ -81,7 +81,8 @@ test('an Echo that reports no position time proves nothing the first time it is 
   const map = (echo) => ({ [SPOT]: e(SPOT, 'idle'), [STUDY]: echo });
   assert.equal(nowDevice(map(bare('playing'))), null, 'first sight: nothing shows it moving');
   assert.equal(nowDevice(map(bare('playing', 10))).id, STUDY, 'the position moved: it is playing');
-  assert.equal(nowDevice(map(bare('paused', 10))).state, 'paused');
+  assert.equal(nowDevice(map(bare('paused', 10))), null, 'first sight of a paused Echo with no stamp is leftover, not music');
+  assert.equal(nowDevice({ [SPOT]: e(SPOT, 'idle'), [STUDY]: e(STUDY, 'paused', { media_title: 'Just paused' }) }).state, 'paused', 'a paused Echo with a fresh position stamp is still the last track');
 });
 
 test('the Spotify entity playing on a room needs no position proof, and a live Echo beats a stale one', async () => {
@@ -91,4 +92,12 @@ test('the Spotify entity playing on a room needs no position proof, and a live E
   assert.equal(nowDevice({ [SPOT]: sp, [KITCHEN]: stale }).id, SPOT);
   const live = e(DOT, 'playing', { media_title: 'Live', rp: 3 });
   assert.equal(nowDevice({ [SPOT]: e(SPOT, 'idle'), [KITCHEN]: stale, [DOT]: live }).id, DOT);
+});
+
+test('the Living Room incident: a paused Echo left on "Blue\'s Clues & You Theme Song" (no position stamp) is not Music', async () => {
+  const { nowDevice, observe } = await load();
+  const echo = { id: LIVING, state: 'paused', attrs: { media_title: "Blue's Clues & You Theme Song", media_artist: "Blue's Clues & You", media_album_name: 'Recommendations from Spotify', pos: 14, dur: 93 } };
+  const map = { [SPOT]: e(SPOT, 'idle'), [LIVING]: echo };
+  assert.equal(nowDevice(map), null);
+  assert.equal(observe(map).playing, false);
 });

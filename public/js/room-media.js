@@ -38,13 +38,44 @@ const appOf = (a) => {
 };
 const safeArt = (p) => (typeof p === 'string' && /^\/api\/(media\/media_player\.[a-z0-9_]{1,80}|luma\/img\/plex)(\?[A-Za-z0-9%._~=&+-]{0,400})?$/.test(p) ? p : '');
 
+const VIDEO_TYPES = /^(movie|tvshow|tv_show|episode|video|channel|music_video)$/i;
+const MUSIC_TYPES = /^(music|podcast|audiobook|audio)$/i;
 export function kindOf(v) {
   const a = (v && v.attrs) || {};
+  const typ = String(a.media_content_type || '');
   const dc = a.device_class;
-  if (dc === 'tv') return 'video';
-  if (dc === 'speaker' || dc === 'receiver') return 'music';
+  // A TV or cast entry is never music, even when the stream's type is "music" (a show's audio or theme).
+  if (dc === 'tv' || VIDEO_TYPES.test(typ)) return 'video';
   if (/(^|[._ ])(tv|shield|googletv|chromecast|android_tv|smart_tv)/i.test(`${(v && v.id) || ''} ${(v && v.name) || ''}`)) return 'video';
+  if (dc === 'speaker' || dc === 'receiver' || MUSIC_TYPES.test(typ)) return 'music';
   return 'music';
+}
+
+// Words shared by a speaker's title/artist and the room's show or movie: leftover "theme song" audio from the TV, not a second stream.
+const STOP = /^(the|and|you|for|theme|song|soundtrack|score|from|feat|with|album|season|episode)$/;
+const fold = (s) => String(s || '').toLowerCase().replace(/[\u2019']/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+export function titlesRelated(music, video) {
+  const m = fold([music && music.title, music && music.sub, music && music.artist].filter(Boolean).join(' '));
+  const v = fold([video && video.title, video && video.sub, video && video.show].filter(Boolean).join(' '));
+  if (!m || !v) return false;
+  if (m.includes(v) || v.includes(m)) return true;
+  const words = (s) => s.split(' ').filter((w) => w.length > 2 && !STOP.test(w));
+  const A = new Set(words(m));
+  const hit = words(v).filter((w) => A.has(w));
+  return hit.length >= 2 || (hit.length === 1 && hit[0].length >= 8);
+}
+
+// A speaker counts as music only while it is really playing (or just paused from the strip). Alexa often leaves a paused
+// "Recommendations from Spotify" title, or keeps saying playing, long after nothing is heard.
+const MUSIC_LIVE_S = 60;
+export function musicEligible(c, { hold = null, now = Date.now(), video = null } = {}) {
+  if (!c || c.kind !== 'music') return false;
+  if (c.state === 'paused' && !(hold && hold.id === c.id && hold.until > now)) return false;
+  if (c.state !== 'playing' && c.state !== 'paused') return false;
+  const age = c.a && typeof c.a.age === 'number' ? c.a.age : null;
+  if (c.state === 'playing' && age != null && age > MUSIC_LIVE_S) return false;
+  if (video && titlesRelated({ title: c.title, artist: (c.a && (c.a.media_artist || c.a.media_album_name)) || '' }, video)) return false;
+  return true;
 }
 
 // A device's own name for the secondary line: "SHIELD", not "Android TV 192.168.1.126" or a bare "TV".
@@ -111,6 +142,9 @@ export function nowPlayingFor({ ids, entities, roomKey = '', roomName = '', movi
     const vid = (ids || []).find((id) => ents[id] && kindOf(ents[id]) === 'video') || '';
     found.push({ id: vid, v: vid ? ents[vid] : null, a: (vid && ents[vid].attrs) || {}, kind: 'video', state: 'playing', title: '', app: 'Plex' });
   }
+  const foundLive = found.filter((c) => c.kind !== 'music' || musicEligible(c, { hold, now, video: null }));
+  found.length = 0;
+  found.push(...foundLive);
   if (!found.length) return null;
   const rank = (c) => (c.state === 'playing' ? 0 : 2) + (c.kind === 'video' ? 0 : 1);
   found.sort((x, y) => rank(x) - rank(y));
@@ -141,7 +175,7 @@ export function nowPlayingFor({ ids, entities, roomKey = '', roomName = '', movi
   };
   const main = found[0];
   const out = describe(main);
-  const other = found.find((c) => c.kind !== main.kind && c.state === 'playing');
+  const other = found.find((c) => c.kind !== main.kind && c.state === 'playing' && (c.kind !== 'music' || musicEligible(c, { hold, now, video: out })));
   if (other && main.state === 'playing') out.also = describe(other);
   return out;
 }

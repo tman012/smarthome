@@ -184,3 +184,63 @@ button.row.act:disabled { opacity: 0.5; cursor: default; }
 .tv-other.open .tv-other-btn .chev { transform: rotate(90deg); }
 .tv-other-list[hidden] { display: none; }
 .tv-other-list .row:first-child { border-top: 1px solid var(--line); }
+
+/* v2.9.171: Rooms. Main and the room's devices, each a quiet group inside the room card; the entity picker is a sheet over the page. */
+.row.room-head { min-height: 64px; }
+.rcfg { padding: 0 16px 14px; }
+.grp { border-top: 1px solid var(--line); padding: 6px 0 2px; }
+.grp + .grp { margin-top: 2px; }
+.grp-head { border-top: 0; padding: 8px 4px; min-height: 48px; }
+.glabel, .glabel-static {
+  font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
+}
+.glabel { flex: 1; margin-left: -6px; }
+.glabel::placeholder { color: var(--muted); }
+.glabel-static { flex: 1; padding-left: 0; }
+.pill.add { display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px 7px 10px; color: var(--accent); background: var(--accent-dim); }
+.pill.add svg { width: 16px; height: 16px; display: block; }
+.pill.add:hover { background: rgba(232, 196, 138, 0.26); }
+.grp .row.ent { border-top: 0; padding: 6px 4px 6px 8px; min-height: 52px; border-radius: 10px; gap: 10px; }
+.grp .row.ent:hover { background: rgba(255, 250, 242, 0.03); }
+.grp .row.ent .lab { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+.grp .row.ent .lab > .sub, .pick-row .sub { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.grp .row.ent.missing .lab { opacity: 0.5; }
+.txt.iname { flex: none; width: 100%; height: 32px; margin-left: -10px; font-size: 15px; }
+.icon-btn.rm { width: 36px; height: 36px; border-radius: 10px; color: var(--muted); }
+.icon-btn.rm svg, .icon-btn svg { width: 16px; height: 16px; display: block; }
+.icon-btn.rm:hover { color: #f2a38f; background: rgba(242, 163, 143, 0.1); }
+.grp .moves button { width: 36px; height: 36px; border-radius: 10px; }
+.card.is-off .rcfg { opacity: 0.45; }
+
+.picker-host[hidden] { display: none; }
+.picker-scrim { position: fixed; inset: 0; z-index: 50; background: rgba(8, 7, 6, 0.62); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
+.picker {
+  position: fixed; z-index: 51; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(620px, calc(100vw - 32px)); height: min(640px, calc(100vh - 32px));
+  display: flex; flex-direction: column;
+  background: var(--bg2); border: 1px solid rgba(255, 250, 242, 0.12); border-radius: 18px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); overflow: hidden;
+}
+.pick-head { display: flex; align-items: center; gap: 12px; padding: 14px 14px 6px 20px; }
+.pick-head h2 { flex: 1; min-width: 0; font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pick-head .icon-btn { width: 36px; height: 36px; border-radius: 10px; }
+.pick-search { padding: 4px 16px 8px; display: flex; }
+.pick-search .txt.find { height: 40px; font-size: 15px; }
+.chips { display: flex; gap: 6px; padding: 2px 16px 10px; overflow-x: auto; scrollbar-width: none; flex: none; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { flex: none; border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.chip.on { background: var(--accent-dim); border-color: rgba(232, 196, 138, 0.4); color: var(--accent); }
+.pick-list { flex: 1; min-height: 0; overflow-y: auto; border-top: 1px solid var(--line); padding: 4px 8px 10px; }
+.pick-row {
+  width: 100%; display: flex; align-items: center; gap: 12px; text-align: left;
+  border: 0; background: none; cursor: pointer; padding: 9px 12px; border-radius: 10px; min-height: 52px;
+}
+.pick-row:hover { background: rgba(255, 250, 242, 0.05); }
+.pick-row .lab { flex: 1; min-width: 0; display: flex; flex-direction: column; font-weight: 500; }
+.pick-row .lab, .pick-row .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-state { flex: none; color: var(--accent); display: grid; place-items: center; font-size: 13px; font-weight: 600; }
+.pick-state svg { width: 18px; height: 18px; display: block; }
+.pick-row.added { cursor: default; }
+.pick-row.added .pick-state { color: var(--muted); }
+.pick-row .lab > .sub { color: var(--muted); font-weight: 400; }
+.grp .row.ent .lab > .sub { color: var(--muted); font-weight: 400; }

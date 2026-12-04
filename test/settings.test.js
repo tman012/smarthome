@@ -19,7 +19,7 @@ test('defaults match current panel behavior and clean clamps values', () => {
   assert.deepEqual(d.idle, { timeout: 60, music: true, liveGames: true });
   assert.equal(d.weather.entity, '');
   assert.deepEqual(d.media.rows, { released: true, movies: true, shows: true });
-  assert.deepEqual(d.rooms, { order: [], hidden: [], entities: {}, names: {}, seeded: false });
+  assert.deepEqual(d.rooms, { order: [], hidden: [], entities: {}, names: {}, seeded: false, v3: false, config: {} });
   assert.deepEqual(d.cameras, { order: [], hidden: [], seeded: false });
   assert.deepEqual(d.climate, { main: { id: '', name: '' }, second: { id: '', name: '' } });
   assert.deepEqual(d.playTo, { order: [], hidden: [] });

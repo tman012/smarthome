@@ -104,6 +104,26 @@ export function wholeOf(block, switches, pool) {
   return { label: w.label || WHOLE_LABEL, members };
 }
 
+// ---- v2.9.171: the Rooms panel list ------------------------------------------------------------------------------------------
+// Each room shows Main (its lights together) and then a list of any Home Assistant entities, each with an optional name. Saved in
+// settings.rooms.config once seeded (settings.rooms.v3). A room Settings has no list for yet gets the same default the seed writes:
+// Main over the room's Main lights of before, then its fans, then the robot vacuum in its area (the vacuum itself, never the dock).
+const MAIN_RE = /^(light|switch)\.[a-z0-9_]+$/;
+export const isMainId = (id) => MAIN_RE.test(String(id || ''));
+const isMainLabel = (s) => String(s || '').trim().toLowerCase() === WHOLE_LABEL.toLowerCase();
+
+export function defaultRoomConfig(room, group, entities = {}) {
+  const lights = (((room && room.whole && room.whole.members) || [])).filter(isMainId);
+  const label = room && room.whole && room.whole.label && !isMainLabel(room.whole.label) ? room.whole.label : '';
+  const fans = ((room && room.switches) || []).map((s) => s.entity).filter((id) => String(id).startsWith('fan.'));
+  const vacs = ((group && group.ids) || []).filter((id) => String(id).startsWith('vacuum.') && entities[id] && !entities[id].hidden);
+  const items = [];
+  for (const id of [...fans, ...vacs]) if (!items.some((x) => x.id === id)) items.push({ id });
+  return { main: { label, lights }, items };
+}
+
+const configFor = (st, key) => (st && st.v3 === true && st.config && st.config[key]) || null;
+
 const areaKey = (g) => slug(g.key.slice(5));
 const titled = (key) => key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
@@ -122,7 +142,13 @@ export function roomChoices({ groups = [], entities = {}, rooms = {}, settings }
     const switches = pick(key, group, cfg, entities, st);
     const pool = seeded ? roomPool(group, block, entities) : [...new Set([...(cfg.switches || []).map((s) => s.entity), ...areaAll(group, entities)])];
     const areaIcon = (group && group.icon) || '';
-    out.push({ key, name: names[key] || cfg.name || name, ...(area ? { area } : {}), ...(areaIcon ? { areaIcon } : {}), switches, scene: cfg.scene || null, whole: wholeOf(block, switches, pool) });
+    const room = { key, name: names[key] || cfg.name || name, ...(area ? { area } : {}), ...(areaIcon ? { areaIcon } : {}), switches, scene: cfg.scene || null, whole: wholeOf(block, switches, pool) };
+    const saved = configFor(st, key);
+    room.config = saved
+      ? { main: { label: (saved.main && saved.main.label) || '', lights: ((saved.main && saved.main.lights) || []).filter(isMainId) }, items: (saved.items || []).filter((x) => x && x.id) }
+      : defaultRoomConfig(room, group, entities);
+    room.whole = { label: room.config.main.label || WHOLE_LABEL, members: room.config.main.lights.slice() };
+    out.push(room);
   };
   for (const g of groups) {
     if (g.kind !== 'area') continue;

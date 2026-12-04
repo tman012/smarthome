@@ -1,14 +1,11 @@
-// Desktop Settings: Rooms (with Whole Room), Cameras, Climate, Home Screen, Idle, Weather, Media, Favorites, Buttons, and Reconnect Spotify.
+// Desktop Settings: Rooms (Main and each room's list), Cameras, Climate, Idle, Weather, Media, Favorites, Buttons, and Reconnect Spotify.
 // Rooms and cameras come from Home Assistant; Settings only arranges them. Auto-saves to the server.
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
-const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', wallpaper: 'Wallpaper', home: 'Home Screen', idle: 'Idle', weather: 'Weather', media: 'Media', favorites: 'Favorites', buttons: 'Buttons', tvs: "TV's" };
+const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', wallpaper: 'Wallpaper', idle: 'Idle', weather: 'Weather', media: 'Media', favorites: 'Favorites', buttons: 'Buttons', tvs: "TV's" };
 const WHOLE_LABEL = 'Main';
 let spotify = { configured: false, connected: false, need: [] };
-const CARD_LABEL = { temp: 'Indoor temperature', hourly: 'Hourly forecast', daily: 'Five-day forecast', avail: 'Now Available' };
-const GAME_SLOTS = ['game1', 'game2'];
-const GAME_DEFAULTS = { game1: { league: 'nfl', team: '33' }, game2: { league: 'cfb', team: '120' } };
 const ROW_LABEL = { released: 'Recently Released', movies: 'Recently Added Movies', shows: 'Recently Added TV' };
 
 let state = null;
@@ -40,31 +37,151 @@ function moveItem(list, id, key, dir) {
   return next;
 }
 
-function addOptions(r) {
-  const have = new Set((r.entities || []).map((e) => e.id));
-  const list = (catalog.addable || []).filter((e) => !have.has(e.id));
-  if (!list.length) return '';
-  const opt = list.map((e) => `<option value="${esc(e.id)}">${esc(e.name)}${e.area ? ` · ${esc(e.area)}` : ''}</option>`).join('');
-  return `<div class="row add"><select data-add="${esc(r.key)}" aria-label="Add to ${esc(r.name)}"><option value="" selected>Add</option>${opt}</select></div>`;
-}
+// v2.9.171: Rooms. Each room has Main (the lights it turns on and off together) and a list of any Home Assistant entities, each with
+// its own name, in any order. Saved in settings.rooms.config.
+const DOMAIN_LABEL = { light: 'Light', switch: 'Switch', fan: 'Fan', vacuum: 'Vacuum', cover: 'Cover', media_player: 'Media', climate: 'Climate', sensor: 'Sensor', binary_sensor: 'Sensor', scene: 'Scene', script: 'Script', button: 'Button', lock: 'Lock', input_boolean: 'Toggle', camera: 'Camera', select: 'Select', number: 'Number' };
+const FILTERS = [
+  { key: 'all', label: 'All' },
+  { key: 'light', label: 'Lights', d: ['light'] },
+  { key: 'switch', label: 'Switches', d: ['switch', 'input_boolean'] },
+  { key: 'fan', label: 'Fans', d: ['fan'] },
+  { key: 'vacuum', label: 'Vacuums', d: ['vacuum'] },
+  { key: 'cover', label: 'Covers', d: ['cover'] },
+  { key: 'media_player', label: 'Media', d: ['media_player'] },
+  { key: 'climate', label: 'Climate', d: ['climate'] },
+  { key: 'sensor', label: 'Sensors', d: ['sensor', 'binary_sensor'] },
+  { key: 'other', label: 'Other' },
+];
+const MAIN_FILTERS = ['light', 'switch'];
+const NAMED = new Set(FILTERS.flatMap((f) => f.d || []));
+const RM = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+const PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
 
-function renderWhole(r) {
-  const w = r.whole || { label: '', members: [] };
-  if (!w.members || !w.members.length) return '';
-  const rows = w.members.map((m) => `<div class="row"><span class="lab">${esc(m.name)}</span>${sw(!!m.on, ` data-whole-on="${esc(r.key)}" data-eid="${esc(m.id)}"`)}</div>`).join('');
-  return `<div class="whole"><div class="row whole-head"><input class="txt" type="text" maxlength="40" value="${esc(w.label)}" placeholder="${WHOLE_LABEL}" data-whole-label="${esc(r.key)}" aria-label="${esc(r.name)} ${WHOLE_LABEL} name"></div>${rows}</div>`;
+let entIndex = null;
+let entIndexFor = null;
+function ent(id) {
+  const list = (catalog && catalog.entities) || [];
+  if (entIndexFor !== list) { entIndex = new Map(list.map((e) => [e.id, e])); entIndexFor = list; }
+  return entIndex.get(id) || null;
+}
+const domainOf = (id) => String(id || '').split('.')[0];
+const entName = (id) => { const e = ent(id); return (e && e.name) || id; };
+const entSub = (id) => { const e = ent(id); const d = DOMAIN_LABEL[domainOf(id)] || domainOf(id).replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()); return e && e.area ? `${d} · ${e.area}` : d; };
+
+// The room's list in state, created from what the room shows today the first time it is edited.
+function cfgOf(key) {
+  if (!state || !key) return null;
+  state.rooms.config = state.rooms.config || {};
+  if (!state.rooms.config[key]) {
+    const r = roomOf(key);
+    const c = (r && r.config) || { main: { label: '', lights: [] }, items: [] };
+    state.rooms.config[key] = { main: { label: c.main.label || '', lights: [...(c.main.lights || [])] }, items: (c.items || []).map((x) => ({ ...x })) };
+  }
+  state.rooms.v3 = true;
+  const c = state.rooms.config[key];
+  c.main = c.main || { label: '', lights: [] };
+  c.main.lights = c.main.lights || [];
+  c.items = c.items || [];
+  return c;
+}
+const viewCfg = (r) => (state && state.rooms && state.rooms.config && state.rooms.config[r.key]) || r.config || { main: { label: '', lights: [] }, items: [] };
+
+function renderRoomCfg(r) {
+  const c = viewCfg(r);
+  const k = esc(r.key);
+  const lights = (c.main.lights || []).map((id) => `<div class="row ent${ent(id) ? '' : ' missing'}" data-main-light="${esc(id)}"><span class="lab">${esc(entName(id))}<span class="sub">${esc(entSub(id))}</span></span><button type="button" class="icon-btn rm" data-remove="${k}" data-list="main" data-eid="${esc(id)}" aria-label="Remove ${esc(entName(id))}">${RM}</button></div>`).join('');
+  const items = (c.items || []).map((it, i) => `<div class="row ent${ent(it.id) ? '' : ' missing'}" data-item="${esc(it.id)}"><span class="lab"><input class="txt iname" type="text" maxlength="40" value="${esc(it.name || '')}" placeholder="${esc(entName(it.id))}" data-item-name="${k}" data-eid="${esc(it.id)}" aria-label="${esc(entName(it.id))} name"><span class="sub">${esc(entSub(it.id))}</span></span>${moves('item', `${r.key}:${it.id}`, i, c.items.length)}<button type="button" class="icon-btn rm" data-remove="${k}" data-list="items" data-eid="${esc(it.id)}" aria-label="Remove ${esc(entName(it.id))}">${RM}</button></div>`).join('');
+  return `<div class="rcfg">
+    <div class="grp main-grp"><div class="row grp-head"><input class="txt glabel" type="text" maxlength="40" value="${esc(c.main.label || '')}" placeholder="${WHOLE_LABEL}" data-main-label="${k}" aria-label="${esc(r.name)} ${WHOLE_LABEL} name"><button type="button" class="pill add" data-pick-open="${k}" data-list="main">${PLUS}<span>Add light</span></button></div>${lights}</div>
+    <div class="grp items-grp"><div class="row grp-head"><span class="glabel-static">Devices</span><button type="button" class="pill add" data-pick-open="${k}" data-list="items">${PLUS}<span>Add</span></button></div>${items}</div>
+  </div>`;
 }
 
 function renderRooms() {
   const rooms = catalog.rooms || [];
   if (!rooms.length) return `<div class="card"><p class="empty">No rooms</p></div>`;
   return rooms.map((r, i) => {
-    const ents = (r.entities || []).map((e, ei) => `<div class="row${e.missing ? ' missing' : ''}" data-ent="${esc(e.id)}"><span class="lab">${esc(e.name)}</span>${e.added ? `<button type="button" class="icon-btn" data-remove="${esc(r.key)}" data-eid="${esc(e.id)}" aria-label="Remove ${esc(e.name)}">×</button>` : ''}${moves('ent', `${r.key}:${e.id}`, ei, r.entities.length)}${sw(!!e.on, ` data-ent-on="${esc(r.key)}" data-eid="${esc(e.id)}"`)}</div>`).join('');
     const placeholder = r.area || r.name;
-    return `<section class="card${r.hidden ? ' is-off' : ''}" data-room="${esc(r.key)}"><div class="row room-head"><input class="txt name" type="text" maxlength="40" value="${esc(r.custom || '')}" placeholder="${esc(placeholder)}" data-room-name="${esc(r.key)}" aria-label="${esc(placeholder)} name">${moves('room', r.key, i, rooms.length)}${sw(!r.hidden, ` data-room-on="${esc(r.key)}" aria-label="${esc(r.name)}"`)}</div><div class="ents">${ents || '<p class="empty">No lights, switches or fans</p>'}${addOptions(r)}${renderWhole(r)}</div></section>`;
+    return `<section class="card room-card${r.hidden ? ' is-off' : ''}" data-room="${esc(r.key)}"><div class="row room-head"><input class="txt name" type="text" maxlength="40" value="${esc(r.custom || '')}" placeholder="${esc(placeholder)}" data-room-name="${esc(r.key)}" aria-label="${esc(placeholder)} name">${moves('room', r.key, i, rooms.length)}${sw(!r.hidden, ` data-room-on="${esc(r.key)}" aria-label="${esc(r.name)}"`)}</div>${renderRoomCfg(r)}</section>`;
   }).join('');
 }
 
+// ---- the entity picker: search everything Home Assistant has, narrowed by kind --------------------------------------------------
+const picker = { key: '', list: 'items', q: '', filter: 'all' };
+
+function pickerMatches() {
+  const all = (catalog && catalog.entities) || [];
+  const c = state && state.rooms && state.rooms.config && state.rooms.config[picker.key];
+  const r = roomOf(picker.key);
+  const cur = c || (r && r.config) || { main: { lights: [] }, items: [] };
+  const have = new Set(picker.list === 'main' ? cur.main.lights || [] : (cur.items || []).map((x) => x.id));
+  const f = FILTERS.find((x) => x.key === picker.filter) || FILTERS[0];
+  const allowed = picker.list === 'main' ? new Set(MAIN_FILTERS) : null;
+  const words = picker.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const out = [];
+  for (const e of all) {
+    const d = e.domain;
+    if (allowed && !allowed.has(d)) continue;
+    if (f.d && !f.d.includes(d)) continue;
+    if (f.key === 'other' && NAMED.has(d)) continue;
+    if (words.length) {
+      const hay = `${e.name} ${e.id} ${e.area || ''} ${DOMAIN_LABEL[d] || d}`.toLowerCase();
+      if (!words.every((w) => hay.includes(w))) continue;
+    }
+    out.push({ ...e, added: have.has(e.id) });
+    if (out.length >= 80) break;
+  }
+  return out;
+}
+
+function paintPicker(listOnly) {
+  const host = $('#picker');
+  if (!host) return;
+  const rows = pickerMatches().map((e) => `<button type="button" class="pick-row${e.added ? ' added' : ''}" data-pick-add="${esc(e.id)}"${e.added ? ' disabled' : ''}><span class="lab">${esc(e.name)}<span class="sub">${esc(entSub(e.id))}</span></span><span class="pick-state">${e.added ? 'Added' : PLUS}</span></button>`).join('') || '<p class="empty">No matches</p>';
+  if (listOnly) { const l = host.querySelector('[data-pick-list]'); if (l) { l.innerHTML = rows; return; } }
+  const filters = (picker.list === 'main' ? FILTERS.filter((f) => f.key === 'all' || MAIN_FILTERS.includes(f.key)) : FILTERS)
+    .map((f) => `<button type="button" class="chip${picker.filter === f.key ? ' on' : ''}" data-pick-filter="${f.key}">${f.label}</button>`).join('');
+  const r = roomOf(picker.key);
+  const title = picker.list === 'main' ? `${r ? r.name : ''} · ${(viewCfg(r || { key: picker.key }).main.label) || WHOLE_LABEL}` : (r ? r.name : '');
+  host.innerHTML = `<div class="picker-scrim"></div><div class="picker" role="dialog" aria-modal="true" aria-label="Add to ${esc(title)}">
+    <div class="pick-head"><h2>${esc(title)}</h2><button type="button" class="icon-btn" data-pick-close aria-label="Close">${RM}</button></div>
+    <div class="pick-search"><input class="txt find" type="search" autocomplete="off" spellcheck="false" maxlength="80" placeholder="Search" aria-label="Search entities" data-pick-q value="${esc(picker.q)}"></div>
+    <div class="chips">${filters}</div>
+    <div class="pick-list" data-pick-list>${rows}</div>
+  </div>`;
+  host.hidden = false;
+}
+
+function openPicker(key, list) {
+  picker.key = key; picker.list = list === 'main' ? 'main' : 'items'; picker.q = ''; picker.filter = 'all';
+  let host = $('#picker');
+  if (!host) { host = document.createElement('div'); host.id = 'picker'; host.className = 'picker-host'; document.body.appendChild(host); }
+  paintPicker();
+  const q = host.querySelector('[data-pick-q]');
+  if (q) q.focus();
+}
+
+function closePicker() {
+  const host = $('#picker');
+  if (host) { host.hidden = true; host.innerHTML = ''; }
+  picker.key = '';
+}
+
+function pickAdd(id) {
+  const c = cfgOf(picker.key);
+  if (!c || !ent(id)) return false;
+  if (picker.list === 'main') {
+    if (!/^(light|switch)\./.test(id) || c.main.lights.includes(id)) return false;
+    c.main.lights.push(id);
+  } else {
+    if (c.items.some((x) => x.id === id)) return false;
+    c.items.push({ id });
+  }
+  closePicker();
+  paint();
+  return true;
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && picker.key) closePicker(); });
 function renderCameras() {
   const cams = catalog.cameras || [];
   if (!cams.length) return `<section class="card"><p class="empty">No cameras</p></section>`;
@@ -155,56 +272,6 @@ function renderTvs() {
     ? `<section class="card tv-other${tvOtherOpen ? ' open' : ''}"><button type="button" class="tv-other-btn" data-tv-other aria-expanded="${tvOtherOpen}"><span>Other devices (${other.length})</span><svg class="chev" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="tv-other-list" data-tv-other-list${tvOtherOpen ? '' : ' hidden'}>${other.map((g) => tvRow(g, rooms)).join('')}</div></section>`
     : '';
   return mainHtml + otherHtml;
-}
-
-function ensureGames() {
-  if (!state.home.games || typeof state.home.games !== 'object') state.home.games = {};
-  for (const slot of GAME_SLOTS) {
-    const d = GAME_DEFAULTS[slot];
-    const g = state.home.games[slot] && typeof state.home.games[slot] === 'object' ? state.home.games[slot] : {};
-    const league = g.league === 'cfb' || g.league === 'nfl' ? g.league : d.league;
-    const team = String(g.team || d.team);
-    state.home.games[slot] = { league, team };
-  }
-}
-
-function teamLabel(slot) {
-  const g = state.home.games && state.home.games[slot];
-  if (!g) return slot === 'game1' ? 'Ravens' : 'Terps';
-  const list = (catalog && catalog.games && catalog.games[g.league]) || [];
-  const t = list.find((x) => String(x.id) === String(g.team));
-  if (t) return t.short || t.name;
-  if (g.league === 'nfl' && String(g.team) === '33') return 'Ravens';
-  if (g.league === 'cfb' && String(g.team) === '120') return 'Terps';
-  return String(g.team || (slot === 'game1' ? 'Ravens' : 'Terps'));
-}
-
-function cardLabel(c) {
-  if (c.id === 'game1' || c.id === 'game2') return teamLabel(c.id);
-  return CARD_LABEL[c.id] || c.id;
-}
-
-function teamOptions(league, selected) {
-  const list = (catalog && catalog.games && catalog.games[league]) || [];
-  const have = list.some((t) => String(t.id) === String(selected));
-  const extra = !have && selected ? `<option value="${esc(selected)}" selected>${esc(selected)}</option>` : '';
-  return extra + list.map((t) => `<option value="${esc(t.id)}"${String(t.id) === String(selected) ? ' selected' : ''}>${esc(t.name)}</option>`).join('');
-}
-
-function renderGamePicks() {
-  ensureGames();
-  const rows = GAME_SLOTS.map((slot) => {
-    const g = state.home.games[slot];
-    return `<div class="row game-pick"><span class="lab">${esc(teamLabel(slot))}</span><select data-game-league="${esc(slot)}" aria-label="${esc(teamLabel(slot))} league"><option value="nfl"${g.league === 'nfl' ? ' selected' : ''}>NFL</option><option value="cfb"${g.league === 'cfb' ? ' selected' : ''}>College Football</option></select><select data-game-team="${esc(slot)}" aria-label="${esc(teamLabel(slot))} team">${teamOptions(g.league, g.team)}</select></div>`;
-  }).join('');
-  return `<section class="card"><h2>Teams</h2>${rows}</section>`;
-}
-
-function renderHome() {
-  const cards = state.home.cards;
-  ensureGames();
-  const rows = cards.map((c, i) => `<div class="row"><span class="lab">${esc(cardLabel(c))}</span>${moves('card', c.id, i, cards.length)}${sw(!!c.on, ` data-card-on="${esc(c.id)}"`)}</div>`).join('');
-  return `<section class="card"><h2>Cards</h2>${rows}</section>${renderGamePicks()}<section class="card"><div class="row"><span class="lab">Rotation interval</span><input class="num" type="number" min="3" max="120" step="1" value="${esc(state.home.interval)}" data-interval aria-label="Rotation interval in seconds"> <span class="unit">seconds</span></div></section>`;
 }
 
 function renderIdle() {
@@ -376,7 +443,7 @@ async function loadSpotify() {
 
 function paint() {
   const page = $('#page');
-  const html = { rooms: renderRooms, cameras: renderCameras, christmas: renderChristmas, wallpaper: renderWallpaper, climate: renderClimate, home: renderHome, idle: renderIdle, weather: renderWeather, media: renderMedia, favorites: renderFavorites, buttons: renderButtons, tvs: renderTvs }[section]();
+  const html = { rooms: renderRooms, cameras: renderCameras, christmas: renderChristmas, wallpaper: renderWallpaper, climate: renderClimate, idle: renderIdle, weather: renderWeather, media: renderMedia, favorites: renderFavorites, buttons: renderButtons, tvs: renderTvs }[section]();
   page.innerHTML = html;
   $('#title').textContent = TITLES[section] || 'Settings';
   for (const a of $$('[data-nav]')) a.classList.toggle('on', a.dataset.nav === section);
@@ -392,22 +459,6 @@ function show(name) {
   paint();
 }
 
-// Settings keeps every entity it has seen in a room's order (turned-off ones too), so only entities that are new to Home Assistant
-// show on their own. Entries Home Assistant no longer reports are kept as they were.
-function syncRoomOrderFromCatalog() {
-  state.rooms.order = (catalog.rooms || []).map((r) => r.key);
-  for (const r of catalog.rooms || []) {
-    const block = state.rooms.entities[r.key] || { hidden: [], order: [] };
-    const ids = (r.entities || []).map((e) => e.id);
-    const present = new Set(ids);
-    const gone = (block.order || []).filter((id) => !present.has(id));
-    block.order = [...ids, ...gone];
-    block.hidden = [...(r.entities || []).filter((e) => !e.on).map((e) => e.id), ...(block.hidden || []).filter((id) => !present.has(id))];
-    state.rooms.entities[r.key] = block;
-    r.hidden = (state.rooms.hidden || []).includes(r.key);
-  }
-}
-
 function syncCamerasFromCatalog() {
   const cams = catalog.cameras || [];
   const present = new Set(cams.map((c) => c.id));
@@ -417,22 +468,6 @@ function syncCamerasFromCatalog() {
     hidden: [...cams.filter((c) => !c.on).map((c) => c.id), ...(prev.hidden || []).filter((id) => !present.has(id))],
     seeded: true,
   };
-}
-
-// Whole Room: lights on the plate are members unless left out; anything else in the room is a member only when picked.
-function syncWhole(r) {
-  const block = state.rooms.entities[r.key] || { hidden: [], order: [] };
-  const plate = new Set((r.entities || []).filter((e) => e.on && e.domain === 'light').map((e) => e.id));
-  const members = (r.whole && r.whole.members) || [];
-  const include = members.filter((m) => m.on && !plate.has(m.id)).map((m) => m.id);
-  const exclude = members.filter((m) => !m.on && plate.has(m.id)).map((m) => m.id);
-  const label = (r.whole && r.whole.label) || '';
-  const whole = {};
-  if (label) whole.label = label;
-  if (include.length) whole.include = include;
-  if (exclude.length) whole.exclude = exclude;
-  if (Object.keys(whole).length) block.whole = whole; else delete block.whole;
-  state.rooms.entities[r.key] = block;
 }
 
 const roomOf = (key) => (catalog.rooms || []).find((r) => r.key === key);
@@ -472,36 +507,20 @@ function applyDomChange(t) {
     if (r) { r.custom = v; r.name = v || r.area || r.name; }
     return true;
   }
-  const wholeLabel = t.closest && t.closest('[data-whole-label]');
-  if (wholeLabel) {
-    const r = roomOf(wholeLabel.dataset.wholeLabel);
-    if (!r) return false;
-    r.whole = { ...(r.whole || { members: [] }), label: wholeLabel.value.replace(/\s+/g, ' ').trim().slice(0, 40) };
-    syncWhole(r);
+  const mainLabel = t.closest && t.closest('[data-main-label]');
+  if (mainLabel) {
+    const c = cfgOf(mainLabel.dataset.mainLabel);
+    if (!c) return false;
+    c.main.label = mainLabel.value.replace(/\s+/g, ' ').trim().slice(0, 40);
     return true;
   }
-  const wholeOn = t.closest && t.closest('[data-whole-on]');
-  if (wholeOn) {
-    const r = roomOf(wholeOn.dataset.wholeOn);
-    const m = r && r.whole && (r.whole.members || []).find((x) => x.id === wholeOn.dataset.eid);
-    if (!m) return false;
-    m.on = wholeOn.checked;
-    syncWhole(r);
-    return true;
-  }
-  const add = t.closest && t.closest('[data-add]');
-  if (add) {
-    const r = roomOf(add.dataset.add);
-    const id = add.value;
-    const cand = (catalog.addable || []).find((e) => e.id === id);
-    if (!r || !cand) return false;
-    const block = state.rooms.entities[r.key] || { hidden: [], order: [] };
-    block.added = [...new Set([...(block.added || []), id])];
-    block.hidden = (block.hidden || []).filter((x) => x !== id);
-    state.rooms.entities[r.key] = block;
-    r.entities = [...(r.entities || []), { id, name: cand.name, domain: id.split('.')[0], on: true, added: true }];
-    syncRoomOrderFromCatalog();
-    paint();
+  const itemName = t.closest && t.closest('[data-item-name]');
+  if (itemName) {
+    const c = cfgOf(itemName.dataset.itemName);
+    const it = c && c.items.find((x) => x.id === itemName.dataset.eid);
+    if (!it) return false;
+    const v = itemName.value.replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (v) it.name = v; else delete it.name;
     return true;
   }
   const camOn = t.closest && t.closest('[data-cam-on]');
@@ -559,28 +578,6 @@ function applyDomChange(t) {
     if (card) card.classList.toggle('is-off', !on);
     return true;
   }
-  const entOn = t.closest && t.closest('[data-ent-on]');
-  if (entOn) {
-    const key = entOn.dataset.entOn;
-    const id = entOn.dataset.eid;
-    const room = (catalog.rooms || []).find((r) => r.key === key);
-    const ent = room && (room.entities || []).find((e) => e.id === id);
-    if (ent) ent.on = entOn.checked;
-    syncRoomOrderFromCatalog();
-    if (room && ent && room.whole) {
-      const m = (room.whole.members || []).find((x) => x.id === id);
-      if (m && ent.domain === 'light') m.on = ent.on;
-      syncWhole(room);
-      paint();
-    }
-    return true;
-  }
-  const cardOn = t.closest && t.closest('[data-card-on]');
-  if (cardOn) {
-    const c = state.home.cards.find((x) => x.id === cardOn.dataset.cardOn);
-    if (c) c.on = cardOn.checked;
-    return true;
-  }
   const rowOn = t.closest && t.closest('[data-row-on]');
   if (rowOn) {
     state.media.rows[rowOn.dataset.rowOn] = rowOn.checked;
@@ -606,35 +603,10 @@ function applyDomChange(t) {
   if (music) { state.idle.music = music.checked; return true; }
   const live = t.closest && t.closest('[data-idle-live]');
   if (live) { state.idle.liveGames = live.checked; return true; }
-  const interval = t.closest && t.closest('[data-interval]');
-  if (interval) { state.home.interval = interval.value; return true; }
   const idleTo = t.closest && t.closest('[data-idle-timeout]');
   if (idleTo) { state.idle.timeout = idleTo.value; return true; }
   const weather = t.closest && t.closest('[data-weather]');
   if (weather) { state.weather.entity = weather.value; return true; }
-  const leagueEl = t.closest && t.closest('[data-game-league]');
-  if (leagueEl) {
-    ensureGames();
-    const slot = leagueEl.dataset.gameLeague;
-    const next = leagueEl.value === 'cfb' ? 'cfb' : 'nfl';
-    const prev = state.home.games[slot] || GAME_DEFAULTS[slot];
-    const list = (catalog.games && catalog.games[next]) || [];
-    let team = prev.league === next ? String(prev.team) : '';
-    if (!list.some((x) => String(x.id) === team)) team = list[0] ? String(list[0].id) : GAME_DEFAULTS[slot].team;
-    state.home.games[slot] = { league: next, team };
-    paint();
-    return true;
-  }
-  const teamEl = t.closest && t.closest('[data-game-team]');
-  if (teamEl) {
-    ensureGames();
-    const slot = teamEl.dataset.gameTeam;
-    const cur = state.home.games[slot] || { ...GAME_DEFAULTS[slot] };
-    cur.team = String(teamEl.value);
-    state.home.games[slot] = cur;
-    paint();
-    return true;
-  }
   return false;
 }
 
@@ -645,11 +617,6 @@ function applyMove(btn) {
   if (kind === 'room') {
     catalog.rooms = moveItem(catalog.rooms, id, 'key', dir);
     state.rooms.order = catalog.rooms.map((r) => r.key);
-    paint();
-    return true;
-  }
-  if (kind === 'card') {
-    state.home.cards = moveItem(state.home.cards, id, 'id', dir);
     paint();
     return true;
   }
@@ -670,33 +637,22 @@ function applyMove(btn) {
     paint();
     return true;
   }
-  if (kind === 'ent') {
-    const [key, eid] = id.split(':');
-    const room = (catalog.rooms || []).find((r) => r.key === key);
-    if (!room) return false;
-    room.entities = moveItem(room.entities, eid, 'id', dir);
-    syncRoomOrderFromCatalog();
+  if (kind === 'item') {
+    const i = id.indexOf(':');
+    const c = cfgOf(id.slice(0, i));
+    if (!c) return false;
+    c.items = moveItem(c.items, id.slice(i + 1), 'id', dir);
     paint();
     return true;
   }
   return false;
 }
 
-function removeAdded(key, id) {
-  const r = roomOf(key);
-  const block = state && state.rooms.entities[key];
-  if (!r || !block) return false;
-  block.added = (block.added || []).filter((x) => x !== id);
-  if (!block.added.length) delete block.added;
-  block.order = (block.order || []).filter((x) => x !== id);
-  block.hidden = (block.hidden || []).filter((x) => x !== id);
-  if (block.whole) {
-    if (block.whole.include) block.whole.include = block.whole.include.filter((x) => x !== id);
-    if (block.whole.exclude) block.whole.exclude = block.whole.exclude.filter((x) => x !== id);
-  }
-  r.entities = (r.entities || []).filter((e) => e.id !== id);
-  if (r.whole) r.whole.members = (r.whole.members || []).filter((m) => m.id !== id);
-  syncRoomOrderFromCatalog();
+function removeFrom(key, id, list) {
+  const c = cfgOf(key);
+  if (!c) return false;
+  if (list === 'main') c.main.lights = c.main.lights.filter((x) => x !== id);
+  else c.items = c.items.filter((x) => x.id !== id);
   paint();
   return true;
 }
@@ -738,24 +694,10 @@ async function load() {
   const j = await res.json();
   if (!j || !j.ok) return;
   state = j.settings;
-  catalog = j.catalog || { rooms: [], weather: [], playTo: [], games: { nfl: [], cfb: [] } };
-  if (!catalog.games) catalog.games = { nfl: [], cfb: [] };
+  catalog = j.catalog || { rooms: [], weather: [], playTo: [] };
   await loadSpotify();
   const hash = (location.hash || '#rooms').slice(1);
   show(hash);
-  loadTeams();
-}
-
-async function loadTeams() {
-  try {
-    const res = await fetch('/api/games/teams', { credentials: 'same-origin', cache: 'no-store' });
-    const j = await res.json();
-    if (!catalog) catalog = {};
-    if (j && j.ok) catalog.games = { nfl: j.nfl || [], cfb: j.cfb || [] };
-  } catch {
-    if (catalog && !catalog.games) catalog.games = { nfl: [], cfb: [] };
-  }
-  if (section === 'home') paint();
 }
 
 document.addEventListener('click', (e) => {
@@ -820,13 +762,21 @@ document.addEventListener('click', (e) => {
     b.rk = bpick.dataset.rk;
     paint(); queueSave(); return;
   }
+  const pk = e.target.closest && e.target.closest('[data-pick-add]');
+  if (pk) { if (pickAdd(pk.dataset.pickAdd)) queueSave(); return; }
+  const pf = e.target.closest && e.target.closest('[data-pick-filter]');
+  if (pf) { picker.filter = pf.dataset.pickFilter; paintPicker(); return; }
+  if (e.target.closest && (e.target.closest('[data-pick-close]') || e.target.matches('.picker-scrim'))) { closePicker(); return; }
+  const op = e.target.closest && e.target.closest('[data-pick-open]');
+  if (op) { openPicker(op.dataset.pickOpen, op.dataset.list); return; }
   const rm = e.target.closest && e.target.closest('[data-remove]');
-  if (rm) { if (removeAdded(rm.dataset.remove, rm.dataset.eid)) queueSave(); }
+  if (rm) { if (removeFrom(rm.dataset.remove, rm.dataset.eid, rm.dataset.list)) queueSave(); }
 });
 document.addEventListener('change', (e) => { if (applyDomChange(e.target)) queueSave(); });
 document.addEventListener('input', (e) => {
   if (e.target && e.target.matches && e.target.matches('[data-fav-q], [data-btn-q]')) { queueFind(e.target); return; }
-  if (e.target && e.target.matches && e.target.matches('[data-interval], [data-idle-timeout], [data-wp-scrim], [data-btn-cooldown]')) {
+  if (e.target && e.target.matches && e.target.matches('[data-pick-q]')) { picker.q = e.target.value; paintPicker(true); return; }
+  if (e.target && e.target.matches && e.target.matches('[data-idle-timeout], [data-wp-scrim], [data-btn-cooldown], [data-item-name], [data-main-label]')) {
     if (applyDomChange(e.target)) queueSave();
   }
 });

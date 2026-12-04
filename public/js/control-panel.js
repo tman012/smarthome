@@ -1,5 +1,5 @@
-// Flagship Control Panel: now THE main screen. It boots open on Lights and any "go home"
-// (idle, wake, leaving a room) returns here. Sidebar: live clock, weather + Main Floor temp, Lights, Climate, Media,
+// Flagship Control Panel: now THE main screen. It boots open on Rooms and any "go home"
+// (idle, wake, leaving a room) returns here. Sidebar: live clock, weather + Main Floor temp, Rooms, Climate, Media,
 // Security, More, and Settings. There is no Home screen, house icon, or Home nav item.
 import { withOverlays, subscribe, call, store } from './store.js';
 import { roomList, homeView } from './home.js';
@@ -14,6 +14,8 @@ import { pickerKind } from './alllights-model.js';
 import { roomPhotoUrl } from './room-photos.js';
 import { closeAllSheets, sheetOpen } from './sheet.js';
 import { load } from './lazy.js';
+import { stripRoom } from './rooms.js';
+import { rowKind, vacuumView, VACUUM_SERVICES, VACUUM_OPTIMISTIC, valueText, climateText as climateRowText, mediaText, coverText } from './room-rows.js';
 
 const ICO = {
   bulb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21h6M10 17h4"/><path d="M8.2 14.2A6.2 6.2 0 1 1 15.8 14.2C14.7 15.4 14 16.6 14 17H10c0-.4-.7-1.6-1.8-2.8z"/></svg>',
@@ -26,7 +28,6 @@ const ICO = {
   more: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="6" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18" cy="12" r="1.7"/></svg>',
   gear: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.14 12.94c.04-.31.06-.63.06-.94 0-.31-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.61l-1.92-3.32a.5.5 0 0 0-.59-.22l-2.39.96a7.2 7.2 0 0 0-1.62-.94L14.4 2.81a.5.5 0 0 0-.48-.41h-3.84a.5.5 0 0 0-.47.41L9.25 5.35c-.59.24-1.13.57-1.62.94l-2.39-.96a.5.5 0 0 0-.59.22L2.74 8.87a.5.5 0 0 0 .12.61l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.5.5 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.5.5 0 0 0-.12-.61l-2.03-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5 8 12l7 7"/></svg>',
-  dots: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/></svg>',
   pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 21s6.5-5.2 6.5-10.2A6.5 6.5 0 0 0 5.5 10.8C5.5 15.8 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.2"/></svg>',
   music: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>',
   movies: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5v5l4.5-2.5z" fill="currentColor" stroke="none"/></svg>',
@@ -42,11 +43,17 @@ const ICO = {
   tv: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="11" rx="1.6"/><path d="M9 19.5h6"/></svg>',
   floor: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 21V11"/><path d="M7.5 11h9L15 6.2A3.2 3.2 0 0 0 9 6.2L7.5 11z"/></svg>',
   fan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="1.9"/><path d="M12 10.1c-.4-2.6.2-5.6 2.4-6.6 2-.9 3.9.6 3.3 2.5-.6 1.9-2.9 3.3-5.7 4.1z"/><path d="M13.7 12.9c2.4 1 4.6 3.1 4.3 5.5-.3 2.2-2.6 2.9-4 1.5-1.4-1.4-1.4-4.1-.3-7z"/><path d="M10.3 13c-2 1.6-4.9 2.6-6.8 1.1-1.7-1.4-1.3-3.7.6-4.2 1.9-.5 4.3.8 6.2 3.1z"/></svg>',
+  vacuum: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><circle cx="12" cy="12" r="3.1"/><path d="M6.4 7.6h11.2"/></svg>',
+  play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8.5 6.2v11.6c0 .6.66.97 1.17.65l9.1-5.8a.77.77 0 0 0 0-1.3l-9.1-5.8a.77.77 0 0 0-1.17.65z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="7" y="6" width="3.6" height="12" rx="1.2"/><rect x="13.4" y="6" width="3.6" height="12" rx="1.2"/></svg>',
+  dock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11.2 12 4.8l8 6.4"/><path d="M6.2 9.6V19h11.6V9.6"/><path d="M10 19v-4.6h4V19"/></svg>',
+  up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 14.5 12 8.5l6 6"/></svg>',
+  down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9.5 12 15.5l6-6"/></svg>',
   table: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8M12 21V12"/><path d="M7 12h10l-1.4-5.2A3.4 3.4 0 0 0 8.4 6.8L7 12z"/></svg>',
 };
 
 const NAV = [
-  { key: 'lights', label: 'Lights', icon: 'bulb' },
+  { key: 'lights', label: 'Rooms', icon: 'bulb' },
   { key: 'climate', label: 'Climate', icon: 'climate' },
   { key: 'media', label: 'Media', icon: 'media' },
   { key: 'security', label: 'Security', icon: 'security' },
@@ -110,8 +117,6 @@ function fanLabel(name, custom) {
   return /\S\s+ceiling fan$/i.test(n) ? 'Ceiling Fan' : n;
 }
 
-function fansOf(room, ents) { return entriesOf(room, ents).filter((e) => e.fan).map((e) => e.id); }
-
 function membersOf(room, ents) {
   const m = room && room.whole && Array.isArray(room.whole.members) ? room.whole.members : entriesOf(room, ents).map((e) => e.id);
   return m.filter((id) => isLightId(id) && !isFanId(id));
@@ -165,13 +170,13 @@ function setRoom(room, on, ents) {
 }
 
 function dimmableIds(room, ents) {
-  return entriesOf(room, ents).filter((e) => !e.fan).filter((e) => {
-    const v = ents[e.id];
+  return membersOf(room, ents).filter((id) => {
+    const v = ents[id];
     if (!v || v.domain !== 'light') return false;
     const kind = pickerKind(v);
     const st = lightState(v);
     return kind === 'bri' || kind === 'full' || st.dim;
-  }).map((e) => e.id);
+  });
 }
 
 function roomBrightness(room, ents) {
@@ -190,11 +195,6 @@ function setRoomBrightness(room, pct, ents) {
     else jobs.push(setBrightness(id, p));
   }
   return Promise.all(jobs);
-}
-
-function powerBtn(on, attrs, kind = '') {
-  const extra = kind ? ` cp-${kind}-pwr` : '';
-  return `<button type="button" class="cp-pwr${extra}${on ? ' on' : ' off'}" ${attrs} aria-label="Power" aria-pressed="${on ? 'true' : 'false'}">${ICO.power}</button>`;
 }
 
 // The DOM was changed by hand (a drag, an optimistic power tap): the next paint must not skip as "unchanged".
@@ -241,40 +241,12 @@ function paintLights() {
 
   let detailInner = '';
   if (sel) {
-    const c = counts(sel, ents);
-    const on = c.on > 0;
     const photo = roomPhotoUrl(sel);
-    let rows = entriesOf(sel, ents).map((e) => {
-      const v = ents[e.id];
-      if (e.fan) return fanRow(e, v);
-      const st = v && v.domain === 'light' ? lightState(v) : { on: isOn(e.id, ents), dim: false, color: false, pct: 0 };
-      const lit = !!st.on;
-      const kind = pickerKind(v);
-      const dim = kind === 'bri' || kind === 'full' || st.dim;
-      const color = !!v && saturatedColor(v);
-      const status = !lit ? 'Off' : dim ? `${Math.max(1, st.pct || 0)}%` : 'On';
-      const toggle = `<button type="button" class="cp-tog${lit ? ' on' : ''}" data-tog="${esc(e.id)}" aria-label="Toggle ${esc(e.label)}"><i></i></button>`;
-      const ctrl = dim
-        ? `<div class="cp-row-dim"><div class="cp-slider" data-slider="${esc(e.id)}" data-color="${color ? '1' : ''}" style="--pct:${lit ? st.pct : 0}"><i class="cp-track"><i class="cp-fill${color ? ' rgb' : ''}"></i></i><i class="cp-thumb"></i></div>${toggle}</div>`
-        : toggle;
-      return `<div class="cp-row${lit ? ' on' : ''}" data-id="${esc(e.id)}">
-        <span class="cp-row-meta"><b>${esc(e.label)}</b><span>${status}</span></span>
-        <span class="cp-row-ctrl">${ctrl}</span>
-      </div>`;
-    }).join('');
-    if (!rows) rows = '<div class="cp-empty-rows">No lights in this room yet</div>';
+    const items = ((sel.config && sel.config.items) || []).map((it) => itemRow(it, sel, ents)).join('');
+    let rows = mainRow(sel, ents) + items;
+    if (!rows) rows = '<div class="cp-empty-rows">Nothing in this room yet</div>';
     detailInner = `<div class="cp-dhero" ${photo ? `style="background-image:url('${esc(photo)}')"` : ''}>
-        <div class="cp-dnav">
-          ${powerBtn(on, `data-room-pwr="${esc(sel.key)}"`, 'detail')}
-          <button type="button" data-room-full aria-label="Room">${ICO.dots}</button>
-        </div>
-        <div class="cp-dfoot">
-          <b>${esc(sel.name)}</b>
-          <div class="cp-room-bri">
-            <div class="cp-slider" data-room-bri="${esc(sel.key)}" style="--pct:${roomBrightness(sel, ents)}"><i class="cp-track"><i class="cp-fill"></i></i><i class="cp-thumb"></i></div>
-            <span class="cp-room-bri-pct">${roomBrightness(sel, ents)}%</span>
-          </div>
-        </div>
+        <div class="cp-dfoot"><b>${esc(sel.name)}</b></div>
       </div>
       <div class="cp-rows">
         ${rows}
@@ -317,6 +289,105 @@ function paintLights() {
   const rows2 = main.querySelector('.cp-rows');
   if (rows2 && keep.detail === (selected || '')) rows2.scrollTop = keep.rows;
   return true;
+}
+
+// v2.9.171: Main, the room's lights together (the slider and power that used to sit on the photo). Hidden when Main has no lights.
+function mainRow(room, ents) {
+  const ids = membersOf(room, ents);
+  if (!ids.length) return '';
+  const c = counts(room, ents);
+  const lit = c.on > 0;
+  const dim = dimmableIds(room, ents).length > 0;
+  const bri = roomBrightness(room, ents);
+  const label = (room.whole && room.whole.label) || 'Main';
+  const status = !lit ? 'Off' : dim && bri > 0 ? `${bri}%` : 'On';
+  const toggle = `<button type="button" class="cp-tog${lit ? ' on' : ''}" data-room-pwr="${esc(room.key)}" aria-label="Toggle ${esc(label)}" aria-pressed="${lit}"><i></i></button>`;
+  const ctrl = dim
+    ? `<div class="cp-row-dim"><div class="cp-slider" data-room-bri="${esc(room.key)}" style="--pct:${lit ? bri : 0}"><i class="cp-track"><i class="cp-fill"></i></i><i class="cp-thumb"></i></div>${toggle}</div>`
+    : toggle;
+  return `<div class="cp-row cp-main-row${lit ? ' on' : ''}" data-main="${esc(room.key)}">
+        <span class="cp-row-meta"><b><i class="cp-row-ico">${lit ? ICO.bulbFill : ICO.bulb}</i><em class="cp-row-name">${esc(label)}</em></b><span>${status}</span></span>
+        <span class="cp-row-ctrl">${ctrl}</span>
+      </div>`;
+}
+
+const haName = (id, ents) => { const v = ents[id]; return (v && (v.full || v.name || v.fname)) || String(id.split('.')[1] || id).replace(/_/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase()); };
+
+function itemLabel(it, room, ents) {
+  if (it.name) return it.name;
+  const kind = rowKind(it.id);
+  if (kind === 'light') return prettyLightLabel(it.id, ents, room);
+  if (kind === 'fan') return fanLabel(prettyLightLabel(it.id, ents, room), '');
+  return stripRoom(haName(it.id, ents), room.name, room.area);
+}
+
+const actBtn = (id, svc, ico, label, { on = false, disabled = false, cls = '' } = {}) => `<button type="button" class="cp-act${on ? ' on' : ''}${cls ? ` ${cls}` : ''}" data-act="${esc(id)}" data-svc="${esc(svc)}" aria-label="${esc(label)}"${disabled ? ' disabled' : ''}>${ico}</button>`;
+
+function plainRow(id, label, status, ctrl, { lit = false, ico = '', cls = '' } = {}) {
+  const name = ico ? `<b><i class="cp-row-ico">${ico}</i><em class="cp-row-name">${esc(label)}</em></b>` : `<b>${esc(label)}</b>`;
+  return `<div class="cp-row${cls ? ` ${cls}` : ''}${lit ? ' on' : ''}" data-id="${esc(id)}" data-kind="${esc(rowKind(id))}">
+        <span class="cp-row-meta">${name}<span>${esc(status)}</span></span>
+        <span class="cp-row-ctrl">${ctrl}</span>
+      </div>`;
+}
+
+function lightRow(id, label, ents) {
+  const v = ents[id];
+  const st = v && v.domain === 'light' ? lightState(v) : { on: isOn(id, ents), dim: false, color: false, pct: 0 };
+  const lit = !!st.on;
+  const kind = pickerKind(v);
+  const dim = !!v && v.domain === 'light' && (kind === 'bri' || kind === 'full' || st.dim);
+  const color = !!v && saturatedColor(v);
+  const status = !v ? 'Unavailable' : !lit ? 'Off' : dim ? `${Math.max(1, st.pct || 0)}%` : 'On';
+  const toggle = `<button type="button" class="cp-tog${lit ? ' on' : ''}" data-tog="${esc(id)}" aria-label="Toggle ${esc(label)}"${v ? '' : ' disabled'}><i></i></button>`;
+  const ctrl = dim
+    ? `<div class="cp-row-dim"><div class="cp-slider" data-slider="${esc(id)}" data-color="${color ? '1' : ''}" style="--pct:${lit ? st.pct : 0}"><i class="cp-track"><i class="cp-fill${color ? ' rgb' : ''}"></i></i><i class="cp-thumb"></i></div>${toggle}</div>`
+    : toggle;
+  return `<div class="cp-row${lit ? ' on' : ''}" data-id="${esc(id)}">
+        <span class="cp-row-meta"><b>${esc(label)}</b><span>${status}</span></span>
+        <span class="cp-row-ctrl">${ctrl}</span>
+      </div>`;
+}
+
+// A robot vacuum: its status (Docked, Cleaning, Returning, Error) with the battery, one Start / Pause button and Return to dock.
+function vacuumRow(id, label, ents) {
+  const vw = vacuumView(id, ents[id], ents);
+  const primary = vw.primary
+    ? actBtn(id, `vacuum.${VACUUM_SERVICES[vw.primary]}`, vw.primary === 'pause' ? ICO.pause : ICO.play, vw.primary === 'pause' ? 'Pause' : 'Start', { on: vw.cleaning, disabled: !vw.canPrimary, cls: 'pri' })
+    : '';
+  const dock = actBtn(id, `vacuum.${VACUUM_SERVICES.dock}`, ICO.dock, 'Return to dock', { disabled: !vw.canDock });
+  return plainRow(id, label, vw.status, `<div class="cp-acts">${primary}${dock}</div>`, { lit: vw.cleaning, ico: ICO.vacuum, cls: `cp-vac-row${vw.error ? ' err' : ''}${vw.cleaning ? ' busy' : ''}` });
+}
+
+// Any entity Settings put in the room: a sensible control for its kind, a plain value for the rest.
+function itemRow(it, room, ents) {
+  const id = it.id;
+  const v = ents[id];
+  const label = itemLabel(it, room, ents);
+  switch (rowKind(id)) {
+    case 'light': return lightRow(id, label, ents);
+    case 'fan': return fanRow({ id, label }, v);
+    case 'vacuum': return vacuumRow(id, label, ents);
+    case 'switch': {
+      const lit = !!v && v.state === 'on';
+      return plainRow(id, label, !v ? 'Unavailable' : lit ? 'On' : 'Off', `<button type="button" class="cp-tog${lit ? ' on' : ''}" data-tog="${esc(id)}" aria-label="Toggle ${esc(label)}"${v ? '' : ' disabled'}><i></i></button>`, { lit });
+    }
+    case 'cover': {
+      const live = !!v && v.state !== 'unavailable';
+      return plainRow(id, label, coverText(v), `<div class="cp-acts">${actBtn(id, 'cover.open_cover', ICO.up, 'Open', { disabled: !live })}${actBtn(id, 'cover.close_cover', ICO.down, 'Close', { disabled: !live })}</div>`, { lit: !!v && v.state === 'open' });
+    }
+    case 'media': {
+      const st = v ? v.state : '';
+      const ctrl = st === 'playing' || st === 'paused' ? `<div class="cp-acts">${actBtn(id, 'media_player.media_play_pause', st === 'playing' ? ICO.pause : ICO.play, st === 'playing' ? 'Pause' : 'Play', { on: st === 'playing', cls: 'pri' })}</div>` : '';
+      return plainRow(id, label, mediaText(v), ctrl, { lit: st === 'playing' });
+    }
+    case 'climate': return plainRow(id, label, v && v.state !== 'off' ? 'On' : 'Off', `<span class="cp-row-val">${esc(climateRowText(v))}</span>`);
+    case 'run': {
+      const svc = `${id.split('.')[0]}.${/^(button|input_button)\./.test(id) ? 'press' : 'turn_on'}`;
+      return plainRow(id, label, '', `<button type="button" class="cp-run" data-act="${esc(id)}" data-svc="${esc(svc)}"${v ? '' : ' disabled'}>Run</button>`);
+    }
+    default: return plainRow(id, label, '', `<span class="cp-row-val">${esc(valueText(v))}</span>`, { cls: 'cp-val-row' });
+  }
 }
 
 // A fan row in the room card: fan icon, name, On/Off or speed %, the same on/off pill as a light and, when the fan
@@ -614,6 +685,20 @@ function onRootClick(e) {
     }
     return;
   }
+  const act = e.target.closest('[data-act]');
+  if (act) {
+    e.preventDefault();
+    if (act.disabled) return;
+    const id = act.getAttribute('data-act');
+    const [domain, service] = String(act.getAttribute('data-svc') || '').split('.');
+    if (!id || !domain || !service || id.split('.')[0] !== domain) return;
+    const vacKey = domain === 'vacuum' ? Object.keys(VACUUM_SERVICES).find((k) => VACUUM_SERVICES[k] === service) : '';
+    const optimistic = vacKey ? { state: VACUUM_OPTIMISTIC[vacKey] } : {};
+    act.classList.add('pressed');
+    setTimeout(() => act.classList.remove('pressed'), 260);
+    call(id, domain, service, {}, optimistic);
+    return;
+  }
   const card = e.target.closest('[data-room]');
   if (card && !e.target.closest('[data-room-pwr]')) {
     const key = card.getAttribute('data-room');
@@ -628,13 +713,6 @@ function onRootClick(e) {
     root.classList.remove('detail');
     paintLights();
     bindLights();
-    return;
-  }
-  const full = e.target.closest('[data-room-full]');
-  if (full) {
-    const key = selected;
-    closeControlPanel();
-    if (key) import('./home.js').then((m) => m.showRoom(key)).catch((err) => console.error(err));
     return;
   }
   const tog = e.target.closest('[data-tog]');

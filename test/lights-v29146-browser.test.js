@@ -109,37 +109,7 @@ test('Kitchen open: every selected room, Foyer included, is in the compact colum
   } finally { await s.close(); }
 });
 
-test('the room power button: a 64 px disc with a solid dark backing, white ring and icon when off; gold ring and glow when on', { skip }, async () => {
-  const s = await stack();
-  try {
-    const { ctx, page } = await open(s);
-    s.mock.setState('light.kitchen_island_lights', { state: 'off' });
-    s.mock.setState('light.kitchen_table_light', { state: 'off' });
-    await page.click('.cp-room[data-room="kitchen"]');
-    await page.waitForSelector('.cp-dnav .cp-pwr.off');
-    const look = () => page.$eval('.cp-dnav .cp-pwr', (b) => {
-      const cs = getComputedStyle(b); const r = b.getBoundingClientRect();
-      const ic = getComputedStyle(b.querySelector('svg'));
-      return { w: r.width, h: r.height, bg: cs.backgroundColor, bgi: cs.backgroundImage, border: cs.borderTopColor, bw: parseFloat(cs.borderTopWidth), color: cs.color, shadow: cs.boxShadow, icon: parseFloat(ic.width) };
-    });
-    const off = await look();
-    // 64 design units on the 853 px wide Fire layout.
-    assert.ok(off.w >= 42 && off.h >= 42, `big enough to hit: ${off.w}x${off.h}`);
-    const a = (c) => { const m = c.match(/rgba?\(([^)]+)\)/); const p = m ? m[1].split(',').map(Number) : []; return p.length === 4 ? p[3] : 1; };
-    assert.ok(a(off.bg) >= 0.7, `solid dark backing when off: ${off.bg}`);
-    assert.ok(a(off.border) >= 0.9 && off.bw >= 2, `crisp white ring: ${off.border} ${off.bw}`);
-    assert.equal(off.color, 'rgb(255, 255, 255)', 'white icon');
-    assert.ok(off.icon >= 19, `icon size ${off.icon}`);
-    await page.click('.cp-dnav .cp-pwr');
-    await page.waitForSelector('.cp-dnav .cp-pwr.on');
-    const on = await look();
-    assert.match(on.border, /255, 211, 107/, 'gold ring');
-    assert.match(on.shadow, /255, 200, 90/, 'gold glow');
-    await ctx.close();
-  } finally { await s.close(); }
-});
-
-test('fans: the Kitchen card lists its ceiling fan with an icon, toggle and speed slider; they call fan.turn_on/off and fan.set_percentage; room power leaves the fan alone', { skip }, async () => {
+test('fans: the Kitchen card lists its ceiling fan with an icon, toggle and speed slider; they call fan.turn_on/off and fan.set_percentage; the Main toggle leaves the fan alone', { skip }, async () => {
   const s = await stack();
   try {
     const { ctx, page, errors } = await open(s);
@@ -173,11 +143,11 @@ test('fans: the Kitchen card lists its ceiling fan with an icon, toggle and spee
     const step = 100 / 12;
     assert.ok(Math.abs(last / step - Math.round(last / step)) < 0.07, `snapped to the fan's 12 speeds: ${last}`);
     s.mock.calls.length = 0;
-    await page.click('.cp-dnav .cp-pwr');
+    await page.click('.cp-main-row [data-room-pwr]');
     for (let i = 0; i < 30 && !s.mock.calls.some((c) => c.domain === 'light'); i++) await sleep(100);
     await sleep(300);
-    assert.equal(s.mock.calls.some((c) => c.domain === 'fan'), false, 'room power controls the lights only');
-    assert.ok(s.mock.calls.some((c) => c.domain === 'light'), 'room power did control the lights');
+    assert.equal(s.mock.calls.some((c) => c.domain === 'fan'), false, 'Main controls the lights only');
+    assert.ok(s.mock.calls.some((c) => c.domain === 'light'), 'Main did control the lights');
     s.mock.calls.length = 0;
     await page.click('.cp-row[data-id="fan.kitchen_table"] [data-tog]');
     for (let i = 0; i < 30 && !s.mock.calls.some((c) => c.domain === 'fan'); i++) await sleep(100);

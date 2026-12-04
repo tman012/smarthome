@@ -1305,33 +1305,46 @@ html.cp-open .sheet.hub.weather .wx-sky { left: calc(-1 * var(--cp-side)); }
 .cp-main-row .cp-row-meta b, .cp-vac-row .cp-row-meta b { display: block; }
 
 /* v2.9.174: Leaving keypad. A quiet glass pad over the page; no label, no helper text. The four dots
-   fill as digits are entered; a wrong code shakes the pad and clears. */
-.cp-pad { position: fixed; inset: 0; z-index: 42; color: #fff; font-family: 'Amazon Ember', -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+   fill as digits are entered; a wrong code shakes the pad and clears.
+   v2.9.179: a compact phone-style pad, dead-centered on the viewport (not the pane beside the sidebar),
+   with circular keys of equal width and height. The dimmed scrim also blurs the page behind it. */
+.cp-pad {
+  position: fixed; inset: 0; z-index: 42;
+  display: grid; place-items: center;
+  color: #fff;
+  font-family: 'Amazon Ember', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  /* ~68 CSS px on the Fire tablet (853×533); 64–72 on every usual size. */
+  --k: clamp(64px, 12.8vh, 72px);
+  --k-gap: 10px;
+}
 .cp-pad[hidden] { display: none !important; }
-.cp-pad-scrim { position: absolute; inset: 0; background: rgba(8, 6, 5, 0.42); }
+.cp-pad-scrim {
+  position: absolute; inset: 0;
+  background: rgba(8, 6, 5, 0.46);
+  -webkit-backdrop-filter: blur(18px) saturate(1.1);
+  backdrop-filter: blur(18px) saturate(1.1);
+}
 .cp-pad-card {
-  position: absolute;
-  left: calc(var(--cp-side) + (100% - var(--cp-side)) / 2);
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: calc(400 * var(--u));
-  padding: calc(32 * var(--u)) calc(28 * var(--u)) calc(24 * var(--u));
-  border-radius: calc(32 * var(--u));
+  position: relative; z-index: 1;
+  width: max-content;
+  padding: 28px 24px 22px;
+  border-radius: 28px;
   background: rgba(20, 16, 12, 0.78);
   border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow: 0 22px 60px rgba(0, 0, 0, 0.5);
   -webkit-backdrop-filter: blur(22px) saturate(1.15);
   backdrop-filter: blur(22px) saturate(1.15);
+  box-sizing: border-box;
 }
 .cp-pad-card.nope { animation: cp-leave-shake 0.4s ease; }
 .cp-pad-dots {
   display: flex; justify-content: center; align-items: center;
-  gap: calc(22 * var(--u));
-  height: calc(36 * var(--u));
-  margin: 0 0 calc(26 * var(--u));
+  gap: 18px;
+  height: 22px;
+  margin: 0 0 22px;
 }
 .cp-pad-dots i {
-  width: calc(16 * var(--u)); height: calc(16 * var(--u));
+  width: 12px; height: 12px;
   border-radius: 50%;
   border: 1.5px solid rgba(255, 255, 255, 0.55);
   background: transparent;
@@ -1345,34 +1358,36 @@ html.cp-open .sheet.hub.weather .wx-sky { left: calc(-1 * var(--cp-side)); }
   box-shadow: 0 0 10px rgba(255, 255, 255, 0.35);
 }
 .cp-pad-keys {
-  display: grid; grid-template-columns: repeat(3, 1fr);
-  gap: calc(12 * var(--u));
+  display: grid; grid-template-columns: repeat(3, var(--k));
+  gap: var(--k-gap);
+  justify-content: center;
 }
 .cp-pad-keys button {
-  height: calc(80 * var(--u));
+  width: var(--k); height: var(--k);
   padding: 0; border: 0; border-radius: 50%;
   background: rgba(255, 255, 255, 0.06);
   color: #fff;
   font-family: 'Amazon Ember Display', 'Amazon Ember', sans-serif;
-  font-size: calc(36 * var(--u));
+  font-size: calc(var(--k) * 0.42);
   font-weight: 300;
   letter-spacing: 0;
   cursor: pointer;
+  display: grid; place-items: center;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
+  box-sizing: border-box;
 }
 .cp-pad-keys button:active, .cp-pad-keys button.pressed { background: rgba(255, 255, 255, 0.16); }
 .cp-pad-keys button[data-leave-key="del"] {
   background: transparent;
   color: rgba(255, 255, 255, 0.7);
-  font-size: calc(26 * var(--u));
-  font-weight: 400;
 }
 .cp-pad-keys button[data-leave-key="del"] svg {
-  width: calc(32 * var(--u)); height: calc(32 * var(--u)); display: block; margin: 0 auto;
+  width: calc(var(--k) * 0.40); height: calc(var(--k) * 0.40); display: block;
 }
 .cp-pad-keys button[data-leave-key="del"]:active { background: rgba(255, 255, 255, 0.08); color: #fff; }
 .cp-pad-keys button[data-leave-blank] { visibility: hidden; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .cp-pad-card.nope { animation: none; } }
 
 
 /* v2.9.175: the Now Playing strip on the open room's photo (frosted, along the bottom). The room name rises above it, the floor temperature

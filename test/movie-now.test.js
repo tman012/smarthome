@@ -1,6 +1,6 @@
 'use strict';
-// The movie Now Playing source: /api/plex/now reads the owner's movie session from Plex and nothing else. Other accounts, episodes and
-// stopped sessions never come through; the player maps to its room; and no token is in the answer.
+// The movie Now Playing source: /api/plex/now reads the owner's movie session from Plex. Other accounts and stopped sessions never come
+// through; the owner's episodes come back apart (`episodes`), never as the movie; the player maps to its room; and no token is in the answer.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('http');
@@ -44,14 +44,17 @@ test('the owner\'s movie on Plezy: title, year, runtime, room, progress and art;
   } finally { await s.close(); }
 });
 
-test('other accounts, episodes and stopped players are ignored; a paused movie reports paused', async () => {
+test('other accounts and stopped players are ignored, an episode is never the movie; a paused movie reports paused', async () => {
   const s = await stack([
     movieSession({ ratingKey: '1', title: 'Someone Else', User: { title: 'corbin93' } }),
     episodeSession(),
     movieSession({ ratingKey: '2', title: 'Stopped', Player: { title: 'SHIELD', state: 'stopped' } }),
   ]);
   try {
-    assert.deepEqual(JSON.parse((await get(s.port, '/api/plex/now')).text), { ok: true, now: null });
+    const first = JSON.parse((await get(s.port, '/api/plex/now')).text);
+    assert.equal(first.now, null, 'an episode never fills the movie slot');
+    assert.equal(first.episodes.length, 1);
+    assert.equal(first.episodes[0].show, 'Severance');
     s.plex.set([movieSession({ ratingKey: '1', title: 'Someone Else', User: { title: 'corbin93' } }), movieSession({ Player: { title: 'SHIELD', device: 'SHIELD Android TV', state: 'paused' } })]);
     await new Promise((r) => setTimeout(r, 2100));
     const j = JSON.parse((await get(s.port, '/api/plex/now')).text);

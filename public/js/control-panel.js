@@ -239,7 +239,7 @@ function paintLights() {
     const photo = roomPhotoUrl(r);
     const bg = photo ? ` style="background-image:url('${esc(photo)}')"` : '';
     const np = npFor(r, ents);
-    const mini = np ? `<span class="tile-strip" data-tile-np="${np.kind}">${np.art ? `<img src="${esc(np.art)}" alt="" decoding="async">` : `<span class="ph">${np.kind === 'video' ? ICO.tvs : ICO.music}</span>`}<span class="meta"><b>${esc(np.title)}</b>${np.sub ? `<span>${esc(np.sub)}</span>` : ''}</span></span>` : '';
+    const mini = np ? tileStrip(r, np) : '';
     return `<div class="cp-room${on ? ' on' : ''}${r.key === selected ? ' sel' : ''}${np ? ' np' : ''}" data-room="${esc(r.key)}" role="button" tabindex="0">
       <span class="cp-room-img"${bg}></span>
       <span class="cp-room-name">${esc(r.name)}</span>${mini}
@@ -306,19 +306,39 @@ let movieMod = null;
 let npHold = null;
 function npFor(room, ents) {
   return nowPlayingFor({
-    ids: roomMediaIds(room.key, room.config && room.config.media), entities: ents, roomName: room.name || '',
+    ids: roomMediaIds(room.key, room.config && room.config.media), entities: ents, roomKey: room.key, roomName: room.name || '',
     movie: movieMod && typeof movieMod.movieNow === 'function' ? movieMod.movieNow() : null,
+    episodes: movieMod && typeof movieMod.episodesNow === 'function' ? movieMod.episodesNow() : null,
     hold: npHold && npHold.room === room.key ? npHold : null,
   });
 }
+// v2.9.178: a video (movie or show) and a song at once share one strip; each side opens its own page. With one item the whole strip opens it.
+const npAttrs = (room, np) => `data-np-room="${esc(room.key)}" data-np-kind="${np.kind}" data-np-id="${esc(np.id)}"`;
+const npPic = (np, cls) => (np.art ? `<img class="${cls}" src="${esc(np.art)}" alt="" decoding="async">` : `<span class="${cls} ph">${np.kind === 'video' ? ICO.tvs : ICO.music}</span>`);
 function npStrip(room, ents) {
   const np = npFor(room, ents);
   if (!np) return '';
-  const art = np.art ? `<img class="np-art" src="${esc(np.art)}" alt="" decoding="async">` : `<span class="np-art ph">${np.kind === 'video' ? ICO.tvs : ICO.music}</span>`;
-  return `<div class="np-strip" data-np-room="${esc(room.key)}" data-np-kind="${np.kind}" data-np-id="${esc(np.id)}" role="button" tabindex="0" aria-label="${esc(np.title)}">
-      ${art}
-      <div class="meta"><b>${esc(np.title)}</b>${np.sub ? `<span>${esc(np.sub)}</span>` : ''}</div>
+  const meta = (n) => `<div class="meta"><b>${esc(n.title)}</b>${n.sub ? `<span>${esc(n.sub)}</span>` : ''}</div>`;
+  if (np.also) {
+    const m = np.also;
+    return `<div class="np-strip duo" data-np-duo>
+      <span class="np-c" ${npAttrs(room, np)} role="button" tabindex="0" aria-label="${esc(np.title)}">${npPic(np, 'np-art')}${meta(np)}</span>
+      <i class="np-vr" aria-hidden="true"></i>
+      <span class="np-c mu" ${npAttrs(room, m)} role="button" tabindex="0" aria-label="${esc(m.title)}">${npPic(m, 'np-art sm')}${meta(m)}</span>
     </div>`;
+  }
+  return `<div class="np-strip" ${npAttrs(room, np)} role="button" tabindex="0" aria-label="${esc(np.title)}">
+      ${npPic(np, 'np-art')}
+      ${meta(np)}
+    </div>`;
+}
+// The Rooms tile's strip. Video and song: the video leads and the song sits on its title row, right-aligned, as its own tap target.
+function tileStrip(room, np) {
+  if (np.also) {
+    const m = np.also;
+    return `<span class="tile-strip duo" data-tile-np="${np.kind}" ${npAttrs(room, np)}>${npPic(np, 'ts-art')}<span class="meta both"><span class="row1"><b>${esc(np.title)}</b><span class="ts-note" ${npAttrs(room, m)} aria-label="${esc(m.title)}">${ICO.music}<em>${esc(m.title)}</em></span></span>${np.sub ? `<span>${esc(np.sub)}</span>` : ''}</span></span>`;
+  }
+  return `<span class="tile-strip" data-tile-np="${np.kind}" ${npAttrs(room, np)}>${npPic(np, 'ts-art')}<span class="meta"><b>${esc(np.title)}</b>${np.sub ? `<span>${esc(np.sub)}</span>` : ''}</span></span>`;
 }
 async function openNowPlaying(el) {
   const key = el.getAttribute('data-np-room');
@@ -972,7 +992,7 @@ export function initControlPanel() {
     m.onMovieNow(() => { if (open && tab === 'lights' && !paintBlocked()) { paintLights(); bindLights(); } });
   }).catch(() => {});
   document.addEventListener('keydown', (e) => {
-    const strip = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('np-strip') ? document.activeElement : null;
+    const strip = document.activeElement && document.activeElement.hasAttribute && document.activeElement.hasAttribute('data-np-kind') ? document.activeElement : null;
     if (strip && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openNowPlaying(strip); return; }
     const pad = leavePad();
     if (!pad || pad.hidden) return;
@@ -986,7 +1006,7 @@ export function initControlPanel() {
     // up to that or it re-opens itself the instant you close it.
     e.stopPropagation();
     if (e.target.closest('[data-leave-pad-close]')) { closeLeavePad(); return; }
-    const npTap = e.target.closest('.np-strip');
+    const npTap = e.target.closest('[data-np-kind]');
     if (npTap && !e.target.closest('[data-act]')) { openNowPlaying(npTap); return; }
     const lk = e.target.closest('[data-leave-key]');
     if (lk) { onLeaveKey(lk.dataset.leaveKey); return; }

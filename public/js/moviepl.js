@@ -54,10 +54,13 @@ const OVERLAY = `
 
 let api = null;
 let current = null;
+let episodes = [];
 const listeners = new Set();
 
 // -> the movie playing now: { rk, title, year, runtime, state, pos, dur, room, backdrop, logo } or null
 export const movieNow = () => current;
+// -> the owner's TV episodes playing now: [{ rk, show, season, episode, title, state, room, art, ... }]. They never open the movie screen.
+export const episodesNow = () => episodes;
 export const moviePlaying = () => !!current && current.state === 'playing';
 export const movieNowOpen = () => !!(api && api.isOpen());
 export const showMovieNow = (byHand = true) => { if (api) api.show(byHand); };
@@ -222,9 +225,9 @@ export function initMovieNow() {
       try {
         const r = await fetch('/api/plex/now', { cache: 'no-store', credentials: 'same-origin' });
         const j = r.ok ? await r.json() : null;
-        if (j && j.ok) { lastGood = Date.now(); apply(j.now && typeof j.now === 'object' ? j.now : null); }
-        else if (Date.now() - lastGood > STALE_MS && current) apply(null);
-      } catch { if (Date.now() - lastGood > STALE_MS && current) apply(null); }
+        if (j && j.ok) { lastGood = Date.now(); episodes = Array.isArray(j.episodes) ? j.episodes.filter((x) => x && typeof x === 'object').slice(0, 6) : []; apply(j.now && typeof j.now === 'object' ? j.now : null); }
+        else if (Date.now() - lastGood > STALE_MS && (current || episodes.length)) { episodes = []; apply(null); }
+      } catch { if (Date.now() - lastGood > STALE_MS && (current || episodes.length)) { episodes = []; apply(null); } }
     }
     pollTimer = setTimeout(poll, POLL_MS);
   }

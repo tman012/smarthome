@@ -1,6 +1,6 @@
 // v2.9.175: what is playing in a room. Pure helpers (no DOM, no network) shared by the open-room panel, the Rooms grid and the server's
 // /api/rooms/now-playing summary. A room's players come from Settings > Rooms (config.media) or, when none are chosen, these defaults.
-// Only Home Assistant states are read; the Plex movie (the app's existing 5 s poll) only fills in a title Home Assistant leaves empty.
+// Home Assistant states say what plays; the owner's Plex movie or episode (the app's existing 5 s poll) names it.
 
 export const DEFAULT_MEDIA = {
   family_room: ['media_player.family_room_shield', 'media_player.android_tv_192_168_1_126', 'media_player.shield_2', 'media_player.family_room_echo_dot', 'media_player.denon_avr_s760h'],
@@ -62,9 +62,32 @@ function deviceName(ids, ents, roomName) {
 
 const first = (s) => text(s, 200).split(',')[0].trim();
 
-// -> { id, kind, state, title, sub, art, app, device } or null. `movie` is the app's Plex session ({ title, state, room, backdrop }) if any.
+// The owner's Plex session for this room: an episode first, else the movie. A session names its room by the player (or the TV name typed in
+// Settings), so "Living Room" also matches a player called "Living Room TV".
+const sameRoom = (x, roomKey, roomName) => {
+  // The server resolves a session's TV to a room key the way the TV cards do; that wins. With none, the player's name is compared.
+  if (x && x.roomKey) return x.roomKey === roomKey;
+  const sessionRoom = x && x.room;
+  const a = String(sessionRoom || '').trim().toLowerCase();
+  const b = String(roomName || '').trim().toLowerCase();
+  return !!a && !!b && (a === b || a.startsWith(`${b} `));
+};
+const PLEXISH = /plex|plezy/i;
+const plexFor = (roomKey, roomName, movie, episodes) => {
+  const live = (x) => x && typeof x === 'object' && sameRoom(x, roomKey, roomName);
+  const eps = (Array.isArray(episodes) ? episodes : []).filter(live);
+  const ep = eps.find((x) => x.state === 'playing') || eps[0];
+  if (ep) return { kind: 'episode', state: ep.state === 'playing' ? 'playing' : 'paused', show: text(ep.show, 120), season: Number.isFinite(ep.season) ? ep.season : null, episode: Number.isFinite(ep.episode) ? ep.episode : null, title: text(ep.title, 160), art: safeArt(ep.art) };
+  if (live(movie)) return { kind: 'movie', state: movie.state === 'playing' ? 'playing' : 'paused', title: text(movie.title, 200), year: Number.isFinite(movie.year) && movie.year > 1800 ? movie.year : null, art: safeArt(movie.poster) || (typeof movie.backdrop === 'string' && movie.backdrop.startsWith('/api/luma/img/plex?') ? safeArt(movie.backdrop) : '') };
+  return null;
+};
+const epLine = (p) => [p.season != null && p.episode != null ? `S${p.season} E${p.episode}` : '', p.title].filter(Boolean).join(' \u00b7 ');
+
+// -> { id, kind, state, title, sub, art, app, device, also? } or null: the room's main item. When a video and a song play at once, the video is the
+// main item and `also` is the song ({ id, kind: 'music', state, title, sub, art, app, device }). `movie` and `episodes` are the app's Plex sessions
+// ({ title, state, room, ... }): a TV show reads as the show with "S5 E2 · episode"; a movie as its title and year.
 // `hold` ({ id, until }) keeps a player the user just paused from the strip on screen for 90 s so it can be resumed.
-export function nowPlayingFor({ ids, entities, roomName = '', movie = null, hold = null, now = Date.now() }) {
+export function nowPlayingFor({ ids, entities, roomKey = '', roomName = '', movie = null, episodes = null, hold = null, now = Date.now() }) {
   const ents = entities || {};
   const found = [];
   for (const id of ids || []) {
@@ -82,33 +105,53 @@ export function nowPlayingFor({ ids, entities, roomName = '', movie = null, hold
     if (state === 'paused' && !(hold && hold.id === id && hold.until > now)) continue;
     found.push({ id, v, a, kind, state, title, app });
   }
+  // Plex says what the room's TV is playing even when Home Assistant has no state for it.
+  const px = plexFor(roomKey, roomName, movie, episodes);
+  if (px && px.state === 'playing' && !found.some((c) => c.kind === 'video' && c.state === 'playing')) {
+    const vid = (ids || []).find((id) => ents[id] && kindOf(ents[id]) === 'video') || '';
+    found.push({ id: vid, v: vid ? ents[vid] : null, a: (vid && ents[vid].attrs) || {}, kind: 'video', state: 'playing', title: '', app: 'Plex' });
+  }
   if (!found.length) return null;
   const rank = (c) => (c.state === 'playing' ? 0 : 2) + (c.kind === 'video' ? 0 : 1);
   found.sort((x, y) => rank(x) - rank(y));
-  const c = found[0];
-  const roomMovie = movie && c.kind === 'video' && roomName && String(movie.room || '').toLowerCase() === roomName.toLowerCase() ? movie : null;
-  let title = c.title;
-  let art = c.a.scr ? '' : safeArt(c.a.art);
-  if (c.kind === 'video') {
-    if (!title && roomMovie) title = text(roomMovie.title);
-    if (roomMovie && typeof roomMovie.backdrop === 'string' && roomMovie.backdrop.startsWith('/api/luma/img/plex?')) art = safeArt(roomMovie.backdrop) || art;
-    if (!art && c.a.scr) art = safeArt(c.a.art);
-    // The TV's screen capture lives on its ADB entity, which is idle or on while the Remote entry is the one playing.
-    if (!art) for (const id of ids || []) { const x = ents[id]; if (x && x.attrs && x.attrs.scr && /^(on|idle|playing|paused|buffering)$/.test(x.state) && kindOf(x) === 'video') { art = safeArt(x.attrs.art); if (art) break; } }
-    if (!title) title = c.app || 'Playing';
-    const device = deviceName(ids, ents, roomName);
-    const sub = [device, c.app && c.app !== title ? c.app : ''].filter(Boolean).join(' · ');
-    return { id: c.id, kind: 'video', state: c.state, title, sub, art, app: c.app, device };
-  }
-  return { id: c.id, kind: 'music', state: c.state, title: title || c.app || 'Playing', sub: first(c.a.media_artist) || (c.app && c.app !== title ? c.app : ''), art, app: c.app, device: '' };
+  const describe = (c) => {
+    let title = c.title;
+    let art = c.a.scr ? '' : safeArt(c.a.art);
+    if (c.kind === 'video') {
+      const plexNow = px && (px.state === 'playing' || PLEXISH.test(c.app)) ? px : null;
+      let sub = '';
+      const device = deviceName(ids || [], ents, roomName);
+      if (plexNow && plexNow.kind === 'episode') {
+        title = plexNow.show || plexNow.title || title;
+        sub = plexNow.show ? epLine(plexNow) : '';
+        art = plexNow.art || art;
+      } else if (plexNow) {
+        title = plexNow.title || title;
+        sub = plexNow.year ? String(plexNow.year) : '';
+        art = plexNow.art || art;
+      }
+      if (!art && c.a.scr) art = safeArt(c.a.art);
+      // The TV's screen capture lives on its ADB entity, which is idle or on while the Remote entry is the one playing.
+      if (!art) for (const id of ids || []) { const x = ents[id]; if (x && x.attrs && x.attrs.scr && /^(on|idle|playing|paused|buffering)$/.test(x.state) && kindOf(x) === 'video') { art = safeArt(x.attrs.art); if (art) break; } }
+      if (!title) title = c.app || 'Playing';
+      if (!plexNow) sub = [device, c.app && c.app !== title ? c.app : ''].filter(Boolean).join(' \u00b7 ');
+      return { id: c.id, kind: 'video', state: c.state, title, sub, art, app: c.app, device };
+    }
+    return { id: c.id, kind: 'music', state: c.state, title: title || c.app || 'Playing', sub: first(c.a.media_artist) || (c.app && c.app !== title ? c.app : ''), art, app: c.app, device: '' };
+  };
+  const main = found[0];
+  const out = describe(main);
+  const other = found.find((c) => c.kind !== main.kind && c.state === 'playing');
+  if (other && main.state === 'playing') out.also = describe(other);
+  return out;
 }
 
 // Every room's summary for the Rooms grid: { [roomKey]: summary } with only rooms that have something playing.
-export function roomsNowPlaying({ rooms, entities, movie = null, hold = null, now = Date.now() }) {
+export function roomsNowPlaying({ rooms, entities, movie = null, episodes = null, hold = null, now = Date.now() }) {
   const out = {};
   for (const r of rooms || []) {
     if (!r || !r.key) continue;
-    const s = nowPlayingFor({ ids: roomMediaIds(r.key, r.config && r.config.media), entities, roomName: r.name || '', movie, hold: hold && hold.room === r.key ? hold : null, now });
+    const s = nowPlayingFor({ ids: roomMediaIds(r.key, r.config && r.config.media), entities, roomKey: r.key, roomName: r.name || '', movie, episodes, hold: hold && hold.room === r.key ? hold : null, now });
     if (s) out[r.key] = s;
   }
   return out;

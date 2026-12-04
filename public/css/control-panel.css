@@ -1574,3 +1574,32 @@ html.cp-home, html.cp-home .cp-root { --cp-side: calc(300 * var(--u)); }
   opacity: 1; visibility: visible; pointer-events: auto;
   transition: height 0.28s cubic-bezier(0.3, 0.7, 0.2, 1), opacity 0.25s ease;
 }
+
+/* v2.9.178: a video (movie or show) and a song share one strip. Open room: the video, a hairline, then the song, each its own tap target.
+   Rooms tile: the video leads and the song sits on its title row, right-aligned. A tile's strip is now tappable (it opens the TV page or the
+   full-screen music page); the rest of the tile still opens the room. */
+.np-strip.duo { display: flex; align-items: stretch; column-gap: 0; padding: 0; cursor: default; }
+.np-strip.duo .np-c {
+  display: flex; align-items: center; gap: calc(10 * var(--u)); min-width: 0; padding: 0 calc(16 * var(--u));
+  cursor: pointer; -webkit-tap-highlight-color: transparent; flex: 1 1 0;
+}
+.np-strip.duo .np-c:first-child { flex: 1.35 1 0; }
+.np-strip.duo .np-c:active { background: rgba(16, 14, 12, 0.34); }
+.np-strip.duo .np-c:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.7); outline-offset: -2px; }
+.np-strip.duo .np-art { flex: none; }
+.np-strip.duo .np-art.sm { width: calc(32 * var(--u)); height: calc(32 * var(--u)); }
+.np-strip.duo .np-art.sm.ph svg { width: calc(18 * var(--u)); height: calc(18 * var(--u)); }
+.np-strip.duo .meta { flex: 1 1 auto; }
+.np-vr { flex: none; width: 1px; align-self: stretch; margin: calc(12 * var(--u)) 0; background: rgba(255, 255, 255, 0.22); }
+.cp-root:not(.detail) .tile-strip { pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.cp-root:not(.detail) .tile-strip:active { background: rgba(16, 14, 12, 0.54); }
+.tile-strip.duo .meta.both { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; gap: 1px; min-width: 0; }
+.tile-strip.duo .row1 { display: flex; align-items: baseline; gap: calc(8 * var(--u)); min-width: 0; }
+.tile-strip.duo .row1 b { flex: 1 1 auto; min-width: 0; }
+.tile-strip .ts-note {
+  flex: 0 1 auto; display: inline-flex; align-items: center; gap: calc(4 * var(--u)); max-width: 46%; min-width: 0; overflow: hidden;
+  padding: calc(10 * var(--u)) calc(6 * var(--u)); margin: calc(-10 * var(--u)) calc(-6 * var(--u)); cursor: pointer;
+  font-size: calc(13 * var(--u)); font-weight: 500; color: rgba(255, 255, 255, 0.86); white-space: nowrap; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
+}
+.tile-strip .ts-note em { font-style: normal; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tile-strip .ts-note svg { width: calc(13 * var(--u)); height: calc(13 * var(--u)); flex: none; opacity: 0.9; display: block; }

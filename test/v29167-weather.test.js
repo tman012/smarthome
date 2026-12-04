@@ -193,7 +193,8 @@ test('model (open layout): details line, five 3-hour slots, five days and the To
   assert.deepEqual(m.details.map((d) => d.key), ['feels', 'wind', 'humidity', 'sunrise', 'sunset', 'indoor']);
   assert.equal(m.details[1].text, '8 mph SW');
   assert.equal(m.details[5].text, '69°');
-  assert.equal(m.slots.length, 5);
+  assert.equal(m.slots.length, 8);
+  assert.match(m.sky, /^(night|dusk|day)$/);
   assert.equal(m.slots[0].label, 'Now');
   assert.equal(m.days.length, 5);
   assert.equal(m.days[0].label, 'Today');
@@ -233,4 +234,46 @@ test('location: a generic "Home" name is reverse-geocoded once to City, ST and c
   assert.equal(await bad.get(), ''); assert.equal(await bad.get(), ''); assert.equal(calls, 1);
   const noCfg = createLocation({ ha: { fetchPath: async () => ({ ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) }) }, dataDir: dir, fetch: geo, log });
   assert.equal(await noCfg.get(), '');
+});
+
+test('model: sky photo follows sun and weather; refresh is rate limited to once per two minutes on the server', async () => {
+  const { buildWeather } = await import('../public/js/weather-model.js');
+  const now = Date.parse('2026-12-04T17:00:00Z');
+  const sun = (state, rise, set) => ({ state, attrs: { next_rising: rise, next_setting: set } });
+  assert.equal(buildWeather({ entity: ent({}, 'sunny'), sun: sun('above_horizon', '2026-12-05T12:12:00Z', '2026-12-04T21:43:00Z'), now }).sky, 'day');
+  assert.equal(buildWeather({ entity: ent({}, 'cloudy'), sun: sun('above_horizon', '2026-12-05T12:12:00Z', '2026-12-04T21:43:00Z'), now }).sky, 'dusk');
+  assert.equal(buildWeather({ entity: ent({}, 'sunny'), sun: sun('above_horizon', '2026-12-05T12:12:00Z', '2026-12-04T17:30:00Z'), now }).sky, 'dusk');
+  assert.equal(buildWeather({ entity: ent({}, 'sunny'), sun: sun('below_horizon', '2026-12-05T12:12:00Z', '2026-12-05T21:43:00Z'), now }).sky, 'night');
+  assert.equal(buildWeather({ entity: ent({}, 'sunny'), sun: sun('below_horizon', '2026-12-04T17:20:00Z', '2026-12-05T21:43:00Z'), now }).sky, 'dusk');
+});
+
+test('refresh=1 reads Home Assistant only when the cache is at least the force window old; /api/weather reports when it was updated', async () => {
+  let calls = 0;
+  const ha = {
+    states: new Map([['weather.forecast_home', { state: 'cloudy', attributes: { temperature: 50, temperature_unit: '°F' } }]]),
+    redact: (x) => x,
+    async callServiceResponse() { calls += 1; return { service_response: { 'weather.forecast_home': { forecast: [{ datetime: '2026-12-04T05:00:00+00:00', condition: 'cloudy', temperature: 40 }] } } }; },
+  };
+  const w = createWeather({ ha, log: quiet, forceMs: 150 });
+  assert.equal(w.updatedAt(), null);
+  await w.get();
+  assert.equal(calls, 2);
+  const at = w.updatedAt();
+  assert.ok(Math.abs(Date.now() - at) < 2000);
+  await w.get({ fresh: true, force: true });
+  assert.equal(calls, 2, 'inside the window a forced read is answered from the cache');
+  await new Promise((r) => setTimeout(r, 180));
+  await w.get({ fresh: true, force: true });
+  assert.equal(calls, 4, 'older than the window: a real read');
+  assert.ok(w.updatedAt() > at);
+  const s = await startStack({ mockOptions: { forecasts: () => metnoForecasts() } });
+  try {
+    s.mock.addEntity(metnoState());
+    await new Promise((r) => setTimeout(r, 150));
+    const a = await s.req({ path: '/api/weather?refresh=1', headers: lan });
+    assert.equal(typeof a.json.updated, 'number');
+    const n = s.mock.forecastCalls.length;
+    await s.req({ path: '/api/weather?refresh=1', headers: lan });
+    assert.equal(s.mock.forecastCalls.length, n, 'two quick refreshes do not reach HA twice');
+  } finally { await s.close(); }
 });

@@ -203,12 +203,18 @@ export function buildWeather({ entity, sun, climate, forecast, now = Date.now() 
   det('sunrise', tile.sunrise ? tile.sunrise.value : '');
   det('sunset', tile.sunset ? tile.sunset.value : '');
   det('indoor', tile.indoor ? tile.indoor.value : '');
-  const slots = [0, 3, 6, 9, 12].map((i) => hourly[i]).filter(Boolean);
+  const slots = [0, 3, 6, 9, 12, 15, 18, 21].map((i) => hourly[i]).filter(Boolean);
   const localHour = new Date(now).getHours();
   const eyebrow = localHour >= 18 || localHour < 5 ? 'Tonight' : 'Today';
 
+  // Sky photo behind the screen: night, a dusk look around sunrise/sunset and for gray or wet weather, otherwise day.
+  const skyRise = sunAttrs ? when(sunAttrs.next_rising) : null;
+  const skySet = sunAttrs ? when(sunAttrs.next_setting) : null;
+  const near = (t) => t != null && t - now >= 0 && t - now <= 50 * 60000;
+  const grayish = ['cloudy', 'fog', 'rainy', 'pouring', 'lightning', 'lightning-rainy', 'snowy', 'snowy-rainy', 'hail'].includes(cond);
+  const sky = night ? (near(skyRise) ? 'dusk' : 'night') : (near(skySet) || grayish ? 'dusk' : 'day');
   return {
-    details, slots, days: week.slice(0, 5), eyebrow,
+    details, slots, days: week.slice(0, 5), eyebrow, sky,
     ok: !bad && (temp != null || !!cond),
     night, unit, temp, condition: cond, label: conditionLabel(cond, night), feels, range, tiles, hourly, week, scaleMin, scaleMax,
   };

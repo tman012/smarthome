@@ -109,54 +109,70 @@ test('the Weather card opens the Weather screen: fits the pane, sidebar pinned, 
   } finally { await ctx.close(); await s.close(); }
 });
 
-test('open layout: big temp, five day columns, details line, five hourly slots, location under the header, no boxes', { skip }, async () => {
+test('glass layout: hero art + big temp, 5-day glass card, 8-slot hourly glass card, pin + location, Updated + refresh, sky photo', { skip }, async () => {
   const s = await stack();
   const { ctx, page } = await more(s);
   try {
     await openWeather(page);
     await page.waitForSelector('.sheet.weather .wx-day');
-    await page.waitForFunction(() => { const l = document.querySelector('[data-wx-loc]'); return l && !l.hidden && l.textContent; });
+    await page.waitForFunction(() => { const l = document.querySelector('[data-wx-loc]'); const u = document.querySelector('[data-wx-upd]'); return l && !l.hidden && l.textContent && u && !u.hidden; });
     const d = await page.evaluate(() => {
       const q = (sel) => [...document.querySelectorAll(sel)];
       const box = (sel) => { const e = document.querySelector(sel); const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
-      const boxed = q('.sheet.hub.weather .wx-page *').filter((e) => { const c = getComputedStyle(e); return (c.backgroundColor !== 'rgba(0, 0, 0, 0)' && c.backgroundColor !== 'transparent') || (parseFloat(c.borderTopWidth) > 0 && c.borderTopStyle !== 'none' && !e.classList.contains('wx-meta')) || c.boxShadow !== 'none' || c.backdropFilter !== 'none'; }).map((e) => e.className);
+      const glass = (sel) => { const c = getComputedStyle(document.querySelector(sel)); return { blur: c.backdropFilter || c.webkitBackdropFilter, radius: parseFloat(c.borderTopLeftRadius), border: parseFloat(c.borderTopWidth), bg: c.backgroundImage !== 'none' || c.backgroundColor !== 'rgba(0, 0, 0, 0)' }; };
       return {
-        eyebrow: document.querySelector('.wx-eyebrow').textContent, temp: document.querySelector('.wx-temp').textContent, cond: document.querySelector('.wx-cond').textContent,
-        hl: document.querySelector('.wx-hl').textContent, tempFont: parseFloat(getComputedStyle(document.querySelector('.wx-temp')).fontSize), tempWeight: getComputedStyle(document.querySelector('.wx-temp')).fontWeight,
-        details: q('[data-wx-detail]').map((e) => [e.dataset.wxDetail, e.textContent.trim(), !!e.querySelector('svg')]),
+        temp: document.querySelector('.wx-temp').textContent, cond: document.querySelector('.wx-cond').textContent, hl: document.querySelector('.wx-hl').textContent,
+        tempWeight: Number(getComputedStyle(document.querySelector('.wx-temp')).fontWeight), tempFont: parseFloat(getComputedStyle(document.querySelector('.wx-temp')).fontSize),
+        heroArt: document.querySelector('.wx-hero-art img.wi') ? new URL(document.querySelector('.wx-hero-art img.wi').src).pathname : '', heroArtW: box('.wx-hero-art').w,
+        sub: q('[data-wx-sub] span').map((e) => e.textContent.trim()),
         hours: q('[data-wx-hour]').map((h) => h.innerText.replace(/\s+/g, ' ').trim()), hourIcons: q('.wx-hr img.wi').length,
         days: q('[data-wx-day]').map((r) => r.innerText.replace(/\s+/g, ' ').trim()), dayIcons: q('.wx-di img.wi').length,
-        loc: document.querySelector('[data-wx-loc]').textContent, locBox: box('[data-wx-loc]'), back: box('.sheet.weather .hub-back'), backText: box('.sheet.weather .hub-back span'),
-        hero: box('.wx-hero'), week: box('.wx-week'), meta: box('.wx-meta'), hoursBox: box('.wx-hours'), boxed,
-        art: q('.sheet.weather img.wi').map((i) => new URL(i.src).pathname),
-        text: document.querySelector('.sheet.weather').innerText,
+        dayCaps: q('.wx-dn').every((e) => getComputedStyle(e).textTransform === 'uppercase'),
+        dayDividers: q('.wx-day + .wx-day').every((e) => parseFloat(getComputedStyle(e).borderLeftWidth) > 0), hourDividers: q('.wx-hr + .wx-hr').every((e) => parseFloat(getComputedStyle(e).borderLeftWidth) > 0),
+        weekGlass: glass('.wx-week'), hoursGlass: glass('.wx-hours'),
+        loc: document.querySelector('[data-wx-loc-t]').textContent, pin: !!document.querySelector('[data-wx-loc] svg.wx-pin'), upd: document.querySelector('[data-wx-upd-t]').textContent, refresh: !!document.querySelector('[data-wx-refresh] svg'),
+        locBox: box('[data-wx-loc]'), back: box('.sheet.weather .hub-back'), backText: box('.sheet.weather .hub-back span'), updBox: box('[data-wx-upd]'),
+        hero: box('.wx-hero'), week: box('.wx-week'), hoursBox: box('.wx-hours'),
+        sky: document.querySelector('[data-wx-sky]').dataset.sky, skyImg: getComputedStyle(document.querySelector('[data-wx-sky]')).backgroundImage,
+        art: q('.sheet.weather img.wi').map((i) => new URL(i.src).pathname), text: document.querySelector('.sheet.weather').innerText,
       };
     });
-    assert.equal(d.eyebrow.toUpperCase(), d.eyebrow.toUpperCase()); assert.match(d.eyebrow, /^(Today|Tonight)$/);
     assert.equal(d.temp.replace(/\s/g, ''), '48°');
-    assert.equal(d.tempWeight, '300'); assert.ok(d.tempFont > 130, `huge ultra-thin temp (${d.tempFont}px)`);
+    assert.ok(d.tempWeight <= 300 && d.tempFont > 90, `huge thin temp (${d.tempWeight}, ${d.tempFont}px)`);
     assert.equal(d.cond, 'Partly Cloudy');
     assert.match(d.hl, /H\s*\d+°/); assert.match(d.hl, /L\s*\d+°/);
-    assert.deepEqual(d.details.map((x) => x[0]).slice(0, 2), ['feels', 'wind']);
-    const k = Object.fromEntries(d.details.map((x) => [x[0], x[1]]));
-    assert.match(k.feels, /^Feels like \d+°$/); assert.match(k.wind, /^\d+ mph [NESW]+$/); assert.match(k.humidity, /^84%$/);
-    assert.match(k.sunrise, /^\d{1,2}:\d{2} (AM|PM)$/); assert.match(k.sunset, /^\d{1,2}:\d{2} (AM|PM)$/); assert.match(k.indoor, /^\d+°$/);
-    assert.ok(d.details.every((x) => x[2]), 'every detail has a thin-line icon');
-    assert.equal(d.hours.length, 5); assert.match(d.hours[0], /^Now 48°$/); assert.ok(d.hours.slice(1).every((h) => /^\d{1,2} (AM|PM) \d+°$/.test(h)));
-    assert.equal(d.hourIcons, 5);
-    assert.equal(d.days.length, 5); assert.match(d.days[0], /^Today \d+° \d+°$/); assert.equal(d.dayIcons, 5);
+    assert.match(d.heroArt, /^\/img\/weather\/[a-z-]+\.png$/); assert.ok(d.heroArtW > 100, 'large hero art');
+    assert.ok(d.sub.length >= 2 && d.sub.length <= 3 && /^Feels like \d+°$/.test(d.sub[0]), `quiet details line ${d.sub}`);
+    assert.equal(d.hours.length, 8); assert.match(d.hours[0], /^Now 48°$/); assert.ok(d.hours.slice(1).every((h) => /^\d{1,2} (AM|PM) \d+°$/.test(h)));
+    assert.equal(d.hourIcons, 8);
+    assert.equal(d.days.length, 5); assert.match(d.days[0], /^today \d+° \d+°$/i); assert.equal(d.dayIcons, 5); assert.ok(d.dayCaps);
+    assert.ok(d.dayDividers && d.hourDividers, 'hairline dividers between columns');
+    for (const g of [d.weekGlass, d.hoursGlass]) { assert.match(g.blur, /blur/); assert.ok(g.radius >= 12 && g.border >= 1 && g.bg, 'frosted glass card'); }
     assert.ok(d.art.every((u) => /^\/img\/weather\/[a-z-]+\.png$/.test(u)), 'the same art as the Home weather cards');
-    assert.deepEqual(d.boxed, [], 'no boxes, panels, shadows or blurs behind the content');
-    // the location sits directly under the WEATHER header text, left-aligned with it, muted and small
-    assert.equal(d.loc, 'Manchester, MD');
-    assert.ok(d.locBox.t >= d.back.b - 6 && d.locBox.t <= d.back.b + 14, `location just under the header (${d.locBox.t} vs ${d.back.b})`);
-    assert.ok(Math.abs(d.locBox.l - d.backText.l) <= 2, `aligned with the header text (${d.locBox.l} vs ${d.backText.l})`);
-    assert.ok(d.locBox.b < d.hero.t + d.hero.h * 0.5 && d.locBox.h < 30);
-    // layout: hero left of the week, hairline details row under both, hourly row at the bottom
-    assert.ok(d.hero.r <= d.week.l + 2 && d.week.b <= d.meta.t + 1 && d.meta.b <= d.hoursBox.t + 1 && d.hoursBox.b <= 533);
+    assert.equal(d.loc, 'Manchester, MD'); assert.ok(d.pin);
+    assert.ok(d.locBox.t >= d.back.b - 6 && d.locBox.t <= d.back.b + 14, `location under the header (${d.locBox.t} vs ${d.back.b})`);
+    assert.match(d.upd, /^Updated \d{1,2}:\d{2} (AM|PM)$/); assert.ok(d.refresh);
+    assert.ok(d.updBox.r <= 853 && d.updBox.l > d.back.r, 'Updated sits top right');
+    assert.ok(d.hero.r <= d.week.l + 2 && d.week.b <= d.hoursBox.t && d.hoursBox.b <= 533, 'hero left of the day card, hourly card at the bottom');
+    assert.match(d.skyImg, /\/img\/weather\/sky-(night|dusk|day)\.jpg/); assert.match(d.sky, /^(night|dusk|day)$/);
     assert.doesNotMatch(d.text, BAD);
     const g = await geometry(page);
     assert.equal(g.docW, 853); assert.equal(g.sideLeft, 0); assert.equal(g.scrollX, 0); assert.deepEqual(g.over, []);
+  } finally { await ctx.close(); await s.close(); }
+});
+
+test('refresh button: no new Home Assistant read inside two minutes (no spam)', { skip }, async () => {
+  const s = await stack();
+  const { ctx, page } = await more(s);
+  try {
+    await openWeather(page);
+    await page.waitForFunction(() => { const u = document.querySelector('[data-wx-upd]'); return u && !u.hidden; });
+    const before = s.mock.forecastCalls.length;
+    let hits = 0;
+    page.on('request', (r) => { if (r.url().includes('/api/weather')) hits += 1; });
+    await page.click('[data-wx-refresh]'); await page.waitForTimeout(900); await page.click('[data-wx-refresh]'); await page.waitForTimeout(900);
+    assert.equal(hits, 0, 'the screen does not even ask the server inside two minutes');
+    assert.equal(s.mock.forecastCalls.length, before);
   } finally { await ctx.close(); await s.close(); }
 });
 
@@ -198,7 +214,7 @@ test('unavailable fields hide gracefully: bare weather entity, no forecast', { s
     const d = await page.evaluate(() => ({
       text: document.querySelector('.sheet.weather').innerText, temp: document.querySelector('.wx-temp').textContent.replace(/\s/g, ''),
       details: document.querySelectorAll('[data-wx-detail]').length, hourly: !!document.querySelector('.wx-hours'), days: document.querySelectorAll('.wx-day').length,
-      meta: !!document.querySelector('.wx-meta'), cls: document.querySelector('.wx-page').className,
+      meta: !!document.querySelector('.wx-sub'), cls: document.querySelector('.wx-page').className,
     }));
     assert.equal(d.temp, '51°');
     assert.equal(d.details, 0); assert.equal(d.meta, false);

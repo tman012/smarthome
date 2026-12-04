@@ -706,6 +706,36 @@ export function openControlPanel(startTab = 'lights') {
   });
 }
 
+// v2.9.169: full-page art (the Media detail backdrop, the Weather sky) is also drawn on a layer under the glass sidebar, laid out
+// exactly like the page art, so the picture continues behind the sidebar instead of stopping at its edge. The pages themselves
+// still lay out in the pane beside the sidebar. Looks for the art on screen; takes it down when the page closes.
+const BLEED_SCRIM = {
+  media: 'linear-gradient(0deg, rgba(14, 10, 7, 0.96) 0%, rgba(14, 10, 7, 0.86) 38%, rgba(14, 10, 7, 0.35) 66%, rgba(14, 10, 7, 0.1) 100%)',
+  weather: 'linear-gradient(180deg, rgba(6, 10, 22, 0.16), rgba(6, 10, 22, 0.02) 40%, rgba(6, 10, 22, 0.26))',
+};
+function watchBleed(rootEl) {
+  const layer = rootEl.querySelector('[data-cp-bleed]');
+  if (!layer || typeof MutationObserver !== 'function') return;
+  let raf = 0;
+  let cur = '';
+  const sync = () => {
+    raf = 0;
+    let src = ''; let kind = '';
+    const sky = document.querySelector('.sheet.hub.weather [data-wx-sky][data-bleed]');
+    const art = document.querySelector('.md-x.in .md-bd-art.in');
+    if (sky) { src = sky.getAttribute('data-bleed'); kind = 'weather'; }
+    else if (art && art.getAttribute('src')) { src = art.getAttribute('src'); kind = 'media'; }
+    const key = src ? `${kind}|${src}` : '';
+    if (key === cur) return;
+    cur = key;
+    if (!src) { rootEl.classList.remove('art-bleed'); layer.style.backgroundImage = ''; return; }
+    layer.style.backgroundImage = `${BLEED_SCRIM[kind]}, url("${src.replace(/"/g, '%22')}")`;
+    rootEl.classList.add('art-bleed');
+  };
+  const kick = () => { if (!raf) raf = requestAnimationFrame(sync); };
+  new MutationObserver(kick).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'src', 'data-bleed'] });
+}
+
 export function initControlPanel() {
   if (root) return;
   root = document.createElement('div');
@@ -713,6 +743,7 @@ export function initControlPanel() {
   root.id = 'cpRoot';
   root.innerHTML = `
     <div class="cp-bg" data-cp-bg></div>
+    <div class="cp-bleed" data-cp-bleed aria-hidden="true"></div>
     <aside class="cp-side">
       <button type="button" class="cp-side-clock" data-tab="lights" id="cpClock" aria-label="Time"><span class="cp-ck-t" id="cpClockT"></span><span class="cp-ck-ap" id="cpClockAp"></span></button>
       <button type="button" class="cp-wx" data-tab="climate" id="cpWx" hidden aria-label="Weather and temperature"></button>
@@ -721,6 +752,7 @@ export function initControlPanel() {
     </aside>
     <div class="cp-main"></div>`;
   document.body.appendChild(root);
+  watchBleed(root);
   root.addEventListener('click', (e) => {
     // The idle Home background now opens this same panel on any tap (see sidebar.js's
     // onHomeTap), via a document-level listener. Nothing inside the panel should bubble

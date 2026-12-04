@@ -55,7 +55,7 @@ const hoursHtml = (m) => (m.slots.length
   : '');
 
 function pageHtml() {
-  return `<div class="wx-sky" data-wx-sky data-sky="night" aria-hidden="true"></div>${backRow('Weather')}
+  return `<div class="wx-sky" data-wx-sky data-sky="night" data-bleed="/img/weather/sky-night.jpg" aria-hidden="true"></div>${backRow('Weather')}
     <div class="wx-loc" data-wx-loc hidden>${PIN}<span data-wx-loc-t></span></div>
     <div class="wx-upd" data-wx-upd hidden><span data-wx-upd-t></span><button type="button" class="wx-refresh" data-wx-refresh aria-label="Refresh weather">${REFRESH}</button></div>
     <div class="wx-page" data-wx-page></div>`;
@@ -68,7 +68,7 @@ export function paint(host, m) {
   host.dataset.night = m.night ? '1' : '0';
   const sheet = host.closest('.sheet');
   const sky = sheet && sheet.querySelector('[data-wx-sky]');
-  if (sky) sky.dataset.sky = m.sky || 'night';
+  if (sky) { sky.dataset.sky = m.sky || 'night'; sky.dataset.bleed = `/img/weather/sky-${sky.dataset.sky}.jpg`; }
 }
 
 export function openWeather() {

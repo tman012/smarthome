@@ -1272,3 +1272,27 @@ html.cp-open .sheet.hub.weather {
 .sheet.hub.weather .wx-hr.now .when { color: #fff; font-weight: 600; }
 .sheet.hub.weather .wx-hr .wi { width: calc(64 * var(--u)); height: calc(64 * var(--u)); flex: none; }
 .sheet.hub.weather .wx-hr b { font-size: calc(33 * var(--u)); font-weight: 400; letter-spacing: -0.01em; line-height: 1; font-feature-settings: 'tnum'; color: #fff; }
+
+
+/* v2.9.169: light glass sidebar with the page art bleeding under it. The sidebar keeps its width and position. Pages still lay
+   out in the pane beside it; the art layer (.cp-bleed, fed by watchBleed in control-panel.js) sits under the sidebar and lines up
+   with the page art (the pages' art is laid over the full screen width and clipped to the pane), so the picture runs on behind the
+   glass without any horizontal overflow. */
+.cp-side {
+  background: rgba(12, 14, 18, 0.30);
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+}
+.cp-side .cp-wx, .cp-side .cp-ck-ap { text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7); }
+.cp-bleed {
+  position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background-size: cover, cover; background-position: center, center; background-repeat: no-repeat;
+  opacity: 0; transition: opacity 0.35s ease;
+}
+.cp-root.art-bleed .cp-bleed { opacity: 1; }
+/* Media detail: the art and its scrim are laid over the whole screen width, then clipped to the pane by .md-x */
+html.cp-open .md-x .md-bd, html.cp-open .md-x .md-scr { left: calc(-1 * var(--cp-side)); width: calc(100% + var(--cp-side)); }
+html.cp-open .md-x .md-bd img, html.cp-open .md-x .md-bdi { width: 100%; }
+/* Weather: the sky is laid over the whole screen width and clipped to the pane by the page */
+html.cp-open .sheet.hub.weather .wx-sky { left: calc(-1 * var(--cp-side)); }

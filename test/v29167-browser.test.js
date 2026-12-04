@@ -55,6 +55,7 @@ const geometry = (page) => page.evaluate(() => {
   const sheet = document.querySelector('.sheet.hub.weather').getBoundingClientRect();
   const over = [];
   for (const el of document.querySelectorAll('.sheet.hub.weather *')) {
+    if (el.classList.contains('wx-sky')) continue; // the sky photo is laid full width and clipped to the pane (it also shows under the sidebar)
         const r = el.getBoundingClientRect();
     if (r.width && (r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5 || r.left < side.right - 0.5)) over.push(`${el.className || el.tagName}:${Math.round(r.left)}-${Math.round(r.right)}x${Math.round(r.bottom)}`);
   }
@@ -259,5 +260,31 @@ test('Back returns to More; the sidebar weather readout still opens Climate', { 
     assert.equal(await page.locator('#cpWx').isVisible(), true);
     await page.click('#cpWx');
     await page.waitForFunction(() => document.querySelector('.cp-nav button[data-tab="climate"].on'));
+  } finally { await ctx.close(); await s.close(); }
+});
+
+test('the sidebar is light glass and the page art reaches under it (Weather sky), same width and position, no overflow', { skip }, async () => {
+  const s = await stack();
+  const { ctx, page } = await more(s);
+  try {
+    const before = await page.evaluate(() => { const r = document.querySelector('.cp-side').getBoundingClientRect(); return { l: r.left, w: r.width }; });
+    await openWeather(page);
+    await page.waitForSelector('.sheet.weather .wx-day');
+    await page.waitForFunction(() => document.querySelector('#cpRoot').classList.contains('art-bleed'));
+    await page.waitForTimeout(600);
+    const d = await page.evaluate(() => {
+      const r = document.querySelector('.cp-side').getBoundingClientRect(); const c = getComputedStyle(document.querySelector('.cp-side'));
+      const m = c.backgroundColor.match(/rgba?\(([^)]+)\)/)[1].split(',').map(Number);
+      const bl = document.querySelector('[data-cp-bleed]'); const br = bl.getBoundingClientRect();
+      return { l: r.left, w: r.width, alpha: m[3], blur: c.backdropFilter || c.webkitBackdropFilter, bleedImg: bl.style.backgroundImage, bleedL: br.left, bleedW: br.width, bleedOp: getComputedStyle(bl).opacity, docW: document.documentElement.scrollWidth };
+    });
+    assert.equal(d.l, before.l); assert.equal(d.w, before.w, 'sidebar width and position unchanged');
+    assert.ok(d.alpha >= 0.25 && d.alpha <= 0.35, `light tint (${d.alpha})`);
+    assert.match(d.blur, /blur/);
+    assert.match(d.bleedImg, /sky-(night|dusk|day)\.jpg/); assert.equal(d.bleedL, 0); assert.equal(d.bleedW, 853); assert.equal(d.bleedOp, '1');
+    assert.equal(d.docW, 853);
+    await page.click('.sheet.weather .hub-back');
+    await page.waitForFunction(() => !document.querySelector('.sheet.hub.weather'));
+    await page.waitForFunction(() => !document.querySelector('#cpRoot').classList.contains('art-bleed'));
   } finally { await ctx.close(); await s.close(); }
 });

@@ -3,10 +3,11 @@
 import { FLOORS } from './room-rows.js';
 import { roomMediaIds } from './room-media.js';
 import { overlayOn, setOverlay } from './panel-prefs.js';
+import { applyTheme, THEME_DEFAULTS, THEME_SWATCHES, themeFromSettings } from './theme.js';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
-const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', wallpaper: 'Wallpaper', idle: 'Idle', weather: 'Weather', media: 'Media', favorites: 'Favorites', buttons: 'Buttons', tvs: 'TVs', leaving: 'Leaving', panel: 'This Panel' };
+const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', wallpaper: 'Wallpaper', theme: 'Theme', idle: 'Idle', weather: 'Weather', media: 'Media', favorites: 'Favorites', buttons: 'Buttons', tvs: 'TVs', leaving: 'Leaving', panel: 'This Panel' };
 const WHOLE_LABEL = 'Main';
 let spotify = { configured: false, connected: false, need: [] };
 const ROW_LABEL = { released: 'Recently Released', movies: 'Recently Added Movies', shows: 'Recently Added TV' };
@@ -358,6 +359,59 @@ function renderWallpaper() {
     + `<section class="card"><h2>Unsplash</h2><div class="row"><span class="lab">API Key</span><input class="txt key" type="password" autocomplete="off" spellcheck="false" maxlength="120" value="" placeholder="${esc(k.hasKey ? k.masked : 'Access Key')}" data-wp-key aria-label="Unsplash access key"><button type="button" class="pill" data-wp-save>Save</button><button type="button" class="pill" data-wp-test>Test</button><span class="unit" data-wp-msg aria-live="polite"></span></div></section>`;
 }
 
+function ensureTheme() {
+  const sel = themeFromSettings(state);
+  state.theme = { selector: sel };
+  return sel;
+}
+
+function setTheme(partial) {
+  const next = { ...ensureTheme(), ...partial };
+  state.theme = { selector: next };
+  applyTheme(next);
+  syncThemeDom(next);
+  return true;
+}
+
+function syncThemeDom(sel) {
+  const t = sel || ensureTheme();
+  for (const b of $$('[data-theme-color]')) b.classList.toggle('on', b.dataset.themeColor.toUpperCase() === t.color);
+  const custom = $('[data-theme-custom]');
+  if (custom) {
+    custom.value = t.color;
+    const lab = custom.closest('.swatch');
+    if (lab) {
+      lab.style.setProperty('--sw', t.color);
+      lab.classList.toggle('on', !THEME_SWATCHES.some((s) => s.color.toUpperCase() === t.color));
+    }
+  }
+  const fill = $('[data-theme-fill]');
+  if (fill) fill.value = String(t.fill);
+  const fillV = $('[data-theme-fill-v]');
+  if (fillV) fillV.textContent = `${t.fill}%`;
+  const outline = $('[data-theme-outline]');
+  if (outline) outline.checked = t.outline;
+  const glow = $('[data-theme-glow]');
+  if (glow) glow.checked = t.glow;
+}
+
+function renderTheme() {
+  const t = ensureTheme();
+  const swatches = THEME_SWATCHES.map((s) => {
+    const on = s.color.toUpperCase() === t.color ? ' on' : '';
+    return `<button type="button" class="swatch${on}" style="--sw: ${s.color}" data-theme-color="${s.color}" aria-label="${s.name}" aria-pressed="${s.color.toUpperCase() === t.color}"></button>`;
+  }).join('');
+  const customOn = THEME_SWATCHES.some((s) => s.color.toUpperCase() === t.color) ? '' : ' on';
+  return `<section class="card theme-card">`
+    + `<div class="theme-preview" aria-hidden="true"><div class="theme-preview-rail"><span class="theme-pill on">Rooms</span><span class="theme-pill">Weather</span></div></div>`
+    + `<div class="row"><span class="lab">Color</span><div class="swatches">${swatches}<label class="swatch custom${customOn}" style="--sw: ${t.color}"><input type="color" value="${t.color}" data-theme-custom aria-label="Custom color"></label></div></div>`
+    + `<div class="row"><span class="lab">Fill</span><input class="rng" type="range" min="0" max="100" step="1" value="${t.fill}" data-theme-fill aria-label="Fill"><span class="unit" data-theme-fill-v>${t.fill}%</span></div>`
+    + `<div class="row"><span class="lab">Outline</span>${sw(t.outline, ' data-theme-outline aria-label="Outline"')}</div>`
+    + `<div class="row"><span class="lab">Glow</span>${sw(t.glow, ' data-theme-glow aria-label="Glow"')}</div>`
+    + `<div class="row"><button type="button" class="pill" data-theme-reset>Reset to default</button></div>`
+    + `</section>`;
+}
+
 async function wallpaperPost(url, key) {
   try {
     const res = await fetch(url, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }) });
@@ -500,13 +554,14 @@ async function loadSpotify() {
 
 function paint() {
   const page = $('#page');
-  const html = { rooms: renderRooms, cameras: renderCameras, christmas: renderChristmas, wallpaper: renderWallpaper, climate: renderClimate, idle: renderIdle, weather: renderWeather, media: renderMedia, favorites: renderFavorites, buttons: renderButtons, tvs: renderTvs, leaving: renderLeaving, panel: renderPanel }[section]();
+  const html = { rooms: renderRooms, cameras: renderCameras, christmas: renderChristmas, wallpaper: renderWallpaper, theme: renderTheme, climate: renderClimate, idle: renderIdle, weather: renderWeather, media: renderMedia, favorites: renderFavorites, buttons: renderButtons, tvs: renderTvs, leaving: renderLeaving, panel: renderPanel }[section]();
   page.innerHTML = html;
   $('#title').textContent = TITLES[section] || 'Settings';
   for (const a of $$('[data-nav]')) a.classList.toggle('on', a.dataset.nav === section);
   const weatherNav = $('[data-nav="weather"]');
   if (weatherNav) weatherNav.hidden = !((catalog.weather || []).length > 1);
   if (section === 'weather' && weatherNav && weatherNav.hidden) show('rooms');
+  if (state) applyTheme(themeFromSettings(state));
 }
 
 function show(name) {
@@ -679,6 +734,18 @@ function applyDomChange(t) {
   if (idleTo) { state.idle.timeout = idleTo.value; return true; }
   const weather = t.closest && t.closest('[data-weather]');
   if (weather) { state.weather.entity = weather.value; return true; }
+  if (t.matches && t.matches('[data-theme-fill]')) {
+    return setTheme({ fill: Math.min(100, Math.max(0, Math.round(Number(t.value) || 0))) });
+  }
+  if (t.matches && t.matches('[data-theme-custom]')) {
+    const v = String(t.value || '').toUpperCase();
+    if (!/^#[0-9A-F]{6}$/.test(v)) return false;
+    return setTheme({ color: v });
+  }
+  const outline = t.closest && t.closest('[data-theme-outline]');
+  if (outline) return setTheme({ outline: !!outline.checked });
+  const glow = t.closest && t.closest('[data-theme-glow]');
+  if (glow) return setTheme({ glow: !!glow.checked });
   return false;
 }
 
@@ -784,6 +851,7 @@ async function load() {
   if (!j || !j.ok) return;
   state = j.settings;
   catalog = j.catalog || { rooms: [], weather: [], playTo: [] };
+  applyTheme(themeFromSettings(state));
   await loadSpotify();
   const hash = (location.hash || '#rooms').slice(1);
   show(hash);
@@ -792,6 +860,10 @@ async function load() {
 document.addEventListener('click', (e) => {
   const nav = e.target.closest && e.target.closest('[data-nav]');
   if (nav) { e.preventDefault(); show(nav.dataset.nav); return; }
+  const tsw = e.target.closest && e.target.closest('[data-theme-color]');
+  if (tsw && state) { setTheme({ color: tsw.dataset.themeColor }); queueSave(); return; }
+  const trs = e.target.closest && e.target.closest('[data-theme-reset]');
+  if (trs && state) { setTheme({ ...THEME_DEFAULTS }); queueSave(); return; }
   const wps = e.target.closest && e.target.closest('[data-wp-save], [data-wp-test]');
   if (wps) { e.preventDefault(); wallpaperAction(wps.matches('[data-wp-test]') ? 'test' : 'save', wps); return; }
   const rec = e.target.closest && e.target.closest('[data-spotify-reconnect]');
@@ -869,7 +941,7 @@ document.addEventListener('change', (e) => {
 document.addEventListener('input', (e) => {
   if (e.target && e.target.matches && e.target.matches('[data-fav-q], [data-btn-q]')) { queueFind(e.target); return; }
   if (e.target && e.target.matches && e.target.matches('[data-pick-q]')) { picker.q = e.target.value; paintPicker(true); return; }
-  if (e.target && e.target.matches && e.target.matches('[data-idle-timeout], [data-wp-scrim], [data-btn-cooldown], [data-item-name], [data-main-label], [data-leaving-code]')) {
+  if (e.target && e.target.matches && e.target.matches('[data-idle-timeout], [data-wp-scrim], [data-theme-fill], [data-theme-custom], [data-btn-cooldown], [data-item-name], [data-main-label], [data-leaving-code]')) {
     if (applyDomChange(e.target)) queueSave();
   }
 });

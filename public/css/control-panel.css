@@ -3,6 +3,13 @@
 html {
   --cp-side: calc(215 * var(--u));
   --cp-detail-w: calc(520 * var(--u));
+  /* v2.9.184: selected sidebar nav (light blue default). Settings > Theme can change these. */
+  --cp-sel-rgb: 142, 196, 240;
+  --cp-sel-hex: #8EC4F0;
+  --cp-sel-fill: 0.28;
+  --cp-sel-fill-lo: 0.13;
+  --cp-sel-line: 0.85;
+  --cp-sel-glow: 0;
 }
 
 .house-lock {
@@ -274,12 +281,12 @@ html.cp-open .npo, html.cp-open #mpo, html.cp-open .glo { z-index: 41; }
 .cp-nav button svg { width: calc(22 * var(--u)); height: calc(22 * var(--u)); display: block; flex: none; filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.55)); }
 .cp-nav button.on {
   color: #FFFFFF;
-  background: rgba(246, 215, 139, 0.22);
-  border: 1px solid rgba(246, 215, 139, 0.40);
+  background: rgba(var(--cp-sel-rgb), var(--cp-sel-fill));
+  border: 1px solid rgba(var(--cp-sel-rgb), var(--cp-sel-line));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
 }
-.cp-nav button.on svg { color: #F6D78B; }
+.cp-nav button.on svg { color: var(--cp-sel-hex); }
 .cp-gear, .cp-leave {
   width: calc(48 * var(--u));
   height: calc(48 * var(--u));
@@ -1561,10 +1568,11 @@ html.cp-open .scrim.page > .sheet.media.page { overflow: hidden; overflow: clip;
 .cp-nav button { height: calc(56 * var(--u)); min-height: calc(56 * var(--u)); padding: 0 calc(14 * var(--u)); font-size: calc(21 * var(--u)); gap: calc(14 * var(--u)); border: 1px solid transparent; border-radius: calc(18 * var(--u)); }
 .cp-nav button svg { width: calc(26 * var(--u)); height: calc(26 * var(--u)); }
 .cp-nav button.on {
-  background: linear-gradient(160deg, rgba(246, 215, 139, 0.26), rgba(246, 215, 139, 0.12));
-  border: 1.5px solid rgba(246, 215, 139, 0.85);
+  /* v2.9.184: fill, outline and optional glow follow Settings > Theme (light blue by default). */
+  background: linear-gradient(160deg, rgba(var(--cp-sel-rgb), var(--cp-sel-fill)), rgba(var(--cp-sel-rgb), var(--cp-sel-fill-lo)));
+  border: 1.5px solid rgba(var(--cp-sel-rgb), var(--cp-sel-line));
   -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 0 14px rgba(246, 215, 139, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 0 16px rgba(var(--cp-sel-rgb), var(--cp-sel-glow));
 }
 .cp-side .cp-leave { align-self: center; margin-left: 0; margin-right: 0; }
 /* v2.9.176: fit the 215-unit rail. */

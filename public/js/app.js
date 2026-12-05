@@ -11,6 +11,7 @@ import { initIdle, setIdleMs, setIdleMusic, setIdleLive } from './idle.js';
 import { applyMode } from './mode.js';
 import { initWallpaper } from './wallpaper.js';
 import { initControlPanel } from './control-panel.js';
+import { applyTheme, themeFromSettings } from './theme.js';
 import { installFullyHooks } from './fully-hooks.js';
 import { homeCameras, AUDIO_ROOMS, AUDIO_SPOTIFY } from './layout.js';
 
@@ -37,6 +38,7 @@ const cameras = () => updateCameras(homeCameras(store.entities, store.settings))
 let lastWx = null;
 function applySettings(s) {
   if (!s) return;
+  applyTheme(themeFromSettings(s));
   if (s.idle) {
     setIdleMs((Number(s.idle.timeout) || 60) * 1000);
     setIdleMusic(s.idle.music !== false);

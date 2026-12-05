@@ -61,6 +61,31 @@ test('defaults match current panel behavior and clean clamps values', () => {
   assert.deepEqual(g.home.games, { game1: { league: 'nfl', team: '33' }, game2: { league: 'cfb', team: '213' } });
 });
 
+test('theme selector defaults to light blue and clean clamps Theme values', () => {
+  const d = defaults();
+  assert.deepEqual(d.theme, { selector: { color: '#8EC4F0', fill: 28, outline: true, glow: false } });
+  assert.deepEqual(clean({}).theme, d.theme);
+  assert.deepEqual(clean({ idle: { timeout: 45 } }).theme, d.theme, 'a settings file with no theme keeps the default');
+  const ok = clean({ theme: { selector: { color: '#f6d78b', fill: 40, outline: false, glow: true } } });
+  assert.deepEqual(ok.theme.selector, { color: '#F6D78B', fill: 40, outline: false, glow: true });
+  const bad = clean({ theme: { selector: { color: 'blue', fill: 999, outline: 'no', glow: 'yes' } } });
+  assert.equal(bad.theme.selector.color, '#8EC4F0');
+  assert.equal(bad.theme.selector.fill, 100);
+  assert.equal(bad.theme.selector.outline, true);
+  assert.equal(bad.theme.selector.glow, false);
+  assert.equal(clean({ theme: { selector: { color: '#00ff00', fill: -10 } } }).theme.selector.fill, 0);
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sh-theme-'));
+  const store = createSettings({ dataDir, log: { log() {}, warn() {} } });
+  assert.equal(fs.existsSync(path.join(dataDir, 'settings.json')), false);
+  store.get();
+  assert.equal(fs.existsSync(path.join(dataDir, 'settings.json')), false, 'reading defaults does not write settings.json');
+  store.save({ theme: { selector: { color: '#5BA3E0', fill: 50, outline: true, glow: true } } });
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json'), 'utf8')).theme.selector.color, '#5BA3E0');
+  store.save({ theme: { selector: { color: '#8EC4F0', fill: 28, outline: true, glow: false } } });
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dataDir, 'settings.json.bak'), 'utf8')).theme.selector.color, '#5BA3E0', 'the next write keeps a backup of the previous settings');
+});
+
+
 test('settings are not written until the first save, then a backup is kept', () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sh-set-'));
   const s = createSettings({ dataDir, log: { log() {}, warn() {} } });

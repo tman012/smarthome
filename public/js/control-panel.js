@@ -644,7 +644,7 @@ function paintSliderEl(el, p, zeroOk) {
   const pct = Math.round(clamp(p, min, 100));
   el.style.setProperty('--pct', String(pct));
   const fill = el.querySelector('.cp-fill');
-  if (fill) fill.style.width = `${pct}%`;
+  if (fill) fill.style.width = '';
   const roomRead = el.closest('.cp-room-bri') && el.closest('.cp-room-bri').querySelector('.cp-room-bri-pct');
   if (roomRead) roomRead.textContent = `${pct}%`;
   const rowRead = el.closest('.cp-row') && el.closest('.cp-row').querySelector('.cp-val, .cp-row-meta span');

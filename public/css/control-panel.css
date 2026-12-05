@@ -492,8 +492,9 @@ html.cp-open .npo, html.cp-open #mpo, html.cp-open .glo { z-index: 41; }
 }
 .cp-track {
   position: absolute;
-  left: calc(var(--thumb) / 2);
-  right: calc(var(--thumb) / 2);
+  /* v2.9.183: the bar spans the full slider (the width an Off thumb already reached). */
+  left: 0;
+  right: 0;
   top: 50%;
   height: calc(20 * var(--u));
   border-radius: 99px;
@@ -505,7 +506,7 @@ html.cp-open .npo, html.cp-open #mpo, html.cp-open .glo { z-index: 41; }
 .cp-fill {
   display: block;
   height: 100%;
-  width: calc(var(--pct) * 1%);
+  width: calc(var(--thumb) * 0.5 + var(--pct) * (100% - var(--thumb)) / 100);
   border-radius: inherit;
   background: linear-gradient(90deg, #6E655A 0%, #D9B97E 55%, #FFF2CC 100%);
 }
@@ -1294,15 +1295,33 @@ html.cp-open .sheet.hub.weather .wx-sky { left: calc(-1 * var(--cp-side)); }
    sidebar, so the sidebar frosts the same backdrop the content sits on (test/sidebar-backdrop-browser.test.js measures it per screen). */
 
 
-/* v2.9.172: open-room rows. One grid for every row: a name column, then the control. Sliders all share one width (the control column minus the
-   toggle column) and line up; the read-out (50%, Off) sits centered directly beneath its slider. No row icons. */
-.cp-rows .cp-row { display: grid; grid-template-columns: calc(150 * var(--u)) minmax(0, 1fr); column-gap: calc(14 * var(--u)); align-items: center; }
-.cp-rows .cp-row-meta { width: auto; max-width: none; flex: none; }
-.cp-rows .cp-row-ctrl { display: flex; justify-content: flex-end; align-items: center; min-width: 0; }
-.cp-rows .cp-row-dim { width: 100%; }
-.cp-rows .cp-row-dim { display: grid; grid-template-columns: minmax(0, 1fr) calc(60 * var(--u)); column-gap: calc(16 * var(--u)); align-items: center; }
+/* v2.9.172 / v2.9.183: open-room rows share one grid, so every slider (Main, a single light, a fan) has the same
+   track, no matter how long the label is. The name column is a fixed width; it cannot shrink or grow with the text.
+   v2.9.183: the track fills the slider column (the width an Off slider already appeared to have, because its thumb
+   sat past the old inset track). Values stay centered under the slider; toggles stay in a fixed column on the right. */
+.cp-rows {
+  --cp-row-name: calc(150 * var(--u));
+  --cp-row-tog: calc(60 * var(--u));
+  --cp-row-gap: calc(14 * var(--u));
+  --cp-row-dim-gap: calc(16 * var(--u));
+}
+.cp-rows .cp-row {
+  display: grid;
+  grid-template-columns: var(--cp-row-name) minmax(0, 1fr);
+  column-gap: var(--cp-row-gap);
+  align-items: center;
+}
+.cp-rows .cp-row-meta { width: auto; max-width: 100%; min-width: 0; flex: none; overflow: hidden; }
+.cp-rows .cp-row-ctrl { display: flex; justify-content: flex-end; align-items: center; min-width: 0; width: 100%; }
+.cp-rows .cp-row-dim {
+  width: 100%; min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--cp-row-tog);
+  column-gap: var(--cp-row-dim-gap);
+  align-items: center;
+}
 .cp-rows .cp-row-dim .cp-tog { justify-self: end; }
-.cp-sl-col { min-width: 0; display: flex; flex-direction: column; align-items: stretch; }
+.cp-sl-col { min-width: 0; width: 100%; display: flex; flex-direction: column; align-items: stretch; }
 .cp-sl-col .cp-slider { width: 100%; }
 .cp-sl-col .cp-val { display: block; margin-top: calc(-4 * var(--u)); text-align: center; font-size: calc(16 * var(--u)); font-weight: 400; line-height: 1.1; color: rgba(255, 255, 255, 0.62); font-feature-settings: 'tnum'; }
 .cp-row.on .cp-sl-col .cp-val { color: rgba(255, 255, 255, 0.82); }

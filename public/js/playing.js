@@ -1,6 +1,6 @@
 // What is playing and the Now Playing session. Pure helpers over the entity map, plus one small state machine that decides
 // whether Now Playing should come up on its own: when audio starts playing, or when something is started from Music.
-import { AUDIO_ROOMS, AUDIO_SPOTIFY, AUDIO_DENON, AUDIO_EVERYWHERE, audioEverywhereEntity } from './layout.js';
+import { AUDIO_ROOMS, AUDIO_SPOTIFY, AUDIO_DENON, AUDIO_EVERYWHERE, AUDIO_EVERYWHERE_ENTITIES, audioEverywhereEntity } from './layout.js';
 import { liveRooms } from './summary.js';
 import { audioPostResult } from './store.js';
 
@@ -83,6 +83,18 @@ const onEcho = (sp, r) => { const src = String(sp.attrs.source || '').toLowerCas
 // stands in for it only while it is itself playing on that Echo (its Connect source names the room); a Spotify entity that is idle,
 // paused or playing somewhere else never replaces what the Echo reports, so a stale session cannot show up here. With no Echo
 // playing: Spotify when it has something, else a paused Echo whose position is live (a leftover Alexa title is not).
+// v2.9.186: when the Echos play together (Everywhere), Alexa only obeys pause, play, next and previous sent to the Everywhere group
+// itself: the same command sent to one member is accepted by Home Assistant and does nothing, so the buttons seemed dead.
+export const isEverywhere = (id) => AUDIO_EVERYWHERE_ENTITIES.includes(id);
+const sameSong = (a, b) => !!a && !!b && a.attrs.media_title === b.attrs.media_title && (a.attrs.media_artist || '') === (b.attrs.media_artist || '');
+function groupFor(e, members, state) {
+  const g = e[audioEverywhereEntity(e)];
+  if (!g || !titled(g) || g.state !== state || members.length < 2 || !members.every((m) => sameSong(g, m))) return null;
+  if (state === 'paused') return pausedLive(g) ? g : null;
+  const gs = settled(g);
+  return gs.state === 'playing' ? gs : null;
+}
+
 export function nowDevice(e) {
   const sp0 = e[AUDIO_SPOTIFY];
   const sp = sp0 ? settled(sp0) : sp0;
@@ -96,16 +108,19 @@ export function nowDevice(e) {
       const covers = heard.some((r) => onEcho(sp, r)) || (!!String(sp.attrs.source || '').trim() && !rooms.some((r) => onEcho(sp, r)) && heard.length > 1);
       if (titled(sp) && sp.state === 'playing' && covers) return sp;
     }
-    return e[heard[0].entity];
+    return groupFor(e, heard.map((r) => e[r.entity]), 'playing') || e[heard[0].entity];
   }
   const all = [...(titled(sp) ? [sp] : []), ...echos];
-  return all.find((v) => v.state === 'playing') || all[0] || null;
+  const pick = all.find((v) => v.state === 'playing') || all[0] || null;
+  if (pick && pick.id !== AUDIO_SPOTIFY && pick.state === 'paused') return groupFor(e, echos.filter((v) => v.state === 'paused'), 'paused') || pick;
+  return pick;
 }
 
 // The rooms whose Echo is playing, as short labels. Everywhere when every live room is.
 export function roomsText(e, dev) {
   const live = liveRooms(e);
   const on = live.filter((r) => e[r.entity].state === 'playing');
+  if (dev && isEverywhere(dev.id)) return 'Everywhere';
   if (dev && dev.id !== AUDIO_SPOTIFY) { const r = AUDIO_ROOMS.find((x) => x.entity === dev.id); return r ? r.short : ''; }
   if (on.length > 1 && on.length === live.length) return 'Everywhere';
   if (on.length) return on.map((r) => r.short).join(', ');
@@ -115,7 +130,7 @@ export function roomsText(e, dev) {
 
 // The entity whose volume the overlay's slider moves: the one Echo that is playing. With several rooms, volume lives in Music.
 export function volumeTarget(e, dev) {
-  if (!dev) return null;
+  if (!dev || isEverywhere(dev.id)) return null;
   if (dev.id !== AUDIO_SPOTIFY) return dev.attrs.caps && dev.attrs.caps.volume ? dev.id : null;
   const on = liveRooms(e).filter((r) => e[r.entity].state === 'playing');
   return on.length === 1 && e[on[0].entity].attrs.caps && e[on[0].entity].attrs.caps.volume ? on[0].entity : null;

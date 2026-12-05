@@ -261,8 +261,9 @@ export function initNowPlaying() {
     setHidden(ppBtn, false);
     setHidden(nextBtn, false);
     setHidden(prevBtn, false);
-    setHidden(shuffleBtn, false);
-    setHidden(repeatBtn, false);
+    // v2.9.186: Shuffle and Repeat show only where the player advertises them; an Echo does not, so they were two dead buttons.
+    setHidden(shuffleBtn, !(a.caps && a.caps.shuffle));
+    setHidden(repeatBtn, !(a.caps && a.caps.repeat));
     mark(ppBtn, playing);
     const shuffled = a.shuffle === true;
     if (shuffleBtn.getAttribute('aria-pressed') !== String(shuffled)) { shuffleBtn.setAttribute('aria-pressed', String(shuffled)); shuffleBtn.classList.toggle('on', shuffled); }

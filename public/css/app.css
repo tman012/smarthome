@@ -523,7 +523,7 @@ html[data-mode="night"] .npo-room { background: rgba(255, 255, 255, 0.1); }
   .npo-panel { border-radius: 30px; }
   .npo-body { padding: 72px 24px 24px; }
   .npo-top { flex-direction: column; justify-content: center; gap: 22px; text-align: center; }
-  .npo-art { width: min(100%, 360px, 42vh); border-radius: 8px; }
+  .npo-art { width: min(100%, 360px, 36vh); border-radius: 8px; } /* v2.9.186: the progress bar is full height again, so the art gives it room under the room pill */
   .npo-meta { flex: none; align-items: center; max-width: 100%; }
   .npo-t { font-size: 28px; }
   .npo-a { font-size: 19px; max-width: 100%; }
@@ -961,7 +961,8 @@ body[data-view="room"] .clk, html:has(.scrim.page:not(.under)) .clk, html:has(#n
 .tz:active ~ .pd, .tz[data-pr] ~ .pd { transform: scale(0.992); transition-duration: 0s; }
 .led { position: absolute; z-index: 1; left: 50%; margin-left: calc(-8 * var(--us)); bottom: calc(10 * var(--us)); width: calc(16 * var(--us)); height: calc(4.5 * var(--us)); border-radius: calc(3 * var(--us)); background: rgba(150, 150, 150, 0.6); pointer-events: none; }
 /* D5: medium blue LED core with a white glowing outline and a tight white halo, directly on the white paddle. No box. */
-.ro {
+/* v2.9.186: scoped to the paddle: the same class marks a read-only progress bar, which this rule was pinning to a spot above the play button as a dot. */
+.gang .ro {
   position: absolute; left: 50%; transform: translateX(-50%);
   z-index: 2; pointer-events: none;
   bottom: calc(24 * var(--us)); top: auto;

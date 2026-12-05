@@ -11,7 +11,7 @@ import { blurredBackdrop, mountProgress } from './nowkit.js';
 import { paintResults, paintDetail, paintArt, revealList } from './library.js';
 import { openPlayTo } from './playto.js';
 import { openActions, openConfirm, openName, openPick } from './aumenu.js';
-import { nowDevice, reopenNow, roomsText, volumeRoute, rowVolume, roomList, activeRoom, watchStart, playItemOn } from './playing.js';
+import { nowDevice, isEverywhere, reopenNow, roomsText, volumeRoute, rowVolume, roomList, activeRoom, watchStart, playItemOn } from './playing.js';
 import { ai } from './aicons.js';
 
 const LAST = 'sh.audio.last';
@@ -224,7 +224,7 @@ export function openAudio(opts = {}) {
     const can = (id) => e[id] && e[id].attrs.caps && e[id].attrs.caps.volume;
     const on = liveRooms(e).filter((r) => e[r.entity].state === 'playing' && can(r.entity)).map((r) => r.entity);
     if (on.length) return on;
-    if (!v) return [];
+    if (!v || isEverywhere(v.id)) return [];
     if (v.id !== AUDIO_SPOTIFY) return can(v.id) ? [v.id] : [];
     const src = String(v.attrs.source || '').toLowerCase();
     const hit = src ? liveRooms(e).find((r) => can(r.entity) && src.includes(r.short.toLowerCase())) : null;
@@ -278,8 +278,9 @@ export function openAudio(opts = {}) {
     setHidden(ppBtn, false);
     setHidden(nextBtn, false);
     setHidden(prevBtn, false);
-    setHidden(shuffleBtn, false);
-    setHidden(repeatBtn, false);
+    // v2.9.186: Shuffle and Repeat show only where the player advertises them; an Echo does not, so they were two dead buttons.
+    setHidden(shuffleBtn, !(a.caps && a.caps.shuffle));
+    setHidden(repeatBtn, !(a.caps && a.caps.repeat));
     if (ppBtn.disabled !== !!starting) ppBtn.disabled = !!starting;
     const mark = cardPlaying ? 'pause' : 'play';
     if (ppBtn.dataset.m !== mark) ppBtn.dataset.m = mark;

@@ -1075,18 +1075,22 @@ html.cp-open .sheet.hub.weather {
   background: #0b1120;
 }
 .sheet.hub.weather .wx-sky {
-  position: absolute; inset: 0; z-index: 0;
-  background: #0b1120 var(--sky, url('/img/weather/sky-night.jpg')) center / cover no-repeat;
-  filter: saturate(1.5) contrast(1.06);
+  position: absolute; inset: 0; z-index: 0; overflow: hidden;
+  background: #0a1128;
 }
+/* v2.9.182: the sky follows the weather and day or night (see sky.js). Two stacked layers crossfade when the condition or the sun changes. */
+.sky-l {
+  position: absolute; inset: 0; display: block;
+  background: center / cover no-repeat;
+  opacity: 0; transition: opacity 1.4s ease;
+  pointer-events: none;
+}
+.sky-l.in { opacity: 1; }
 .sheet.hub.weather .wx-sky::after {
-  content: ''; position: absolute; inset: 0;
-  background: linear-gradient(180deg, rgba(6, 10, 22, 0.16), rgba(6, 10, 22, 0.02) 40%, rgba(6, 10, 22, 0.26));
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(6, 10, 22, 0.14), rgba(6, 10, 22, 0.02) 42%, rgba(6, 10, 22, 0.24));
 }
-.sheet.hub.weather .wx-sky[data-sky="night"] { --sky: url('/img/weather/sky-night.jpg'); }
-.sheet.hub.weather .wx-sky[data-sky="dusk"] { --sky: url('/img/weather/sky-dusk.jpg'); }
-.sheet.hub.weather .wx-sky[data-sky="day"] { --sky: url('/img/weather/sky-day.jpg'); }
-.sheet.hub.weather .wx-sky[data-sky="day"]::after { background: linear-gradient(180deg, rgba(8, 18, 40, 0.38), rgba(8, 18, 40, 0.18) 40%, rgba(8, 18, 40, 0.40)); }
+.sheet.hub.weather .wx-sky[data-sky$="-day"]::after { background: linear-gradient(180deg, rgba(8, 18, 42, 0.50), rgba(8, 18, 42, 0.34) 42%, rgba(8, 18, 42, 0.54)); }
 .sheet.hub.weather button.hub-back { top: calc(36 * var(--u)); left: calc(36 * var(--u)); gap: calc(18 * var(--u)); }
 
 .sheet.hub.weather .wx-loc {
@@ -1511,6 +1515,11 @@ html.cp-open .scrim.page > .sheet.media.page { overflow: hidden; overflow: clip;
 .sd-card.none { visibility: hidden; }
 .sd-card:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.85); outline-offset: 2px; }
 .sd-vr { flex: none; width: 1px; align-self: stretch; margin: calc(14 * var(--u)) 0; background: rgba(255, 255, 255, 0.26); }
+/* v2.9.182: the Outside card sits on the live sky (the same look as the Weather screen, small size), crossfading with the weather and the sun. */
+.sd-out { isolation: isolate; }
+.sd-out .sd-sky { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.sd-out .sd-sky::after { content: ''; position: absolute; inset: 0; background: linear-gradient(160deg, rgba(8, 14, 32, 0.12), rgba(8, 14, 32, 0.30)); }
+.sd-out .sd-sky[data-sky$="-day"]::after { background: linear-gradient(160deg, rgba(8, 18, 40, 0.30), rgba(8, 18, 40, 0.42)); }
 .sd-out { height: calc(92 * var(--u)); background: linear-gradient(160deg, rgba(104, 150, 214, 0.52), rgba(58, 92, 148, 0.34)); border-color: rgba(190, 215, 255, 0.34); }
 .sd-out .sd-art { flex: none; width: calc(52 * var(--u)); height: calc(52 * var(--u)); display: block; }
 .sd-out .sd-art .wi { width: 100%; height: 100%; object-fit: contain; display: block; filter: drop-shadow(0 3px 8px rgba(0, 0, 0, 0.3)); }

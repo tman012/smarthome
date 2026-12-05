@@ -114,7 +114,9 @@ test('the design assets ship, and the mock camera images do not', () => {
     'img/rooms/basement.jpg', 'img/rooms/family-room.jpg', 'img/rooms/foyer.jpg',
     'img/rooms/kids-bedroom.jpg', 'img/rooms/kitchen.jpg', 'img/rooms/living-room.jpg',
     'img/rooms/master-bedroom.jpg', 'img/rooms/nursery.jpg', 'img/rooms/office.jpg',
-    'img/wallpaper-blur.jpg', 'img/weather/current-sky-bg.jpg', 'img/weather/sky-day.jpg', 'img/weather/sky-dusk.jpg', 'img/weather/sky-night.jpg',
+    'img/wallpaper-blur.jpg', 'img/weather/current-sky-bg.jpg',
+    // v2.9.182 weather skies: seven conditions, day and night, full size and small
+    'img/sky/clear-day.jpg', 'img/sky/clear-day-sm.jpg', 'img/sky/clear-night.jpg', 'img/sky/clear-night-sm.jpg', 'img/sky/partly-day.jpg', 'img/sky/partly-day-sm.jpg', 'img/sky/partly-night.jpg', 'img/sky/partly-night-sm.jpg', 'img/sky/cloudy-day.jpg', 'img/sky/cloudy-day-sm.jpg', 'img/sky/cloudy-night.jpg', 'img/sky/cloudy-night-sm.jpg', 'img/sky/rain-day.jpg', 'img/sky/rain-day-sm.jpg', 'img/sky/rain-night.jpg', 'img/sky/rain-night-sm.jpg', 'img/sky/snow-day.jpg', 'img/sky/snow-day-sm.jpg', 'img/sky/snow-night.jpg', 'img/sky/snow-night-sm.jpg', 'img/sky/storm-day.jpg', 'img/sky/storm-day-sm.jpg', 'img/sky/storm-night.jpg', 'img/sky/storm-night-sm.jpg', 'img/sky/fog-day.jpg', 'img/sky/fog-day-sm.jpg', 'img/sky/fog-night.jpg', 'img/sky/fog-night-sm.jpg',
     // v2.9.145 Media hub card artwork
     'img/media/music.jpg', 'img/media/movies.jpg', 'img/media/shows.jpg', 'img/media/livetv.jpg', 'img/media/sports.jpg',
     // v2.9.148 More hub card artwork

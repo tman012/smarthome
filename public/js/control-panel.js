@@ -9,6 +9,7 @@ import { esc, clamp } from './util.js';
 import { WEATHER, CLIMATE_PILLS, AUDIO_ROOMS } from './layout.js';
 import { nowPlayingFor, roomMediaIds } from './room-media.js';
 import { WEATHER_LABEL, weatherLineSvg, weatherArt, isNightAt } from './wx.js';
+import { applySky, skyKey } from './sky.js';
 import { findClimate, climateText } from './summary.js';
 import { lightState, setBrightness, COLOR_SWATCHES, setColor, saturatedColor, fanState, setFanPercentage } from './controls.js';
 import { pickerKind } from './alllights-model.js';
@@ -1122,7 +1123,15 @@ function paintSideWx() {
   const html = out
     ? `<span class="sd-art">${weatherArt(out.cond, isNightNow())}</span><i class="sd-vr" aria-hidden="true"></i><span class="sd-ot"><span class="sd-lb">Outside</span><b data-wx-out>${out.temp}</b></span>${rng ? `<span class="sd-hl"><span class="hi">${ARROW('up')}${rng.hi}°</span><span class="lo">${ARROW('down')}${rng.lo}°</span></span>` : ''}`
     : '';
-  if (wxHtml !== html) { wxHtml = html; el.innerHTML = html; }
+  // The card keeps its own sky layers (they crossfade when the weather or the sun changes); only the text and art are rewritten.
+  if (wxHtml !== html) {
+    wxHtml = html;
+    [...el.children].forEach((c) => { if (!c.classList.contains('sd-sky')) c.remove(); });
+    el.insertAdjacentHTML('beforeend', html);
+  }
+  let sk = el.querySelector(':scope > .sd-sky');
+  if (!sk) { sk = document.createElement('span'); sk.className = 'sd-sky'; sk.setAttribute('aria-hidden', 'true'); el.insertBefore(sk, el.firstChild); }
+  if (out) applySky(sk, skyKey(out.cond, isNightNow()), { small: true, fade: 1200 });
   el.classList.toggle('none', !out);
   el.setAttribute('aria-label', out ? `Outside ${out.temp}${w && WEATHER_LABEL[w.state] ? `, ${WEATHER_LABEL[w.state]}` : ''}. Open Weather` : 'Outside');
   let fh = '';

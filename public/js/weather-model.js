@@ -1,7 +1,8 @@
 // Weather screen model (v2.9.167): turns Home Assistant's live weather entity, sun.sun and the cached /api/weather forecasts
 // into plain facts the screen draws. Pure functions: every field is optional and anything missing is simply left out, so the
 // screen never prints NaN, null, undefined or unknown.
-import { WEATHER_LABEL } from './wx.js';
+import { WEATHER_LABEL, nightFromSun } from './wx.js';
+import { skyKey } from './sky.js';
 
 const HOUR = 3600000;
 const DAY = 24 * HOUR;
@@ -52,13 +53,8 @@ export function feelsLike(temp, wind, humidity, unit = '°F', windUnit = 'mph') 
 
 // Is the sun down at time t? next_rising/next_setting are the next two events; the day repeats every 24 hours.
 export function nightAt(t, sun, fallbackHour) {
-  const r = sun && when(sun.next_rising);
-  const s = sun && when(sun.next_setting);
-  if (r != null && s != null) {
-    const rr = (((t - r) % DAY) + DAY) % DAY;
-    const len = (((s - r) % DAY) + DAY) % DAY;
-    return rr >= len;
-  }
+  const n = nightFromSun(t, sun);
+  if (n != null) return n;
   const h = new Date(t).getHours();
   return h < 6 || h >= 19;
 }
@@ -99,7 +95,8 @@ export function buildWeather({ entity, sun, climate, forecast, now = Date.now() 
   const hourlyAll = (forecast && Array.isArray(forecast.hourly) ? forecast.hourly : [])
     .filter((r) => r && typeof r === 'object').map((r) => ({ ...r, t: when(r.datetime) })).filter((r) => r.t != null).sort((x, y) => x.t - y.t);
   const hourly = hourlyAll.filter((r) => r.t > now - HOUR).slice(0, 24).map((r, i) => {
-    const isNight = r.is_daytime === true ? false : r.is_daytime === false ? true : nightAt(r.t, sunAttrs);
+    const bySun = nightFromSun(r.t, sunAttrs);
+    const isNight = bySun != null ? bySun : (r.is_daytime === true ? false : r.is_daytime === false ? true : nightAt(r.t, sunAttrs));
     const first = i === 0;
     return {
       t: r.t, label: first ? 'Now' : hour12(r.t), night: first && !bad ? night : isNight,
@@ -207,14 +204,12 @@ export function buildWeather({ entity, sun, climate, forecast, now = Date.now() 
   const localHour = new Date(now).getHours();
   const eyebrow = localHour >= 18 || localHour < 5 ? 'Tonight' : 'Today';
 
-  // Sky photo behind the screen: night, a dusk look around sunrise/sunset and for gray or wet weather, otherwise day.
-  const skyRise = sunAttrs ? when(sunAttrs.next_rising) : null;
-  const skySet = sunAttrs ? when(sunAttrs.next_setting) : null;
-  const near = (t) => t != null && t - now >= 0 && t - now <= 50 * 60000;
-  const grayish = ['cloudy', 'fog', 'rainy', 'pouring', 'lightning', 'lightning-rainy', 'snowy', 'snowy-rainy', 'hail'].includes(cond);
-  const sky = night ? (near(skyRise) ? 'dusk' : 'night') : (near(skySet) || grayish ? 'dusk' : 'day');
+  // The sky behind the screen follows the condition and day or night: 'clear-night' is always night; otherwise the sun decides.
+  const skyNight = night || cond === 'clear-night';
+  const sky = skyNight ? 'night' : 'day';
+  const skyId = skyKey(cond, skyNight);
   return {
-    details, slots, days: week.slice(0, 5), eyebrow, sky,
+    details, slots, days: week.slice(0, 5), eyebrow, sky, skyKey: skyId,
     ok: !bad && (temp != null || !!cond),
     night, unit, temp, condition: cond, label: conditionLabel(cond, night), feels, range, tiles, hourly, week, scaleMin, scaleMax,
   };

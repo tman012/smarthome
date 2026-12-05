@@ -11,6 +11,18 @@ export const WEATHER_ICON = {
   'snowy-rainy': 'weather_mix', sunny: 'sunny', windy: 'air', 'windy-variant': 'air',
 };
 
+// Is the sun down at time t (ms)? Uses sun.sun's next_rising / next_setting (the next two events; the day repeats every 24 hours).
+// Returns null when those are missing so the caller can fall back to the sun's state or the hour.
+export function nightFromSun(t, attrs) {
+  const DAY = 86400000;
+  const r = attrs && typeof attrs.next_rising === 'string' ? Date.parse(attrs.next_rising) : NaN;
+  const s = attrs && typeof attrs.next_setting === 'string' ? Date.parse(attrs.next_setting) : NaN;
+  if (!Number.isFinite(r) || !Number.isFinite(s) || !Number.isFinite(t)) return null;
+  const rr = (((t - r) % DAY) + DAY) % DAY;
+  const len = (((s - r) % DAY) + DAY) % DAY;
+  return rr >= len;
+}
+
 export function isNightAt(date, sunDown) {
   if (sunDown === true) return true;
   if (sunDown === false) return false;
@@ -137,6 +149,7 @@ const WEATHER_ART = {
   'partlycloudy-night': 'partly-cloudy-night.png',
   cloudy: 'cloudy.png',
   'cloudy-night': 'cloudy-night.png',
+  'rainy-night': 'rainy-night.png',
   rainy: 'rain.png',
   pouring: 'pouring.png',
   lightning: 'thunderstorm.png',

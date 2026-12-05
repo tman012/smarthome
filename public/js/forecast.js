@@ -3,7 +3,8 @@
 // All rows appear together for SHOW_MS (25s), then fade back to the photo + clock.
 import { sheetOpen } from './sheet.js';
 import { esc } from './util.js';
-import { weatherSvg, weatherArt, deg, WEATHER_LABEL } from './wx.js';
+import { weatherSvg, weatherArt, deg, WEATHER_LABEL, nightFromSun } from './wx.js';
+import { skyKey, skyUrl } from './sky.js';
 import { initAvail, availReady } from './avail.js';
 import { initGames, gameReady } from './games.js';
 import { store, subscribe } from './store.js';
@@ -111,7 +112,7 @@ function pickDaily(list, now) {
 }
 
 function colHour(row, now) {
-  const night = row.condition === 'clear-night' || row.date.getHours() < 6 || row.date.getHours() >= 19;
+  const night = nightRow(row);
   const ic = weatherArt(row.condition, night);
   const temp = row.temperature == null ? '<b></b>' : `<b>${esc(deg(row.temperature))}</b>`;
   return `<div class="col" data-at="${esc(row.datetime)}"><span class="when">${esc(hourLabel(row.date, now))}</span>${ic}${temp}${precip(row.precipitation_probability)}</div>`;
@@ -191,8 +192,20 @@ function gameCardHtml(g) {
   return `<div class="is-game" style="--wash:${teamWash(g)}">${logo}<i class="is-game-rule"></i><div class="is-game-meta"><b>${esc(title)}</b><span class="is-when">${esc(when)}</span>${net}</div></div>`;
 }
 
+// Hours between sunset and sunrise use the night (moon) art. The sun's own times decide; the clock is only the fallback.
 function nightRow(row) {
-  return row.condition === 'clear-night' || row.date.getHours() < 6 || row.date.getHours() >= 19;
+  if (row.condition === 'clear-night') return true;
+  const sun = store.entities && store.entities['sun.sun'];
+  const bySun = sun ? nightFromSun(row.date.getTime(), sun.attrs) : null;
+  if (bySun != null) return bySun;
+  return row.date.getHours() < 6 || row.date.getHours() >= 19;
+}
+
+function sunDownNow() {
+  const sun = store.entities && store.entities['sun.sun'];
+  if (sun && sun.state === 'below_horizon') return true;
+  if (sun && sun.state === 'above_horizon') return false;
+  return null;
 }
 
 function paintStack() {
@@ -210,7 +223,8 @@ function paintStack() {
   const lo = today && today.templow != null ? deg(today.templow) : '';
   let heroHtml = '';
   if (cardPrefOn('daily') && temp != null && !Number.isNaN(Number(temp)) && daily.length >= 3) {
-    const night = cond === 'clear-night' || cond.endsWith('-night');
+    const sd = sunDownNow();
+    const night = cond === 'clear-night' || cond.endsWith('-night') || (sd != null ? sd : new Date().getHours() < 6 || new Date().getHours() >= 19);
     const ic = weatherArt(cond || 'partlycloudy', night);
     const label = WEATHER_LABEL[cond] || WEATHER_LABEL[(today && today.condition) || ''] || '';
     const days = daily.slice(0, 5).map((r) => {
@@ -219,7 +233,7 @@ function paintStack() {
       const dlo = r.templow == null ? '' : esc(deg(r.templow));
       return `<div class="is-day"><span class="when">${esc(WEEKDAY.format(r.date))}</span>${icd}<b class="is-hi">${dhi}</b><span class="is-lo">${dlo}</span></div>`;
     }).join('');
-    heroHtml = `<div class="is-hero-now">${ic}<div class="is-now-meta"><div class="is-temp">${esc(deg(temp))}</div><div class="is-cond">${esc(label)}</div><div class="is-hl">${hi ? `H: ${esc(hi)}` : ''}${hi && lo ? '&nbsp;&nbsp;' : ''}${lo ? `L: ${esc(lo)}` : ''}</div></div></div><i class="is-rule"></i><div class="is-days">${days}</div>`;
+    heroHtml = `<div class="is-hero-now" style="--sky:url(${skyUrl(skyKey(cond, night), true)})">${ic}<div class="is-now-meta"><div class="is-temp">${esc(deg(temp))}</div><div class="is-cond">${esc(label)}</div><div class="is-hl">${hi ? `H: ${esc(hi)}` : ''}${hi && lo ? '&nbsp;&nbsp;' : ''}${lo ? `L: ${esc(lo)}` : ''}</div></div></div><i class="is-rule"></i><div class="is-days">${days}</div>`;
   }
   let hoursHtml = '';
   if (cardPrefOn('hourly') && hourly.length >= 4) {

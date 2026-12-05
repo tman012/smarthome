@@ -55,7 +55,7 @@ const geometry = (page) => page.evaluate(() => {
   const sheet = document.querySelector('.sheet.hub.weather').getBoundingClientRect();
   const over = [];
   for (const el of document.querySelectorAll('.sheet.hub.weather *')) {
-    if (el.classList.contains('wx-sky')) continue; // the sky photo is laid full width and clipped to the pane (it also shows under the sidebar)
+    if (el.classList.contains('wx-sky') || el.closest('.wx-sky')) continue; // the sky photo is laid full width and clipped to the pane (it also shows under the sidebar)
         const r = el.getBoundingClientRect();
     if (r.width && (r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5 || r.left < side.right - 0.5)) over.push(`${el.className || el.tagName}:${Math.round(r.left)}-${Math.round(r.right)}x${Math.round(r.bottom)}`);
   }
@@ -137,7 +137,7 @@ test('glass layout (v2.9.176): hero art + big temp, 5-slot hourly glass card top
         pane: box('.sheet.weather'), hero: box('.wx-hero'), heroRow: box('.wx-hero-row'),
         subSpans: (() => { const spans = [...document.querySelectorAll('[data-wx-sub] span')]; if (!spans.length) return null; return { l: spans[0].getBoundingClientRect().left, r: spans[spans.length-1].getBoundingClientRect().right }; })(),
         week: box('.wx-week'), hoursBox: box('.wx-hours'),
-        sky: document.querySelector('[data-wx-sky]').dataset.sky, skyImg: getComputedStyle(document.querySelector('[data-wx-sky]')).backgroundImage,
+        sky: document.querySelector('[data-wx-sky]').dataset.sky, skyImg: getComputedStyle(document.querySelector('[data-wx-sky] .sky-l')).backgroundImage,
         art: q('.sheet.weather img.wi').map((i) => new URL(i.src).pathname), text: document.querySelector('.sheet.weather').innerText,
       };
     });
@@ -158,7 +158,7 @@ test('glass layout (v2.9.176): hero art + big temp, 5-slot hourly glass card top
     assert.ok(d.locBox.l >= d.back.r + 4, `location does not cover the back header (${d.locBox.l} vs ${d.back.r})`);
     assert.ok(d.hero.r <= d.hoursBox.l + 40 && d.hoursBox.b <= d.week.t && d.week.b <= 533, 'hero left of the hourly card, days card along the bottom');
     assert.ok(d.week.w > d.hoursBox.w * 1.6, 'days card runs the full width');
-    assert.match(d.skyImg, /\/img\/weather\/sky-(night|dusk|day)\.jpg/); assert.match(d.sky, /^(night|dusk|day)$/);
+    assert.match(d.skyImg, /\/img\/sky\/partly-night\.jpg/); assert.equal(d.sky, 'partly-night', 'v2.9.182: the sky follows the condition and the sun');
     assert.doesNotMatch(d.text, BAD);
     const g = await geometry(page);
     assert.equal(g.docW, 853); assert.equal(g.sideLeft, 0); assert.equal(g.scrollX, 0); assert.deepEqual(g.over, []);
@@ -269,14 +269,14 @@ test('the sidebar is light glass and the page art reaches under it (Weather sky)
       const bl = document.querySelector('.sheet.hub.weather .wx-sky'); const br = bl.getBoundingClientRect();
       const shadow = (sel) => getComputedStyle(document.querySelector(sel)).textShadow;
       const drop = (sel) => getComputedStyle(document.querySelector(sel)).filter;
-      return { l: r.left, w: r.width, alpha: m[3], blur: c.backdropFilter || c.webkitBackdropFilter, bleedImg: getComputedStyle(bl).backgroundImage, bleedL: br.left, bleedW: br.width, bleedOp: getComputedStyle(bl).opacity, docW: document.documentElement.scrollWidth, sideParent: document.querySelector('.cp-side').parentElement.tagName,
+      return { l: r.left, w: r.width, alpha: m[3], blur: c.backdropFilter || c.webkitBackdropFilter, bleedImg: getComputedStyle(bl.querySelector('.sky-l')).backgroundImage, bleedL: br.left, bleedW: br.width, bleedOp: getComputedStyle(bl).opacity, docW: document.documentElement.scrollWidth, sideParent: document.querySelector('.cp-side').parentElement.tagName,
         shadows: { clock: shadow('.cp-side-clock'), date: shadow('.cp-ck-d'), nav: shadow('.cp-nav button'), gear: drop('.cp-leave') } };
     });
     assert.equal(d.l, before.l); assert.equal(d.w, before.w, 'sidebar width and position unchanged');
     assert.ok(d.alpha >= 0.12 && d.alpha <= 0.15, `lighter tint (${d.alpha})`);
     assert.match(d.blur, /blur\(8px/);
     for (const [k, v] of Object.entries(d.shadows)) assert.ok(v && v !== 'none' && /0,\s*0,\s*0/.test(v), `${k} stays readable (${v})`);
-    assert.match(d.bleedImg, /sky-(night|dusk|day)\.jpg/); assert.equal(d.bleedL, 0); assert.equal(d.bleedW, 853); assert.equal(d.sideParent, 'BODY', 'v2.9.176: the sidebar is a body layer above the page');
+    assert.match(d.bleedImg, /\/img\/sky\/[a-z]+-(night|day)\.jpg/); assert.equal(d.bleedL, 0); assert.equal(d.bleedW, 853); assert.equal(d.sideParent, 'BODY', 'v2.9.176: the sidebar is a body layer above the page');
     assert.equal(d.docW, 853);
     await page.click('.sheet.weather .hub-back');
     await page.waitForFunction(() => !document.querySelector('.sheet.hub.weather'));

@@ -241,10 +241,9 @@ test('model: sky photo follows sun and weather; refresh is rate limited to once 
   const now = Date.parse('2026-12-04T17:00:00Z');
   const sun = (state, rise, set) => ({ state, attrs: { next_rising: rise, next_setting: set } });
   assert.equal(buildWeather({ entity: ent({}, 'sunny'), sun: sun('above_horizon', '2026-12-05T12:12:00Z', '2026-12-04T21:43:00Z'), now }).sky, 'day');
-  assert.equal(buildWeather({ entity: ent({}, 'cloudy'), sun: sun('above_horizon', '2026-12-05T12:12:00Z', '2026-12-04T21:43:00Z'), now }).sky, 'dusk');
-  assert.equal(buildWeather({ entity: ent({}, 'sunny'), sun: sun('above_horizon', '2026-12-05T12:12:00Z', '2026-12-04T17:30:00Z'), now }).sky, 'dusk');
+  assert.equal(buildWeather({ entity: ent({}, 'cloudy'), sun: sun('above_horizon', '2026-12-05T12:12:00Z', '2026-12-04T21:43:00Z'), now }).skyKey, 'cloudy-day');
   assert.equal(buildWeather({ entity: ent({}, 'sunny'), sun: sun('below_horizon', '2026-12-05T12:12:00Z', '2026-12-05T21:43:00Z'), now }).sky, 'night');
-  assert.equal(buildWeather({ entity: ent({}, 'sunny'), sun: sun('below_horizon', '2026-12-04T17:20:00Z', '2026-12-05T21:43:00Z'), now }).sky, 'dusk');
+  assert.equal(buildWeather({ entity: ent({}, 'sunny'), sun: sun('below_horizon', '2026-12-05T12:12:00Z', '2026-12-05T21:43:00Z'), now }).skyKey, 'clear-night');
 });
 
 test('refresh=1 reads Home Assistant only when the cache is at least the force window old; /api/weather reports when it was updated', async () => {

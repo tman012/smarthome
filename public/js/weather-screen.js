@@ -7,6 +7,7 @@ import { WEATHER, CLIMATE_PILLS } from './layout.js';
 import { weatherArt } from './wx.js';
 import { findClimate } from './summary.js';
 import { buildWeather } from './weather-model.js';
+import { applySky, skyKey } from './sky.js';
 
 const PIN = '<svg class="wx-pin" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5a6.8 6.8 0 0 0-6.8 6.8c0 5 6.8 12.2 6.8 12.2s6.8-7.2 6.8-12.2A6.8 6.8 0 0 0 12 2.5zm0 9.3a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>';
 function pickEntity() {
@@ -51,7 +52,7 @@ const hoursHtml = (m) => (m.slots.length
   : '');
 
 function pageHtml() {
-  return `<div class="wx-sky" data-wx-sky data-sky="night" data-bleed="/img/weather/sky-night.jpg" aria-hidden="true"></div>${backRow('Weather')}
+  return `<div class="wx-sky" data-wx-sky aria-hidden="true"></div>${backRow('Weather')}
     <div class="wx-loc" data-wx-loc hidden>${PIN}<span data-wx-loc-t></span></div>
     <div class="wx-page" data-wx-page></div>`;
 }
@@ -63,7 +64,7 @@ export function paint(host, m) {
   host.dataset.night = m.night ? '1' : '0';
   const sheet = host.closest('.sheet');
   const sky = sheet && sheet.querySelector('[data-wx-sky]');
-  if (sky) { sky.dataset.sky = m.sky || 'night'; sky.dataset.bleed = `/img/weather/sky-${sky.dataset.sky}.jpg`; }
+  if (sky) applySky(sky, m.skyKey || skyKey(m.condition, m.night));
 }
 
 export function openWeather() {

@@ -589,7 +589,7 @@ async function openHubCard(key) {
     else if (key === 'movies') await load('media').then((m) => m.openMedia());
     else if (key === 'shows') await load('media').then((m) => m.openMedia({ shows: true }));
     else if (key === 'livetv') await import('./livetv.js').then((m) => m.openLiveTv());
-    else if (key === 'sports') await import('./games.js').then((m) => m.openSports());
+    else if (key === 'sports') await import('./sports.js').then((m) => m.openSports()); // v2.9.187: Game Day (ported under /gd/), not the Ravens schedule
     else if (key === 'tvs') await import('./tvs.js').then((m) => m.openTvs());
     else if (key === 'printer') await import('./printer.js').then((m) => m.openPrinter());
     else if (key === 'rooms') await import('./sidebar.js').then((m) => m.openRooms());

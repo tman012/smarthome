@@ -530,9 +530,12 @@ function paintHub(kind) {
   const main = root.querySelector('.cp-main');
   if (kind === 'media') {
     // No "Media" heading: five big photo cards fill the pane the way the Lights room cards do.
+    // v2.9.188: Favorites and the curated genre pills sit under the cards (the same row Video Home used to show).
     main.innerHTML = `<div class="cp-col cp-media-col">
     <div class="cp-mhub">${MEDIA_CARDS.map(hubCard).join('')}</div>
+    <div class="cp-genres" data-hub-genres></div>
   </div>`;
+    import('./video.js').then((m) => m.mountMediaPills(main.querySelector('[data-hub-genres]'))).catch((err) => console.error(err));
     return;
   }
   // No "More" heading: a balanced grid of large artwork cards (2 + 2 + a wide Weather banner), text only, matching Media.

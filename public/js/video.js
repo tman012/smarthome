@@ -217,6 +217,39 @@ function paintPills(el, list, lib) {
   el.innerHTML = pillsHtml(list, lib);
 }
 
+// v2.9.188: the Control Panel Media hub shows the same Favorites + genre pills Video Home did, and
+// opens the same pages (Favorites to Party Mode / Go to Show, a genre to that library).
+export function mountMediaPills(host) {
+  if (!host) return;
+  const memorized = readVideoCache();
+  const genres = cachedPills(memorized);
+  const lib0 = (memorized && memorized.library) || '';
+  paintPills(host, genres, lib0);
+  (async () => {
+    let g;
+    try { g = await luma('/genres', 8000); } catch { /* keep the cached pills */ }
+    if (!host.isConnected) return;
+    const list = curatePills((g && g.genres) || []);
+    const library = pickLib((g && g.libraries) || []);
+    if (!list.length) return;
+    paintPills(host, list, library);
+    const next = { ...(readVideoCache() || {}), genres: list, library, at: Date.now() };
+    writeVideoCache(next);
+  })();
+  host.addEventListener('click', (e) => {
+    if (e.target.closest('[data-fav-pill]')) {
+      load('media').then((m) => m.openMedia({ favorites: true })).catch((err) => console.error(err));
+      return;
+    }
+    const pill = e.target.closest('[data-genre]');
+    if (!pill) return;
+    const name = pill.dataset.genre;
+    const library = pill.dataset.lib;
+    load('media').then((m) => m.openMedia({ genre: name, library })).catch((err) => console.error(err));
+  });
+}
+
+
 function cachedPills(memorized) {
   const raw = (memorized && memorized.genres) || [];
   if (!raw.length) return [];

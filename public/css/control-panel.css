@@ -1144,9 +1144,9 @@ html.cp-open .sheet.hub.weather {
   background: linear-gradient(180deg, rgba(6, 10, 22, 0.14), rgba(6, 10, 22, 0.02) 42%, rgba(6, 10, 22, 0.24));
 }
 .sheet.hub.weather .wx-sky[data-sky$="-day"]::after { background: linear-gradient(180deg, rgba(8, 18, 42, 0.50), rgba(8, 18, 42, 0.34) 42%, rgba(8, 18, 42, 0.54)); }
-/* v2.9.190: the new clear-day sky is already deep blue with a small sun in the upper left, so its scrim is lighter (richer color, a visible warm sun)
-   and falls off to the lower corners where the 5-day card sits; white text keeps strong contrast (checked in test/v29190-browser.test.js). */
-.sheet.hub.weather .wx-sky[data-sky="clear-day"]::after { background: radial-gradient(120% 90% at 58% 42%, rgba(6, 14, 36, 0.34), rgba(6, 14, 36, 0.22) 55%, rgba(6, 14, 36, 0.12) 100%), linear-gradient(180deg, rgba(8, 18, 42, 0.12), rgba(8, 18, 42, 0.04) 40%, rgba(8, 18, 42, 0.34)); }
+/* v2.9.191: the new sunny clear-day sky (vivid azure with golden rays from the upper left, like Taylor's reference) gets only a very light
+   scrim, deepening slightly toward the bottom corners; text contrast is checked at the text in test/v29190-browser.test.js. */
+.sheet.hub.weather .wx-sky[data-sky="clear-day"]::after { background: linear-gradient(180deg, rgba(4, 20, 60, 0.06), rgba(4, 20, 60, 0.02) 45%, rgba(4, 20, 60, 0.16)); }
 .sheet.hub.weather button.hub-back { top: calc(36 * var(--u)); left: calc(36 * var(--u)); gap: calc(18 * var(--u)); }
 
 .sheet.hub.weather .wx-loc {

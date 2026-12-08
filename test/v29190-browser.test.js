@@ -1,6 +1,6 @@
 'use strict';
-// v2.9.190 (mock Home Assistant only): the Weather screen shows the condition sky again, and the clear-day sky is new art: deep blue at the
-// top easing to a soft pale horizon, a few thin high wisps and a small restrained sun in the upper left, never a big bloom behind the temperature.
+// v2.9.190 / v2.9.191 (mock Home Assistant only): the Weather screen shows the condition sky; the clear-day sky is the sunny art (vivid azure,
+// warm golden rays from the upper-left corner, wispy cirrus and puffy cumulus on the right, no bloom behind the temperature).
 // SHOT_DIR=<dir> also writes Fire-tablet renders (853x533 @1.5x = 1280x800) to weather-v29190-<name>.png.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -69,27 +69,45 @@ const imgStats = (page, url, r) => page.evaluate(async ({ url, r }) => {
   return { mean: sum / n, brightShare: bright / n, cx: bright ? (x0 + sx / bright) / W : null, cy: bright ? (y0 + sy / bright) / H : null };
 }, { url, r });
 
-test('the new clear-day sky: small sun top left, no bloom behind the temperature, deep blue easing to a soft horizon', { skip }, async () => {
+// Color stats of a sky image over a fractional rectangle: mean RGB, luma, saturation (0-1) and "blueness" (B - R).
+const colorStats = (page, url, r) => page.evaluate(async ({ url, r }) => {
+  const img = new Image(); img.src = url; await img.decode();
+  const W = 320; const H = 200;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d'); g.drawImage(img, 0, 0, W, H);
+  const x0 = Math.floor(r[0] * W); const y0 = Math.floor(r[1] * H); const w = Math.max(1, Math.floor((r[2] - r[0]) * W)); const h = Math.max(1, Math.floor((r[3] - r[1]) * H));
+  const d = g.getImageData(x0, y0, w, h).data; const n = d.length / 4;
+  let R = 0; let G = 0; let B = 0; let sat = 0; let warm = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    R += d[i]; G += d[i + 1]; B += d[i + 2];
+    const mx = Math.max(d[i], d[i + 1], d[i + 2]); const mn = Math.min(d[i], d[i + 1], d[i + 2]);
+    sat += mx ? (mx - mn) / mx : 0;
+    if (d[i] > d[i + 2] + 25 && d[i] > 150) warm++;
+  }
+  R /= n; G /= n; B /= n;
+  return { R, G, B, luma: 0.2126 * R + 0.7152 * G + 0.0722 * B, sat: sat / n, blueness: B - R, warmShare: warm / n };
+}, { url, r });
+
+test('the new sunny clear-day sky: warm golden light from the upper-left corner, vivid blue (not gray), no bloom behind the temperature', { skip }, async () => {
   const s = await stack({ cond: 'sunny', sun: 'above_horizon' });
   const { ctx, page, errors } = await open(s);
   try {
     await page.goto(s.url + '/');
     const u = '/img/sky/clear-day.jpg';
-    const all = await imgStats(page, u, [0, 0, 1, 1]);
-    const sunZone = await imgStats(page, u, [0.1, 0.1, 0.4, 0.45]);
-    const behindTemp = await imgStats(page, u, [0.34, 0.2, 0.72, 0.55]);
-    const rightTop = await imgStats(page, u, [0.55, 0, 1, 0.4]);
-    const top = await imgStats(page, u, [0.3, 0, 1, 0.12]);
-    const horizon = await imgStats(page, u, [0, 0.88, 1, 1]);
-    assert.ok(sunZone.brightShare > 0 && sunZone.cx < 0.35 && sunZone.cy < 0.4, `the sun sits upper left (${JSON.stringify(sunZone)})`);
-    assert.equal(behindTemp.brightShare, 0, 'no glare behind the temperature');
-    assert.equal(rightTop.brightShare, 0, 'nothing bright near the hourly card');
-    assert.ok(all.brightShare < 0.003, `only the small sun core is near white (${all.brightShare})`);
-    assert.ok(behindTemp.mean < 150, `behind the temperature is a rich blue, not washed out (luma ${behindTemp.mean})`);
-    assert.ok(top.mean < horizon.mean, `deeper at the top, softer at the horizon (${top.mean} < ${horizon.mean})`);
-    // the sidebar card and idle card use the small copy of the same art
-    const sm = await imgStats(page, '/img/sky/clear-day-sm.jpg', [0, 0, 1, 1]);
-    assert.ok(sm.mean > 60 && sm.mean < 170, `small copy matches (${sm.mean})`);
+    const corner = await colorStats(page, u, [0, 0, 0.16, 0.2]);
+    const behindTemp = await colorStats(page, u, [0.36, 0.22, 0.62, 0.55]);
+    const rightSky = await colorStats(page, u, [0.6, 0.05, 0.98, 0.4]);
+    const lowerRight = await colorStats(page, u, [0.6, 0.7, 0.98, 0.98]);
+    const topRight = await colorStats(page, u, [0.6, 0, 0.98, 0.12]);
+    console.log(JSON.stringify({ corner, behindTemp, rightSky, lowerRight, topRight }));
+    assert.ok(corner.warmShare > 0.05 && corner.R > corner.B, `warm golden light in the upper-left corner (${JSON.stringify(corner)})`);
+    assert.ok(behindTemp.warmShare < 0.01, `no warm bloom behind the temperature (${behindTemp.warmShare})`);
+    for (const [name, c] of [['right sky', rightSky], ['behind temperature', behindTemp], ['lower right', lowerRight]]) {
+      assert.ok(c.sat > 0.6 && c.blueness > 90, `${name} is a vivid blue, not gray (sat ${c.sat.toFixed(2)}, B-R ${c.blueness.toFixed(0)})`);
+    }
+    assert.ok(topRight.luma < lowerRight.luma + 40, 'top stays a deep blue');
+    const sm = await colorStats(page, '/img/sky/clear-day-sm.jpg', [0.6, 0.05, 0.98, 0.4]);
+    assert.ok(sm.sat > 0.6 && sm.blueness > 90, 'the small copy is the same vivid blue');
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); await s.close(); }
 });
@@ -116,6 +134,7 @@ test('Weather screen on the tablet: condition skies, readable text on sunny, sid
       });
       assert.equal(geo.w, 853); assert.ok(geo.side > 100);
       const png = await page.screenshot();
+      if (SHOT) fs.writeFileSync(path.join(SHOT, `weather-v29190-${file}-mock.png`), png); // shot-first
       if (key === 'clear-day') {
         // plain backdrop strips (clear of text and icons): above the 5-day card, and between the hero and the hourly card
         const strips = [{ x: geo.side + 20, y: geo.week.y - 16, w: 160, h: 10 }, { x: geo.temp.r + 8, y: geo.hours.y + 20, w: Math.max(6, geo.hours.x - geo.temp.r - 16), h: 60 }];
@@ -136,7 +155,6 @@ test('Weather screen on the tablet: condition skies, readable text on sunny, sid
           assert.ok(ratio > 4.5, `white text on the sunny backdrop keeps contrast (${ratio.toFixed(2)}:1, max luma ${st.max.toFixed(0)})`);
         }
       }
-      if (SHOT) fs.writeFileSync(path.join(SHOT, `weather-v29190-${file}-mock.png`), png);
     }
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); await s.close(); }

@@ -1144,30 +1144,9 @@ html.cp-open .sheet.hub.weather {
   background: linear-gradient(180deg, rgba(6, 10, 22, 0.14), rgba(6, 10, 22, 0.02) 42%, rgba(6, 10, 22, 0.24));
 }
 .sheet.hub.weather .wx-sky[data-sky$="-day"]::after { background: linear-gradient(180deg, rgba(8, 18, 42, 0.50), rgba(8, 18, 42, 0.34) 42%, rgba(8, 18, 42, 0.54)); }
-
-/* v2.9.189: the Weather screen drops the sky photos (bright daytime blue, the sun glare, the moon, stars and rain streaks) for a deep,
-   muted navy close to the sidebar. Only a very faint condition tint remains: a little warmer for a clear or partly cloudy day, a little
-   cooler for night and rain. The photo layers stay in the page (data-sky still tracks the condition) but are not painted here; the
-   sidebar Outside card and the idle weather card keep their own sky. */
-.sheet.hub.weather .wx-sky {
-  --wx-tint: rgba(96, 126, 176, 0.07);
-  background:
-    radial-gradient(120% 85% at 50% -18%, var(--wx-tint), transparent 62%),
-    linear-gradient(180deg, #121b2e 0%, #0e1627 46%, #0a1120 100%);
-}
-.sheet.hub.weather .wx-sky > .sky-l { opacity: 0 !important; }
-.sheet.hub.weather .wx-sky::after,
-.sheet.hub.weather .wx-sky[data-sky$="-day"]::after {
-  background: radial-gradient(140% 110% at 50% 42%, transparent 52%, rgba(3, 6, 14, 0.38) 100%);
-}
-.sheet.hub.weather .wx-sky[data-sky="clear-day"],
-.sheet.hub.weather .wx-sky[data-sky="partly-day"] { --wx-tint: rgba(206, 164, 104, 0.075); }
-.sheet.hub.weather .wx-sky[data-sky="cloudy-day"],
-.sheet.hub.weather .wx-sky[data-sky="fog-day"],
-.sheet.hub.weather .wx-sky[data-sky="snow-day"] { --wx-tint: rgba(150, 164, 186, 0.07); }
-.sheet.hub.weather .wx-sky[data-sky="rain-day"],
-.sheet.hub.weather .wx-sky[data-sky="storm-day"] { --wx-tint: rgba(84, 118, 164, 0.08); }
-.sheet.hub.weather .wx-sky[data-sky$="-night"] { --wx-tint: rgba(70, 100, 160, 0.06); }
+/* v2.9.190: the new clear-day sky is already deep blue with a small sun in the upper left, so its scrim is lighter (richer color, a visible warm sun)
+   and falls off to the lower corners where the 5-day card sits; white text keeps strong contrast (checked in test/v29190-browser.test.js). */
+.sheet.hub.weather .wx-sky[data-sky="clear-day"]::after { background: radial-gradient(120% 90% at 58% 42%, rgba(6, 14, 36, 0.34), rgba(6, 14, 36, 0.22) 55%, rgba(6, 14, 36, 0.12) 100%), linear-gradient(180deg, rgba(8, 18, 42, 0.12), rgba(8, 18, 42, 0.04) 40%, rgba(8, 18, 42, 0.34)); }
 .sheet.hub.weather button.hub-back { top: calc(36 * var(--u)); left: calc(36 * var(--u)); gap: calc(18 * var(--u)); }
 
 .sheet.hub.weather .wx-loc {
@@ -1198,9 +1177,8 @@ html.cp-open .sheet.hub.weather {
 .sheet.hub.weather .wx-page.no-week { grid-template-rows: minmax(0, 1fr); }
 
 .sheet.hub.weather .wx-glass {
-  /* v2.9.189: on the dark navy backdrop the cards get a slightly deeper glass fill and a clearer hairline. */
-  background: linear-gradient(160deg, rgba(214, 226, 246, 0.13), rgba(190, 206, 232, 0.05)), linear-gradient(180deg, rgba(16, 24, 42, 0.42), rgba(10, 16, 30, 0.50));
-  border: 1px solid rgba(214, 226, 246, 0.20);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.06));
+  border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: calc(30 * var(--u));
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.2);
   -webkit-backdrop-filter: blur(18px) saturate(1.25);

@@ -85,7 +85,8 @@ test('Cloudy at night (the reported case): a dark navy cloudy-night sky, never t
     const clearDay = await meanLuma(page, '/img/sky/clear-day.jpg');
     assert.ok(night.luma < 70, `night sky is dark (mean luma ${night.luma})`);
     assert.ok(night.luma < day.luma * 0.55, `night (${night.luma}) is much darker than the day look (${day.luma})`);
-    assert.ok(clearDay.blue > 40 && night.luma < clearDay.luma * 0.4, 'and nothing like the bright daytime blue');
+    // v2.9.190: the clear-day sky is deeper blue now (mean luma ~105, was ~190), so the night look only has to stay clearly darker than it.
+    assert.ok(clearDay.blue > 40 && night.luma < clearDay.luma * 0.65, 'and nothing like the daytime blue');
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); await s.close(); }
 });

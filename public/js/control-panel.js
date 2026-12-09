@@ -14,6 +14,7 @@ import { findClimate, climateText } from './summary.js';
 import { lightState, setBrightness, COLOR_SWATCHES, setColor, saturatedColor, fanState, setFanPercentage } from './controls.js';
 import { pickerKind } from './alllights-model.js';
 import { roomPhotoUrl, setRoomImages } from './room-photos.js';
+import { logoHtml, setAppLogos } from './app-logos.js';
 import { closeAllSheets, sheetOpen } from './sheet.js';
 import { load } from './lazy.js';
 import { stripRoom } from './rooms.js';
@@ -315,6 +316,7 @@ function paintLights() {
   }
   const rows2 = main.querySelector('.cp-rows');
   if (rows2 && keep.detail === (selected || '')) rows2.scrollTop = keep.rows;
+  setupMarquees(main);
   return true;
 }
 
@@ -351,8 +353,51 @@ function npStrip(room, ents) {
       ${meta(np)}
     </div>`;
 }
-// The Rooms tile's strip. Video and song: the video leads and the song sits on its title row, right-aligned, as its own tap target.
+// v2.9.195: marquee only when the title overflows its box. The text is repeated once with a gap so the loop is seamless; the
+// scroll distance is one copy plus the gap. Reduced motion: no marquee, the title ends in an ellipsis.
+const REDUCED_MOTION = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+function setupMarquees(scope) {
+  if (!scope) return;
+  const reduced = !!(REDUCED_MOTION && REDUCED_MOTION.matches);
+  for (const box of scope.querySelectorAll('.tile-strip.pl .pl-title')) {
+    const run = box.querySelector('.pl-run');
+    if (!run) continue;
+    box.classList.remove('scroll');
+    const gap = run.querySelector('.pl-gap');
+    if (gap) { const copy = gap.nextSibling; if (copy) copy.remove(); gap.remove(); }
+    if (reduced) continue;
+    const over = run.scrollWidth - box.clientWidth;
+    if (over <= 2) continue;
+    const w = run.scrollWidth;
+    const g = document.createElement('span'); g.className = 'pl-gap'; g.setAttribute('aria-hidden', 'true');
+    const copy = document.createElement('span'); copy.textContent = run.textContent; copy.setAttribute('aria-hidden', 'true');
+    run.append(g, copy);
+    const shift = w + g.getBoundingClientRect().width;
+    run.style.setProperty('--pl-shift', `${Math.round(shift)}px`);
+    run.style.setProperty('--pl-dur', `${Math.max(8, Math.round(shift / 28) + 3)}s`);
+    box.classList.add('scroll');
+  }
+}
+
+// v2.9.195: the Home tile's playing line, one line under the room name: [app logo] App · Title, and small equalizer bars at the right
+// while it plays. The title scrolls (marquee) only when it overflows. No "Playing · device" line.
+const EQ_BARS = '<span class="pl-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';
+function playLineParts(np) {
+  const app = String(np.appLabel || np.app || '').trim();
+  const title = String(np.title || '').trim();
+  const showApp = !!app && app.toLowerCase() !== title.toLowerCase();
+  return { app: showApp ? app : '', title };
+}
+function homePlayLine(room, np) {
+  const { app, title } = playLineParts(np);
+  const song = np.also ? `<span class="ts-note" ${npAttrs(room, np.also)} aria-label="${esc(np.also.title)}">${ICO.music}<em>${esc(np.also.title)}</em></span>` : '';
+  const eq = np.state === 'playing' ? EQ_BARS : '';
+  return `<span class="tile-strip pl${np.also ? ' duo' : ''}${np.state === 'playing' ? '' : ' paused'}" data-tile-np="${np.kind}" ${npAttrs(room, np)}>`
+    + `${logoHtml(np.appKey)}<span class="pl-text">${app ? `<span class="pl-app">${esc(app)}</span><span class="pl-sep">\u00b7</span>` : ''}`
+    + `<span class="pl-title"><span class="pl-run">${esc(title)}</span></span></span>${song}${eq}</span>`;
+}
 function tileStrip(room, np) {
+  if (open && tab === 'lights' && !selected && !sheetOpen()) return homePlayLine(room, np);
   if (np.also) {
     const m = np.also;
     return `<span class="tile-strip duo" data-tile-np="${np.kind}" ${npAttrs(room, np)}>${npPic(np, 'ts-art')}<span class="meta both"><span class="row1"><b>${esc(np.title)}</b><span class="ts-note" ${npAttrs(room, m)} aria-label="${esc(m.title)}">${ICO.music}<em>${esc(m.title)}</em></span></span>${np.line ? `<span>${ICO.media}${esc(np.line)}</span>` : ''}</span></span>`;
@@ -1068,12 +1113,23 @@ export function initControlPanel() {
   startClock();
   loadRoomImages();
   setInterval(loadRoomImages, 5 * 60000);
+  loadAppLogos();
+  setInterval(loadAppLogos, 5 * 60000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadRoomImages(); });
   // The panel is the main screen: boot straight into Lights (unless ?room= asked for a room's wall plate).
   if (homeView() === 'home') openControlPanel('lights');
 }
 
 // v2.9.192: the photos picked in Settings. A change repaints the Rooms grid; nothing is drawn differently when there are none.
+async function loadAppLogos() {
+  try {
+    const res = await fetch('/api/app-logos', { credentials: 'same-origin', cache: 'no-store' });
+    if (!res.ok) return;
+    const j = await res.json();
+    if (j && j.ok && setAppLogos(j.logos) && root && tab === 'lights') { forgetPaint(); paintLights(); }
+  } catch { /* offline: keep what is shown */ }
+}
+
 async function loadRoomImages() {
   try {
     const res = await fetch('/api/room-images', { credentials: 'same-origin', cache: 'no-store' });

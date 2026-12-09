@@ -75,7 +75,7 @@ test('Home: plain temperatures, quiet nav, bottom-left names with status lines, 
         glow, sideGlow,
         hl: cs('.sd-hl').fontSize, outSep: cs('.sd-out .sd-vr').display, icon: rb(document.querySelector('.sd-out .sd-art')).width, bulb: (() => { const e = document.querySelector('.cp-room-st.lit svg'); return e ? getComputedStyle(e).color : ''; })(), off: (() => { const e = document.querySelector('.cp-room-st:not(.lit) svg'); return e ? getComputedStyle(e).color : ''; })(),
         status: Object.fromEntries(rooms.map((r) => [r.dataset.room, (r.querySelector('.cp-room-st') || {}).textContent || ''])),
-        foyer: { title: (document.querySelector('.cp-room[data-room="foyer"] .tile-strip b') || {}).textContent, line: (document.querySelector('.cp-room[data-room="foyer"] .tile-strip .meta > span') || {}).textContent },
+        foyer: { title: (() => { const r = document.querySelector('.cp-room[data-room="foyer"] .tile-strip .pl-run'); return r ? r.childNodes[0].textContent : undefined; })(), line: (() => { const a = document.querySelector('.cp-room[data-room="foyer"] .tile-strip .pl-app'); return a ? a.textContent : ''; })() },
         sideVisible: rb(document.querySelector('.cp-side')).width > 100,
         corner: [...document.querySelectorAll('.clk, .dte')].filter((e) => getComputedStyle(e).display !== 'none').length,
       };
@@ -111,7 +111,7 @@ test('Home: plain temperatures, quiet nav, bottom-left names with status lines, 
     assert.match(v.status.mikeys_room, /^\d+ lights? on$|^$/, 'a room whose only light is hidden in Settings: status only when that light is on');
     assert.equal(v.status.master_bedroom, '', 'a room with no lights gets none');
     assert.equal(v.foyer.title, 'Christmas Special Delivery');
-    assert.equal(v.foyer.line, 'Playing \u00b7 Shield TV');
+    assert.equal(v.foyer.line, 'Plex', 'v2.9.195: the app name is in front of the title; no "Playing · device" line');
     assert.equal(v.status.foyer, '', 'a playing room shows the playing line instead');
     assert.ok(v.sideVisible);
     assert.equal(v.corner, 0, 'no corner clock');

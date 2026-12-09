@@ -4,11 +4,12 @@ import { FLOORS } from './room-rows.js';
 import { roomMediaIds } from './room-media.js';
 import { overlayOn, setOverlay } from './panel-prefs.js';
 import { customPhotoUrl, defaultPhotoUrl, setRoomImages } from './room-photos.js';
+import { logoHtml, setAppLogos } from './app-logos.js';
 import { applyTheme, THEME_DEFAULTS, THEME_SWATCHES, themeFromSettings } from './theme.js';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
-const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', wallpaper: 'Wallpaper', photos: 'Room Photos', theme: 'Theme', idle: 'Idle', weather: 'Weather', media: 'Media', favorites: 'Favorites', buttons: 'Buttons', tvs: 'TVs', leaving: 'Leaving', panel: 'This Panel' };
+const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', wallpaper: 'Wallpaper', photos: 'Room Photos', logos: 'App Logos', theme: 'Theme', idle: 'Idle', weather: 'Weather', media: 'Media', favorites: 'Favorites', buttons: 'Buttons', tvs: 'TVs', leaving: 'Leaving', panel: 'This Panel' };
 const WHOLE_LABEL = 'Main';
 let spotify = { configured: false, connected: false, need: [] };
 const ROW_LABEL = { released: 'Recently Released', movies: 'Recently Added Movies', shows: 'Recently Added TV' };
@@ -430,6 +431,60 @@ async function loadRoomPhotos() {
 }
 let photoKey = '';
 
+// v2.9.195: App Logos. The logo shown before the app name on the Home tile's playing line. A picked PNG, JPEG or WebP is sent as it is
+// (transparency kept); the files live on the server (data/app-logos).
+let appLogoState = { logos: {}, apps: [] };
+let logoErr = '';
+let logoKey = '';
+const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+
+function renderLogos() {
+  const apps = appLogoState.apps.length ? appLogoState.apps : [];
+  if (!apps.length) return `<div class="card"><p class="empty">No apps</p></div>`;
+  const rows = apps.map((a) => {
+    const custom = !!appLogoState.logos[a.key];
+    return `<div class="row photo-row logo-row" data-logo-row="${esc(a.key)}"><button type="button" class="rp-thumb al-thumb" data-al-pick="${esc(a.key)}" aria-label="Change logo for ${esc(a.name)}">`
+      + `${logoHtml(a.key, 'al-img')}<span class="rp-cam">${CAMERA}</span></button>`
+      + `<span class="lab">${esc(a.name)}</span>${logoErr && logoErr.key === a.key ? `<span class="rp-err">${esc(logoErr.text)}</span>` : ''}`
+      + `${custom ? `<button type="button" class="pill" data-al-reset="${esc(a.key)}">Reset to default</button>` : ''}</div>`;
+  }).join('');
+  return `<section class="card photos-card">${rows}<input type="file" accept="image/png,image/jpeg,image/webp" hidden data-al-file></section>`;
+}
+
+async function logoRequest(key, method, body) {
+  try {
+    const res = await fetch(`/api/app-logos/${encodeURIComponent(key)}`, { method, credentials: 'same-origin', cache: 'no-store', headers: body ? { 'Content-Type': body.type || 'application/octet-stream' } : {}, body });
+    if (res.status === 401) { location.replace(`/pin.html?next=${encodeURIComponent('/settings#logos')}`); return null; }
+    return await res.json().catch(() => null);
+  } catch { return null; }
+}
+
+async function uploadLogo(key, file) {
+  logoErr = '';
+  if (!LOGO_TYPES.includes(file.type)) { logoErr = { key, text: 'Use a PNG, JPEG or WebP image' }; paint(); return; }
+  const row = $(`[data-logo-row="${CSS.escape(key)}"]`);
+  if (row) row.classList.add('busy');
+  const j = await logoRequest(key, 'PUT', file);
+  if (j && j.ok) { appLogoState.logos = j.logos || {}; setAppLogos(appLogoState.logos); flashSaved(); } else logoErr = { key, text: j && j.error ? j.error : 'Upload failed' };
+  paint();
+}
+
+async function resetLogo(key) {
+  logoErr = '';
+  const j = await logoRequest(key, 'DELETE');
+  if (j && j.ok) { appLogoState.logos = j.logos || {}; setAppLogos(appLogoState.logos); flashSaved(); } else logoErr = { key, text: 'Upload failed' };
+  paint();
+}
+
+async function loadAppLogos() {
+  try {
+    const res = await fetch('/api/app-logos', { credentials: 'same-origin', cache: 'no-store' });
+    const j = res.ok ? await res.json() : null;
+    if (j && j.ok) { appLogoState = { logos: j.logos || {}, apps: Array.isArray(j.apps) ? j.apps : [] }; setAppLogos(appLogoState.logos); }
+  } catch { /* keep */ }
+}
+
+
 function ensureTheme() {
   const sel = themeFromSettings(state);
   state.theme = { selector: sel };
@@ -625,7 +680,7 @@ async function loadSpotify() {
 
 function paint() {
   const page = $('#page');
-  const html = { rooms: renderRooms, cameras: renderCameras, christmas: renderChristmas, wallpaper: renderWallpaper, photos: renderPhotos, theme: renderTheme, climate: renderClimate, idle: renderIdle, weather: renderWeather, media: renderMedia, favorites: renderFavorites, buttons: renderButtons, tvs: renderTvs, leaving: renderLeaving, panel: renderPanel }[section]();
+  const html = { rooms: renderRooms, cameras: renderCameras, christmas: renderChristmas, wallpaper: renderWallpaper, photos: renderPhotos, logos: renderLogos, theme: renderTheme, climate: renderClimate, idle: renderIdle, weather: renderWeather, media: renderMedia, favorites: renderFavorites, buttons: renderButtons, tvs: renderTvs, leaving: renderLeaving, panel: renderPanel }[section]();
   page.innerHTML = html;
   $('#title').textContent = TITLES[section] || 'Settings';
   for (const a of $$('[data-nav]')) a.classList.toggle('on', a.dataset.nav === section);
@@ -925,11 +980,16 @@ async function load() {
   applyTheme(themeFromSettings(state));
   await loadSpotify();
   await loadRoomPhotos();
+  await loadAppLogos();
   const hash = (location.hash || '#rooms').slice(1);
   show(hash);
 }
 
 document.addEventListener('click', (e) => {
+  const alp = e.target.closest && e.target.closest('[data-al-pick]');
+  if (alp) { logoKey = alp.dataset.alPick; const f = $('[data-al-file]'); if (f) { f.value = ''; f.click(); } return; }
+  const alr = e.target.closest && e.target.closest('[data-al-reset]');
+  if (alr) { resetLogo(alr.dataset.alReset); return; }
   const rpp = e.target.closest && e.target.closest('[data-rp-pick]');
   if (rpp) { photoKey = rpp.dataset.rpPick; const f = $('[data-rp-file]'); if (f) { f.value = ''; f.click(); } return; }
   const rpr = e.target.closest && e.target.closest('[data-rp-reset]');
@@ -1010,6 +1070,7 @@ document.addEventListener('click', (e) => {
   if (rm) { if (removeFrom(rm.dataset.remove, rm.dataset.eid, rm.dataset.list)) queueSave(); }
 });
 document.addEventListener('change', (e) => {
+  if (e.target && e.target.matches && e.target.matches('[data-al-file]')) { const f = e.target.files && e.target.files[0]; if (f && logoKey) uploadLogo(logoKey, f); return; }
   if (e.target && e.target.matches && e.target.matches('[data-rp-file]')) { const f = e.target.files && e.target.files[0]; if (f && photoKey) uploadPhoto(photoKey, f); return; }
   const ov = e.target.closest && e.target.closest('[data-overlay]');
   if (ov) { if (setOverlay(ov.dataset.overlay, ov.checked)) flashSaved(); return; }

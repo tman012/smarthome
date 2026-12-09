@@ -1,3 +1,4 @@
+import { appKeyFor } from './app-logos.js';
 // v2.9.175: what is playing in a room. Pure helpers (no DOM, no network) shared by the open-room panel, the Rooms grid and the server's
 // /api/rooms/now-playing summary. A room's players come from Settings > Rooms (config.media) or, when none are chosen, these defaults.
 // Home Assistant states say what plays; the owner's Plex movie or episode (the app's existing 5 s poll) names it.
@@ -225,10 +226,12 @@ export function nowPlayingFor({ ids, entities, roomKey = '', roomName = '', movi
       if (!plexNow) sub = [device, c.app && c.app !== title ? c.app : ''].filter(Boolean).join(' \u00b7 ');
       // The Rooms card's second line: "Playing \u00b7 Shield TV". It names the player, never a person.
       const line = [c.state === 'paused' ? 'Paused' : 'Playing', deviceLabel(device)].filter(Boolean).join(' \u00b7 ');
-      return { id: c.id, kind: 'video', state: c.state, title, sub, line, art, app: c.app, device };
+      // v2.9.195: the app named in front of the title on the Home tile, and its logo key. A Plex library title means Plex.
+      const appLabel = plexNow ? 'Plex' : c.app;
+      return { id: c.id, kind: 'video', state: c.state, title, sub, line, art, app: c.app, appLabel, appKey: appKeyFor(appLabel, c.a && c.a.app_id), device };
     }
     const musicSub = first(c.a.media_artist) || (c.app && c.app !== title ? c.app : '');
-    return { id: c.id, kind: 'music', state: c.state, title: title || c.app || 'Playing', sub: musicSub, line: musicSub, art, app: c.app, device: '' };
+    return { id: c.id, kind: 'music', state: c.state, title: title || c.app || 'Playing', sub: musicSub, line: musicSub, art, app: c.app, appLabel: c.app, appKey: appKeyFor(c.app, c.a && c.a.app_id), device: '' };
   };
   const main = found[0];
   const out = describe(main);

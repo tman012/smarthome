@@ -127,10 +127,10 @@ test('Rooms grid: only tiles with something playing get a strip; tapping a tile 
     await page.waitForSelector('.cp-room[data-room="family_room"].np');
     assert.equal(await page.locator('.cp-room.np').count(), 1);
     assert.equal(await page.locator('.cp-room[data-room="kitchen"] .tile-strip').count(), 0);
-    assert.equal(await page.textContent('.cp-room[data-room="family_room"] .tile-strip b'), 'The Bling Ring');
+    assert.equal(await page.evaluate(() => document.querySelector('.cp-room[data-room="family_room"] .tile-strip .pl-run').childNodes[0].textContent), 'The Bling Ring');
     playMusic(s);
     await page.waitForSelector('.cp-room[data-room="kitchen"].np');
-    assert.equal(await page.textContent('.cp-room[data-room="kitchen"] .tile-strip .meta > span'), 'Charley Pride');
+    assert.equal(await page.evaluate(() => document.querySelector('.cp-room[data-room="kitchen"] .tile-strip .pl-text').innerText), 'Christmas In My Home Town'); // v2.9.195: one line, the song title (the artist line is gone)
     await page.evaluate(() => { const n = document.getElementById('npo'); if (n && !n.hidden) document.dispatchEvent(new Event('sh:idle-home')); });
     await sleep(300);
     await shot(page, 'rooms-grid-nowplaying-v29175.png');

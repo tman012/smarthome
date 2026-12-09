@@ -256,12 +256,12 @@ test('Details v2.9.206: no quality tags, the Watch label, smaller buttons, meta/
   assert.ok(!/Cast &amp; Crew|View Full Cast|data-cast/.test(det), 'no Cast & Crew label or View Full Cast link');
   assert.match(js, /slice\(0, 8\)/);
   assert.match(css, /\.mv-details \.mv-btn\.lg \{ height: calc\(58 \* var\(--u\)\)/);
-  assert.match(css, /\.mv-details > \.mv-bd::after \{ display: none; \}/);
+  assert.match(css, /\.mv-details > \.mv-bd::after \{ display: block; background: linear-gradient\(180deg, rgba\(0, 0, 0, 0\.38\)/, 'even scrim over the whole backdrop (v2.9.212)');
   assert.match(css, /\.mv-details > \.mv-cast \{ z-index: 0; \}/);
   assert.match(css, /\.mv-people \{ position: absolute; left: 0; right: 0; top: calc\(74 \* var\(--u\)\)/);
 });
 
-test('Details v2.9.207: no plot on the page, Info and Reviews buttons open glass pop-ups, no scrims, title centered in the open area, Watch row lower', () => {
+test('Details v2.9.207: no plot on the page, Info and Reviews buttons open glass pop-ups, even scrim, title centered in the open area, Watch row lower', () => {
   const css = fs.readFileSync(path.join(__dirname, '../public/css/movies.css'), 'utf8');
   const js = fs.readFileSync(path.join(__dirname, '../public/js/movies.js'), 'utf8');
   const det = js.slice(js.indexOf('function detailsHtml('), js.indexOf('function whereHtml('));
@@ -275,4 +275,17 @@ test('Details v2.9.207: no plot on the page, Info and Reviews buttons open glass
   assert.match(css, /\.mv-popcard \{/);
   assert.match(css, /\.mv-details \.mv-caps\.big \{[^}]*top: calc\(234 \* var\(--u\)\)/);
   assert.match(css, /\.mv-details \.mv-acts \{ left: 0; right: 0; justify-content: center; top: calc\(470 \* var\(--u\)\)/);
+});
+
+test('Details v2.9.212: no + (Add to Watchlist) button in the button row, and an even scrim over the whole backdrop', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../public/css/movies.css'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, '../public/js/movies.js'), 'utf8');
+  const det = js.slice(js.indexOf('function detailsHtml('), js.indexOf('function whereHtml('));
+  const acts = det.slice(det.indexOf('<div class="mv-acts">'), det.indexOf('</div>', det.indexOf('<div class="mv-acts">')));
+  assert.ok(!/data-add|ic\('plus'\)/.test(acts), 'no + button');
+  assert.match(acts, /data-info>/);
+  assert.match(acts, /data-reviews>/);
+  const scrim = css.match(/\.mv-details > \.mv-bd::after \{[^}]*\}/)[0];
+  assert.match(scrim, /display: block/);
+  assert.ok(!/90deg/.test(scrim), 'even across, not a side shade');
 });

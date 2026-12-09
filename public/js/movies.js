@@ -131,7 +131,7 @@ function detailsHtml(m) {
     <span class="mv-bd" style="background-image:url('${esc(withW(m.backdrop, 1280))}')"></span>
     <button type="button" class="mv-round back" data-back aria-label="Back">${ic('back')}</button><span class="mv-kicker">MOVIES</span>
     <h2 class="mv-caps big" data-fit>${esc(m.title)}</h2>
-    <div class="mv-acts"><button type="button" class="mv-btn pri lg" data-play="${esc(m.rk)}">${ic('play')}<span>Watch</span></button>${m.plexTrailer ? `<button type="button" class="mv-btn lg trl" data-trailer="${esc(m.plexTrailer)}">${ic('trailer')}<span>Trailer</span></button>` : ''}<button type="button" class="mv-btn lg sq" data-add aria-label="Add to Watchlist">${ic('plus')}</button><button type="button" class="mv-btn lg txt" data-info>${ic('info')}<span>Info</span></button><button type="button" class="mv-btn lg txt" data-reviews><span>Reviews</span></button></div>
+    <div class="mv-acts"><button type="button" class="mv-btn pri lg" data-play="${esc(m.rk)}">${ic('play')}<span>Watch</span></button>${m.plexTrailer ? `<button type="button" class="mv-btn lg trl" data-trailer="${esc(m.plexTrailer)}">${ic('trailer')}<span>Trailer</span></button>` : ''}<button type="button" class="mv-btn lg txt" data-info>${ic('info')}<span>Info</span></button><button type="button" class="mv-btn lg txt" data-reviews><span>Reviews</span></button></div>
     ${shown.length ? `<section class="mv-cast"><div class="mv-people">${shown.map(personHtml).join('')}</div></section>` : ''}
   </div>`;
 }

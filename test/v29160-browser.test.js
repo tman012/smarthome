@@ -20,7 +20,7 @@ const FIRE = { viewport: { width: 853, height: 533 }, deviceScaleFactor: 1.5, ti
 const VW = 853;
 const VH = 533;
 const u = Math.min(VW / 1280, VH / 800);
-const MAIN_TITLE_U = 22;
+const MAIN_TITLE_U = 30;
 const COMPACT_TITLE_U = 18;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

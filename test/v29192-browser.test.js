@@ -70,6 +70,7 @@ test('Home: plain temperatures, quiet nav, bottom-left names with status lines, 
         bgOpacity: cs('.cp-bg').opacity,
         rootBg: cs('.cp-root').backgroundImage,
         glow,
+        hl: cs('.sd-hl').fontSize, outSep: cs('.sd-out .sd-vr').display, icon: rb(document.querySelector('.sd-out .sd-art')).width, bulb: (() => { const e = document.querySelector('.cp-room-st.lit svg'); return e ? getComputedStyle(e).color : ''; })(), off: (() => { const e = document.querySelector('.cp-room-st:not(.lit) svg'); return e ? getComputedStyle(e).color : ''; })(),
         status: Object.fromEntries(rooms.map((r) => [r.dataset.room, (r.querySelector('.cp-room-st') || {}).textContent || ''])),
         foyer: { title: (document.querySelector('.cp-room[data-room="foyer"] .tile-strip b') || {}).textContent, line: (document.querySelector('.cp-room[data-room="foyer"] .tile-strip .meta > span') || {}).textContent },
         sideVisible: rb(document.querySelector('.cp-side')).width > 100,
@@ -77,20 +78,25 @@ test('Home: plain temperatures, quiet nav, bottom-left names with status lines, 
       };
     });
     const px = (n) => n * v.u;
-    assert.ok(Math.abs(parseFloat(v.clock.size) - px(48)) < 0.6, `clock 48u (${v.clock.size})`);
-    assert.equal(v.clock.weight, '600');
+    assert.ok(Math.abs(parseFloat(v.clock.size) - px(62)) < 0.6, `clock 62u (${v.clock.size})`);
+    assert.equal(v.clock.weight, '700');
     assert.equal(v.date, new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }));
     assert.equal(v.out.border, '0px'); assert.equal(v.floor.bgc, 'rgba(0, 0, 0, 0)'); assert.equal(v.floor.bgi, 'none'); assert.equal(v.out.bgc, 'rgba(0, 0, 0, 0)');
-    assert.ok(Math.abs(parseFloat(v.nav.size) - px(17)) < 0.6, `nav 17u (${v.nav.size})`);
+    assert.ok(Math.abs(parseFloat(v.nav.size) - px(22)) < 0.6, `nav 22u (${v.nav.size})`);
     assert.equal(v.nav.weight, '500');
     assert.equal(v.nav.onBorder, '1px', 'a hairline outline');
     assert.equal(v.nav.onShadow, 'none', 'no glow on the selected item');
     assert.match(v.nav.onBg, /^rgba\(/, 'a translucent fill');
-    assert.ok(Math.abs(parseFloat(v.name.size) - px(22)) < 0.6, `room name 22u (${v.name.size})`);
-    assert.equal(v.name.weight, '600');
-    assert.ok(Math.abs(parseFloat(v.radius) - px(12)) < 0.6, `radius 12u (${v.radius})`);
+    assert.ok(Math.abs(parseFloat(v.name.size) - px(30)) < 0.6, `room name 30u (${v.name.size})`);
+    assert.equal(v.name.weight, '700');
+    assert.ok(Math.abs(parseFloat(v.radius) - px(18)) < 0.6, `radius 18u (${v.radius})`);
     assert.equal(v.gapC, v.gapR, 'one card gap');
     assert.ok(Math.abs(v.gapPx.h - v.gapPx.v) < 1.5, `gaps match ${JSON.stringify(v.gapPx)}`);
+    assert.ok(parseFloat(v.hl) >= px(20) - 0.6, `H/L is readable (${v.hl})`);
+    assert.equal(v.outSep, 'none', 'no divider between the temperature and H/L');
+    assert.ok(v.icon >= px(80), `large weather icon (${v.icon})`);
+    assert.equal(v.bulb, 'rgb(247, 201, 72)', 'lit bulbs are amber');
+    assert.notEqual(v.off, v.bulb, 'other status icons stay muted');
     assert.equal(v.bgOpacity, '0', 'no blurred photo behind the cards');
     assert.match(v.rootBg, /linear-gradient/);
     assert.equal(v.glow, 0, 'no text glow in the sidebar or on the cards');
@@ -104,6 +110,61 @@ test('Home: plain temperatures, quiet nav, bottom-left names with status lines, 
     await page.click('.sd-floor[data-floor="main"]');
     await page.waitForFunction(() => document.querySelector('.sheet.climate'), null, { timeout: 8000 });
     if (process.env.SHOT_DIR) { fs.mkdirSync(process.env.SHOT_DIR, { recursive: true }); }
+    assert.deepEqual(errors, []);
+  } finally {
+    await ctx.close();
+    await s.close();
+  }
+});
+
+test('Settings > Room Photos: every room shows its photo; a picked image is shrunk, uploaded and used by the Home tile; Reset returns the default', { skip, timeout: 120000 }, async () => {
+  const { jpegSize } = require('../lib/room-images');
+  const s = await stack();
+  const ctx = await browser.newContext({ ...FIRE, acceptDownloads: false });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  try {
+    await page.goto(s.url + '/settings#photos', { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('[data-photo-row="foyer"]');
+    const rows = await page.$$eval('[data-photo-row]', (els) => els.map((e) => ({ key: e.dataset.photoRow, name: e.querySelector('.lab').textContent, bg: e.querySelector('.rp-img').style.backgroundImage, reset: !!e.querySelector('[data-rp-reset]') })));
+    assert.ok(rows.length >= 6);
+    const foyer = rows.find((r) => r.key === 'foyer');
+    assert.equal(foyer.name, 'Foyer');
+    assert.match(foyer.bg, /\/img\/rooms\/foyer\.jpg/, 'the default photo is shown');
+    assert.equal(foyer.reset, false, 'no reset while it is the default');
+    assert.equal(await page.textContent('#title'), 'Room Photos');
+
+    // Tap the thumbnail, pick a large image.
+    const chooser = page.waitForEvent('filechooser');
+    await page.click('[data-rp-pick="foyer"]');
+    await (await chooser).setFiles(path.join(__dirname, 'fixtures', 'room-photo-2400x1500.jpg'));
+    await page.waitForSelector('[data-photo-row="foyer"] [data-rp-reset]', { timeout: 15000 });
+    const bg = await page.$eval('[data-photo-row="foyer"] .rp-img', (e) => e.style.backgroundImage);
+    assert.match(bg, /\/api\/room-images\/foyer\.jpg\?v=[0-9a-z]+/, 'the thumbnail now shows the upload, cache-busted');
+    const stored = fs.readFileSync(path.join(s.dataDir, 'room-images', 'foyer.jpg'));
+    const dim = jpegSize(stored);
+    assert.deepEqual(dim, { w: 1600, h: 1000 }, 'shrunk to a tablet-sized JPEG');
+    assert.ok(stored.length < 600 * 1024, `compressed (${stored.length} bytes)`);
+    assert.equal(fs.existsSync(path.join(s.dataDir, 'settings.json')) && /room-images/.test(fs.readFileSync(path.join(s.dataDir, 'settings.json'), 'utf8')), false);
+
+    // The Home tile uses it.
+    await page.goto(s.url + '/', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => document.querySelector('.cp-room[data-room="foyer"] .cp-room-img'));
+    await page.waitForFunction(() => /\/api\/room-images\/foyer\.jpg\?v=/.test(document.querySelector('.cp-room[data-room="foyer"] .cp-room-img').style.backgroundImage), null, { timeout: 8000 });
+    const tile = await page.$eval('.cp-room[data-room="foyer"] .cp-room-img', (e) => e.style.backgroundImage);
+    const img = await page.request.get(s.url + tile.match(/url\("?'?([^"')]+)/)[1]);
+    assert.equal(img.status(), 200);
+    assert.equal((await page.$eval('.cp-room[data-room="kitchen"] .cp-room-img', (e) => e.style.backgroundImage)).includes('/img/rooms/kitchen.jpg'), true, 'other rooms keep theirs');
+
+    // Back to the default.
+    await page.goto(s.url + '/settings#photos', { waitUntil: 'domcontentloaded' });
+    await page.click('[data-rp-reset="foyer"]');
+    await page.waitForFunction(() => !document.querySelector('[data-photo-row="foyer"] [data-rp-reset]'));
+    assert.match(await page.$eval('[data-photo-row="foyer"] .rp-img', (e) => e.style.backgroundImage), /\/img\/rooms\/foyer\.jpg/);
+    assert.equal(fs.existsSync(path.join(s.dataDir, 'room-images', 'foyer.jpg')), false);
+
+    if (process.env.SHOT_DIR) { fs.mkdirSync(process.env.SHOT_DIR, { recursive: true }); await page.screenshot({ path: path.join(process.env.SHOT_DIR, 'settings-room-photos-test.png') }); }
     assert.deepEqual(errors, []);
   } finally {
     await ctx.close();

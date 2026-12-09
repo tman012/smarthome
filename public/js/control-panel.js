@@ -13,7 +13,7 @@ import { applySky, skyKey } from './sky.js';
 import { findClimate, climateText } from './summary.js';
 import { lightState, setBrightness, COLOR_SWATCHES, setColor, saturatedColor, fanState, setFanPercentage } from './controls.js';
 import { pickerKind } from './alllights-model.js';
-import { roomPhotoUrl } from './room-photos.js';
+import { roomPhotoUrl, setRoomImages } from './room-photos.js';
 import { closeAllSheets, sheetOpen } from './sheet.js';
 import { load } from './lazy.js';
 import { stripRoom } from './rooms.js';
@@ -1050,8 +1050,21 @@ export function initControlPanel() {
   padEl.addEventListener('click', onShellClick);
   window.__shPanel = { open: openControlPanel, close: closeControlPanel, isOpen: isControlPanelOpen, home: showLightsMain };
   startClock();
+  loadRoomImages();
+  setInterval(loadRoomImages, 5 * 60000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadRoomImages(); });
   // The panel is the main screen: boot straight into Lights (unless ?room= asked for a room's wall plate).
   if (homeView() === 'home') openControlPanel('lights');
+}
+
+// v2.9.192: the photos picked in Settings. A change repaints the Rooms grid; nothing is drawn differently when there are none.
+async function loadRoomImages() {
+  try {
+    const res = await fetch('/api/room-images', { credentials: 'same-origin', cache: 'no-store' });
+    if (!res.ok) return;
+    const j = await res.json();
+    if (j && j.ok && setRoomImages(j.images) && root && tab === 'lights') { forgetPaint(); paintLights(); }
+  } catch { /* offline: keep what is shown */ }
 }
 
 // Leaving a room (or any other path that lands on the old Home view) returns to the Lights main screen.

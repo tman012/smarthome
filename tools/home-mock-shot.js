@@ -44,7 +44,7 @@ async function stack() {
   const app = createApp({ haUrl: mock.url, haToken: mock.token, mock: true, dataDir, hosts: [], pin: '', secret: '', plex, log: { log() {}, warn() {}, error() {} } });
   app.start();
   const port = await app.listen(0, '127.0.0.1');
-  return { mock, app, url: `http://127.0.0.1:${port}`, async close() { await app.close(); await mock.close(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
+  return { mock, app, dataDir, url: `http://127.0.0.1:${port}`, async close() { await app.close(); await mock.close(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
 }
 
 module.exports = { stack, FIRE, CHROME };
@@ -57,6 +57,16 @@ if (require.main === module) (async () => {
     const page = await (await browser.newContext(FIRE)).newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
+    if (process.env.SETTINGS_SHOT) {
+      // The Settings > Room Photos page, with one room already on an uploaded photo (the office picture stands in for it).
+      const { createRoomImages } = require(path.join(root, 'lib/room-images'));
+      createRoomImages({ dataDir: s.dataDir }).save('foyer', fs.readFileSync(path.join(root, 'public/img/rooms/office.jpg')));
+      await page.goto(s.url + '/settings#photos', { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('[data-photo-row="foyer"] [data-rp-reset]');
+      await sleep(800);
+      await page.screenshot({ path: out });
+      return;
+    }
     await page.goto(s.url + '/', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => document.documentElement.classList.contains('cp-home') && document.querySelectorAll('.cp-grid .cp-room').length >= 6);
     await sleep(Number(process.env.WAIT_MS || 7000));

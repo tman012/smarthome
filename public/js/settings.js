@@ -3,11 +3,12 @@
 import { FLOORS } from './room-rows.js';
 import { roomMediaIds } from './room-media.js';
 import { overlayOn, setOverlay } from './panel-prefs.js';
+import { customPhotoUrl, defaultPhotoUrl, setRoomImages } from './room-photos.js';
 import { applyTheme, THEME_DEFAULTS, THEME_SWATCHES, themeFromSettings } from './theme.js';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
-const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', wallpaper: 'Wallpaper', theme: 'Theme', idle: 'Idle', weather: 'Weather', media: 'Media', favorites: 'Favorites', buttons: 'Buttons', tvs: 'TVs', leaving: 'Leaving', panel: 'This Panel' };
+const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', wallpaper: 'Wallpaper', photos: 'Room Photos', theme: 'Theme', idle: 'Idle', weather: 'Weather', media: 'Media', favorites: 'Favorites', buttons: 'Buttons', tvs: 'TVs', leaving: 'Leaving', panel: 'This Panel' };
 const WHOLE_LABEL = 'Main';
 let spotify = { configured: false, connected: false, need: [] };
 const ROW_LABEL = { released: 'Recently Released', movies: 'Recently Added Movies', shows: 'Recently Added TV' };
@@ -359,6 +360,76 @@ function renderWallpaper() {
     + `<section class="card"><h2>Unsplash</h2><div class="row"><span class="lab">API Key</span><input class="txt key" type="password" autocomplete="off" spellcheck="false" maxlength="120" value="" placeholder="${esc(k.hasKey ? k.masked : 'Access Key')}" data-wp-key aria-label="Unsplash access key"><button type="button" class="pill" data-wp-save>Save</button><button type="button" class="pill" data-wp-test>Test</button><span class="unit" data-wp-msg aria-live="polite"></span></div></section>`;
 }
 
+// v2.9.192: Room Photos. Each room's tile photo with a way to replace it. A picked image is shrunk to a tablet-sized JPEG here, then
+// sent to /api/room-images/<room>; the files live on the server (data/room-images), not in settings.
+const CAMERA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.6-2h6.8L17 8h3v11H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13.5" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+let roomImages = {};
+let photoErr = '';
+const photoOf = (r) => customPhotoUrl(r.key) || defaultPhotoUrl(r);
+
+function renderPhotos() {
+  const rooms = (catalog.rooms || []).filter((r) => !r.hidden);
+  if (!rooms.length) return `<div class="card"><p class="empty">No rooms</p></div>`;
+  const rows = rooms.map((r) => {
+    const url = photoOf(r);
+    const custom = !!roomImages[r.key];
+    return `<div class="row photo-row" data-photo-row="${esc(r.key)}"><button type="button" class="rp-thumb" data-rp-pick="${esc(r.key)}" aria-label="Change photo for ${esc(r.name)}">`
+      + `<span class="rp-img"${url ? ` style="background-image:url('${esc(url)}')"` : ''}></span><span class="rp-cam">${CAMERA}</span></button>`
+      + `<span class="lab">${esc(r.name)}</span>${photoErr && photoErr.key === r.key ? `<span class="rp-err">${esc(photoErr.text)}</span>` : ''}`
+      + `${custom ? `<button type="button" class="pill" data-rp-reset="${esc(r.key)}">Reset to default</button>` : ''}</div>`;
+  }).join('');
+  return `<section class="card photos-card">${rows}<input type="file" accept="image/*" hidden data-rp-file></section>`;
+}
+
+async function shrinkToJpeg(file) {
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(bmp.width * k));
+  c.height = Math.max(1, Math.round(bmp.height * k));
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  if (bmp.close) bmp.close();
+  const blob = await new Promise((resolve) => c.toBlob(resolve, 'image/jpeg', 0.82));
+  if (!blob) throw new Error('encode');
+  return blob;
+}
+
+async function photoRequest(key, method, body) {
+  try {
+    const res = await fetch(`/api/room-images/${encodeURIComponent(key)}`, { method, credentials: 'same-origin', cache: 'no-store', headers: body ? { 'Content-Type': 'image/jpeg' } : {}, body });
+    if (res.status === 401) { location.replace(`/pin.html?next=${encodeURIComponent('/settings#photos')}`); return null; }
+    return await res.json().catch(() => null);
+  } catch { return null; }
+}
+
+async function uploadPhoto(key, file) {
+  photoErr = '';
+  let blob;
+  try { blob = await shrinkToJpeg(file); } catch { photoErr = { key, text: 'Unsupported image' }; paint(); return; }
+  const row = $(`[data-photo-row="${CSS.escape(key)}"]`);
+  if (row) row.classList.add('busy');
+  const j = await photoRequest(key, 'PUT', blob);
+  if (j && j.ok) { roomImages = j.images || {}; setRoomImages(roomImages); flashSaved(); } else photoErr = { key, text: j && j.error ? j.error : 'Upload failed' };
+  paint();
+}
+
+async function resetPhoto(key) {
+  photoErr = '';
+  const j = await photoRequest(key, 'DELETE');
+  if (j && j.ok) { roomImages = j.images || {}; setRoomImages(roomImages); flashSaved(); } else photoErr = { key, text: 'Upload failed' };
+  paint();
+}
+
+async function loadRoomPhotos() {
+  try {
+    const res = await fetch('/api/room-images', { credentials: 'same-origin', cache: 'no-store' });
+    const j = res.ok ? await res.json() : null;
+    roomImages = j && j.ok && j.images ? j.images : {};
+  } catch { roomImages = {}; }
+  setRoomImages(roomImages);
+}
+let photoKey = '';
+
 function ensureTheme() {
   const sel = themeFromSettings(state);
   state.theme = { selector: sel };
@@ -554,7 +625,7 @@ async function loadSpotify() {
 
 function paint() {
   const page = $('#page');
-  const html = { rooms: renderRooms, cameras: renderCameras, christmas: renderChristmas, wallpaper: renderWallpaper, theme: renderTheme, climate: renderClimate, idle: renderIdle, weather: renderWeather, media: renderMedia, favorites: renderFavorites, buttons: renderButtons, tvs: renderTvs, leaving: renderLeaving, panel: renderPanel }[section]();
+  const html = { rooms: renderRooms, cameras: renderCameras, christmas: renderChristmas, wallpaper: renderWallpaper, photos: renderPhotos, theme: renderTheme, climate: renderClimate, idle: renderIdle, weather: renderWeather, media: renderMedia, favorites: renderFavorites, buttons: renderButtons, tvs: renderTvs, leaving: renderLeaving, panel: renderPanel }[section]();
   page.innerHTML = html;
   $('#title').textContent = TITLES[section] || 'Settings';
   for (const a of $$('[data-nav]')) a.classList.toggle('on', a.dataset.nav === section);
@@ -853,11 +924,16 @@ async function load() {
   catalog = j.catalog || { rooms: [], weather: [], playTo: [] };
   applyTheme(themeFromSettings(state));
   await loadSpotify();
+  await loadRoomPhotos();
   const hash = (location.hash || '#rooms').slice(1);
   show(hash);
 }
 
 document.addEventListener('click', (e) => {
+  const rpp = e.target.closest && e.target.closest('[data-rp-pick]');
+  if (rpp) { photoKey = rpp.dataset.rpPick; const f = $('[data-rp-file]'); if (f) { f.value = ''; f.click(); } return; }
+  const rpr = e.target.closest && e.target.closest('[data-rp-reset]');
+  if (rpr) { resetPhoto(rpr.dataset.rpReset); return; }
   const nav = e.target.closest && e.target.closest('[data-nav]');
   if (nav) { e.preventDefault(); show(nav.dataset.nav); return; }
   const tsw = e.target.closest && e.target.closest('[data-theme-color]');
@@ -934,6 +1010,7 @@ document.addEventListener('click', (e) => {
   if (rm) { if (removeFrom(rm.dataset.remove, rm.dataset.eid, rm.dataset.list)) queueSave(); }
 });
 document.addEventListener('change', (e) => {
+  if (e.target && e.target.matches && e.target.matches('[data-rp-file]')) { const f = e.target.files && e.target.files[0]; if (f && photoKey) uploadPhoto(photoKey, f); return; }
   const ov = e.target.closest && e.target.closest('[data-overlay]');
   if (ov) { if (setOverlay(ov.dataset.overlay, ov.checked)) flashSaved(); return; }
   if (applyDomChange(e.target)) queueSave();

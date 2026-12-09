@@ -79,9 +79,9 @@ test('Home: plain temperatures, quiet nav, bottom-left names with status lines, 
       };
     });
     const px = (n) => n * v.u;
-    assert.ok(Math.abs(parseFloat(v.clock.size) - px(56)) < 0.6, `clock 56u, v2.9.207 (${v.clock.size})`);
+    assert.ok(Math.abs(parseFloat(v.clock.size) - px(54)) < 0.6, `clock 54u, v2.9.212 narrow rail everywhere (${v.clock.size})`);
     assert.equal(v.clock.weight, '700');
-    assert.equal(v.date, new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }));
+    assert.equal(v.date, new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })); // v2.9.212: short date in the narrow rail
     assert.ok(Math.abs(parseFloat(v.nav.size) - px(24)) < 0.6, `nav 24u, v2.9.207 (${v.nav.size})`);
     assert.equal(v.nav.weight, '500');
     assert.equal(v.nav.onBorder, '1px', 'a hairline outline');

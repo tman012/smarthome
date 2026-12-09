@@ -1217,7 +1217,7 @@ function paintClock() {
   if (ap.textContent !== c.ap) ap.textContent = c.ap;
   const d = document.getElementById('cpClockD');
   // v2.9.192: the Home rail has room for the full date ("Tuesday, December 8"); the narrow rail keeps the short one.
-  const ds = dateLine(new Date(), false); // v2.9.210: one narrow rail everywhere, so the short date everywhere
+  const ds = dateLine(new Date(), false); // v2.9.212: one narrow rail everywhere, so the short date everywhere
   if (d && d.textContent !== ds) d.textContent = ds;
   const b = document.getElementById('cpClock');
   if (b) b.setAttribute('aria-label', `${c.t} ${c.ap}, ${ds}`);

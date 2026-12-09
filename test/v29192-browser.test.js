@@ -54,7 +54,10 @@ test('Home: plain temperatures, quiet nav, bottom-left names with status lines, 
       const cs = (sel) => getComputedStyle(document.querySelector(sel));
       const grid = cs('.cp-grid');
       const rooms = [...document.querySelectorAll('.cp-grid .cp-room')];
-      const glow = [...document.querySelectorAll('.cp-side *, .cp-room *')].filter((e) => { const t = getComputedStyle(e).textShadow; return t && t !== 'none'; }).length;
+      // A text shadow is a glow when it is blurred by more than 4px or spread; the tile text may carry one tight 3px shadow for legibility.
+      const shadows = [...document.querySelectorAll('.cp-side *, .cp-room *')].map((e) => getComputedStyle(e).textShadow).filter((t) => t && t !== 'none');
+      const glow = shadows.filter((t) => { const px = [...t.matchAll(/(-?[\d.]+)px/g)].map((m) => Math.abs(parseFloat(m[1]))); return px.length >= 3 && px[2] > 4; }).length;
+      const sideGlow = [...document.querySelectorAll('.cp-side, .cp-side *')].filter((e) => { const t = getComputedStyle(e).textShadow; return t && t !== 'none'; }).length;
       const rb = (e) => e.getBoundingClientRect();
       return {
         u,
@@ -69,7 +72,7 @@ test('Home: plain temperatures, quiet nav, bottom-left names with status lines, 
         gapPx: rooms.length > 3 ? { h: rb(rooms[1]).left - rb(rooms[0]).right, v: rb(rooms[2]).top - rb(rooms[0]).bottom } : null,
         bgOpacity: cs('.cp-bg').opacity,
         rootBg: cs('.cp-root').backgroundImage,
-        glow,
+        glow, sideGlow,
         hl: cs('.sd-hl').fontSize, outSep: cs('.sd-out .sd-vr').display, icon: rb(document.querySelector('.sd-out .sd-art')).width, bulb: (() => { const e = document.querySelector('.cp-room-st.lit svg'); return e ? getComputedStyle(e).color : ''; })(), off: (() => { const e = document.querySelector('.cp-room-st:not(.lit) svg'); return e ? getComputedStyle(e).color : ''; })(),
         status: Object.fromEntries(rooms.map((r) => [r.dataset.room, (r.querySelector('.cp-room-st') || {}).textContent || ''])),
         foyer: { title: (document.querySelector('.cp-room[data-room="foyer"] .tile-strip b') || {}).textContent, line: (document.querySelector('.cp-room[data-room="foyer"] .tile-strip .meta > span') || {}).textContent },
@@ -99,8 +102,12 @@ test('Home: plain temperatures, quiet nav, bottom-left names with status lines, 
     assert.notEqual(v.off, v.bulb, 'other status icons stay muted');
     assert.equal(v.bgOpacity, '0', 'no blurred photo behind the cards');
     assert.match(v.rootBg, /linear-gradient/);
-    assert.equal(v.glow, 0, 'no text glow in the sidebar or on the cards');
+    assert.equal(v.glow, 0, 'no blurred text glow on the cards');
+    assert.equal(v.sideGlow, 0, 'no text shadow in the sidebar');
     assert.match(v.status.kitchen, /^\d+ lights? on$|^All off$/);
+    // v2.9.192c: Mikey's Room has its light hidden in Settings, so Main is empty; the status still comes from the lights Settings lists for it.
+    assert.match(v.status.mikeys_room, /^\d+ lights? on$|^All off$/, 'a room whose only light is hidden in Settings still gets a status');
+    assert.equal(v.status.master_bedroom, '', 'a room with no lights gets none');
     assert.equal(v.foyer.title, 'Christmas Special Delivery');
     assert.equal(v.foyer.line, 'Playing \u00b7 Shield TV');
     assert.equal(v.status.foyer, '', 'a playing room shows the playing line instead');

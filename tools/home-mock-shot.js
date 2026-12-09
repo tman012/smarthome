@@ -30,6 +30,11 @@ async function stack() {
     attributes: { friendly_name: 'SHIELD', device_class: 'tv', media_title: 'SV_SpecialDelivery_Win_Standard_H', media_content_type: 'video', app_name: 'VLC', source: 'VLC' },
   });
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sh-home192-'));
+  if (process.env.CUSTOM_UPLOAD) {
+    // A deliberately bright custom photo (pale, sunlit) on the Kitchen tile, to check the bottom scrim on uploads.
+    const { createRoomImages } = require(path.join(root, 'lib/room-images'));
+    createRoomImages({ dataDir }).save('kitchen', fs.readFileSync(process.env.CUSTOM_UPLOAD));
+  }
   const settings = JSON.parse(fs.readFileSync(path.join(root, 'test/v29146-rooms-settings.json'), 'utf8'));
   const first = ['kitchen', 'family_room', 'foyer', 'living_room', 'mikeys_room', 'nursery', 'office', 'master_bedroom'];
   settings.rooms.order = [...first, ...settings.rooms.order.filter((k) => !first.includes(k))];
@@ -76,6 +81,9 @@ if (require.main === module) (async () => {
     if (process.env.DEBUG_HIDE) console.log(JSON.stringify(await page.evaluate(() => { const m = document.getElementById('mpo'); return m ? { hidden: m.hidden, disp: getComputedStyle(m).display, cls: m.className, vis: getComputedStyle(m).visibility } : null; })));
     await page.screenshot({ path: out });
     if (process.env.INSPECT) console.log(JSON.stringify(await page.evaluate((sel) => [...document.querySelectorAll(sel)].map((e) => { const r = e.getBoundingClientRect(); const c = getComputedStyle(e); return [e.className.toString().slice(0, 30), Math.round(r.top), Math.round(r.height), c.height, c.paddingBottom, c.marginTop]; }), process.env.INSPECT)));
+    if (process.env.GANGS) console.log(JSON.stringify(await page.evaluate(async () => { try { const u = performance.getEntriesByType('resource').map((e) => e.name).find((n) => /\/js\/home\.js/.test(n)) || '/js/home.js'; const h = await import(u); return h.roomList().map((r) => ({ key: r.key, sw: (r.switches || []).map((s) => s.entity || s.id), whole: r.whole || null, keys: Object.keys(r) })); } catch (e) { return String(e); } })));
+    if (process.env.PANEL) console.log(JSON.stringify(await page.evaluate(() => window.__shPanel && Object.keys(window.__shPanel))));
+    if (process.env.POS) console.log(JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('.cp-grid .cp-room')].slice(0,6).map((t) => { const r = t.getBoundingClientRect(); const n = t.querySelector('.cp-room-name').getBoundingClientRect(); const s = t.querySelector('.cp-room-st, .tile-strip'); const sb = s ? s.getBoundingClientRect() : null; return [t.dataset.room, +( (n.top - r.top)/r.height).toFixed(3), +((n.bottom - r.top)/r.height).toFixed(3), sb ? +((sb.top-r.top)/r.height).toFixed(3) : null, sb ? +((sb.bottom-r.top)/r.height).toFixed(3) : null, Math.round(r.height)]; }))));
     if (process.env.DUMP) console.log(JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('.cp-room')].map((e) => (e.innerText || '').replace(/\s+/g, ' ').trim()))));
     if (errors.length) console.log('page errors:', errors);
   } finally { await browser.close(); await s.close(); }

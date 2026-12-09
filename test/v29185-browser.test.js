@@ -54,7 +54,7 @@ async function stack() {
 
 function norm(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
 
-test('Rooms grid keeps the real order and every tile, including now-playing, uses the local bottom-left fade', { skip }, async () => {
+test('Rooms grid keeps the real order and every tile, including now-playing, uses the full-width bottom band', { skip }, async () => {
   const s = await stack();
   const ctx = await browser.newContext(DESK);
   const page = await ctx.newPage();
@@ -76,7 +76,8 @@ test('Rooms grid keeps the real order and every tile, including now-playing, use
         if (!el) return null;
         const img = el.querySelector('.cp-room-img');
         const name = el.querySelector('.cp-room-name');
-        const after = img ? getComputedStyle(img, '::after') : null;
+        const tile = el;
+        const after = tile ? getComputedStyle(tile, '::after') : null;
         return {
           key: el.dataset.room,
           np: el.classList.contains('np'),
@@ -89,11 +90,14 @@ test('Rooms grid keeps the real order and every tile, including now-playing, use
 
     assert.equal(styles.kitchen.np, false);
     assert.equal(styles.family.np, true);
-    // v2.9.192: the fade is local (a radial from the bottom-left corner under the name plus a light lift at the foot); the top stays clear.
+    // v2.9.192c: a full-width band across the lower part of the tile (drawn on the tile, so the photo's brightness never lightens it):
+    // transparent from about 58% down, a near-black navy at the bottom edge. No radial, localized fade.
     for (const row of [styles.kitchen, styles.family]) {
-      assert.match(norm(row.bg), /radial-gradient/);
-      assert.doesNotMatch(norm(row.bg), /0\.96|0\.86/, 'no heavy full-height scrim');
-      assert.equal(norm(row.shadow), 'none', 'no glow on the name');
+      const bg = norm(row.bg);
+      assert.match(bg, /linear-gradient/);
+      assert.doesNotMatch(bg, /radial-gradient/);
+      assert.match(bg, /0\.92\) 0%/);
+      assert.match(bg, /0\) 58%/);
     }
     if (SHOT) {
       fs.mkdirSync(SHOT, { recursive: true });

@@ -166,6 +166,19 @@ function counts(room, ents) {
   return { on: ids.filter((id) => isOn(id, ents)).length, all: ids.length };
 }
 
+// v2.9.192c: the lights behind the Home tile's status line. The room's Main lights; when Settings left Main empty (Mikey's Room), the lights
+// and switches Settings lists for the room, hidden ones included, and otherwise the room's own Home Assistant area. -> ids
+function statusLightIds(room, ents) {
+  const main = membersOf(room, ents);
+  if (main.length) return main;
+  const ok = (id) => isLightId(id) && !isFanId(id) && isUsablePaddle(id, ents) && !/christmas|xmas|holiday|holliday/i.test(id);
+  const block = ((((store.settings || {}).rooms || {}).entities || {})[room && room.key]) || {};
+  const listed = [...new Set([...(block.order || []), ...(block.added || []), ...(block.hidden || [])])].filter(ok);
+  if (listed.length) return listed;
+  const group = ((store.groups || [])).find((g) => g && g.kind === 'area' && (g.key === `area:${room.key}` || g.id === room.key));
+  return group ? [...(group.ids || [])].filter(ok) : [];
+}
+
 function setRoom(room, on, ents) {
   const service = on ? 'turn_on' : 'turn_off';
   const jobs = [];
@@ -242,7 +255,9 @@ function paintLights() {
     const np = npFor(r, ents);
     const mini = np ? tileStrip(r, np) : '';
     // v2.9.192: the small status line under the name; only what is true (lights on or off), nothing for a room with no lights.
-    const st = np ? '' : c.all ? (on ? `${ICO.bulb}<span>${c.on} ${c.on === 1 ? 'light' : 'lights'} on</span>` : `${ICO.power}<span>All off</span>`) : '';
+    const sl = statusLightIds(r, ents);
+    const slOn = sl.filter((id) => isOn(id, ents)).length;
+    const st = np ? '' : sl.length ? (slOn ? `${ICO.bulb}<span>${slOn} ${slOn === 1 ? 'light' : 'lights'} on</span>` : `${ICO.power}<span>All off</span>`) : '';
     return `<div class="cp-room${on ? ' on' : ''}${r.key === selected ? ' sel' : ''}${np ? ' np' : ''}" data-room="${esc(r.key)}" role="button" tabindex="0">
       <span class="cp-room-img"${bg}></span>
       <span class="cp-room-cap"><span class="cp-room-name">${esc(r.name)}</span>${st ? `<span class="cp-room-st${on ? ' lit' : ''}">${st}</span>` : ''}</span>${mini}

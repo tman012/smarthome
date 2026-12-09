@@ -223,14 +223,14 @@ test('Details: no poster, centered title, meta, wider centered plot and buttons,
   assert.ok(!/class="mv-poster"|\.mv-poster \{/.test(js + css), 'poster removed');
   assert.match(css, /\.mv-details \.mv-caps\.big \{[^}]*text-align: center/);
   assert.match(css, /\.mv-details \.mv-meta\.lg \{ left: 0; right: 0; justify-content: center/);
-  assert.match(css, /\.mv-syn \{ left: calc\(176 \* var\(--u\)\); top: calc\(262 \* var\(--u\)\); width: calc\(928 \* var\(--u\)\); text-align: center/);
-  assert.match(css, /\.mv-details \.mv-acts \{ left: 0; right: 0; justify-content: center; top: calc\(424 \* var\(--u\)\)/);
+  assert.match(css, /\.mv-syn \{ left: calc\(176 \* var\(--u\)\); top: calc\(344 \* var\(--u\)\); width: calc\(928 \* var\(--u\)\); text-align: center/);
+  assert.match(css, /\.mv-details \.mv-acts \{ left: 0; right: 0; justify-content: center; top: calc\(452 \* var\(--u\)\)/);
   const cast = css.match(/\n\.mv-cast \{[^}]*\}/)[0];
   const decls = cast.replace(/box-sizing/g, '').split(/[;{}]/).map((d) => d.split(':')[0].trim()).filter(Boolean);
   assert.ok(!decls.some((d) => /^(background|border|backdrop-filter|-webkit-backdrop-filter)/.test(d)), `no cast panel background or border: ${decls}`);
   assert.match(css, /\.mv-cast::before \{[^}]*pointer-events: none;[^}]*linear-gradient\(180deg/);
   assert.match(css, /\.mv-people \{[^}]*justify-content: center/);
-  assert.match(js, /slice\(0, 6\)/);
+  assert.match(js, /slice\(0, 8\)/);
 });
 
 test('Where do you want to watch: app-wide background (no movie backdrop), no poster or meta line, centered heading and title, scrim over the room photos', () => {
@@ -244,4 +244,20 @@ test('Where do you want to watch: app-wide background (no movie backdrop), no po
   assert.match(css, /\.mv-caps\.wt \{ left: calc\(140 \* var\(--u\)\); right: calc\(140 \* var\(--u\)\); width: auto; text-align: center/);
   assert.match(css, /\.mv-room::before \{[^}]*linear-gradient\(90deg, rgba\(4, 10, 22, 0\.92\)/);
   assert.match(js, /class="mv-check"/);
+});
+
+test('Details v2.9.206: no quality tags, the Watch label, smaller buttons, meta/plot/buttons low above the cast, no whole-image dimming, 8 people and no Cast & Crew label', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../public/css/movies.css'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, '../public/js/movies.js'), 'utf8');
+  const det = js.slice(js.indexOf('function detailsHtml('), js.indexOf('function whereHtml('));
+  assert.ok(!/Play Movie/.test(det), 'renamed to Watch');
+  assert.match(det, /<span>Watch<\/span>/);
+  assert.ok(!/mv-bdgs|badges\(/.test(det), 'no resolution/HDR/audio tags on details');
+  assert.ok(!/Cast &amp; Crew|View Full Cast|data-cast/.test(det), 'no Cast & Crew label or View Full Cast link');
+  assert.match(js, /slice\(0, 8\)/);
+  assert.match(css, /\.mv-details \.mv-meta\.lg \{[^}]*top: calc\(300 \* var\(--u\)\)/);
+  assert.match(css, /\.mv-details \.mv-btn\.lg \{ height: calc\(58 \* var\(--u\)\)/);
+  assert.match(css, /\.mv-details > \.mv-bd::after \{ background: linear-gradient\(180deg, rgba\(3, 8, 18, 0\.42\) 0%/);
+  assert.match(css, /\.mv-details > \.mv-cast \{ z-index: 0; \}/);
+  assert.match(css, /\.mv-people \{ position: absolute; left: 0; right: 0; top: calc\(74 \* var\(--u\)\)/);
 });

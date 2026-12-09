@@ -123,7 +123,7 @@ function castPick(m) {
   const withPhoto = all.filter((p) => p.photo);
   const actors = withPhoto.filter((p) => !p.job);
   const crew = withPhoto.filter((p) => p.job);
-  return [...actors, ...crew].slice(0, 6);
+  return [...actors, ...crew].slice(0, 8);
 }
 function detailsHtml(m) {
   const shown = castPick(m);
@@ -131,10 +131,10 @@ function detailsHtml(m) {
     <span class="mv-bd" style="background-image:url('${esc(withW(m.backdrop, 1280))}')"></span>
     <button type="button" class="mv-round back" data-back aria-label="Back">${ic('back')}</button><span class="mv-kicker">MOVIES</span>
     <h2 class="mv-caps big" data-fit>${esc(m.title)}</h2>
-    <div class="mv-meta lg">${metaLine(m, 'yrr')}<span class="mv-bdgs">${badges(m.quality)}</span></div>
+    <div class="mv-meta lg">${metaLine(m, 'yrr')}</div>
     <p class="mv-syn">${esc(m.summary)}</p>
-    <div class="mv-acts"><button type="button" class="mv-btn pri lg" data-play="${esc(m.rk)}">${ic('play')}<span>Play Movie</span></button>${m.plexTrailer ? `<button type="button" class="mv-btn lg trl" data-trailer="${esc(m.plexTrailer)}">${ic('trailer')}<span>Trailer</span></button>` : ''}<button type="button" class="mv-btn lg sq" data-add aria-label="Add to Watchlist">${ic('plus')}</button><button type="button" class="mv-btn lg sq" data-more aria-label="More">${ic('more')}</button></div>
-    ${shown.length ? `<section class="mv-cast"><header><h3>Cast &amp; Crew</h3><button type="button" class="mv-all" data-cast>View Full Cast${ic('chev')}</button></header><div class="mv-people">${shown.map(personHtml).join('')}</div></section>` : ''}
+    <div class="mv-acts"><button type="button" class="mv-btn pri lg" data-play="${esc(m.rk)}">${ic('play')}<span>Watch</span></button>${m.plexTrailer ? `<button type="button" class="mv-btn lg trl" data-trailer="${esc(m.plexTrailer)}">${ic('trailer')}<span>Trailer</span></button>` : ''}<button type="button" class="mv-btn lg sq" data-add aria-label="Add to Watchlist">${ic('plus')}</button><button type="button" class="mv-btn lg sq" data-more aria-label="More">${ic('more')}</button></div>
+    ${shown.length ? `<section class="mv-cast"><div class="mv-people">${shown.map(personHtml).join('')}</div></section>` : ''}
   </div>`;
 }
 

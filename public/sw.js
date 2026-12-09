@@ -1,6 +1,6 @@
 'use strict';
 // Caches the app shell only. API, SSE, camera and media responses are never touched.
-const VERSION = 'smarthome-shell-v240';
+const VERSION = 'smarthome-shell-v241';
 const SHELL = [
   '/', '/index.html', '/manifest.webmanifest', '/css/app-bg.css', '/css/app.css',
   '/js/app.js', '/js/idle.js',

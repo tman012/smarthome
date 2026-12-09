@@ -242,7 +242,7 @@ button { font: inherit; color: inherit; }
 
 .mv-x { background: rgba(110, 140, 190, 0.4); color: #fff; }
 
-/* ---------- v2.9.207: Info and Reviews pop-ups on Details (glass sheet on the blue app style, centered) ---------- */
+/* ---------- v2.9.210: Info and Reviews pop-ups on Details (glass sheet on the blue app style, centered) ---------- */
 .mv-scroll > .mv-pop { position: absolute; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; background: rgba(3, 8, 18, 0.5); }
 .mv-popcard {
   position: relative; width: calc(900 * var(--u)); max-height: calc(660 * var(--u)); box-sizing: border-box; display: flex; flex-direction: column;

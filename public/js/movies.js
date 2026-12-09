@@ -281,7 +281,7 @@ async function openWhere(rk) {
   S.page.insertAdjacentHTML('beforeend', whereHtml(m, rooms, sel));
   S.rooms = rooms; fitAll(S.page);
 }
-// v2.9.207: Info (plot, year, runtime, rating) and Reviews (Plex ratings and critic snippets) pop-ups on Details.
+// v2.9.210: Info (plot, year, runtime, rating) and Reviews (Plex ratings and critic snippets) pop-ups on Details.
 function popShell(kind, title, body) {
   return `<div class="mv-pop" data-pop="${kind}" data-popwrap role="dialog" aria-modal="true" aria-label="${esc(title)}">
     <div class="mv-popcard"><header><h3>${esc(title)}</h3><button type="button" class="mv-round mv-popx" data-popclose aria-label="Close">${ic('x')}</button></header>

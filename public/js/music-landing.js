@@ -23,9 +23,6 @@ const WATCH = new Set([...AUDIO_ROOMS.map((r) => r.entity), AUDIO_DENON, AUDIO_S
 const FAVORITES = 4;
 const RESUME_WAIT_MS = 12000;
 const KIND = { playlist: 'Playlist', album: 'Album', artist: 'Artist', track: 'Song', podcast: 'Podcast' };
-// The line under the hero title: the item's own subtitle, but Spotify sometimes sends the owner's numeric id there, so a missing or
-// all-digit subtitle falls back to the item type (Playlist, Album, ...).
-const heroSub = (h) => { const s = String(h.sub == null ? '' : h.sub).trim(); return s && !/^\d+$/.test(s) ? s : (KIND[h.kind] || ''); };
 // The library lists outlive the screen for a minute, so coming back to it shows the rows at once.
 const KEEP_MS = 60000;
 const kept = { at: 0, playlists: [], recent: [] };
@@ -131,7 +128,7 @@ export function openMusicLanding() {
     setHidden(box, !hero);
     if (!hero) return;
     setText($('[data-hero-title]'), hero.title);
-    setText($('[data-hero-sub]'), heroSub(hero));
+    setText($('[data-hero-sub]'), hero.sub || KIND[hero.kind] || '');
     heroArt.innerHTML = '';
     if (hero.thumb) {
       const im = new Image();

@@ -55,10 +55,10 @@ html.cp-open .scrim.page:has(> .sheet.ml:not(.climate):not(.camview))::before {
 .ml-fav b { font-size: calc(21 * var(--u)); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 calc(4 * var(--u)); }
 
 .ml-links { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(16 * var(--u)); margin-top: auto; }
-.ml-links button { height: calc(116 * var(--u)); border-radius: calc(26 * var(--u)); background: linear-gradient(160deg, rgba(120, 178, 235, 0.24) 0%, rgba(70, 124, 190, 0.18) 50%, rgba(40, 84, 140, 0.17) 100%); box-shadow: inset 0 0 0 1px rgba(180, 214, 248, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.14); display: flex; align-items: center; gap: calc(26 * var(--u)); padding: 0 calc(30 * var(--u)) 0 calc(40 * var(--u)); font-size: calc(32 * var(--u)); font-weight: 500; text-align: left; }
+.ml-links button { height: calc(116 * var(--u)); border-radius: calc(26 * var(--u)); background: linear-gradient(160deg, rgba(120, 178, 235, 0.24) 0%, rgba(70, 124, 190, 0.18) 50%, rgba(40, 84, 140, 0.17) 100%); box-shadow: inset 0 0 0 1px rgba(180, 214, 248, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.14); position: relative; display: flex; align-items: center; gap: calc(20 * var(--u)); padding: 0 calc(58 * var(--u)) 0 calc(30 * var(--u)); font-size: calc(32 * var(--u)); font-weight: 500; text-align: left; }
 .ml-links button span { margin-right: auto; white-space: nowrap; }
 .sheet.ml .ml-links button .ml-ic { width: calc(45 * var(--u)); height: calc(45 * var(--u)); color: rgba(170, 212, 250, 0.98); }
-.sheet.ml .ml-links button .ml-ic:last-child { width: calc(30 * var(--u)); height: calc(30 * var(--u)); color: rgba(255, 255, 255, 0.62); }
+.sheet.ml .ml-links button .ml-ic:last-child { position: absolute; right: calc(22 * var(--u)); top: 50%; transform: translateY(-50%); width: calc(30 * var(--u)); height: calc(30 * var(--u)); color: rgba(255, 255, 255, 0.62); }
 
 /* Playing: the mini player takes the foot of the page, so the middle of the page tightens. */
 .sheet.ml.playing .ml-hero { height: calc(206 * var(--u)); }

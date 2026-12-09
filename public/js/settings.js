@@ -6,11 +6,12 @@ import { overlayOn, setOverlay } from './panel-prefs.js';
 import { customPhotoUrl, defaultPhotoUrl, setRoomImages } from './room-photos.js';
 import { logoHtml, setAppLogos } from './app-logos.js';
 import { applyAppBackground, loadAppBackground } from './app-background.js';
+import { applyWeatherBackgrounds, loadWeatherBackgrounds } from './weather-backgrounds.js';
 import { applyTheme, THEME_DEFAULTS, THEME_SWATCHES, themeFromSettings } from './theme.js';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
-const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', wallpaper: 'Wallpaper', background: 'App Background', photos: 'Room Photos', logos: 'App Logos', theme: 'Theme', idle: 'Idle', weather: 'Weather', media: 'Media', favorites: 'Favorites', buttons: 'Buttons', tvs: 'TVs', leaving: 'Leaving', panel: 'This Panel' };
+const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', wallpaper: 'Wallpaper', background: 'App Background', weatherbg: 'Weather Backgrounds', photos: 'Room Photos', logos: 'App Logos', theme: 'Theme', idle: 'Idle', weather: 'Weather', media: 'Media', favorites: 'Favorites', buttons: 'Buttons', tvs: 'TVs', leaving: 'Leaving', panel: 'This Panel' };
 const WHOLE_LABEL = 'Main';
 let spotify = { configured: false, connected: false, need: [] };
 const ROW_LABEL = { released: 'Recently Released', movies: 'Recently Added Movies', shows: 'Recently Added TV' };
@@ -494,6 +495,63 @@ async function loadBackground() {
   appBg = j && j.ok ? { custom: !!j.custom, url: j.url || '' } : { custom: false, url: '' };
 }
 
+// v2.9.216: Weather Backgrounds. One picture per sky the Weather screen tells apart (seven conditions, each by day and by night). A slot with no
+// picture shows the built-in sky in its thumbnail and on the Weather screen. A picked image is shrunk like the App Background (at most 2560 px
+// on the long side, sent as a JPEG); the files live on the server (data/weather-backgrounds).
+const WX_BG = [['clear', 'Clear'], ['partly', 'Partly Cloudy'], ['cloudy', 'Cloudy'], ['rain', 'Rain'], ['snow', 'Snow'], ['storm', 'Thunderstorm'], ['fog', 'Fog']];
+let wxBg = {};
+let wxBgErr = { slot: '', text: '' };
+let wxBgBusy = '';
+let wxBgSlot = '';
+
+function wxBgCell(kind, label, tod) {
+  const slot = `${kind}-${tod}`;
+  const url = wxBg[slot];
+  const img = url || `/img/sky/${slot}-sm.jpg`;
+  return `<div class="wb-cell${wxBgBusy === slot ? ' busy' : ''}" data-wb-cell="${slot}"><button type="button" class="rp-thumb wb-thumb" data-wb-pick="${slot}" aria-label="Change ${esc(label)} ${tod} background">`
+    + `<span class="rp-img" style="background-image:url('${esc(img)}')"></span><span class="wb-tag">${tod === 'day' ? 'Day' : 'Night'}</span><span class="rp-cam">${CAMERA}</span></button>`
+    + `<div class="wb-under">${url ? `<button type="button" class="pill" data-wb-reset="${slot}">Reset to default</button>` : ''}</div></div>`;
+}
+
+function renderWeatherBackgrounds() {
+  const rows = WX_BG.map(([kind, label]) => `<div class="row photo-row wb-row" data-wb-row="${kind}"><span class="lab">${esc(label)}</span>`
+    + `${wxBgErr.slot && wxBgErr.slot.startsWith(`${kind}-`) ? `<span class="rp-err">${esc(wxBgErr.text)}</span>` : ''}`
+    + `<div class="wb-cells">${wxBgCell(kind, label, 'day')}${wxBgCell(kind, label, 'night')}</div></div>`).join('');
+  return `<section class="card photos-card">${rows}<input type="file" accept="image/jpeg,image/png,image/webp" hidden data-wb-file></section>`;
+}
+
+async function wxBgRequest(slot, method, body) {
+  try {
+    const res = await fetch(`/api/weather-backgrounds/${encodeURIComponent(slot)}`, { method, credentials: 'same-origin', cache: 'no-store', headers: body ? { 'Content-Type': 'image/jpeg' } : {}, body });
+    if (res.status === 401) { location.replace(`/pin.html?next=${encodeURIComponent('/settings#weatherbg')}`); return null; }
+    return await res.json().catch(() => null);
+  } catch { return null; }
+}
+
+async function uploadWxBackground(slot, file) {
+  wxBgErr = { slot: '', text: '' };
+  let blob;
+  try { blob = await shrinkBackground(file); } catch { wxBgErr = { slot, text: 'Unsupported image' }; paint(); return; }
+  wxBgBusy = slot; paint();
+  const j = await wxBgRequest(slot, 'PUT', blob);
+  wxBgBusy = '';
+  if (j && j.ok) { wxBg = { ...wxBg, [slot]: j.url }; applyWeatherBackgrounds(wxBg); flashSaved(); } else wxBgErr = { slot, text: j && j.error ? j.error : 'Upload failed' };
+  paint();
+}
+
+async function resetWxBackground(slot) {
+  wxBgErr = { slot: '', text: '' };
+  const j = await wxBgRequest(slot, 'DELETE');
+  if (j && j.ok) { const next = { ...wxBg }; delete next[slot]; wxBg = next; applyWeatherBackgrounds(wxBg); flashSaved(); } else wxBgErr = { slot, text: 'Upload failed' };
+  paint();
+}
+
+async function loadWxBackgrounds() {
+  const j = await loadWeatherBackgrounds();
+  wxBg = {};
+  if (j && j.ok) for (const [slot, c] of Object.entries(j.custom || {})) if (c && c.url) wxBg[slot] = c.url;
+}
+
 // v2.9.195: App Logos. The logo shown before the app name on the Home tile's playing line. A picked PNG, JPEG or WebP is sent as it is
 // (transparency kept); the files live on the server (data/app-logos).
 let appLogoState = { logos: {}, apps: [] };
@@ -743,7 +801,7 @@ async function loadSpotify() {
 
 function paint() {
   const page = $('#page');
-  const html = { rooms: renderRooms, cameras: renderCameras, christmas: renderChristmas, wallpaper: renderWallpaper, background: renderBackground, photos: renderPhotos, logos: renderLogos, theme: renderTheme, climate: renderClimate, idle: renderIdle, weather: renderWeather, media: renderMedia, favorites: renderFavorites, buttons: renderButtons, tvs: renderTvs, leaving: renderLeaving, panel: renderPanel }[section]();
+  const html = { rooms: renderRooms, cameras: renderCameras, christmas: renderChristmas, wallpaper: renderWallpaper, background: renderBackground, weatherbg: renderWeatherBackgrounds, photos: renderPhotos, logos: renderLogos, theme: renderTheme, climate: renderClimate, idle: renderIdle, weather: renderWeather, media: renderMedia, favorites: renderFavorites, buttons: renderButtons, tvs: renderTvs, leaving: renderLeaving, panel: renderPanel }[section]();
   page.innerHTML = html;
   $('#title').textContent = TITLES[section] || 'Settings';
   for (const a of $$('[data-nav]')) a.classList.toggle('on', a.dataset.nav === section);
@@ -1045,6 +1103,7 @@ async function load() {
   await loadRoomPhotos();
   await loadAppLogos();
   await loadBackground();
+  await loadWxBackgrounds();
   const hash = (location.hash || '#rooms').slice(1);
   show(hash);
 }
@@ -1052,6 +1111,10 @@ async function load() {
 document.addEventListener('click', (e) => {
   if (e.target.closest && e.target.closest('[data-ab-pick]')) { const f = $('[data-ab-file]'); if (f) { f.value = ''; f.click(); } return; }
   if (e.target.closest && e.target.closest('[data-ab-reset]')) { resetBackground(); return; }
+  const wbp = e.target.closest && e.target.closest('[data-wb-pick]');
+  if (wbp) { wxBgSlot = wbp.dataset.wbPick; const f = $('[data-wb-file]'); if (f) { f.value = ''; f.click(); } return; }
+  const wbr = e.target.closest && e.target.closest('[data-wb-reset]');
+  if (wbr) { resetWxBackground(wbr.dataset.wbReset); return; }
   const alp = e.target.closest && e.target.closest('[data-al-pick]');
   if (alp) { logoKey = alp.dataset.alPick; const f = $('[data-al-file]'); if (f) { f.value = ''; f.click(); } return; }
   const alr = e.target.closest && e.target.closest('[data-al-reset]');
@@ -1137,6 +1200,7 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('change', (e) => {
   if (e.target && e.target.matches && e.target.matches('[data-ab-file]')) { const f = e.target.files && e.target.files[0]; if (f) uploadBackground(f); return; }
+  if (e.target && e.target.matches && e.target.matches('[data-wb-file]')) { const f = e.target.files && e.target.files[0]; if (f && wxBgSlot) uploadWxBackground(wxBgSlot, f); return; }
   if (e.target && e.target.matches && e.target.matches('[data-al-file]')) { const f = e.target.files && e.target.files[0]; if (f && logoKey) uploadLogo(logoKey, f); return; }
   if (e.target && e.target.matches && e.target.matches('[data-rp-file]')) { const f = e.target.files && e.target.files[0]; if (f && photoKey) uploadPhoto(photoKey, f); return; }
   const ov = e.target.closest && e.target.closest('[data-overlay]');

@@ -23,7 +23,13 @@ export function skyKey(cond, night) {
 }
 
 export const SKY_KEYS = SKY_KINDS.flatMap((k) => [`${k}-day`, `${k}-night`]);
-export const skyUrl = (key, small = false) => `/img/sky/${SKY_KEYS.includes(key) ? key : 'partly-night'}${small ? '-sm' : ''}.jpg`;
+// v2.9.216: pictures chosen in Settings > Weather Backgrounds, by slot (the same keys), set by weather-backgrounds.js. The full-size Weather
+// screen uses one in place of the built-in sky; the small looks (Outside card, idle weather card) stay built in.
+let CUSTOM = {};
+export const isSkyUrl = (u) => typeof u === 'string' && /^\/api\/weather-backgrounds\/[a-z]+-(day|night)\.(png|jpg|webp)\?v=[a-z0-9]+$/.test(u);
+export function setCustomSkies(map) { CUSTOM = map && typeof map === 'object' ? map : {}; }
+export const customSkyUrl = (key) => (SKY_KEYS.includes(key) && isSkyUrl(CUSTOM[key]) ? CUSTOM[key] : '');
+export const skyUrl = (key, small = false) => (!small && customSkyUrl(key)) || `/img/sky/${SKY_KEYS.includes(key) ? key : 'partly-night'}${small ? '-sm' : ''}.jpg`;
 
 const FADE_MS = 1400;
 
@@ -31,13 +37,14 @@ const FADE_MS = 1400;
 // (soft crossfade, no reload) and drops the old layer afterward. Calling it again with the same key does nothing.
 export function applySky(el, key, { small = false, fade = FADE_MS } = {}) {
   if (!el || !key) return;
-  const want = `${key}${small ? '-sm' : ''}`;
+  const url = skyUrl(key, small);
+  const want = url;
   if (el.dataset.sky === key && el.dataset.skyShown === want) return;
   el.dataset.sky = key;
   el.dataset.skyShown = want;
+  if (!small && customSkyUrl(key)) el.dataset.skyCustom = '1'; else delete el.dataset.skyCustom;
   const token = String((Number(el.dataset.skyTok) || 0) + 1);
   el.dataset.skyTok = token;
-  const url = skyUrl(key, small);
   const layers = () => [...el.children].filter((c) => c.classList && c.classList.contains('sky-l'));
   const show = () => {
     if (el.dataset.skyTok !== token) return; // a newer look was asked for while this one loaded

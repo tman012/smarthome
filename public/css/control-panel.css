@@ -1126,7 +1126,9 @@ html.cp-open .sheet.hub.weather {
 .sheet.hub.weather .wx-sky[data-sky$="-day"]::after { background: linear-gradient(180deg, rgba(8, 18, 42, 0.50), rgba(8, 18, 42, 0.34) 42%, rgba(8, 18, 42, 0.54)); }
 /* v2.9.191: the new sunny clear-day sky (vivid azure with golden rays from the upper left, like Taylor's reference) gets only a very light
    scrim, deepening slightly toward the bottom corners; text contrast is checked at the text in test/v29190-browser.test.js. */
-.sheet.hub.weather .wx-sky[data-sky="clear-day"]::after { background: linear-gradient(180deg, rgba(4, 20, 60, 0.06), rgba(4, 20, 60, 0.02) 45%, rgba(4, 20, 60, 0.16)); }
+.sheet.hub.weather .wx-sky[data-sky="clear-day"]::after { background: linear-gradient(180deg, rgba(4, 20, 60, 0.06), rgba(4, 20, 60, 0.02) 45%, rgba(4, 20, 60, 0.16)); }/* v2.9.216: a picture chosen in Settings > Weather Backgrounds gets one even, gentle darkening (a touch more toward the top and bottom) so the
+   glass cards and white text stay readable over any photo. */
+.sheet.hub.weather .wx-sky[data-sky-custom="1"][data-sky]::after { background: linear-gradient(180deg, rgba(6, 12, 28, 0.30), rgba(6, 12, 28, 0.16) 42%, rgba(6, 12, 28, 0.38)); }
 .sheet.hub.weather button.hub-back { top: calc(36 * var(--u)); left: calc(36 * var(--u)); gap: calc(18 * var(--u)); }
 
 .sheet.hub.weather .wx-loc {

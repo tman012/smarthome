@@ -1,12 +1,12 @@
 'use strict';
 // Caches the app shell only. API, SSE, camera and media responses are never touched.
-const VERSION = 'smarthome-shell-v247';
+const VERSION = 'smarthome-shell-v248';
 const SHELL = [
   '/', '/index.html', '/manifest.webmanifest', '/css/app-bg.css', '/css/app.css',
   '/js/app.js', '/js/idle.js',
   '/js/idle-cards.js', '/js/store.js', '/js/actions.js', '/js/layout.js', '/js/wx.js', '/js/forecast.js', '/js/avail.js', '/js/games.js', '/js/header.js', '/js/cameras.js', '/js/camstream.js', '/js/sidebar.js', '/js/sheet.js', '/js/sheets.js', '/js/nest.js', '/js/dial.js', '/js/controls.js', '/js/levels.js', '/js/rooms.js', '/js/alllights-model.js', '/js/alllights.js',
   '/js/lightshub.js', '/js/tvs.js', '/js/tvremote.js', '/js/roomtv.js', '/js/roomstyle.js', '/js/home.js', '/js/paddle.js', '/js/mode.js', '/js/summary.js', '/js/lists.js', '/js/security.js', '/js/audio.js', '/js/music-landing.js', '/js/music-rooms.js', '/js/art.js', '/js/playing.js', '/js/nowplaying.js',
-  '/js/notifications.js', '/js/moviepl.js', '/js/nowkit.js', '/js/aumenu.js', '/js/library.js', '/js/playto.js', '/js/volstep.js', '/js/aicons.js', '/js/livetv.js', '/js/roompick.js', '/js/printer.js', '/js/weather-screen.js', '/js/weather-model.js', '/js/sky.js', '/js/vendor/hls.min.js', '/js/media.js', '/js/video.js', '/js/camstill.js', '/js/sports.js',
+  '/js/notifications.js', '/js/moviepl.js', '/js/nowkit.js', '/js/aumenu.js', '/js/library.js', '/js/playto.js', '/js/volstep.js', '/js/aicons.js', '/js/livetv.js', '/js/roompick.js', '/js/printer.js', '/js/weather-screen.js', '/js/weather-model.js', '/js/sky.js', '/js/weather-backgrounds.js', '/js/vendor/hls.min.js', '/js/media.js', '/js/video.js', '/js/camstill.js', '/js/sports.js',
   '/js/icons.js', '/js/util.js', '/js/press.js', '/js/lazy.js', '/js/standalone.js', '/js/xmas.js', '/js/xmas-model.js', '/js/wallpaper.js', '/js/app-background.js', '/js/app-logos.js', '/js/theme.js',
   '/icons/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png',
   '/fonts/MSR.woff2', '/fonts/AmazonEmber-Light.woff2', '/fonts/AmazonEmber-Regular.woff2', '/fonts/AmazonEmber-Medium.woff2', '/fonts/AmazonEmber-SemiBold.woff2', '/fonts/AmazonEmber-Bold.woff2', '/fonts/AmazonEmber-Italic.woff2', '/fonts/AmazonEmber-SemiBoldItalic.woff2', '/fonts/AmazonEmber-BoldItalic.woff2', '/fonts/AmazonEmberDisplay-Light.woff2', '/fonts/Cinzel-Regular.woff2',

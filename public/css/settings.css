@@ -334,3 +334,13 @@ button.row.act:disabled { opacity: 0.5; cursor: default; }
 /* v2.9.196: App Background thumbnail (wider than a room photo; the default shows the blue gradient). */
 .ab-thumb { width: 160px; height: 100px; }
 .rp-img.ab-default { background: var(--app-bg); background-color: var(--app-bg-base); }
+
+/* v2.9.216: Weather Backgrounds. A row per condition: its name, then a Day and a Night thumbnail (the built-in sky until a picture is chosen). */
+.wb-row { align-items: flex-start; flex-wrap: wrap; }
+.wb-row .lab { align-self: center; }
+.wb-cells { margin-left: auto; display: flex; gap: 18px; }
+.wb-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.wb-cell.busy { opacity: 0.55; pointer-events: none; }
+.wb-thumb { width: 160px; height: 100px; }
+.wb-tag { position: absolute; left: 8px; top: 8px; padding: 3px 9px; border-radius: 8px; font-size: 12px; font-weight: 600; letter-spacing: 0.02em; color: #fff; background: rgba(10, 22, 42, 0.62); }
+.wb-under { height: 34px; display: flex; align-items: center; }

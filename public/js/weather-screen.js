@@ -8,6 +8,7 @@ import { weatherArt } from './wx.js';
 import { findClimate } from './summary.js';
 import { buildWeather } from './weather-model.js';
 import { applySky, skyKey } from './sky.js';
+import { loadWeatherBackgrounds } from './weather-backgrounds.js';
 
 const PIN = '<svg class="wx-pin" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5a6.8 6.8 0 0 0-6.8 6.8c0 5 6.8 12.2 6.8 12.2s6.8-7.2 6.8-12.2A6.8 6.8 0 0 0 12 2.5zm0 9.3a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>';
 function pickEntity() {
@@ -82,6 +83,7 @@ export function openWeather() {
   bindBack(sheet);
   const render = () => { if (alive) paint(host, snapshot(forecast)); };
   render();
+  loadWeatherBackgrounds().then((j) => { if (j && j.ok) render(); });
   let raf = 0;
   unsub = subscribe((type, id) => {
     if (type !== 'entity') return;

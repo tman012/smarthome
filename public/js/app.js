@@ -11,6 +11,7 @@ import { initIdle, setIdleMs, setIdleMusic, setIdleLive } from './idle.js';
 import { applyMode } from './mode.js';
 import { initWallpaper } from './wallpaper.js';
 import { initAppBackground } from './app-background.js';
+import { initWeatherBackgrounds } from './weather-backgrounds.js';
 import { initControlPanel } from './control-panel.js';
 import { applyTheme, themeFromSettings } from './theme.js';
 import { installFullyHooks } from './fully-hooks.js';
@@ -81,6 +82,7 @@ if (document.readyState === 'complete') prefetchPopups(); else window.addEventLi
 initIdle();
 initWallpaper();
 initAppBackground();
+initWeatherBackgrounds();
 initControlPanel();
 setTimeout(() => load('moviepl').then((m) => m.initMovieNow()).catch((err) => console.error(err)), 1200);
 

@@ -92,12 +92,42 @@ function deviceName(ids, ents, roomName) {
 }
 
 // v2.9.192: a title that is a file name or a placeholder, never something to show on a card: no spaces and an underscore or an extension.
+// v2.9.193: also a title with spaces that ends in a video extension, or a dotted release name ("Movie.Name.2019.1080p.mkv").
+const VIDEO_EXT = /\.(mkv|mp4|m4v|avi|mov|wmv|webm|mpg|mpeg|ts|m2ts|flv|iso)$/i;
 export const isFileTitle = (t) => {
   const v = String(t || '').trim();
   if (!v) return false;
   if (/^unknown\b/i.test(v)) return true;
-  return !/\s/.test(v) && (/_/.test(v) || /\.[a-z0-9]{2,4}$/i.test(v));
+  if (VIDEO_EXT.test(v)) return true;
+  return !/\s/.test(v) && (/_/.test(v) || /\.[a-z0-9]{2,4}$/i.test(v) || (v.match(/\./g) || []).length >= 2);
 };
+
+// v2.9.193: a file name as a person would read it: no extension, underscores/dots as spaces, CamelCase split, codec / resolution / quality
+// / platform tokens dropped. "SV_SpecialDelivery_Win_Standard_H" -> "Special Delivery". '' when nothing readable is left.
+const NOISE = new Set(['2160p', '1080p', '1080i', '720p', '576p', '480p', '4k', 'uhd', 'hd', 'sd', 'fhd', 'hdr', 'hdr10', 'hdr10plus', 'dv', 'dovi', 'sdr', 'x264', 'x265', 'h264', 'h265', 'hevc', 'avc', 'xvid', 'divx', 'aac', 'ac3', 'eac3', 'dts', 'dtshd', 'truehd', 'atmos', 'ddp', 'dd', 'flac', 'mp3', '10bit', '8bit', 'bluray', 'blu', 'ray', 'bdrip', 'brrip', 'webrip', 'webdl', 'web', 'dl', 'hdtv', 'dvdrip', 'dvd', 'remux', 'amzn', 'nf', 'dsnp', 'hulu', 'proper', 'repack', 'extended', 'unrated', 'internal', 'standard', 'std', 'win', 'windows', 'mac', 'final', 'master', 'mastered', 'encode', 'encoded', 'h', 'sv']);
+export function cleanFileTitle(raw) {
+  let v = text(raw, 200).replace(VIDEO_EXT, '').replace(/\.(mp3|m4a|flac|wav|aac|ogg)$/i, '');
+  if (!v || /^unknown\b/i.test(v)) return '';
+  const hadSep = /[_.]/.test(v);
+  v = v.replace(/[_.]+/g, ' ').replace(/\s+-\s+|\s+/g, ' ').trim();
+  // A leading 2-3 letter all-caps prefix on a CamelCase name is a studio / series code ("SV SpecialDelivery").
+  v = v.replace(/^[A-Z]{2,3}(?=\s[A-Z][a-z]+[A-Z])/, '').trim();
+  v = v.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2');
+  const words = v.split(' ').filter(Boolean);
+  // Cut at the first quality token once a title word has been seen (a year may sit right before it); trailing noise goes too.
+  const out = [];
+  for (const w of words) {
+    const k = w.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (NOISE.has(k) && out.length) break;
+    if (/^(19|20)\d\d$/.test(w) && out.length && words.indexOf(w) < words.length - 1 && NOISE.has((words[words.indexOf(w) + 1] || '').toLowerCase().replace(/[^a-z0-9]/g, ''))) { out.push(`(${w})`); break; }
+    if (NOISE.has(k)) continue;
+    out.push(w);
+  }
+  while (out.length > 1 && (/^[A-Za-z]$/.test(out[out.length - 1]) || NOISE.has(out[out.length - 1].toLowerCase()))) out.pop();
+  let r = out.join(' ').trim();
+  if (hadSep && r && r === r.toLowerCase()) r = r.replace(/\b[a-z]/g, (m) => m.toUpperCase());
+  return r.length >= 3 ? r.slice(0, 120) : '';
+}
 // The device as a person reads it: the NVIDIA SHIELD is "Shield TV".
 const deviceLabel = (d) => (/^shield$/i.test(d) ? 'Shield TV' : d);
 
@@ -123,6 +153,17 @@ const plexFor = (roomKey, roomName, movie, episodes) => {
   return null;
 };
 const epLine = (p) => [p.season != null && p.episode != null ? `S${p.season} E${p.episode}` : '', p.title].filter(Boolean).join(' \u00b7 ');
+
+// v2.9.193: the title for a room's main video player. Order: a real HA media_title from any playing video player of the room (the main
+// one first), then a file name cleaned into words, else ''. Receivers and speakers are not candidates (a Denon's "Game" is a source, not a title).
+const PLACEHOLDER = /^(on|off|idle|playing|paused|home|unknown|youtube|netflix|plex|vlc|live tv|android tv|shield|game)$/i;
+function bestTitle(main, found) {
+  const cands = [main, ...found.filter((x) => x !== main && x.kind === 'video' && x.state === main.state)];
+  const same = (t, c) => { const k = String(t).toLowerCase(); return k === String(c.app || '').toLowerCase() || k === String(text(c.a && c.a.source, 60)).toLowerCase(); };
+  for (const c of cands) if (c.title && !isFileTitle(c.title) && !PLACEHOLDER.test(c.title) && !same(c.title, c)) return c.title;
+  for (const c of cands) { const n = c.title && isFileTitle(c.title) ? cleanFileTitle(c.title) : ''; if (n && !PLACEHOLDER.test(n)) return n; }
+  return '';
+}
 
 // -> { id, kind, state, title, sub, art, app, device, also? } or null: the room's main item. When a video and a song play at once, the video is the
 // main item and `also` is the song ({ id, kind: 'music', state, title, sub, art, app, device }). `movie` and `episodes` are the app's Plex sessions
@@ -177,8 +218,10 @@ export function nowPlayingFor({ ids, entities, roomKey = '', roomName = '', movi
       if (!art && c.a.scr) art = safeArt(c.a.art);
       // The TV's screen capture lives on its ADB entity, which is idle or on while the Remote entry is the one playing.
       if (!art) for (const id of ids || []) { const x = ents[id]; if (x && x.attrs && x.attrs.scr && /^(on|idle|playing|paused|buffering)$/.test(x.state) && kindOf(x) === 'video') { art = safeArt(x.attrs.art); if (art) break; } }
-      // v2.9.192: the card never shows a file name. With no library title for it, the app's name stands in.
-      if (!title || isFileTitle(title)) title = c.app || 'Playing';
+      // v2.9.193: with no Plex title, the best title across all of the room's playing video players (YouTube's lives on the Cast entry while
+      // the Android TV Remote entry only knows the app), then a file name made readable, and only then the app's name.
+      if (!plexNow) title = bestTitle(c, found) || c.app || 'Playing';
+      else if (!title || isFileTitle(title)) title = bestTitle(c, found) || c.app || 'Playing';
       if (!plexNow) sub = [device, c.app && c.app !== title ? c.app : ''].filter(Boolean).join(' \u00b7 ');
       // The Rooms card's second line: "Playing \u00b7 Shield TV". It names the player, never a person.
       const line = [c.state === 'paused' ? 'Paused' : 'Playing', deviceLabel(device)].filter(Boolean).join(' \u00b7 ');

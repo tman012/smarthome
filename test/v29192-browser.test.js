@@ -28,7 +28,7 @@ test('a file name never becomes a card title; the second line reads "Playing · 
   const ents = { 'media_player.shield': mp('media_player.shield', 'playing', { media_title: 'SV_SpecialDelivery_Win_Standard_H', app_name: 'VLC', device_class: 'tv' }, 'SHIELD') };
   const ids = ['media_player.shield'];
   const bare = nowPlayingFor({ ids, entities: ents, roomKey: 'foyer', roomName: 'Foyer' });
-  assert.equal(bare.title, 'VLC', 'no library title: the app stands in, not the file name');
+  assert.equal(bare.title, 'Special Delivery', 'no library title: the file name, made readable (v2.9.193)');
   assert.equal(bare.line, 'Playing \u00b7 Shield TV');
   // The owner's Plex title wins; another account's session is never an input here, so no one is named.
   const movie = { title: 'Christmas Special Delivery', year: 2024, state: 'playing', room: 'Foyer' };

@@ -18,12 +18,12 @@ const living = (attrs = {}) => ({ 'media_player.living_room_tv': mp('media_playe
 const ep = (over = {}) => ({ show: "Blue's Clues & You!", season: 2, episode: 5, title: 'Welcome to Blue\u2019s Bistro', state: 'playing', room: 'Living Room', app: 'Plezy', ...over });
 const run = (o) => load().then(({ nowPlayingFor }) => nowPlayingFor({ ids: LIVING, roomKey: 'living_room', roomName: 'Living Room', ...o }));
 
-test('YouTube: the title is followed by the channel (the Cast entry\u2019s artist, trimmed)', async () => {
+test('YouTube: the channel comes first, then the title (the Cast entry\u2019s artist, trimmed)', async () => {
   const { nowPlayingFor } = await load();
   const r = nowPlayingFor({ ids: FAMILY, entities: family(), roomKey: 'family_room', roomName: 'Family Room' });
   assert.equal(r.appLabel, 'YouTube');
   assert.equal(r.title, 'Everyone should know about this..');
-  assert.equal(r.lineTitle, 'Everyone should know about this.. \u00b7 Asmongold TV');
+  assert.equal(r.lineTitle, 'Asmongold TV \u00b7 Everyone should know about this..');
 });
 
 test('YouTube with no channel keeps just the title; a channel equal to the title is not repeated', async () => {

@@ -245,10 +245,10 @@ export function nowPlayingFor({ ids, entities, roomKey = '', roomName = '', movi
       // v2.9.195: the app named in front of the title on the Home tile, and its logo key. A Plex library title means Plex.
       // v2.9.208: the app that is really playing: the Plex session's player (Plezy or Plex), else the TV's own app name.
       const appLabel = plexNow ? (plexNow.app || (PLEXISH.test(c.app) ? c.app : 'Plex')) : c.app;
-      // The Home tile's text after the app: a Plex show reads "Show \u00b7 S2E5 \u00b7 Episode name"; a YouTube video "Title \u00b7 Channel".
+      // The Home tile's text after the app: a Plex show reads "Show \u00b7 S2E5 \u00b7 Episode name"; a YouTube video "Channel \u00b7 Title".
       let lineTitle = '';
       if (plexNow && plexNow.kind === 'episode' && plexNow.show) lineTitle = epLineTitle(plexNow);
-      else if (!plexNow && /^youtube( tv)?$/i.test(c.app || '') && title) { const ch = channelOf(c, found, title); if (ch) lineTitle = `${title} \u00b7 ${ch}`; }
+      else if (!plexNow && /^youtube( tv)?$/i.test(c.app || '') && title) { const ch = channelOf(c, found, title); if (ch) lineTitle = `${ch} \u00b7 ${title}`; }
       return { id: c.id, kind: 'video', state: c.state, title, sub, line, art, app: c.app, appLabel, appKey: appKeyFor(appLabel, c.a && c.a.app_id), device, ...(lineTitle ? { lineTitle } : {}) };
     }
     const musicSub = first(c.a.media_artist) || (c.app && c.app !== title ? c.app : '');

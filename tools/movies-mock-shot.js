@@ -157,23 +157,23 @@ const imgsLoaded = (page) => page.waitForFunction(() => {
     await page.click('.mv-browsepg [data-back]');
     await page.waitForSelector('.mv-landing .mv-card');
     await page.click(`.mv-card[data-rk="${process.env.DETAIL_RK || '95434'}"]`);
-    await page.waitForSelector('.dr-page');
+    await page.waitForSelector('.dm-page');
     await imgsLoaded(page); await sleep(900);
     await page.screenshot({ path: path.join(out, `movies-details-mock${SUF}.png`) });
     console.log('details boxes', JSON.stringify(await page.evaluate(() => { const R = (s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; }; return { title: R('.mv-details .mv-caps.big'), acts: R('.mv-details .mv-acts'), people: R('.mv-people'), cast: R('.mv-cast') }; })));
     for (const k of ['info', 'reviews']) {
-      await page.click(`.dr-page [data-${k}]`);
+      await page.click(`.dm-page [data-${k}]`);
       await page.waitForSelector(`.mv-pop[data-pop="${k}"]`);
       await sleep(700);
       await page.screenshot({ path: path.join(out, `movies-${k}-popup-mock${SUF}.png`) });
       await page.click('.mv-popx');
       await page.waitForSelector('[data-popwrap]', { state: 'detached' });
     }
-    await page.click('.dr-page [data-back]');
+    await page.click('.dm-page [data-back]');
     await page.waitForSelector('.mv-landing .mv-card');
     await page.click(`.mv-card[data-rk="${process.env.DETAIL_RK || '95434'}"]`);
-    await page.waitForSelector('.dr-page');
-    await page.click('.dr-page [data-play]', { force: true });
+    await page.waitForSelector('.dm-page');
+    await page.click('.dm-page [data-play]', { force: true });
     await sleep(800);
     console.log('after play click:', await page.evaluate(() => ({ modal: !!document.querySelector('.mv-modal'), details: !!document.querySelector('.mv-details'), landing: !!document.querySelector('.mv-landing'), top: document.elementFromPoint(480, 450)?.outerHTML.slice(0, 120) })));
     await page.waitForSelector('.mv-modal .mv-room');

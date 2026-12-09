@@ -130,10 +130,7 @@ test('the Movies page tiles have no title art, show title and year underneath, a
 
 test('the Back button on the full-bleed pages is not covered by the centered kicker', () => {
   const css = fs.readFileSync(path.join(__dirname, '../public/css/movies.css'), 'utf8');
-  const css2 = fs.readFileSync(path.join(__dirname, '../public/css/movies-details-ref.css'), 'utf8');
   assert.match(css, /\.mv-kicker \{ pointer-events: none;/);
-  assert.match(css2, /\.dr-page > \* \{ position: absolute; z-index: 2;/);
-  assert.match(css2, /\.dr-kicker \{[^}]*pointer-events: none;/);
 });
 
 // ---- v2.9.202: the sending indicator ----
@@ -219,61 +216,71 @@ test('every landing rail uses the Continue Watching tile size (3 across) and scr
   assert.match(css, /\.mv-landing\.mv-page \{ overflow-y: auto/);
 });
 
-test('Details v2.9.214: reference-style layout on the app-wide blue background, no backdrop, no poster, full plot, Watch/Trailer/Info/Reviews, cast without blank photos', async () => {
+test('Details v2.9.217: blue-glass modal on the app-wide background, backdrop only inside the modal, poster, ratings with icons, Watch/Trailer/Info/Reviews, quality badges, cast without blank photos', async () => {
   const css = fs.readFileSync(path.join(__dirname, '../public/css/movies-details-ref.css'), 'utf8');
   const old = fs.readFileSync(path.join(__dirname, '../public/css/movies.css'), 'utf8');
   const js = fs.readFileSync(path.join(__dirname, '../public/js/movies.js'), 'utf8');
   const ref = fs.readFileSync(path.join(__dirname, '../public/js/movies-details-ref.js'), 'utf8');
   const sw = fs.readFileSync(path.join(__dirname, '../public/sw.js'), 'utf8');
-  // the new layout is the real Details page: no forced-layout hack, no old Details markup
   assert.match(js, /S\.page\.innerHTML = detailsRefHtml\(m, \{ esc, ic, withW \}\);/);
   assert.ok(!/MOCKUP|detailsref|true \/\*/.test(js + ref + css), 'no mockup hack left');
   assert.ok(!/function detailsHtml|function castPick|function personHtml/.test(js), 'old Details layout code removed');
   assert.ok(!/\.mv-details/.test(old), 'old Details styles removed');
+  assert.ok(!/dr-(page|left|title|btn|cast|person|face|plot|meta|acts|kicker|back|badge|dot|people)\b/.test(ref + css), 'old Details classes removed');
   assert.match(sw, /\/css\/movies-details-ref\.css/);
   assert.match(sw, /\/js\/movies-details-ref\.js/);
-  // app-wide blue background, no movie backdrop or glow
-  assert.match(css, /\.dr-page \{[^}]*background: var\(--app-bg\); background-color: var\(--app-bg-base\);/);
-    const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '').replace(/backdrop-filter/g, '');
-  assert.ok(!/dr-bg|dr-glow|dr-shade|backdrop/.test(strip(ref) + strip(css)), 'no backdrop layers');
-  // no poster
-  assert.ok(!/dr-poster/.test(ref + css), 'poster removed');
-  // full plot on the page, no clamp; long plots scroll inside their area and the cast stays pinned to the bottom
-  assert.match(ref, /<p class="dr-plot">\$\{esc\(m\.summary\)\}<\/p>/);
-  const plot = css.match(/\n\.dr-plot \{[^}]*\}/)[0];
-  assert.ok(!/line-clamp/.test(plot), 'no 2-line clamp');
-  assert.match(plot, /overflow-y: auto/);
-  assert.match(css, /\.dr-page > \.dr-left \{[^}]*bottom: calc\(\d+ \* var\(--u\)\)/);
-  assert.match(css, /\n\.dr-cast \{[^}]*bottom: calc\(\d+ \* var\(--u\)\)/);
-  // buttons: Watch, Trailer, Info, Reviews; no +
-  const acts = ref.slice(ref.indexOf('<div class="dr-acts">'), ref.indexOf('</div>', ref.indexOf('<div class="dr-acts">')));
+  // the page behind the modal is the app-wide background (the uploaded App Background too), not the movie's backdrop
+  assert.match(css, /\.dm-page \{[^}]*background: var\(--app-bg\); background-color: var\(--app-bg-base\);/);
+  assert.ok(!/dm-bg|dm-bgscrim/.test(ref + css), 'no full-screen backdrop layers');
+  // the backdrop art is inside the modal only, fading in from the right
+  const modalAt = ref.indexOf('<section class="dm-modal">');
+  assert.ok(modalAt > 0 && ref.indexOf('class="dm-art"') > modalAt, 'backdrop art is inside the modal');
+  assert.match(css, /\.dm-art \{[^}]*mask-image: linear-gradient\(90deg, transparent/);
+  assert.match(css, /\.dm-modal \{[^}]*border-radius: calc\(30 \* var\(--u\)\)[^}]*overflow: hidden/);
+  // close, poster, meta, ratings, genres, plot, buttons, badges
+  assert.match(ref, /class="dm-x" data-back aria-label="Close"/);
+  assert.match(ref, /class="dm-poster"/);
+  assert.match(ref, /<i class="dm-dot">/);
+  assert.match(css, /\.dm-plot \{[^}]*height: calc\(\d+ \* var\(--u\)\);[^}]*overflow: hidden/);
+  const acts = ref.slice(ref.indexOf('<div class="dm-acts">'), ref.indexOf('</div>', ref.indexOf('<div class="dm-acts">')));
   const order = ['data-play=', 'data-trailer=', 'data-info', 'data-reviews'].map((k) => acts.indexOf(k));
   assert.ok(order.every((i, n) => i >= 0 && (n === 0 || i > order[n - 1])), 'Watch, Trailer, Info, Reviews in order');
   assert.ok(!/data-add|ic\('plus'\)/.test(acts), 'no + button');
   assert.match(acts, /<span>Watch<\/span>/);
+  assert.ok(!/More Like This|Cast &amp; Crew|Extras/.test(ref), 'no More Like This row or tab strip');
   assert.match(js, /function infoPopHtml\(m\)/);
   assert.match(js, /function reviewsPopHtml\(m\)/);
-  // cast: at most 8, actors only, only those Plex has a photo for, and photos that fail to load are dropped
-  assert.match(ref, /!p\.job\)\.slice\(0, 8\)/);
-  assert.match(ref, /p\.photo\.startsWith\('\/api\/'\)/);
+  // cast: at most 8, actors only, only those Plex has a photo for, photos only, and photos that fail to load are dropped
+  assert.match(ref, /!p\.job && typeof p\.photo === 'string' && p\.photo\.startsWith\('\/api\/'\)\)\.slice\(0, 8\)/);
   assert.match(ref, /addEventListener\('error', drop/);
   assert.match(js, /dropBlankCast\(S\.page\);/);
-  // long plots: trimmed to whole lines with an ellipsis (never a sliced line), Info pop-up keeps the full plot
   assert.match(ref, /export function fitPlot\(root\)/);
   assert.match(ref, /el\.scrollHeight <= el\.clientHeight \+ 1/);
-  assert.match(css, /\n\.dr-plot \{ overflow: hidden; \}/);
-  // rendered markup: roles stay with their own actor (Plex pairs them), directors are not in the cast row
   const mod = await import('data:text/javascript;base64,' + Buffer.from(ref).toString('base64'));
-  const html = mod.detailsRefHtml({ rk: '1', title: 'Clayface', summary: 'Plot', rating: 'R', year: 2026, runtime: 108,
+  const ctx = { esc: (s) => String(s), ic: () => '', withW: (u) => u || '' };
+  const html = mod.detailsRefHtml({ rk: '1', title: 'Clayface', summary: 'Plot', rating: 'R', year: 2026, runtime: 108, genres: ['Horror', 'Thriller'],
+    poster: '/api/luma/img/plex?url=p', backdrop: '/api/luma/img/plex?url=b', plexTrailer: '9',
+    ratings: { imdb: { score: 7.5 }, rtc: { score: 77, fresh: true }, rta: { score: 94, upright: true } },
+    quality: { uhd: true, dv: false, hdr: true, atmos: true },
     cast: [{ name: 'James Watkins', job: 'Director', photo: '/api/luma/img/plex?url=d' },
       { name: 'Naomi Ackie', role: 'Caitlyn Corr', photo: '/api/luma/img/plex?url=a' },
       { name: 'No Photo', role: 'Someone', photo: '' },
-      { name: 'Max Minghella', role: 'John Borrelli', photo: '/api/luma/img/plex?url=b' }] },
-  { esc: (s) => String(s), ic: () => '', withW: (u) => u || '' });
-  assert.ok(!/dr-poster|dr-bg/.test(html));
-  assert.match(html, /<b>Naomi Ackie<\/b><em>Caitlyn Corr<\/em>/);
-  assert.match(html, /<b>Max Minghella<\/b><em>John Borrelli<\/em>/);
-  assert.ok(!/No Photo|James Watkins/.test(html), 'no blank-photo cast and no director in the cast row');
+      { name: 'Max Minghella', role: 'John Borrelli', photo: '/api/luma/img/plex?url=b' }] }, ctx);
+  assert.match(html, /<span>2026<\/span><i class="dm-dot">\u2022<\/i><span>R<\/span><i class="dm-dot">\u2022<\/i><span>1h 48m<\/span>/);
+  assert.match(html, /<b>7\.5<\/b>/);
+  assert.match(html, /<b>77%<\/b>/);
+  assert.match(html, /<b>94%<\/b>/);
+  assert.match(html, /dm-genre">Horror<[\s\S]*dm-genre">Thriller</);
+  assert.match(html, /dm-bdg k">4K</);
+  assert.match(html, /dm-bdg">HDR</);
+  assert.match(html, /Dolby Atmos/);
+  assert.match(html, /data-trailer="9"/);
+  assert.ok(!/No Photo|James Watkins|Caitlyn Corr|Max Minghella/.test(html.slice(html.indexOf('dm-cast'))), 'cast row is photos only, no blank photos and no director');
+  assert.strictEqual((html.match(/class="dm-face"/g) || []).length, 2);
+  // a movie with no ratings, quality or trailer shows none of those rows or buttons
+  const bare = mod.detailsRefHtml({ rk: '2', title: 'Bare', summary: '', cast: [] }, ctx);
+  assert.ok(!/dm-rates|dm-bdgs|dm-genres|data-trailer|dm-cast|dm-poster/.test(bare));
+  assert.match(bare, /data-play="2"/);
 });
 
 test('Where do you want to watch: app-wide background (no movie backdrop), no poster or meta line, centered heading and title, scrim over the room photos', () => {

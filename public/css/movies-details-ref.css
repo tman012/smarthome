@@ -1,35 +1,61 @@
-/* v2.9.214: reference-style Movie details on the app-wide blue background (no backdrop, no poster). */
-.dr-page { position: absolute; inset: 0; overflow: hidden; color: #F2F5FA; background: var(--app-bg); background-color: var(--app-bg-base); }
-.dr-page > * { position: absolute; z-index: 2; }
-/* Top block (title, meta, full plot, buttons) sits above the Cast row, which is pinned to the bottom and always stays on screen.
-   A long plot scrolls inside its own area (no visible scrollbar) instead of pushing into the cast or being cut off. */
-.dr-page > .dr-left { display: flex; flex-direction: column; align-items: flex-start; top: calc(124 * var(--u)); bottom: calc(262 * var(--u)); width: calc(1120 * var(--u)); }
+/* v2.9.217: movie Details as a floating blue-glass modal on the app-wide background (--app-bg / uploaded App Background). */
+.dm-page { position: absolute; inset: 0; overflow: hidden; color: #F2F5FA; background: var(--app-bg); background-color: var(--app-bg-base); }
+.dm-page > * { position: absolute; }
 
-.dr-back { left: calc(40 * var(--u)); top: calc(34 * var(--u)); }
-.dr-kicker { left: 0; right: 0; top: calc(46 * var(--u)); text-align: center; font-size: calc(19 * var(--u)); letter-spacing: 0.42em; font-weight: 500; color: rgba(225, 234, 248, 0.9); pointer-events: none; }
-.dr-kicker::after { content: ''; position: absolute; left: 50%; top: calc(34 * var(--u)); width: calc(64 * var(--u)); height: calc(3 * var(--u)); margin-left: calc(-32 * var(--u) + 0.21em); border-radius: 2px; background: #4FA8FF; box-shadow: 0 0 calc(12 * var(--u)) rgba(79, 168, 255, 0.9); }
+.dm-modal { left: calc(44 * var(--u)); right: calc(44 * var(--u)); top: calc(32 * var(--u)); bottom: calc(32 * var(--u)); z-index: 2;
+  border-radius: calc(30 * var(--u)); overflow: hidden;
+  border: 1px solid rgba(150, 196, 245, 0.22);
+  box-shadow: 0 calc(30 * var(--u)) calc(80 * var(--u)) rgba(0, 4, 12, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08); }
+.dm-modal > * { position: absolute; }
+/* The modal's right side: the backdrop art, fading into the blue glass toward the left. */
+.dm-art { inset: 0; background: center / cover no-repeat;
+  -webkit-mask-image: linear-gradient(90deg, transparent 26%, rgba(0, 0, 0, 0.45) 50%, #000 78%);
+  mask-image: linear-gradient(90deg, transparent 26%, rgba(0, 0, 0, 0.45) 50%, #000 78%); }
+.dm-tint { inset: 0; background:
+  linear-gradient(90deg, rgba(10, 26, 48, 0.92) 0%, rgba(11, 28, 52, 0.88) 32%, rgba(12, 32, 58, 0.64) 56%, rgba(10, 28, 54, 0.36) 100%),
+  linear-gradient(180deg, rgba(22, 52, 90, 0.26) 0%, rgba(8, 22, 42, 0.12) 50%, rgba(5, 14, 28, 0.50) 100%); }
 
-.dr-left { left: calc(80 * var(--u)); }
-/* no poster: the content block uses the width */
-.dr-title { max-width: 100%; font-size: calc(64 * var(--u)); letter-spacing: 0.34em; line-height: 1.05; text-shadow: 0 2px 14px rgba(0, 0, 0, 0.6); }
-.dr-meta { display: flex; align-items: center; gap: calc(14 * var(--u)); margin-top: calc(26 * var(--u)); font-size: calc(22 * var(--u)); color: rgba(190, 202, 222, 0.85); }
-.dr-dot { font-style: normal; opacity: 0.8; }
-.dr-badge { display: inline-flex; align-items: center; justify-content: center; min-width: calc(40 * var(--u)); height: calc(34 * var(--u)); padding: 0 calc(8 * var(--u)); box-sizing: border-box; border: 1.5px solid rgba(215, 226, 244, 0.7); border-radius: calc(6 * var(--u)); font-size: calc(19 * var(--u)); font-weight: 600; color: #EEF3FB; }
-.dr-plot { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; margin: calc(22 * var(--u)) 0 0; max-width: calc(1040 * var(--u)); font-size: calc(21 * var(--u)); line-height: calc(31 * var(--u)); color: rgba(214, 222, 236, 0.9); }
-.dr-plot::-webkit-scrollbar { display: none; }
-.dr-acts { flex: none; display: flex; align-items: center; gap: calc(18 * var(--u)); margin-top: calc(30 * var(--u)); }
-.dr-meta, .dr-title { flex: none; }
-.dr-btn { display: inline-flex; align-items: center; justify-content: center; gap: calc(12 * var(--u)); height: calc(66 * var(--u)); padding: 0 calc(34 * var(--u)); border-radius: calc(33 * var(--u)); font-size: calc(23 * var(--u)); font-weight: 500; color: #F2F5FA; background: rgba(255, 255, 255, 0.06); border: 1.5px solid rgba(215, 228, 250, 0.45); cursor: pointer; }
-.dr-btn .mv-ic { font-size: calc(24 * var(--u)); }
-.dr-btn.pri { height: calc(72 * var(--u)); padding: 0 calc(44 * var(--u)); border-radius: calc(36 * var(--u)); font-size: calc(25 * var(--u)); font-weight: 600; color: #0B1A33; background: linear-gradient(180deg, #F7FAFF 0%, #D6E4F7 100%); border-color: rgba(255, 255, 255, 0.8); box-shadow: 0 0 calc(26 * var(--u)) rgba(200, 225, 255, 0.25); }
-.dr-btn.pri .mv-ic { font-size: calc(26 * var(--u)); }
+.dm-x { right: calc(26 * var(--u)); top: calc(24 * var(--u)); z-index: 5; width: calc(54 * var(--u)); height: calc(54 * var(--u)); border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; color: #fff;
+  background: rgba(10, 22, 40, 0.42); border: 1px solid rgba(190, 216, 248, 0.22); }
+.dm-x .mv-ic { width: calc(26 * var(--u)); height: calc(26 * var(--u)); }
 
-.dr-cast { left: calc(80 * var(--u)); right: calc(40 * var(--u)); bottom: calc(22 * var(--u)); }
-.dr-cast h3 { margin: 0 0 calc(14 * var(--u)); font-size: calc(24 * var(--u)); font-weight: 600; color: #fff; }
-.dr-people { display: flex; gap: calc(22 * var(--u)); }
-.dr-person { flex: none; width: calc(118 * var(--u)); min-width: 0; }
-.dr-face { display: block; object-fit: cover; object-position: center 20%; width: calc(118 * var(--u)); height: calc(118 * var(--u)); border-radius: calc(16 * var(--u)); background: #14203A center 20% / cover no-repeat; border: 1px solid rgba(200, 220, 250, 0.18); box-sizing: border-box; }
-.dr-person b { display: block; margin-top: calc(10 * var(--u)); font-size: calc(16 * var(--u)); font-weight: 600; line-height: calc(19 * var(--u)); color: #fff; }
-.dr-person em { display: block; margin-top: calc(3 * var(--u)); font-style: normal; font-size: calc(12.5 * var(--u)); letter-spacing: 0.08em; text-transform: uppercase; color: rgba(170, 184, 206, 0.85); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* The plot area shows whole lines only (a long plot is trimmed at a line end with an ellipsis by fitPlot). */
-.dr-plot { overflow: hidden; }
+.dm-main { left: calc(40 * var(--u)); right: calc(40 * var(--u)); top: calc(36 * var(--u)); z-index: 3; display: flex; align-items: flex-start; gap: calc(40 * var(--u)); }
+.dm-poster { flex: none; width: calc(284 * var(--u)); height: calc(426 * var(--u)); border-radius: calc(18 * var(--u)); background: #0E1C30 center / cover no-repeat;
+  box-shadow: 0 calc(18 * var(--u)) calc(44 * var(--u)) rgba(0, 4, 12, 0.55), 0 0 0 1px rgba(200, 220, 250, 0.14); }
+.dm-info { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; padding-top: calc(6 * var(--u)); padding-right: calc(70 * var(--u)); }
+.dm-title { margin: 0; max-width: 100%; font-size: calc(58 * var(--u)); font-weight: 700; line-height: 1.08; letter-spacing: -0.005em; color: #fff; text-shadow: 0 2px 16px rgba(0, 0, 0, 0.45); }
+.dm-meta { display: flex; align-items: center; gap: calc(16 * var(--u)); margin-top: calc(14 * var(--u)); font-size: calc(23 * var(--u)); color: rgba(214, 224, 240, 0.86); }
+.dm-dot { font-style: normal; font-size: 0.7em; opacity: 0.8; }
+.dm-rates { display: flex; align-items: center; gap: calc(22 * var(--u)); margin-top: calc(18 * var(--u)); }
+.dm-rate { display: inline-flex; align-items: center; gap: calc(10 * var(--u)); font-size: calc(24 * var(--u)); font-weight: 600; color: #F4F7FC; }
+.dm-ri { width: calc(32 * var(--u)); height: calc(32 * var(--u)); flex: none; }
+.dm-sep { width: 1px; height: calc(26 * var(--u)); background: rgba(200, 220, 250, 0.22); }
+.dm-genres { display: flex; gap: calc(12 * var(--u)); margin-top: calc(20 * var(--u)); }
+.dm-genre { display: inline-flex; align-items: center; height: calc(40 * var(--u)); padding: 0 calc(20 * var(--u)); border-radius: calc(20 * var(--u));
+  font-size: calc(19 * var(--u)); color: rgba(232, 239, 250, 0.92); background: rgba(120, 160, 210, 0.14); border: 1px solid rgba(170, 205, 245, 0.26); }
+.dm-plot { margin: calc(22 * var(--u)) 0 0; max-width: calc(760 * var(--u)); font-size: calc(22 * var(--u)); line-height: calc(32 * var(--u)); color: rgba(222, 230, 242, 0.92);
+  height: calc(96 * var(--u)); overflow: hidden; }
+
+.dm-acts { display: flex; align-items: center; gap: calc(16 * var(--u)); margin-top: calc(26 * var(--u)); }
+.dm-btn { display: inline-flex; align-items: center; justify-content: center; gap: calc(12 * var(--u)); height: calc(66 * var(--u)); padding: 0 calc(34 * var(--u));
+  border-radius: calc(16 * var(--u)); font-size: calc(24 * var(--u)); font-weight: 600; color: #F2F6FC; cursor: pointer;
+  background: rgba(120, 160, 210, 0.16); border: 1px solid rgba(180, 212, 248, 0.26); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07); }
+.dm-btn .mv-ic { width: calc(26 * var(--u)); height: calc(26 * var(--u)); }
+.dm-btn.pri { min-width: calc(210 * var(--u)); color: #fff; border-color: rgba(150, 200, 255, 0.35);
+  background: linear-gradient(180deg, #2F8DF5 0%, #1B6FE0 100%); box-shadow: 0 calc(8 * var(--u)) calc(26 * var(--u)) rgba(20, 100, 230, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.22); }
+.dm-btn.rnd { width: calc(66 * var(--u)); padding: 0; border-radius: calc(16 * var(--u)); }
+.dm-btn.rnd .mv-ic { width: calc(28 * var(--u)); height: calc(28 * var(--u)); }
+
+.dm-bdgs { display: flex; align-items: center; gap: calc(14 * var(--u)); margin-top: calc(22 * var(--u)); }
+.dm-bdg { display: inline-flex; align-items: center; justify-content: center; gap: calc(7 * var(--u)); height: calc(34 * var(--u)); padding: 0 calc(12 * var(--u)); box-sizing: border-box;
+  border: 1.5px solid rgba(225, 235, 250, 0.7); border-radius: calc(7 * var(--u)); font-size: calc(16 * var(--u)); font-weight: 600; color: #F2F6FC; background: rgba(8, 20, 40, 0.30); }
+.dm-bdg.k { min-width: calc(52 * var(--u)); padding: 0 calc(8 * var(--u)); font-size: calc(18 * var(--u)); font-weight: 700; border-color: rgba(255, 255, 255, 0.9); }
+.dm-bdg svg { width: calc(20 * var(--u)); height: calc(13 * var(--u)); flex: none; }
+
+/* Photos-only cast row along the bottom of the modal. */
+.dm-cast { left: calc(40 * var(--u)); right: calc(40 * var(--u)); bottom: calc(26 * var(--u)); z-index: 3; }
+.dm-people { display: flex; gap: calc(26 * var(--u)); }
+.dm-person { flex: none; width: calc(132 * var(--u)); }
+.dm-face { display: block; width: 100%; aspect-ratio: 1 / 1; object-fit: cover; object-position: center 18%; border-radius: calc(18 * var(--u));
+  background: #14203A; border: 1px solid rgba(200, 220, 250, 0.20); box-sizing: border-box; box-shadow: 0 calc(10 * var(--u)) calc(26 * var(--u)) rgba(0, 4, 12, 0.40); }

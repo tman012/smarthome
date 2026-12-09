@@ -1,11 +1,6 @@
-/* Music landing (v2.9.196 mockup, round 2). Laid out on the same 1280x800 canvas as the rest of the panel: every size is N * var(--u)
-   (1 CSS px = 1.5u on the Fire tablet) and the page sits right of the permanent sidebar. The page is a deep blue/navy with a soft
-   light falloff from the upper middle; nothing on it takes a color from the artwork. */
-html.cp-open .scrim.page:has(> .sheet.ml:not(.climate):not(.camview))::before {
-  background:
-    radial-gradient(120% 95% at 62% -12%, rgba(34, 104, 168, 0.55) 0%, rgba(20, 64, 116, 0.28) 38%, rgba(8, 28, 58, 0) 70%),
-    linear-gradient(180deg, rgb(6, 36, 68) 0%, rgb(5, 27, 54) 55%, rgb(4, 21, 43) 100%);
-}
+/* Music landing (v2.9.197). Laid out on the same 1280x800 canvas as the rest of the panel: every size is N * var(--u)
+   (1 CSS px = 1.5u on the Fire tablet) and the page sits right of the permanent sidebar. The page backdrop is the shared app
+   background (public/css/app-bg.css) and the glass surfaces use its glass tokens. */
 .sheet.ml {
   display: flex; flex-direction: column; box-sizing: border-box;
   padding: calc(22 * var(--u)) calc(34 * var(--u)) calc(26 * var(--u));
@@ -17,7 +12,7 @@ html.cp-open .scrim.page:has(> .sheet.ml:not(.climate):not(.camview))::before {
 
 .ml-head { display: flex; align-items: center; gap: calc(16 * var(--u)); height: calc(66 * var(--u)); flex: none; }
 .ml-head h1 { margin: 0 auto 0 calc(4 * var(--u)); font-size: calc(46 * var(--u)); font-weight: 600; letter-spacing: 0.005em; line-height: 1; }
-.ml-round, .ml-room { height: calc(66 * var(--u)); border-radius: calc(33 * var(--u)); background: rgba(120, 178, 235, 0.12); box-shadow: inset 0 0 0 1px rgba(180, 214, 248, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.1); display: flex; align-items: center; justify-content: center; }
+.ml-round, .ml-room { height: calc(66 * var(--u)); border-radius: calc(33 * var(--u)); background: var(--glass-bg-flat); box-shadow: inset 0 0 0 1px var(--glass-border), var(--glass-hi); display: flex; align-items: center; justify-content: center; }
 .ml-round { width: calc(66 * var(--u)); }
 .ml-room { gap: calc(12 * var(--u)); padding: 0 calc(22 * var(--u)) 0 calc(24 * var(--u)); min-width: calc(210 * var(--u)); font-size: calc(24 * var(--u)); font-weight: 500; }
 .ml-room span { margin-right: auto; margin-left: calc(2 * var(--u)); white-space: nowrap; }
@@ -30,8 +25,8 @@ html.cp-open .scrim.page:has(> .sheet.ml:not(.climate):not(.camview))::before {
 .ml-mini-art img { opacity: 0; transition: opacity 0.35s ease; }
 .ml-mini-art img.show { opacity: 1; }
 
-.ml-hero { position: relative; flex: none; height: calc(250 * var(--u)); margin-top: calc(14 * var(--u)); border-radius: calc(28 * var(--u)); overflow: hidden; display: flex; align-items: center; gap: calc(40 * var(--u)); padding: 0 calc(30 * var(--u)); box-sizing: border-box; box-shadow: inset 0 0 0 1px rgba(180, 214, 248, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 calc(14 * var(--u)) calc(34 * var(--u)) rgba(0, 6, 18, 0.35);
-  background: linear-gradient(160deg, rgba(120, 178, 235, 0.2) 0%, rgba(70, 124, 190, 0.16) 45%, rgba(40, 84, 140, 0.15) 100%); }
+.ml-hero { position: relative; flex: none; height: calc(250 * var(--u)); margin-top: calc(14 * var(--u)); border-radius: calc(28 * var(--u)); overflow: hidden; display: flex; align-items: center; gap: calc(40 * var(--u)); padding: 0 calc(30 * var(--u)); box-sizing: border-box; box-shadow: inset 0 0 0 1px var(--glass-border), var(--glass-hi), 0 calc(14 * var(--u)) calc(34 * var(--u)) rgba(0, 6, 18, 0.35);
+  background: var(--glass-bg); }
 .ml-hero[hidden] { display: none; }
 .ml-hero > * { position: relative; z-index: 1; }
 .ml-hero-art { flex: none; width: calc(196 * var(--u)); height: calc(196 * var(--u)); border-radius: calc(14 * var(--u)); box-shadow: 0 calc(10 * var(--u)) calc(26 * var(--u)) rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.2); }
@@ -51,11 +46,11 @@ html.cp-open .scrim.page:has(> .sheet.ml:not(.climate):not(.camview))::before {
 
 .ml-favs { flex: 1 1 0; min-height: 0; max-height: calc(250 * var(--u)); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: calc(16 * var(--u)); }
 .ml-fav { position: relative; min-width: 0; min-height: 0; text-align: left; display: flex; flex-direction: column; gap: calc(9 * var(--u)); }
-.ml-fav .ml-art { flex: 1 1 0; min-height: 0; border-radius: calc(18 * var(--u)); box-shadow: 0 calc(8 * var(--u)) calc(20 * var(--u)) rgba(0, 6, 18, 0.45), 0 0 0 calc(1.5 * var(--u)) rgba(180, 214, 248, 0.28); }
+.ml-fav .ml-art { flex: 1 1 0; min-height: 0; border-radius: calc(18 * var(--u)); box-shadow: 0 calc(8 * var(--u)) calc(20 * var(--u)) rgba(0, 6, 18, 0.45), 0 0 0 calc(1.5 * var(--u)) var(--glass-border); }
 .ml-fav b { font-size: calc(21 * var(--u)); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 calc(4 * var(--u)); }
 
 .ml-links { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(16 * var(--u)); margin-top: auto; }
-.ml-links button { height: calc(116 * var(--u)); border-radius: calc(26 * var(--u)); background: linear-gradient(160deg, rgba(120, 178, 235, 0.24) 0%, rgba(70, 124, 190, 0.18) 50%, rgba(40, 84, 140, 0.17) 100%); box-shadow: inset 0 0 0 1px rgba(180, 214, 248, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.14); position: relative; display: flex; align-items: center; gap: calc(20 * var(--u)); padding: 0 calc(58 * var(--u)) 0 calc(30 * var(--u)); font-size: calc(32 * var(--u)); font-weight: 500; text-align: left; }
+.ml-links button { height: calc(116 * var(--u)); border-radius: calc(26 * var(--u)); background: var(--glass-bg); box-shadow: inset 0 0 0 1px var(--glass-border), var(--glass-hi); position: relative; display: flex; align-items: center; gap: calc(20 * var(--u)); padding: 0 calc(58 * var(--u)) 0 calc(30 * var(--u)); font-size: calc(32 * var(--u)); font-weight: 500; text-align: left; }
 .ml-links button span { margin-right: auto; white-space: nowrap; }
 .sheet.ml .ml-links button .ml-ic { width: calc(45 * var(--u)); height: calc(45 * var(--u)); color: rgba(170, 212, 250, 0.98); }
 .sheet.ml .ml-links button .ml-ic:last-child { position: absolute; right: calc(22 * var(--u)); top: 50%; transform: translateY(-50%); width: calc(30 * var(--u)); height: calc(30 * var(--u)); color: rgba(255, 255, 255, 0.62); }
@@ -71,8 +66,8 @@ html.cp-open .scrim.page:has(> .sheet.ml:not(.climate):not(.camview))::before {
 .sheet.ml.playing .ml-links button { height: calc(108 * var(--u)); }
 .sheet.ml.playing { padding-bottom: calc(150 * var(--u)); }
 
-.ml-mini { position: absolute !important; left: calc(34 * var(--u)); right: calc(34 * var(--u)); bottom: calc(20 * var(--u)); height: calc(126 * var(--u)); border-radius: calc(28 * var(--u)); overflow: hidden; box-sizing: border-box; padding: calc(16 * var(--u)) calc(26 * var(--u)) calc(12 * var(--u)) calc(16 * var(--u)); display: grid; grid-template-columns: calc(94 * var(--u)) minmax(0, 1fr) auto; grid-template-rows: 1fr auto; column-gap: calc(22 * var(--u)); box-shadow: inset 0 0 0 1px rgba(180, 214, 248, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 calc(10 * var(--u)) calc(30 * var(--u)) rgba(0, 6, 18, 0.45);
-  background: linear-gradient(160deg, rgba(120, 178, 235, 0.26) 0%, rgba(70, 124, 190, 0.2) 50%, rgba(40, 84, 140, 0.2) 100%); }
+.ml-mini { position: absolute !important; left: calc(34 * var(--u)); right: calc(34 * var(--u)); bottom: calc(20 * var(--u)); height: calc(126 * var(--u)); border-radius: calc(28 * var(--u)); overflow: hidden; box-sizing: border-box; padding: calc(16 * var(--u)) calc(26 * var(--u)) calc(12 * var(--u)) calc(16 * var(--u)); display: grid; grid-template-columns: calc(94 * var(--u)) minmax(0, 1fr) auto; grid-template-rows: 1fr auto; column-gap: calc(22 * var(--u)); box-shadow: inset 0 0 0 1px var(--glass-border), var(--glass-hi), 0 calc(10 * var(--u)) calc(30 * var(--u)) rgba(0, 6, 18, 0.45);
+  background: var(--glass-bg); }
 .ml-mini[hidden] { display: none; }
 .ml-mini > * { position: relative; z-index: 1; }
 .ml-mini-art { grid-row: 1 / 3; align-self: center; width: calc(94 * var(--u)); height: calc(94 * var(--u)); border-radius: calc(12 * var(--u)); box-shadow: 0 calc(5 * var(--u)) calc(14 * var(--u)) rgba(0, 0, 0, 0.5); }

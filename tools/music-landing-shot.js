@@ -23,7 +23,7 @@ function library() {
   return { playlists, recent, art };
 }
 
-async function render(mode, out, { wait = 2500, extra, prepare } = {}) {
+async function render(mode, out, { wait = 2500, extra, prepare, mockState } = {}) {
   const s = await stack();
   const lib = library();
   s.mock.setState('media_player.shield', { state: 'idle', attributes: { friendly_name: 'SHIELD' } });
@@ -33,6 +33,7 @@ async function render(mode, out, { wait = 2500, extra, prepare } = {}) {
     s.mock.setState(SPOTIFY, { state: 'playing', attributes: { ...track, source: 'Kitchen', volume_level: 0.4 } });
     s.mock.setState(KITCHEN, { state: 'playing', attributes: { ...track, entity_picture: `/api/media_player_proxy/${KITCHEN}?token=fixturetoken&cache=7` } });
   }
+  if (mockState) mockState(s.mock);
   const browser = await pw.chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
   try {
     const ctx = await browser.newContext(FIRE);

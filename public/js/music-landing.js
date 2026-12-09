@@ -8,7 +8,8 @@ import { AUDIO_ROOMS, AUDIO_DENON, AUDIO_SPOTIFY, AUDIO_EVERYWHERE_ENTITIES } fr
 import { audioPlaying } from './summary.js';
 import { mountArt } from './art.js';
 import { mountProgress } from './nowkit.js';
-import { openPlayTo } from './playto.js';
+import { openMusicRooms } from './music-rooms.js';
+import { setRoomImages } from './room-photos.js';
 import { nowDevice, roomsText, roomList, activeRoom, rowVolume, playItemOn, reopenNow } from './playing.js';
 import { setAudioStep } from './controls.js';
 import { ai } from './aicons.js';
@@ -22,7 +23,6 @@ const markUsed = (id) => { try { localStorage.setItem(LAST, id); } catch { /* st
 const WATCH = new Set([...AUDIO_ROOMS.map((r) => r.entity), AUDIO_DENON, AUDIO_SPOTIFY, ...AUDIO_EVERYWHERE_ENTITIES]);
 const FAVORITES = 4;
 const RESUME_WAIT_MS = 12000;
-const KIND = { playlist: 'Playlist', album: 'Album', artist: 'Artist', track: 'Song', podcast: 'Podcast' };
 // The library lists outlive the screen for a minute, so coming back to it shows the rows at once.
 const KEEP_MS = 60000;
 const kept = { at: 0, playlists: [], recent: [] };
@@ -53,7 +53,6 @@ const HTML = `
     <div class="ml-hero-tx">
       <span class="ml-kick">Pick up where you left off</span>
       <h2 data-hero-title></h2>
-      <p data-hero-sub></p>
       <button type="button" class="ml-resume" data-resume>${ICON.play}<span>Resume</span></button>
     </div>
   </section>
@@ -96,6 +95,7 @@ export function openMusicLanding() {
 
   let closed = false;
   let picker = null;
+  let picking = false;
   let hero = null;
   let favs = [];
   let chosen = null;
@@ -128,7 +128,6 @@ export function openMusicLanding() {
     setHidden(box, !hero);
     if (!hero) return;
     setText($('[data-hero-title]'), hero.title);
-    setText($('[data-hero-sub]'), hero.sub || KIND[hero.kind] || '');
     heroArt.innerHTML = '';
     if (hero.thumb) {
       const im = new Image();
@@ -191,15 +190,24 @@ export function openMusicLanding() {
     paint();
   }
 
-  function pickRoom() {
-    if (picker) return;
+  // The Home room photos (custom uploads included) are fetched when the picker opens; the picker itself plays nothing.
+  async function pickRoom() {
+    if (picker || picking) return;
+    picking = true;
+    try {
+      const imgs = await fetch('/api/room-images', { credentials: 'same-origin', cache: 'no-store' }).then((r) => r.json()).catch(() => null);
+      if (imgs && imgs.images) setRoomImages(imgs.images);
+    } finally { picking = false; }
+    if (closed || picker) return;
     const e = ents();
-    picker = openPlayTo(sheet, {
-      center: true,
-      list: roomList(e),
+    const a = dev ? dev.attrs : null;
+    // The header names the item, like the movie title under the Movies heading: the track playing now, else the pick-up item. No kind word.
+    const head = a && a.media_title ? a.media_title : hero ? hero.title : '';
+    picker = openMusicRooms(sheet, {
+      rooms: roomList(e),
       sel: roomChoice(e),
+      head,
       current: () => (dev ? activeRoom(ents(), dev) : null),
-      busy: () => false,
       // A speaker picked while music plays moves it there; picked while nothing plays it only becomes the speaker Resume uses.
       play: async (room) => {
         markUsed(room);

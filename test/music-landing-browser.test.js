@@ -35,7 +35,8 @@ test('idle: the last played playlist, four favorites, three shortcuts, no mini p
   await run('idle', async ({ page, spotify }) => {
     const t = await page.evaluate(() => ({
       title: document.querySelector('[data-hero-title]').textContent,
-      sub: document.querySelector('[data-hero-sub]').textContent,
+      sub: document.querySelector('[data-hero-sub]'),
+      heroLines: [...document.querySelectorAll('.ml-hero-tx > *')].map((n) => n.tagName),
       kick: document.querySelector('.ml-kick').textContent,
       favs: [...document.querySelectorAll('.ml-fav b')].map((b) => b.textContent),
       links: [...document.querySelectorAll('.ml-links button span')].map((b) => b.textContent),
@@ -44,7 +45,8 @@ test('idle: the last played playlist, four favorites, three shortcuts, no mini p
       overflow: document.documentElement.scrollWidth - window.innerWidth,
     }));
     assert.equal(t.title, 'Time-Life Country Christmas');
-    assert.equal(t.sub, 'Playlist');
+    assert.equal(t.sub, null);
+    assert.deepEqual(t.heroLines, ['SPAN', 'H2', 'BUTTON']);
     assert.equal(t.kick, 'Pick up where you left off');
     assert.deepEqual(t.favs, ['Thanksgiving Acoustic', 'Ultimate Country Christmas', "Time-Life Dick Clark's Rock 'n' Roll Christmas", 'Time-Life Your Hit Parade: Christmas Memories']);
     assert.deepEqual(t.links, ['Library', 'Recents', 'Liked Songs']);
@@ -67,17 +69,80 @@ test('Resume starts the last played playlist on the chosen speaker, and nothing 
   });
 });
 
-test('the speaker pill opens the room list and a pick without music playing only sets the speaker', { skip }, async () => {
+test('the speaker pill opens the full-screen room picker; a pick without music playing only sets the speaker', { skip }, async () => {
   await run('idle', async ({ page, calls }) => {
+    assert.notEqual(await page.$eval('.cp-side', (n) => getComputedStyle(n).display), 'none');
     await page.click('[data-room]');
-    await page.waitForSelector('.pt-card .po');
-    const rooms = await page.$$eval('.pt-card .po .pn', (n) => n.map((x) => x.textContent));
+    await page.waitForSelector('.mr-room');
+    await sleep(300);
+    assert.equal(await page.$eval('.cp-side', (n) => getComputedStyle(n).display), 'none');
+    assert.equal(await page.$('.pt-card'), null);
+    const rooms = await page.$$eval('.mr-room .mr-txt b', (n) => n.map((x) => x.textContent));
+    assert.deepEqual(rooms.slice(0, 2), ['Everywhere', 'Living Room']);
     assert.ok(rooms.includes('Kitchen') && rooms.includes('Office'));
-    await page.click('.pt-card .po[data-pt-room="office"]');
+    assert.equal(await page.$eval('.mr-room.sel', (n) => n.dataset.mrRoom), 'kitchen');
+    const photos = await page.$$eval('.mr-room[data-mr-room="kitchen"] .mr-img i, .mr-room[data-mr-room="office"] .mr-img i', (n) => n.map((x) => x.style.backgroundImage));
+    assert.equal(photos.length, 2);
+    assert.ok(photos.every((u) => /\/img\/rooms\/|\/api\/room-images\//.test(u)));
+    // Full screen: the panel is centered on the screen and nothing is cut off at the bottom.
+    const box = await page.$eval('.mr-sheet', (n) => { const r = n.getBoundingClientRect(); return { l: r.left, r: innerWidth - r.right, t: r.top, b: innerHeight - r.bottom }; });
+    assert.ok(Math.abs(box.l - box.r) <= 1 && Math.abs(box.t - box.b) <= 1 && box.t >= 0, JSON.stringify(box));
+    const cut = await page.$$eval('.mr-room', (n) => n.filter((c) => { const r = c.getBoundingClientRect(); return r.bottom > innerHeight || r.right > innerWidth; }).length);
+    assert.equal(cut, 0);
+    await page.click('.mr-hit[data-pick="office"]');
     await sleep(500);
     assert.equal(await page.textContent('[data-room-name]'), 'Office');
     assert.equal(calls.length, 0);
+    assert.equal(await page.$('.mr-modal'), null);
+    assert.notEqual(await page.$eval('.cp-side', (n) => getComputedStyle(n).display), 'none');
   });
+});
+
+test('the room picker closes with X and Escape, and opening it sends nothing', { skip }, async () => {
+  await run('idle', async ({ page, calls }) => {
+    await page.click('[data-room]');
+    await page.waitForSelector('.mr-room');
+    await page.click('.mr-x');
+    await sleep(300);
+    assert.equal(await page.$('.mr-modal'), null);
+    await page.click('[data-room]');
+    await page.waitForSelector('.mr-room');
+    await page.keyboard.press('Escape');
+    await sleep(300);
+    assert.equal(await page.$('.mr-modal'), null);
+    assert.ok(await page.$('.sheet.ml'));
+    assert.equal(calls.length, 0);
+  });
+});
+
+test('the volume buttons on a room card change only that room and never pick it', { skip }, async () => {
+  await run('idle', async ({ page, calls }) => {
+    await page.click('[data-room]');
+    await page.waitForSelector('.mr-room');
+    await page.click('.mr-room[data-mr-room="office"] .vs-b[data-vs="1"]');
+    await sleep(1200);
+    assert.equal(await page.$eval('.mr-room.sel', (n) => n.dataset.mrRoom), 'kitchen');
+    assert.ok(await page.$('.mr-modal'));
+    assert.ok(calls.every((c) => c.action === 'volume'), JSON.stringify(calls));
+    assert.ok(calls.every((c) => !/play|pause/i.test(c.action)), JSON.stringify(calls));
+  });
+});
+
+test('the shortcut buttons are compact with clear room above them, idle and playing', { skip }, async () => {
+  for (const mode of ['idle', 'playing']) {
+    await run(mode, async ({ page }) => {
+      const m = await page.evaluate(() => {
+        const links = document.querySelector('.ml-links').getBoundingClientRect();
+        const btn = document.querySelector('.ml-links button').getBoundingClientRect();
+        const favs = [...document.querySelectorAll('.ml-fav')].map((f) => f.getBoundingClientRect().bottom);
+        const mini = document.querySelector('[data-mini]');
+        return { h: btn.height, gap: links.top - Math.max(...favs), mini: mini && !mini.hidden ? mini.getBoundingClientRect().top - links.bottom : null, w: innerWidth };
+      });
+      assert.ok(m.h <= 54, `${mode}: button height ${m.h}`);
+      assert.ok(m.gap >= 14, `${mode}: gap above the buttons ${m.gap}`);
+      if (m.mini !== null) assert.ok(m.mini >= 10, `${mode}: gap above the mini player ${m.mini}`);
+    });
+  }
 });
 
 test('playing: the mini player shows the track, artist and room, the times, and sends transport to the player the app follows', { skip }, async () => {
@@ -133,5 +198,35 @@ test('the sidebar stays and Media returns to the media hub', { skip }, async () 
     await sleep(800);
     assert.equal(await page.$('.sheet.ml'), null);
     assert.ok(await page.$('[data-hub=music]'));
+  });
+});
+
+test('playing: picking a room in the picker moves the music to it with one call, and nothing is paused', { skip }, async () => {
+  await run('playing', async ({ page, calls }) => {
+    await page.click('[data-vol]');
+    await page.waitForSelector('.mr-room');
+    assert.equal(await page.$eval('.mr-caps', (n) => n.textContent), 'Christmas In My Home Town');
+    await page.click('.mr-hit[data-pick="office"]');
+    await sleep(600);
+    assert.equal(calls.length, 1, JSON.stringify(calls));
+    assert.equal(calls[0].room, 'office');
+    assert.ok(!/pause|stop/i.test(JSON.stringify(calls[0])));
+  });
+});
+
+test('the picker header is centered with the item title and no kind word, and a lone last room card is centered', { skip }, async () => {
+  await run('idle', async ({ page }) => {
+    await page.click('[data-room]');
+    await page.waitForSelector('.mr-room');
+    await sleep(300);
+    const r = await page.evaluate(() => {
+      const mid = (s) => { const b = document.querySelector(s); const rc = document.createRange(); rc.selectNodeContents(b); const t = rc.getBoundingClientRect(); return (t.left + t.right) / 2; };
+      const modal = document.querySelector('.mr-modal');
+      return { h: mid('.mr-h2'), t: mid('.mr-caps'), bg: getComputedStyle(modal).backgroundImage.length > 10, text: document.querySelector('.mr-sheet').textContent, playlist: /\bPlaylist\b/.test(document.querySelector('.mr-sheet').textContent), panel: getComputedStyle(document.querySelector('.mr-sheet')).borderTopWidth };
+    });
+    assert.ok(Math.abs(r.h - 1280 / 1.5 / 2) < 3, `heading center ${r.h}`);
+    assert.ok(Math.abs(r.t - 1280 / 1.5 / 2) < 3, `title center ${r.t}`);
+    assert.equal(r.playlist, false);
+    assert.equal(await page.$('.mr-art, .mr-bd, .mr-meta'), null);
   });
 });

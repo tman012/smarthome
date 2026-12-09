@@ -12,6 +12,7 @@ import { roomPhotoUrl, setRoomImages } from './room-photos.js';
 import { store } from './store.js';
 import { sendToRoom } from './movies-send.js';
 import { railHtml } from './movies-rail.js';
+import { detailsRefHtml } from './movies-details-ref.js'; // MOCKUP ONLY
 
 const API = '/api/luma';
 const LS_ROOM = 'sh.media.room';
@@ -24,6 +25,7 @@ const P = {
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.4-4.4"/>',
   grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/>',
   play: '<path d="M7 4.8v14.4a.8.8 0 0 0 1.2.7l11.3-7.2a.8.8 0 0 0 0-1.4L8.2 4.1A.8.8 0 0 0 7 4.8z" fill="currentColor" stroke="none"/>',
+  star: '<path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.2"/>',
   chev: '<path d="m9 6 6 6-6 6"/>',
   back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
@@ -267,7 +269,7 @@ async function openDetails(rk) {
 }
 async function showDetails(rk) {
   const m = await getJ(`${API}/movie/${encodeURIComponent(rk)}`);
-  S.cur = m; S.view = 'details'; setFull(true); S.page.innerHTML = detailsHtml(m); fitAll(S.page);
+  S.cur = m; S.view = 'details'; setFull(true); S.page.innerHTML = (typeof location !== 'undefined' && true /* MOCKUP ONLY: always the reference-style details */) ? detailsRefHtml(m, { esc, ic, withW }) : detailsHtml(m); fitAll(S.page);
 }
 async function openWhere(rk) {
   const m = S.cur && S.cur.rk === String(rk) ? S.cur : await getJ(`${API}/movie/${encodeURIComponent(rk)}`);

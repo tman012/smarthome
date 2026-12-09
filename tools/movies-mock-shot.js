@@ -115,7 +115,7 @@ const imgsLoaded = (page) => page.waitForFunction(() => {
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('response', (r) => { if (r.status() >= 500) errors.push(`${r.status()} ${new URL(r.url()).pathname}`); });
     await page.clock.setFixedTime(new Date('2026-12-08T23:37:00-05:00'));
-    await page.goto(s.url + '/', { waitUntil: 'domcontentloaded' });
+    await page.goto(s.url + '/' + (process.env.DETAILSREF ? '#detailsref=1' : ''), { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => document.documentElement.classList.contains('cp-home') && document.querySelectorAll('.cp-grid .cp-room').length >= 6);
     await sleep(2500);
     await page.click('.cp-nav button[data-tab="media"]');
@@ -157,7 +157,7 @@ const imgsLoaded = (page) => page.waitForFunction(() => {
     await page.click('.mv-browsepg [data-back]');
     await page.waitForSelector('.mv-landing .mv-card');
     await page.click(`.mv-card[data-rk="${process.env.DETAIL_RK || '95434'}"]`);
-    await page.waitForSelector('.mv-details');
+    await page.waitForSelector('.mv-details, .dr-page');
     await imgsLoaded(page); await sleep(900);
     await page.screenshot({ path: path.join(out, `movies-details-mock${SUF}.png`) });
     console.log('details boxes', JSON.stringify(await page.evaluate(() => { const R = (s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; }; return { title: R('.mv-details .mv-caps.big'), acts: R('.mv-details .mv-acts'), people: R('.mv-people'), cast: R('.mv-cast') }; })));
@@ -172,7 +172,7 @@ const imgsLoaded = (page) => page.waitForFunction(() => {
     await page.click('.mv-details [data-back]');
     await page.waitForSelector('.mv-landing .mv-card');
     await page.click(`.mv-card[data-rk="${process.env.DETAIL_RK || '95434'}"]`);
-    await page.waitForSelector('.mv-details');
+    await page.waitForSelector('.mv-details, .dr-page');
     await page.click('.mv-details [data-play]', { force: true });
     await sleep(800);
     console.log('after play click:', await page.evaluate(() => ({ modal: !!document.querySelector('.mv-modal'), details: !!document.querySelector('.mv-details'), landing: !!document.querySelector('.mv-landing'), top: document.elementFromPoint(480, 450)?.outerHTML.slice(0, 120) })));

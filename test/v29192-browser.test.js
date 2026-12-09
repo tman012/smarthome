@@ -104,9 +104,11 @@ test('Home: plain temperatures, quiet nav, bottom-left names with status lines, 
     assert.match(v.rootBg, /linear-gradient/);
     assert.equal(v.glow, 0, 'no blurred text glow on the cards');
     assert.equal(v.sideGlow, 0, 'no text shadow in the sidebar');
-    assert.match(v.status.kitchen, /^\d+ lights? on$|^All off$/);
+    // v2.9.194: a status line only when a light is on.
+    assert.match(v.status.kitchen, /^\d+ lights? on$|^$/);
+    assert.ok(!Object.values(v.status).some((t) => /All off/i.test(t)), 'no "All off" on the tiles');
     // v2.9.192c: Mikey's Room has its light hidden in Settings, so Main is empty; the status still comes from the lights Settings lists for it.
-    assert.match(v.status.mikeys_room, /^\d+ lights? on$|^All off$/, 'a room whose only light is hidden in Settings still gets a status');
+    assert.match(v.status.mikeys_room, /^\d+ lights? on$|^$/, 'a room whose only light is hidden in Settings: status only when that light is on');
     assert.equal(v.status.master_bedroom, '', 'a room with no lights gets none');
     assert.equal(v.foyer.title, 'Christmas Special Delivery');
     assert.equal(v.foyer.line, 'Playing \u00b7 Shield TV');

@@ -257,10 +257,11 @@ function paintLights() {
     // v2.9.192: the small status line under the name; only what is true (lights on or off), nothing for a room with no lights.
     const sl = statusLightIds(r, ents);
     const slOn = sl.filter((id) => isOn(id, ents)).length;
-    const st = np ? '' : sl.length ? (slOn ? `${ICO.bulb}<span>${slOn} ${slOn === 1 ? 'light' : 'lights'} on</span>` : `${ICO.power}<span>All off</span>`) : '';
+    // v2.9.194: only when a light is on ("All off" and its power icon are gone).
+    const st = !np && slOn ? `${ICO.bulb}<span>${slOn} ${slOn === 1 ? 'light' : 'lights'} on</span>` : '';
     return `<div class="cp-room${on ? ' on' : ''}${r.key === selected ? ' sel' : ''}${np ? ' np' : ''}" data-room="${esc(r.key)}" role="button" tabindex="0">
       <span class="cp-room-img"${bg}></span>
-      <span class="cp-room-cap"><span class="cp-room-name">${esc(r.name)}</span>${st ? `<span class="cp-room-st${on ? ' lit' : ''}">${st}</span>` : ''}</span>${mini}
+      <span class="cp-room-cap"><span class="cp-room-name">${esc(r.name)}</span>${st ? `<span class="cp-room-st lit">${st}</span>` : ''}</span>${mini}
     </div>`;
   }).join('');
 

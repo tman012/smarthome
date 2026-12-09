@@ -13,9 +13,11 @@ import { store } from './store.js';
 import { sendToRoom } from './movies-send.js';
 import { railHtml } from './movies-rail.js';
 import { detailsRefHtml, dropBlankCast } from './movies-details-ref.js';
+import { openTrailerPlayer } from './movies-trailer.js';
 
 const API = '/api/luma';
 const LS_ROOM = 'sh.media.room';
+const LS_TRAILER = 'sh.media.trailer';
 const okImg = (p) => (typeof p === 'string' && p.startsWith(`${API}/img/plex?`) ? p : '');
 const withW = (p, w) => { const u = okImg(p); return u ? (/[?&]w=/.test(u) ? u.replace(/([?&]w=)\d+/, `$1${w}`) : `${u}&w=${w}`) : ''; };
 const slug = (s) => String(s || '').toLowerCase().replace(/[\u2019']/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
@@ -33,6 +35,7 @@ const P = {
   more: '<circle cx="5.5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="18.5" cy="12" r="1.3" fill="currentColor"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  tablet: '<rect x="2.5" y="5.5" width="19" height="13" rx="2.2"/><path d="M19 12v.1"/>',
   warn: '<path d="M12 6.5v7M12 17.4v.2"/>',
   check: '<path d="m6.5 12.5 3.6 3.6 7.4-8"/>',
   tv: '<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8 20.5h8"/>',
@@ -130,18 +133,24 @@ async function watchRooms() {
     return { id: r.id, name: r.name, default: !!r.default, photo: roomPhotoUrl({ key, name: r.name }), line: [DEVICE[key] || 'TV', APP[key] || app].filter(Boolean).join(' · ') };
   });
 }
-function whereHtml(m, rooms, sel) {
-  const rows = Math.max(1, Math.ceil(rooms.length / 2));
+// Watch lists the TV rooms. Trailer (trailer = the trailer's rating key) lists This Tablet first, then the same rooms.
+function whereHtml(m, rooms, sel, trailer = '') {
+  const count = rooms.length + (trailer ? 1 : 0);
+  const rows = Math.max(1, Math.ceil(count / 2));
   const rh = Math.min(179, Math.floor((730 - 211 - 28 - (rows - 1) * 20) / rows));
   const sh = 211 + rows * rh + (rows - 1) * 20 + 28;
+  const chk = (on) => (on ? `<i class="mv-check">${ic('check')}</i>` : '');
+  const tablet = trailer ? `<button type="button" class="mv-room tablet${sel === 'tablet' ? ' sel' : ''}" data-tablet>
+        <span class="mv-room-img tablet"></span>
+        <span class="mv-room-txt">${ic('tablet')}<b>This Tablet</b><em>Fire HD 10</em></span>${chk(sel === 'tablet')}</button>` : '';
   return `<div class="mv-modal" data-modal role="dialog" aria-modal="true" aria-label="Where do you want to watch?">
     <div class="mv-sheet" style="--rh:${rh}; --sh:${sh}">
       <h2 class="mv-wh2">Where do you want to watch?</h2>
-      <div class="mv-caps wt" data-fit>${esc(m.title)}</div>
+      <div class="mv-caps wt" data-fit>${esc(m.title)}${trailer ? ' Trailer' : ''}</div>
       <button type="button" class="mv-round mv-x" data-close aria-label="Close">${ic('x')}</button>
-      <div class="mv-rooms">${rooms.map((r) => `<button type="button" class="mv-room${r.id === sel ? ' sel' : ''}" data-room="${esc(r.id)}">
+      <div class="mv-rooms${trailer ? ' tr' : ''}">${tablet}${rooms.map((r) => `<button type="button" class="mv-room${r.id === sel ? ' sel' : ''}" data-room="${esc(r.id)}">
         <span class="mv-room-img"${r.photo ? ` style="background-image:url('${esc(r.photo)}')"` : ''}></span>
-        <span class="mv-room-txt">${ic('tv')}<b>${esc(r.name)}</b><em>${esc(r.line)}</em></span>${r.id === sel ? `<i class="mv-check">${ic('check')}</i>` : ''}</button>`).join('')}</div>
+        <span class="mv-room-txt">${ic('tv')}<b>${esc(r.name)}</b><em>${esc(r.line)}</em></span>${chk(r.id === sel)}</button>`).join('')}</div>
     </div></div>`;
 }
 
@@ -247,17 +256,27 @@ async function showDetails(rk) {
   const m = await getJ(`${API}/movie/${encodeURIComponent(rk)}`);
   S.cur = m; S.view = 'details'; setFull(true); S.page.innerHTML = detailsRefHtml(m, { esc, ic, withW }); fitAll(S.page); dropBlankCast(S.page);
 }
-async function openWhere(rk) {
+async function openWhere(rk, { trailer = '' } = {}) {
   const m = S.cur && S.cur.rk === String(rk) ? S.cur : await getJ(`${API}/movie/${encodeURIComponent(rk)}`);
   S.cur = m;
   const rooms = await watchRooms();
-  if (!rooms.length) { toast('No TV rooms found', 'err'); return; }
-  let last = ''; try { last = localStorage.getItem(LS_ROOM) || ''; } catch { /* none */ }
-  const sel = (rooms.find((r) => r.id === last) || rooms.find((r) => r.default) || rooms[0]).id;
+  if (!rooms.length && !trailer) { toast('No TV rooms found', 'err'); return; }
+  let last = ''; try { last = localStorage.getItem(trailer ? LS_TRAILER : LS_ROOM) || ''; } catch { /* none */ }
+  const pick = rooms.find((r) => r.id === last) || (trailer ? null : (rooms.find((r) => r.default) || rooms[0]));
+  const sel = pick ? pick.id : 'tablet';
   closeModal();
   setFull(true);
-  S.page.insertAdjacentHTML('beforeend', whereHtml(m, rooms, sel));
+  S.where = { trailer: /^\d{1,9}$/.test(String(trailer)) ? String(trailer) : '' };
+  S.page.insertAdjacentHTML('beforeend', whereHtml(m, rooms, sel, S.where.trailer));
   S.rooms = rooms; fitAll(S.page);
+}
+// Trailer on this tablet: the full-screen player on the server's stream of the Plex trailer; closing it returns to the Details page.
+function playOnTablet() {
+  const m = S.cur; const rk = S.where && S.where.trailer;
+  if (!m || !rk || S.sending) return;
+  try { localStorage.setItem(LS_TRAILER, 'tablet'); } catch { /* fine */ }
+  closeModal();
+  openTrailerPlayer({ host: S.page, src: `${API}/trailer/${rk}`, title: m.title, ic, esc });
 }
 // v2.9.210: Info (plot, year, runtime, rating) and Reviews (Plex ratings and critic snippets) pop-ups on Details.
 function popShell(kind, title, body) {
@@ -314,20 +333,22 @@ function paintRoom(id, state, text) {
 async function playIn(roomId) {
   const m = S.cur; const room = (S.rooms || []).find((r) => r.id === roomId);
   if (!m || !room || S.sending) return;
+  const trailer = (S.where && S.where.trailer) || '';
   S.sending = true;
   const ok = await sendToRoom({
     room,
     onState: ({ state, text }) => { if (S && S.page.querySelector('.mv-room')) paintRoom(room.id, state, text); },
     post: async () => {
       let offset = 0;
-      try { const rs = await getJ(`${API}/resume/${m.rk}`); if (rs.resume && rs.offset > 0) offset = rs.offset; } catch { /* from the start */ }
-      const r = await fetch(`${API}/play`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rk: m.rk, room: room.id, offset }) });
+      // a trailer always starts at the beginning and is sent the same way the movie is, with the trailer's rating key
+      if (!trailer) { try { const rs = await getJ(`${API}/resume/${m.rk}`); if (rs.resume && rs.offset > 0) offset = rs.offset; } catch { /* from the start */ } }
+      const r = await fetch(`${API}/play`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rk: trailer || m.rk, room: room.id, offset }) });
       return r.json().catch(() => ({}));
     },
   });
   if (S) S.sending = false;
   if (ok) {
-    try { localStorage.setItem(LS_ROOM, room.id); } catch { /* fine */ }
+    try { localStorage.setItem(trailer ? LS_TRAILER : LS_ROOM, room.id); } catch { /* fine */ }
     setTimeout(() => { if (S && !S.sending && S.page.querySelector('[data-modal]')) closeModal(); }, 1800);
   }
 }
@@ -357,6 +378,8 @@ async function onClick(e) {
   try {
     if (t.matches('[data-close]') || (e.target.matches('[data-modal]'))) return S.sending ? undefined : closeModal();
     if (t.matches('[data-room]')) return playIn(t.dataset.room);
+    if (t.matches('[data-tablet]')) return playOnTablet();
+    if (t.matches('[data-trailer]')) return openWhere(S.cur.rk, { trailer: t.dataset.trailer });
     if (t.matches('[data-play]')) return openWhere(t.dataset.play);
     if (t.matches('[data-popclose]') || e.target.matches('[data-popwrap]')) return closePop();
     if (t.matches('[data-info]')) return openPop('info');

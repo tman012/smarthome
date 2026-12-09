@@ -296,3 +296,23 @@ test('Where do you want to watch: app-wide background (no movie backdrop), no po
   assert.match(js, /class="mv-check"/);
 });
 
+
+test('Trailer v2.9.218: Trailer opens the Where sheet with This Tablet first; a room gets the trailer item through the same play call; the tablet plays it in the in-app player', () => {
+  const js = fs.readFileSync(path.join(__dirname, '../public/js/movies.js'), 'utf8');
+  const pl = fs.readFileSync(path.join(__dirname, '../public/js/movies-trailer.js'), 'utf8');
+  const sw = fs.readFileSync(path.join(__dirname, '../public/sw.js'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '../public/index.html'), 'utf8');
+  assert.match(js, /t\.matches\('\[data-trailer\]'\)\) return openWhere\(S\.cur\.rk, \{ trailer: t\.dataset\.trailer \}\)/);
+  assert.match(js, /t\.matches\('\[data-tablet\]'\)\) return playOnTablet\(\)/);
+  assert.ok(js.indexOf('data-tablet>') < js.indexOf('data-room="${esc(r.id)}"'), 'This Tablet is the first card');
+  assert.match(js, /rk: trailer \|\| m\.rk, room: room\.id, offset/, 'rooms get the trailer item through the same play call');
+  assert.match(js, /if \(!trailer\) \{ try \{ const rs = await getJ\(`\$\{API\}\/resume/, 'a trailer never resumes');
+  assert.match(js, /src: `\$\{API\}\/trailer\/\$\{rk\}`/, 'the tablet streams through the server');
+  assert.ok(!/X-Plex|plexToken/i.test(js + pl), 'no Plex token in the browser code');
+  assert.match(pl, /playsinline/);
+  assert.match(pl, /touchIdle/);
+  assert.match(sw, /\/js\/movies-trailer\.js/);
+  assert.match(sw, /\/css\/movies-trailer\.css/);
+  assert.match(html, /movies-trailer\.css/);
+  assert.match(sw, /shell-v250/);
+});

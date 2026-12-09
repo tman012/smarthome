@@ -143,6 +143,9 @@ button { font: inherit; color: inherit; }
   position: relative; padding: 0; border-radius: calc(26 * var(--u)); overflow: hidden; cursor: pointer; text-align: left; background: #0F1D36; border: 1.5px solid rgba(120, 165, 225, 0.4); -webkit-tap-highlight-color: transparent;
 }
 .mv-room-img { position: absolute; inset: 0; background-size: cover; background-position: center 55%; }
+/* v2.9.218: Trailer's picker: This Tablet has no room photo (a blue glass look), and an odd last card sits centered. */
+.mv-room-img.tablet { background: radial-gradient(ellipse 80% 90% at 78% 22%, rgba(86, 150, 226, 0.55), transparent 70%), linear-gradient(150deg, #1B3A66 0%, #0F2342 55%, #0A1730 100%); }
+.mv-rooms.tr > .mv-room:last-child:nth-child(odd) { grid-column: 1 / -1; width: calc(50% - 10 * var(--u)); justify-self: center; }
 .mv-room::before { content: ''; position: absolute; inset: 0; z-index: 1; background: linear-gradient(90deg, rgba(4, 10, 22, 0.92) 0%, rgba(4, 10, 22, 0.82) 30%, rgba(4, 10, 22, 0.45) 55%, rgba(4, 10, 22, 0.12) 80%), linear-gradient(0deg, rgba(4, 10, 22, 0.7) 0%, rgba(4, 10, 22, 0.25) 45%, rgba(4, 10, 22, 0) 75%); }
 .mv-room.sel { border: 2.5px solid #54B2FF; box-shadow: 0 0 0 calc(2 * var(--u)) rgba(84, 178, 255, 0.28), 0 0 calc(24 * var(--u)) rgba(70, 165, 255, 0.55), inset 0 0 calc(18 * var(--u)) rgba(70, 165, 255, 0.3); }
 .mv-room-txt { position: absolute; z-index: 2; left: calc(39 * var(--u)); top: calc(41 * var(--u)); display: flex; flex-direction: column; align-items: flex-start; }

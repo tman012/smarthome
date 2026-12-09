@@ -145,14 +145,19 @@ const sameRoom = (x, roomKey, roomName) => {
   return !!a && !!b && (a === b || a.startsWith(`${b} `));
 };
 const PLEXISH = /plex|plezy/i;
+// v2.9.208: the app that opened a Plex session, from its player product: "Plezy" stays Plezy, any other Plex player is Plex.
+const plexApp = (v) => { const t = text(v, 60); return /plezy/i.test(t) ? 'Plezy' : /plex/i.test(t) ? 'Plex' : t; };
 const plexFor = (roomKey, roomName, movie, episodes) => {
   const live = (x) => x && typeof x === 'object' && sameRoom(x, roomKey, roomName);
   const eps = (Array.isArray(episodes) ? episodes : []).filter(live);
   const ep = eps.find((x) => x.state === 'playing') || eps[0];
-  if (ep) return { kind: 'episode', state: ep.state === 'playing' ? 'playing' : 'paused', show: text(ep.show, 120), season: Number.isFinite(ep.season) ? ep.season : null, episode: Number.isFinite(ep.episode) ? ep.episode : null, title: text(ep.title, 160), art: safeArt(ep.art) };
-  if (live(movie)) return { kind: 'movie', state: movie.state === 'playing' ? 'playing' : 'paused', title: text(movie.title, 200), year: Number.isFinite(movie.year) && movie.year > 1800 ? movie.year : null, art: safeArt(movie.poster) || (typeof movie.backdrop === 'string' && movie.backdrop.startsWith('/api/luma/img/plex?') ? safeArt(movie.backdrop) : '') };
+  if (ep) return { kind: 'episode', app: plexApp(ep.app), state: ep.state === 'playing' ? 'playing' : 'paused', show: text(ep.show, 120), season: Number.isFinite(ep.season) ? ep.season : null, episode: Number.isFinite(ep.episode) ? ep.episode : null, title: text(ep.title, 160), art: safeArt(ep.art) };
+  if (live(movie)) return { kind: 'movie', app: plexApp(movie.app), state: movie.state === 'playing' ? 'playing' : 'paused', title: text(movie.title, 200), year: Number.isFinite(movie.year) && movie.year > 1800 ? movie.year : null, art: safeArt(movie.poster) || (typeof movie.backdrop === 'string' && movie.backdrop.startsWith('/api/luma/img/plex?') ? safeArt(movie.backdrop) : '') };
   return null;
 };
+// v2.9.208: the Home tile's line text after the app: a show reads "Show · S2E5 · Episode name", a movie its title.
+const epCode = (p) => (p.season != null && p.episode != null ? `S${p.season}E${p.episode}` : '');
+const epLineTitle = (p) => [p.show, epCode(p), p.title].filter(Boolean).join(' \u00b7 ');
 const epLine = (p) => [p.season != null && p.episode != null ? `S${p.season} E${p.episode}` : '', p.title].filter(Boolean).join(' \u00b7 ');
 
 // v2.9.193: the title for a room's main video player. Order: a real HA media_title from any playing video player of the room (the main
@@ -165,6 +170,16 @@ function bestTitle(main, found) {
   for (const c of cands) { const n = c.title && isFileTitle(c.title) ? cleanFileTitle(c.title) : ''; if (n && !PLACEHOLDER.test(n)) return n; }
   return '';
 }
+
+// v2.9.208: a YouTube video's channel: Cast reports it as the artist (often with trailing spaces). Taken from the player that has the title.
+const channelOf = (main, found, title) => {
+  const cands = [main, ...found.filter((x) => x !== main && x.kind === 'video')];
+  const pick = (c) => text(c.a && (c.a.media_channel || c.a.media_artist), 80);
+  const bad = (n) => !n || n.toLowerCase() === String(title).toLowerCase() || PLACEHOLDER.test(n);
+  for (const c of cands) { const n = pick(c); if (c.title === title && !bad(n)) return n; }
+  for (const c of cands) { const n = pick(c); if (!bad(n)) return n; }
+  return '';
+};
 
 // -> { id, kind, state, title, sub, art, app, device, also? } or null: the room's main item. When a video and a song play at once, the video is the
 // main item and `also` is the song ({ id, kind: 'music', state, title, sub, art, app, device }). `movie` and `episodes` are the app's Plex sessions
@@ -192,7 +207,8 @@ export function nowPlayingFor({ ids, entities, roomKey = '', roomName = '', movi
   const px = plexFor(roomKey, roomName, movie, episodes);
   if (px && px.state === 'playing' && !found.some((c) => c.kind === 'video' && c.state === 'playing')) {
     const vid = (ids || []).find((id) => ents[id] && kindOf(ents[id]) === 'video') || '';
-    found.push({ id: vid, v: vid ? ents[vid] : null, a: (vid && ents[vid].attrs) || {}, kind: 'video', state: 'playing', title: '', app: 'Plex' });
+    const tvApp = vid ? appOf((ents[vid].attrs) || {}) : '';
+    found.push({ id: vid, v: vid ? ents[vid] : null, a: (vid && ents[vid].attrs) || {}, kind: 'video', state: 'playing', title: '', app: PLEXISH.test(tvApp) ? tvApp : 'Plex' });
   }
   const foundLive = found.filter((c) => c.kind !== 'music' || musicEligible(c, { hold, now, video: null }));
   found.length = 0;
@@ -227,8 +243,13 @@ export function nowPlayingFor({ ids, entities, roomKey = '', roomName = '', movi
       // The Rooms card's second line: "Playing \u00b7 Shield TV". It names the player, never a person.
       const line = [c.state === 'paused' ? 'Paused' : 'Playing', deviceLabel(device)].filter(Boolean).join(' \u00b7 ');
       // v2.9.195: the app named in front of the title on the Home tile, and its logo key. A Plex library title means Plex.
-      const appLabel = plexNow ? 'Plex' : c.app;
-      return { id: c.id, kind: 'video', state: c.state, title, sub, line, art, app: c.app, appLabel, appKey: appKeyFor(appLabel, c.a && c.a.app_id), device };
+      // v2.9.208: the app that is really playing: the Plex session's player (Plezy or Plex), else the TV's own app name.
+      const appLabel = plexNow ? (plexNow.app || (PLEXISH.test(c.app) ? c.app : 'Plex')) : c.app;
+      // The Home tile's text after the app: a Plex show reads "Show \u00b7 S2E5 \u00b7 Episode name"; a YouTube video "Title \u00b7 Channel".
+      let lineTitle = '';
+      if (plexNow && plexNow.kind === 'episode' && plexNow.show) lineTitle = epLineTitle(plexNow);
+      else if (!plexNow && /^youtube( tv)?$/i.test(c.app || '') && title) { const ch = channelOf(c, found, title); if (ch) lineTitle = `${title} \u00b7 ${ch}`; }
+      return { id: c.id, kind: 'video', state: c.state, title, sub, line, art, app: c.app, appLabel, appKey: appKeyFor(appLabel, c.a && c.a.app_id), device, ...(lineTitle ? { lineTitle } : {}) };
     }
     const musicSub = first(c.a.media_artist) || (c.app && c.app !== title ? c.app : '');
     return { id: c.id, kind: 'music', state: c.state, title: title || c.app || 'Playing', sub: musicSub, line: musicSub, art, app: c.app, appLabel: c.app, appKey: appKeyFor(c.app, c.a && c.a.app_id), device: '' };

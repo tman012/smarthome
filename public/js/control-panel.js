@@ -380,7 +380,7 @@ function setupMarquees(scope) {
 const EQ_BARS = '<span class="pl-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';
 function playLineParts(np) {
   const app = String(np.appLabel || np.app || '').trim();
-  const title = String(np.title || '').trim();
+  const title = String(np.lineTitle || np.title || '').trim();
   const showApp = !!app && app.toLowerCase() !== title.toLowerCase();
   return { app: showApp ? app : '', title };
 }

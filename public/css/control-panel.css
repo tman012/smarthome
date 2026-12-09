@@ -1928,3 +1928,37 @@ html.cp-open .scrim:not(.page) { background: rgba(4, 10, 22, 0.62); }
 .cp-side.home .cp-nav button { height: calc(64 * var(--u)); min-height: calc(64 * var(--u)); font-size: calc(24 * var(--u)); }
 .cp-side.home .cp-nav button svg { width: calc(30 * var(--u)); height: calc(30 * var(--u)); }
 .cp-side .cp-nav, .cp-side.home .cp-nav { margin-top: 0; }
+
+/* v2.9.210: one rail width everywhere. The Home rail no longer widens to 300u, so the sidebar never changes size when navigating; the
+   width/left transitions are gone. The small weather (icon + outside temperature) shows on every screen. Home uses the short date like the
+   narrow rail always did, and the Home sidebar spacing matches the other screens. */
+html.cp-home, html.cp-home .cp-root { --cp-side: calc(215 * var(--u)); }
+.cp-side, .cp-main { transition: none; }
+.cp-side .sd-mini, .cp-side.home .sd-mini { display: flex; }
+.cp-side .cp-side-top, .cp-side.home .cp-side-top {
+  padding-bottom: calc(12 * var(--u)); border-bottom: 1px solid rgba(255, 255, 255, 0.12); margin-bottom: calc(4 * var(--u)); row-gap: calc(4 * var(--u));
+}
+.cp-side .cp-side-top .cp-side-clock, .cp-side.home .cp-side-top .cp-side-clock { padding-bottom: 0; border-bottom: 0; margin-bottom: 0; }
+.cp-side .cp-side-clock .cp-ck-t, .cp-side.home .cp-side-clock .cp-ck-t { font-size: calc(54 * var(--u)); }
+.cp-side .cp-side-clock .cp-ck-ap, .cp-side.home .cp-side-clock .cp-ck-ap { font-size: calc(19 * var(--u)); padding-bottom: calc(6 * var(--u)); }
+.cp-side .cp-ck-d, .cp-side.home .cp-ck-d { font-size: calc(18 * var(--u)); }
+.cp-side > *, .cp-side.home > * { margin-left: calc(14 * var(--u)); margin-right: calc(14 * var(--u)); }
+.cp-side .sd-mini { margin-top: calc(3 * var(--u)); margin-right: 0; gap: calc(3 * var(--u)); }
+.cp-side .sd-mini-art { width: calc(30 * var(--u)); height: calc(30 * var(--u)); }
+.cp-side .sd-mini-t { font-size: calc(25 * var(--u)); }
+
+/* v2.9.210: in the 215u rail "12:35 AM" fills the time line, so the small weather (icon + temperature) sits on the date line, at the right,
+   vertically centered with the date. */
+.sd-mini { grid-row: 2; align-self: center; margin-top: 0; }
+.cp-side-top { grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto; }
+.cp-side-top .cp-ck-d { grid-column: 1 / 3; }
+.sd-mini { justify-self: end; }
+
+/* v2.9.210: the Home rail is the narrow 215u rail now, which frees ~85u of width. Let the Home column use it (cap 918u -> 1000u) so the
+   room tiles grow ~9% wider; the tile rows grow by the vertical room available (the 3-row grid must still fit the 800u-tall pane). */
+html.cp-home .cp-root:not(.detail):has(.cp-grid) .cp-col {
+  width: min(calc(100% - calc(32 * var(--u))), calc(1000 * var(--u)));
+  max-width: min(calc(100% - calc(32 * var(--u))), calc(1000 * var(--u)));
+}
+html.cp-home .cp-root:not(.detail):has(.cp-grid) .cp-col { padding-top: calc(28 * var(--u)); padding-bottom: calc(4 * var(--u)); }
+html.cp-home .cp-root:not(.detail) .cp-grid { --cp-lights-h: calc(240 * var(--u)); row-gap: calc(12 * var(--u)); max-height: calc(3 * var(--cp-lights-h) + 2 * (12 * var(--u))); }

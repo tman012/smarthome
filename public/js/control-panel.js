@@ -1012,7 +1012,7 @@ export function initControlPanel() {
   sideEl.innerHTML = `
       <div class="cp-side-top">
         <button type="button" class="cp-side-clock" data-tab="lights" id="cpClock" aria-label="Time"><span class="cp-ck-row"><span class="cp-ck-t" id="cpClockT"></span><span class="cp-ck-ap" id="cpClockAp"></span></span><span class="cp-ck-d" id="cpClockD"></span></button>
-        <button type="button" class="sd-mini" id="cpWx" data-open-weather tabindex="-1" aria-label="Outside, open Weather"></button>
+        <button type="button" class="sd-mini" id="cpWx" data-open-weather tabindex="0" aria-label="Outside, open Weather"></button>
       </div>
       <nav class="cp-nav">${NAV.map((n) => `<button type="button" data-tab="${n.key}"${n.weather ? ' data-open-weather' : ''}>${ICO[n.icon]}<span>${esc(n.label)}</span></button>`).join('')}</nav>
       <button type="button" class="cp-leave" data-leaving aria-label="Leaving">${ICO.leave}</button>
@@ -1179,8 +1179,6 @@ function syncSide() {
   if (sideEl.classList.contains('home') !== home) {
     sideEl.classList.toggle('home', home);
     document.documentElement.classList.toggle('cp-home', home);
-    const wx = document.getElementById('cpWx');
-    if (wx) { wx.setAttribute('aria-hidden', String(!home)); wx.tabIndex = home ? 0 : -1; }
   }
   paintClock();
   syncWeatherNav();
@@ -1219,7 +1217,7 @@ function paintClock() {
   if (ap.textContent !== c.ap) ap.textContent = c.ap;
   const d = document.getElementById('cpClockD');
   // v2.9.192: the Home rail has room for the full date ("Tuesday, December 8"); the narrow rail keeps the short one.
-  const ds = dateLine(new Date(), !!(sideEl && sideEl.classList.contains('home')));
+  const ds = dateLine(new Date(), false); // v2.9.210: one narrow rail everywhere, so the short date everywhere
   if (d && d.textContent !== ds) d.textContent = ds;
   const b = document.getElementById('cpClock');
   if (b) b.setAttribute('aria-label', `${c.t} ${c.ap}, ${ds}`);

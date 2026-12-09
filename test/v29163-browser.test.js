@@ -88,7 +88,7 @@ test('home page: the sidebar shows the clock with the date, the small weather ic
     console.log('sidebar home', JSON.stringify(g));
     assert.equal(g.home, true);
     assert.match(g.time, /^\d{1,2}:\d{2}$/);
-    assert.match(g.date, /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), [A-Z][a-z]+ \d{1,2}$/);
+    assert.match(g.date, /^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}$/); // v2.9.210: short date in the narrow rail on Home too
     assert.equal(await page.locator('#cpWxBox, .sd-floor, .sd-out, .sd-hl').count(), 0, 'the Outside card and the floor rows are gone');
     const m = await page.evaluate(() => {
       const w = document.getElementById('cpWx'); const r = w.getBoundingClientRect(); const t = document.querySelector('.cp-ck-row').getBoundingClientRect(); const side = document.querySelector('.cp-side').getBoundingClientRect();
@@ -98,11 +98,10 @@ test('home page: the sidebar shows the clock with the date, the small weather ic
     assert.equal(m.shown, true);
     assert.equal(m.temp, '60°');
     assert.equal(m.art, true);
-    assert.ok(m.left >= m.timeRight, 'the weather sits to the right of the time');
+    assert.ok(m.top >= m.timeTop + 8, 'v2.9.210: in the narrow rail the small weather sits on the date line, under the time');
     assert.ok(m.right <= m.sideRight - 4, `the weather stays inside the rail (${m.right} vs ${m.sideRight})`);
-    assert.ok(Math.abs(m.top - m.timeTop) < 12, 'top-aligned with the time');
     assert.deepEqual(m.nav, ['lights', 'climate', 'weather', 'media', 'security', 'more']);
-    assert.ok(g.side.width >= 190 && g.side.width <= 215, `the home rail is wide (${g.side.width}px)`);
+    assert.ok(Math.abs(g.side.width - 143) < 2, `v2.9.210: the home rail is the same narrow 215u rail as every other screen (${g.side.width}px)`);
     assert.ok(Math.abs(g.pageMainLeft - g.side.width) < 1.5, 'the room grid starts right at the rail edge');
     assert.ok(g.leave.bottom <= 533 && g.leave.top >= g.navBottom, 'the Leaving button sits under the nav, on screen');
     assert.equal(g.on, 'lights');
@@ -164,12 +163,12 @@ test('every other screen keeps the narrow rail with only the clock, the date, th
       const g = await page.evaluate(geometry);
       seen.push(`${name}: w=${g.side.width.toFixed(1)} nav=${g.navTop.toFixed(1)}`);
       assert.equal(g.home, false, `${name}: cards hidden`);
-      assert.ok(g.side.width < home.side.width - 20, `${name}: rail is narrower than on the home page (${g.side.width} vs ${home.side.width})`);
+      assert.ok(Math.abs(g.side.width - home.side.width) < 1.5, `v2.9.210: ${name}: rail is the same width as on the home page (${g.side.width} vs ${home.side.width})`);
       assert.ok(Math.abs(g.side.width - 143) < 2, `${name}: narrow rail ${g.side.width}`);
       // v2.9.207: the nav is spread evenly between the clock block and Leaving on every screen, so its box starts just under the clock.
       const topBottom = await page.evaluate(() => document.querySelector('.cp-side-top').getBoundingClientRect().bottom);
       assert.ok(g.navTop >= topBottom - 0.5, `${name}: nav starts under the clock block (top ${topBottom}, nav ${g.navTop})`);
-      assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('cpWx')).display), 'none', `${name}: the small weather is on the home page only`);
+      assert.notEqual(await page.evaluate(() => getComputedStyle(document.getElementById('cpWx')).display), 'none', `v2.9.210: ${name}: the small weather shows on every screen`);
       assert.ok(Math.abs(g.leave.top - home.leave.top) < 0.5, `${name}: Leaving should stay at the bottom`);
       assert.match(g.date, /^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d{1,2}$/);
       assert.ok(g.time, `${name}: clock present`);
@@ -194,21 +193,19 @@ test('every other screen keeps the narrow rail with only the clock, the date, th
   } finally { await s.close(); }
 });
 
-test('the rail width and the page edge ease together (no jump)', { skip }, async () => {
+test('v2.9.210: the rail keeps one width when navigating (no width change, no transition)', { skip }, async () => {
   const s = await stack();
   try {
     const { ctx, page, errors } = await open(s);
-    const cs = await page.evaluate(() => ({ side: getComputedStyle(document.querySelector('.cp-side')).transitionProperty + ' ' + getComputedStyle(document.querySelector('.cp-side')).transitionDuration, main: getComputedStyle(document.querySelector('.cp-main')).transitionProperty + ' ' + getComputedStyle(document.querySelector('.cp-main')).transitionDuration }));
-    assert.match(cs.side, /width/);
-    assert.match(cs.main, /left/);
+    const cs = await page.evaluate(() => ({ side: getComputedStyle(document.querySelector('.cp-side')).transitionDuration, main: getComputedStyle(document.querySelector('.cp-main')).transitionDuration }));
     const widths = await page.evaluate(async () => {
-      const w = [];
+      const w = [document.querySelector('.cp-side').getBoundingClientRect().width];
       document.querySelector('.cp-room').click();
       for (let i = 0; i < 12; i++) { w.push(document.querySelector('.cp-side').getBoundingClientRect().width); await new Promise((r) => setTimeout(r, 30)); }
       return w;
     });
-    assert.ok(widths[0] > widths[widths.length - 1], 'rail narrows');
-    assert.ok(widths.some((x) => x < widths[0] - 1 && x > widths[widths.length - 1] + 1), `rail passes through intermediate widths: ${widths.map((x) => x.toFixed(0)).join(',')}`);
+    assert.ok(widths.every((x) => Math.abs(x - widths[0]) < 1), `rail width constant: ${widths.map((x) => x.toFixed(0)).join(',')}`);
+    assert.ok(cs.side.split(',').every((d) => parseFloat(d) === 0) && cs.main.split(',').every((d) => parseFloat(d) === 0), `no side/main transition (${cs.side} / ${cs.main})`);
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await s.close(); }

@@ -171,7 +171,7 @@ export function openAudio(opts = {}) {
   let cardDev = null;
   let cardPlaying = false;
   let query = '';
-  let tab = 'all';
+  let tab = TABS.some(([k]) => k === opts.tab) ? opts.tab : 'all';
   let results = null;
   let picker = null;
   let libState = lib.sections.length ? 'done' : 'idle';
@@ -980,5 +980,7 @@ export function openAudio(opts = {}) {
   });
   paint();
   if (opts.album) showNowAlbum(true);
+  if (opts.item && DETAIL.has(opts.item.kind)) openDetail(opts.item);
+  if (opts.search) input.focus({ preventScroll: true });
   return sheet;
 }

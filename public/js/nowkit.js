@@ -5,11 +5,11 @@ import * as C from './controls.js';
 // The soft color wash behind the artwork: the picture shrunk to a few pixels and drawn on a 48 px canvas that the page stretches
 // across the panel, under a dark overlay. Shrinking does the blurring once per album (the result is kept for the last few); there
 // is no live blur filter.
-export function blurredBackdrop(root) {
+export function blurredBackdrop(root, { size = 6, dark = 0.38 } = {}) {
   const [a, b] = root.querySelectorAll('canvas');
   const tiny = document.createElement('canvas');
-  tiny.width = 6;
-  tiny.height = 6;
+  tiny.width = size;
+  tiny.height = size;
   const baked = new Map();
   let front = a;
   let back = b;
@@ -26,7 +26,7 @@ export function blurredBackdrop(root) {
     if ('filter' in g) g.filter = 'saturate(1.6)';
     g.drawImage(tiny, 0, 0, out.width, out.height);
     g.filter = 'none';
-    g.fillStyle = 'rgba(0, 0, 0, 0.38)';
+    g.fillStyle = `rgba(0, 0, 0, ${dark})`;
     g.fillRect(0, 0, out.width, out.height);
     return out;
   }
@@ -63,7 +63,7 @@ export const mmss = (n) => {
 // A thin scrubber with the elapsed and remaining time under it. `root` holds [data-bar] (.pg-rail > .pg-fill, .pg-knob),
 // [data-el] and [data-du]. It counts forward once a second from where the server last put the track, only while `live()` and
 // the page is visible. -> { set(dev), wake(), stop() }
-export function mountProgress(root, { live = () => true, knob = 14 } = {}) {
+export function mountProgress(root, { live = () => true, knob = 14, total = false } = {}) {
   const bar = root.querySelector('[data-bar]');
   const fill = root.querySelector('.pg-fill');
   const dot = root.querySelector('.pg-knob');
@@ -84,7 +84,7 @@ export function mountProgress(root, { live = () => true, knob = 14 } = {}) {
     const dur = anchor ? anchor.dur : 0;
     const p = dur ? Math.min(1, t / dur) : 0;
     setText(elEl, mmss(t));
-    setText(duEl, `-${mmss(Math.max(0, dur - Math.floor(t)))}`);
+    setText(duEl, total ? mmss(dur) : `-${mmss(Math.max(0, dur - Math.floor(t)))}`);
     if (!barW) barW = bar.clientWidth;
     const travel = Math.max(0, barW - knob);
     fill.style.transform = `scaleX(${barW ? ((knob / 2 + p * travel) / barW).toFixed(4) : 0})`;

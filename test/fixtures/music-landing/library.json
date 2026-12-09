@@ -1,0 +1,14 @@
+{
+  "note": "A snapshot of the titles in the app's own cached Spotify lists (playlists, Recently Played) taken Dec 9, 2026. Titles only; art is kept for the first few. No tokens.",
+  "playlists": [
+    ["Thanksgiving Acoustic", "pl0"], ["Ultimate Country Christmas", "pl1"], ["Time-Life Dick Clark's Rock 'n' Roll Christmas", "pl2"], ["Time-Life Your Hit Parade: Christmas Memories", "pl3"],
+    ["Time-Life 50 Christmas Favorites", ""], ["Time-Life Jingle Bell Rock", ""], ["Time-Life Country Christmas", "hero"], ["Time-Life Treasury of Christmas III", ""],
+    ["Time-Life Treasury of Christmas II", ""], ["Time-Life Treasury of Christmas, Volume Two", ""], ["The Time-Life Treasury of Christmas", ""], ["Soft Rock", ""], ["Country", ""]
+  ],
+  "recent": [
+    ["playlist", "Time-Life Country Christmas", "", "hero"],
+    ["track", "Blue's Clues & You Theme Song", "Blue's Clues & You", ""],
+    ["track", "Aw, Coconuts", "The Never Land Pirate Band", ""],
+    ["track", "Christmas In My Home Town", "Charley Pride", "track"]
+  ]
+}

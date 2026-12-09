@@ -6,6 +6,7 @@ const loaders = {
   lists: () => import('./lists.js'),
   security: () => import('./security.js'),
   audio: () => import('./audio.js'),
+  musicland: () => import('./music-landing.js'),
   nowplaying: () => import('./nowplaying.js'),
   moviepl: () => import('./moviepl.js'),
   livetv: () => import('./livetv.js'),

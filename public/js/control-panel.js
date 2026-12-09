@@ -628,7 +628,7 @@ function openExisting(fn) {
 
 async function openHubCard(key) {
   try {
-    if (key === 'music') await load('audio').then((m) => m.openAudio());
+    if (key === 'music') await load('musicland').then((m) => m.openMusicLanding());
     else if (key === 'movies') await load('media').then((m) => m.openMedia());
     else if (key === 'shows') await load('media').then((m) => m.openMedia({ shows: true }));
     else if (key === 'livetv') await import('./livetv.js').then((m) => m.openLiveTv());

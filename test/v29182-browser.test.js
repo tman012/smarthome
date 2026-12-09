@@ -177,26 +177,23 @@ test('the hourly card shows moon art after sunset: partly cloudy and rainy hours
   }
 });
 
-test('the sidebar Outside card sits on the same sky and follows it live; the sidebar stays visible', { skip }, async () => {
+test('the small sidebar weather shows the condition icon and follows it live; the sidebar stays visible', { skip }, async () => {
   const s = await stack({ cond: 'cloudy', sun: 'below_horizon' });
   const { ctx, page, errors } = await open(s);
   try {
-    await page.waitForSelector('#cpWx .sd-sky .sky-l');
+    await page.waitForSelector('#cpWx .sd-mini-art img.wi');
     const read = () => page.evaluate(() => {
-      const card = document.querySelector('#cpWx'); const sk = card.querySelector('.sd-sky');
-      const r = document.querySelector('.cp-side').getBoundingClientRect();
-      return { key: sk.dataset.sky, layers: sk.querySelectorAll('.sky-l').length, img: getComputedStyle(sk.querySelector('.sky-l:last-child')).backgroundImage, text: card.innerText.replace(/\s+/g, ' ').trim(), side: [r.left, r.right], hasArt: !!card.querySelector('.sd-art img.wi') };
+      const w = document.querySelector('#cpWx'); const r = document.querySelector('.cp-side').getBoundingClientRect();
+      return { src: w.querySelector('img.wi').getAttribute('src'), text: w.innerText.replace(/\s+/g, ' ').trim(), side: [r.left, r.right] };
     });
     let c = await read();
-    assert.equal(c.key, 'cloudy-night'); assert.match(c.img, /cloudy-night-sm\.jpg/);
-    assert.match(c.text, /Outside/); assert.equal(c.hasArt, true); assert.ok(c.side[0] === 0 && c.side[1] > 100, 'sidebar visible');
+    assert.match(c.src, /cloudy-night\.png/); assert.ok(c.side[0] === 0 && c.side[1] > 100, 'sidebar visible');
     s.mock.setState('weather.forecast_home', { state: 'rainy', attributes: attrsOf() });
-    await page.waitForFunction(() => document.querySelector('#cpWx .sd-sky').dataset.sky === 'rain-night');
+    await page.waitForFunction(() => /rainy-night\.png/.test(document.querySelector('#cpWx img.wi').getAttribute('src')));
     s.mock.setState('sun.sun', { state: 'above_horizon', attributes: sunAttrs() });
-    await page.waitForFunction(() => document.querySelector('#cpWx .sd-sky').dataset.sky === 'rain-day');
-    await sleep(1600);
+    await page.waitForFunction(() => /\/rain\.png/.test(document.querySelector('#cpWx img.wi').getAttribute('src')));
     c = await read();
-    assert.equal(c.layers, 1); assert.match(c.img, /rain-day-sm\.jpg/); assert.match(c.text, /Outside/);
+    assert.doesNotMatch(c.text, /Outside|H\s*\d|L\s*\d/, 'no Outside label and no H/L');
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); await s.close(); }
 });
@@ -238,20 +235,19 @@ test('Weather screen with every sky: sidebar stays, nothing overflows, text is r
   } finally { await ctx.close(); await s.close(); }
 });
 
-test('Outside card renders on the Rooms home at night and by day (renders with SHOT_DIR)', { skip }, async () => {
+test('the small sidebar weather renders on the Rooms home at night and by day (renders with SHOT_DIR)', { skip }, async () => {
   const s = await stack({ cond: 'cloudy', sun: 'below_horizon' });
   const { ctx, page, errors } = await open(s, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1, timezoneId: 'America/New_York', locale: 'en-US' });
   try {
-    await page.waitForSelector('#cpWx .sd-sky .sky-l.in');
-    await page.waitForSelector('#cpWx .sd-art img.wi');
+    await page.waitForSelector('#cpWx .sd-mini-art img.wi');
     await sleep(500);
     const box = await page.evaluate(() => { const r = document.querySelector('.cp-side').getBoundingClientRect(); return { l: r.left, t: r.top, w: r.width, h: r.height }; });
-    if (SHOT) await page.screenshot({ path: path.join(SHOT, 'sidebar-outside-cloudy-night-v29182.png'), clip: { x: 0, y: 0, width: 420, height: 400 } });
+    if (SHOT) await page.screenshot({ path: path.join(SHOT, 'sidebar-compact-cloudy-night.png'), clip: { x: 0, y: 0, width: 420, height: 400 } });
     s.mock.setState('sun.sun', { state: 'above_horizon', attributes: sunAttrs() });
     s.mock.setState('weather.forecast_home', { state: 'rainy', attributes: attrsOf() });
-    await page.waitForFunction(() => document.querySelector('#cpWx .sd-sky').dataset.sky === 'rain-day');
-    await sleep(1700);
-    if (SHOT) await page.screenshot({ path: path.join(SHOT, 'sidebar-outside-rain-day-v29182.png'), clip: { x: 0, y: 0, width: 420, height: 400 } });
+    await page.waitForFunction(() => /\/rain\.png/.test(document.querySelector('#cpWx img.wi').getAttribute('src')));
+    await sleep(800);
+    if (SHOT) await page.screenshot({ path: path.join(SHOT, 'sidebar-compact-rain-day.png'), clip: { x: 0, y: 0, width: 420, height: 400 } });
     assert.ok(box.l === 0 && box.w > 100);
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); await s.close(); }

@@ -9,7 +9,6 @@ import { esc, clamp } from './util.js';
 import { WEATHER, CLIMATE_PILLS, AUDIO_ROOMS } from './layout.js';
 import { nowPlayingFor, roomMediaIds } from './room-media.js';
 import { WEATHER_LABEL, weatherLineSvg, weatherArt, isNightAt } from './wx.js';
-import { applySky, skyKey } from './sky.js';
 import { findClimate, climateText } from './summary.js';
 import { lightState, setBrightness, COLOR_SWATCHES, setColor, saturatedColor, fanState, setFanPercentage } from './controls.js';
 import { pickerKind } from './alllights-model.js';
@@ -26,6 +25,7 @@ const ICO = {
   bulbOff: '<svg viewBox="0 0 24 24" fill="none" stroke="rgba(220,228,240,0.7)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21h6M10 17h4"/><path d="M8.2 14.2A6.2 6.2 0 1 1 15.8 14.2C14.7 15.4 14 16.6 14 17H10c0-.4-.7-1.6-1.8-2.8z"/></svg>',
   power: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3v9"/><path d="M7.2 5.6a7.4 7.4 0 1 0 9.6 0"/></svg>',
   climate: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 3v11.5"/><path d="M12 8h2.2M12 11h2.2"/><circle cx="12" cy="17.5" r="3.4"/></svg>',
+  weather: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8.6" cy="8.2" r="3"/><path d="M8.6 2.6v1.4M3 8.2h1.4M4.6 4.2l1 1M12.6 4.2l-1 1"/><path d="M7.6 19.4h9.2a3.5 3.5 0 0 0 .3-7 4.6 4.6 0 0 0-8.8-1.1 3.6 3.6 0 0 0-.7 8.1z"/></svg>',
   media: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 8.8v6.4l5.4-3.2z" fill="currentColor" stroke="none"/></svg>',
   security: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6.2v5.6c0 4.3 3 7.3 7 8.7 4-1.4 7-4.4 7-8.7V6.2L12 3z"/><path d="M9 12.1 11 14l4-4.2"/></svg>',
   more: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="6" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18" cy="12" r="1.7"/></svg>',
@@ -60,6 +60,7 @@ const ICO = {
 const NAV = [
   { key: 'lights', label: 'Rooms', icon: 'bulb' },
   { key: 'climate', label: 'Climate', icon: 'climate' },
+  { key: 'weather', label: 'Weather', icon: 'weather', weather: true },
   { key: 'media', label: 'Media', icon: 'media' },
   { key: 'security', label: 'Security', icon: 'security' },
   { key: 'more', label: 'More', icon: 'more' },
@@ -1009,14 +1010,11 @@ export function initControlPanel() {
   sideEl.className = 'cp-side';
   sideEl.id = 'cpSide';
   sideEl.innerHTML = `
-      <button type="button" class="cp-side-clock" data-tab="lights" id="cpClock" aria-label="Time"><span class="cp-ck-row"><span class="cp-ck-t" id="cpClockT"></span><span class="cp-ck-ap" id="cpClockAp"></span></span><span class="cp-ck-d" id="cpClockD"></span></button>
-      <div class="sd-box" id="cpWxBox" aria-hidden="true">
-        <button type="button" class="sd-card sd-out" id="cpWx" data-open-weather tabindex="-1" aria-label="Outside, open Weather"></button>
-        <button type="button" class="sd-card sd-floor" data-tab="climate" data-floor="upstairs" tabindex="-1" aria-label="Upstairs, open Climate"></button>
-        <button type="button" class="sd-card sd-floor" data-tab="climate" data-floor="main" tabindex="-1" aria-label="Main Floor, open Climate"></button>
-        <i class="sd-rule" aria-hidden="true"></i>
+      <div class="cp-side-top">
+        <button type="button" class="cp-side-clock" data-tab="lights" id="cpClock" aria-label="Time"><span class="cp-ck-row"><span class="cp-ck-t" id="cpClockT"></span><span class="cp-ck-ap" id="cpClockAp"></span></span><span class="cp-ck-d" id="cpClockD"></span></button>
+        <button type="button" class="sd-mini" id="cpWx" data-open-weather tabindex="-1" aria-label="Outside, open Weather"></button>
       </div>
-      <nav class="cp-nav">${NAV.map((n) => `<button type="button" data-tab="${n.key}">${ICO[n.icon]}<span>${esc(n.label)}</span></button>`).join('')}</nav>
+      <nav class="cp-nav">${NAV.map((n) => `<button type="button" data-tab="${n.key}"${n.weather ? ' data-open-weather' : ''}>${ICO[n.icon]}<span>${esc(n.label)}</span></button>`).join('')}</nav>
       <button type="button" class="cp-leave" data-leaving aria-label="Leaving">${ICO.leave}</button>
 `;
   document.body.appendChild(sideEl);
@@ -1158,61 +1156,20 @@ function indoorWx() {
 
 // v2.9.176: the sidebar's weather and thermostat cards (Outside, Upstairs, Main Floor) are drawn only on the Rooms grid (the home page), in a box
 // that always keeps its height, so the navigation below never moves between screens.
-const HOUSE = (hi) => `<svg class="sd-hs" viewBox="0 0 40 36" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${hi === 'up'
-  ? '<path class="hi" d="M5 17 20 5l15 12M9 15v4h22v-4"/><path d="M9 19v11h22V19"/><path d="M9 24.5h22"/>'
-  : '<path d="M5 17 20 5l15 12"/><path d="M9 14v16h22V14"/><path class="hi" d="M9 22.5v7.5h22v-7.5z"/>'}</svg>`;
-const ARROW = (dir) => `<svg class="sd-ar" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${dir === 'up' ? 'M6 10V2M2.5 5.5 6 2l3.5 3.5' : 'M6 2v8M2.5 6.5 6 10l3.5-3.5'}"/></svg>`;
-let sideForecast = null;
-let sideForecastAt = 0;
-let sideForecastBusy = false;
-function loadSideForecast() {
-  if (sideForecastBusy || Date.now() - sideForecastAt < 15 * 60000) return;
-  sideForecastBusy = true;
-  fetch('/api/weather', { credentials: 'same-origin', cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
-    .then((j) => { if (j && typeof j === 'object') { sideForecast = j; sideForecastAt = Date.now(); paintSideWx(); } })
-    .catch(() => {}).then(() => { sideForecastBusy = false; });
-}
-let hiLoMod = null;
-function outsideRange() {
-  if (!sideForecast) return null;
-  if (!hiLoMod) { import('./weather-screen.js').then((m) => { hiLoMod = m; paintSideWx(); }).catch(() => {}); return null; }
-  try { const m = hiLoMod.snapshot(sideForecast); return m && m.range ? m.range : null; } catch { return null; }
-}
-
 let wxHtml = '';
-let floorHtml = '';
+// Mockup (sidebar compact weather): the Outside card and the Upstairs / Main Floor rows are gone. The Outside readout is a small icon and
+// temperature at the top right of the clock; the same button keeps data-open-weather, so a tap still opens the Weather screen.
 function paintSideWx() {
   const el = document.getElementById('cpWx');
-  const box = document.getElementById('cpWxBox');
-  if (!el || !box) return;
+  if (!el) return;
   const out = outdoorWx();
   const w = weatherEntity();
-  const rng = out ? outsideRange() : null;
   const html = out
-    ? `<span class="sd-art">${weatherArt(out.cond, isNightNow())}</span><i class="sd-vr" aria-hidden="true"></i><span class="sd-ot"><span class="sd-lb">Outside</span><b data-wx-out>${out.temp}</b></span>${rng ? `<span class="sd-hl"><span class="hi"><i>H</i>${rng.hi}°</span><span class="lo"><i>L</i>${rng.lo}°</span></span>` : ''}`
+    ? `<span class="sd-mini-art">${weatherArt(out.cond, isNightNow()).replace('/img/weather/', '/img/weather-trim/')}</span><b class="sd-mini-t" data-wx-out>${out.temp}</b>`
     : '';
-  // The card keeps its own sky layers (they crossfade when the weather or the sun changes); only the text and art are rewritten.
-  if (wxHtml !== html) {
-    wxHtml = html;
-    [...el.children].forEach((c) => { if (!c.classList.contains('sd-sky')) c.remove(); });
-    el.insertAdjacentHTML('beforeend', html);
-  }
-  let sk = el.querySelector(':scope > .sd-sky');
-  if (!sk) { sk = document.createElement('span'); sk.className = 'sd-sky'; sk.setAttribute('aria-hidden', 'true'); el.insertBefore(sk, el.firstChild); }
-  if (out) applySky(sk, skyKey(out.cond, isNightNow()), { small: true, fade: 1200 });
+  if (wxHtml !== html) { wxHtml = html; el.innerHTML = html; }
   el.classList.toggle('none', !out);
   el.setAttribute('aria-label', out ? `Outside ${out.temp}${w && WEATHER_LABEL[w.state] ? `, ${WEATHER_LABEL[w.state]}` : ''}. Open Weather` : 'Outside');
-  let fh = '';
-  box.querySelectorAll('.sd-floor').forEach((c) => {
-    const key = c.dataset.floor;
-    const ft = floorTemp(key, store.entities);
-    const h = `${HOUSE(key === 'upstairs' ? 'up' : 'main')}<i class="sd-vr" aria-hidden="true"></i><span class="sd-lb">${key === 'upstairs' ? 'Upstairs' : 'Main Floor'}</span><b data-floor-t>${ft ? `${ft.text}°` : ''}</b>`;
-    fh += h;
-    if (c.dataset.h !== h) { c.dataset.h = h; c.innerHTML = h; }
-    c.classList.toggle('none', !ft);
-    c.setAttribute('aria-label', `${key === 'upstairs' ? 'Upstairs' : 'Main Floor'}${ft ? ` ${ft.text} degrees` : ''}. Open Climate`);
-  });
-  floorHtml = fh;
 }
 
 // The cards are on the home page only: the Rooms grid with no room open and nothing opened over it.
@@ -1222,11 +1179,25 @@ function syncSide() {
   if (sideEl.classList.contains('home') !== home) {
     sideEl.classList.toggle('home', home);
     document.documentElement.classList.toggle('cp-home', home);
-    const box = document.getElementById('cpWxBox');
-    if (box) { box.setAttribute('aria-hidden', String(!home)); box.querySelectorAll('button').forEach((b) => { b.tabIndex = home ? 0 : -1; }); }
+    const wx = document.getElementById('cpWx');
+    if (wx) { wx.setAttribute('aria-hidden', String(!home)); wx.tabIndex = home ? 0 : -1; }
   }
-  if (home) loadSideForecast();
   paintClock();
+  syncWeatherNav();
+}
+
+// v2.9.207: the sidebar's Weather item is selected while the Weather screen (a sheet) is open; otherwise the current tab is.
+function weatherScreenOpen() {
+  return !!document.querySelector('.scrim .sheet.weather, .sheet.weather');
+}
+function syncWeatherNav() {
+  if (!sideEl) return;
+  const wx = weatherScreenOpen();
+  sideEl.querySelectorAll('.cp-nav button').forEach((b) => {
+    const on = wx ? b.dataset.tab === 'weather' : b.dataset.tab === tab;
+    b.classList.toggle('on', on);
+    if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+  });
 }
 
 // Sidebar clock, e.g. "11:32" with a smaller "AM", local time, no leading zero. Wakes once a minute on the

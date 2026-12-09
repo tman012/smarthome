@@ -85,13 +85,13 @@ test('Weather screen paints the condition sky for every condition, day and night
   } finally { await ctx.close(); await s.close(); }
 });
 
-test('the sidebar Outside card keeps its own condition sky', { skip }, async () => {
+test('the small sidebar weather shows the condition icon', { skip }, async () => {
   const s = await stack({ cond: 'sunny', sun: 'above_horizon' });
   const { ctx, page, errors } = await open(s);
   try {
-    await page.waitForSelector('#cpWx .sd-sky .sky-l');
-    const img = await page.evaluate(() => getComputedStyle(document.querySelector('#cpWx .sd-sky .sky-l:last-child')).backgroundImage);
-    assert.match(img, /\/img\/sky\/clear-day-sm\.jpg/);
+    await page.waitForSelector('#cpWx .sd-mini-art img.wi');
+    const src = await page.evaluate(() => document.querySelector('#cpWx img.wi').getAttribute('src'));
+    assert.match(src, /\/img\/weather-trim\/clear-day\.png/);
     assert.deepEqual(errors, []);
   } finally { await ctx.close(); await s.close(); }
 });

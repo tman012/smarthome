@@ -231,7 +231,7 @@ test('no weather entity at all: a clean empty state, no bad strings', { skip }, 
   } finally { await ctx.close(); await s.close(); }
 });
 
-test('Back returns to More; the sidebar weather readout still opens Climate', { skip }, async () => {
+test('Back returns to More; the sidebar Weather nav item opens Weather again', { skip }, async () => {
   const s = await stack();
   const { ctx, page } = await more(s);
   try {
@@ -245,12 +245,13 @@ test('Back returns to More; the sidebar weather readout still opens Climate', { 
     await openWeather(page);
     await page.click('.sheet.weather .hub-back');
     await page.waitForFunction(() => !document.querySelector('.sheet.hub.weather'));
-    // the sidebar's thermostat cards live on the Rooms grid only (v2.9.176): from there they still go to Climate
+    // v2.9.207: the sidebar's thermostat cards are gone; the sidebar's Weather nav item opens Weather again
     await page.click('.cp-nav button[data-tab="lights"]');
-    await page.waitForSelector('.cp-side.home .sd-floor');
+    await page.waitForSelector('.cp-side.home');
     await page.waitForTimeout(500);
-    await page.click('.sd-floor[data-floor="main"]');
-    await page.waitForFunction(() => document.querySelector('.cp-nav button[data-tab="climate"].on'));
+    await page.click('.cp-nav button[data-tab="weather"]');
+    await page.waitForSelector('.sheet.hub.weather');
+    await page.waitForFunction(() => document.querySelector('.cp-nav button[data-tab="weather"].on'));
   } finally { await ctx.close(); await s.close(); }
 });
 

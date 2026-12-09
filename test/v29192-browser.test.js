@@ -63,8 +63,6 @@ test('Home: plain temperatures, quiet nav, bottom-left names with status lines, 
         u,
         clock: { size: cs('.cp-ck-t').fontSize, weight: cs('.cp-ck-t').fontWeight },
         date: document.getElementById('cpClockD').textContent,
-        out: { border: cs('.sd-out').borderTopWidth, bg: cs('.sd-out').backgroundImage, bgc: cs('.sd-out').backgroundColor },
-        floor: { border: cs('.sd-floor').borderTopWidth, bgc: cs('.sd-floor').backgroundColor, bgi: cs('.sd-floor').backgroundImage },
         nav: { size: cs('.cp-nav button').fontSize, weight: cs('.cp-nav button').fontWeight, color: cs('.cp-nav button:not(.on)').color, onShadow: cs('.cp-nav button.on').boxShadow, onBorder: cs('.cp-nav button.on').borderTopWidth, onBg: cs('.cp-nav button.on').backgroundColor },
         name: { size: cs('.cp-room-name').fontSize, weight: cs('.cp-room-name').fontWeight },
         radius: cs('.cp-room').borderTopLeftRadius,
@@ -73,7 +71,7 @@ test('Home: plain temperatures, quiet nav, bottom-left names with status lines, 
         bgDisplay: cs('.cp-bg').display,
         rootBg: cs('.cp-root').backgroundImage,
         glow, sideGlow,
-        hl: cs('.sd-hl').fontSize, outSep: cs('.sd-out .sd-vr').display, icon: rb(document.querySelector('.sd-out .sd-art')).width, bulb: (() => { const e = document.querySelector('.cp-room-st.lit svg'); return e ? getComputedStyle(e).color : ''; })(), off: (() => { const e = document.querySelector('.cp-room-st:not(.lit) svg'); return e ? getComputedStyle(e).color : ''; })(),
+        icon: rb(document.querySelector('#cpWx .sd-mini-art')).width, bulb: (() => { const e = document.querySelector('.cp-room-st.lit svg'); return e ? getComputedStyle(e).color : ''; })(), off: (() => { const e = document.querySelector('.cp-room-st:not(.lit) svg'); return e ? getComputedStyle(e).color : ''; })(),
         status: Object.fromEntries(rooms.map((r) => [r.dataset.room, (r.querySelector('.cp-room-st') || {}).textContent || ''])),
         foyer: { title: (() => { const r = document.querySelector('.cp-room[data-room="foyer"] .tile-strip .pl-run'); return r ? r.childNodes[0].textContent : undefined; })(), line: (() => { const a = document.querySelector('.cp-room[data-room="foyer"] .tile-strip .pl-app'); return a ? a.textContent : ''; })() },
         sideVisible: rb(document.querySelector('.cp-side')).width > 100,
@@ -81,11 +79,10 @@ test('Home: plain temperatures, quiet nav, bottom-left names with status lines, 
       };
     });
     const px = (n) => n * v.u;
-    assert.ok(Math.abs(parseFloat(v.clock.size) - px(62)) < 0.6, `clock 62u (${v.clock.size})`);
+    assert.ok(Math.abs(parseFloat(v.clock.size) - px(56)) < 0.6, `clock 56u, v2.9.207 (${v.clock.size})`);
     assert.equal(v.clock.weight, '700');
     assert.equal(v.date, new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }));
-    assert.equal(v.out.border, '0px'); assert.equal(v.floor.bgc, 'rgba(0, 0, 0, 0)'); assert.equal(v.floor.bgi, 'none'); assert.equal(v.out.bgc, 'rgba(0, 0, 0, 0)');
-    assert.ok(Math.abs(parseFloat(v.nav.size) - px(22)) < 0.6, `nav 22u (${v.nav.size})`);
+    assert.ok(Math.abs(parseFloat(v.nav.size) - px(24)) < 0.6, `nav 24u, v2.9.207 (${v.nav.size})`);
     assert.equal(v.nav.weight, '500');
     assert.equal(v.nav.onBorder, '1px', 'a hairline outline');
     assert.equal(v.nav.onShadow, 'none', 'no glow on the selected item');
@@ -95,9 +92,7 @@ test('Home: plain temperatures, quiet nav, bottom-left names with status lines, 
     assert.ok(Math.abs(parseFloat(v.radius) - px(18)) < 0.6, `radius 18u (${v.radius})`);
     assert.equal(v.gapC, v.gapR, 'one card gap');
     assert.ok(Math.abs(v.gapPx.h - v.gapPx.v) < 1.5, `gaps match ${JSON.stringify(v.gapPx)}`);
-    assert.ok(parseFloat(v.hl) >= px(20) - 0.6, `H/L is readable (${v.hl})`);
-    assert.equal(v.outSep, 'none', 'no divider between the temperature and H/L');
-    assert.ok(v.icon >= px(80), `large weather icon (${v.icon})`);
+    assert.ok(v.icon >= px(30) && v.icon <= px(40), `small weather icon beside the clock (${v.icon})`);
     assert.equal(v.bulb, 'rgb(247, 201, 72)', 'lit bulbs are amber');
     assert.notEqual(v.off, v.bulb, 'other status icons stay muted');
     assert.equal(v.bgDisplay, 'none', 'no blurred photo behind the cards');
@@ -115,9 +110,9 @@ test('Home: plain temperatures, quiet nav, bottom-left names with status lines, 
     assert.equal(v.status.foyer, '', 'a playing room shows the playing line instead');
     assert.ok(v.sideVisible);
     assert.equal(v.corner, 0, 'no corner clock');
-    // Tapping the weather readout still opens Climate.
-    await page.click('.sd-floor[data-floor="main"]');
-    await page.waitForFunction(() => document.querySelector('.sheet.climate'), null, { timeout: 8000 });
+    // Tapping the small weather beside the clock opens Weather.
+    await page.click('#cpWx');
+    await page.waitForFunction(() => document.querySelector('.sheet.hub.weather'), null, { timeout: 8000 });
     if (process.env.SHOT_DIR) { fs.mkdirSync(process.env.SHOT_DIR, { recursive: true }); }
     assert.deepEqual(errors, []);
   } finally {

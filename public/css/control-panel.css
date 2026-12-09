@@ -1880,3 +1880,51 @@ html.cp-open .scrim:not(.page) { background: rgba(4, 10, 22, 0.62); }
     radial-gradient(ellipse 70% 80% at 50% 50%, rgba(2, 8, 20, 0.40), rgba(2, 8, 20, 0.10) 75%),
     linear-gradient(to top, rgba(2, 8, 20, 0.78) 0%, rgba(2, 8, 20, 0.36) 40%, rgba(2, 8, 20, 0.10) 75%, transparent 100%);
 }
+
+/* Mockup: sidebar compact weather. The Outside card and the Upstairs / Main Floor rows are gone; a small weather icon and the outside
+   temperature sit at the top right of the clock. It keeps data-open-weather, so a tap opens Weather.
+   The Home rail is 300u (200px on the 853-wide tablet); "12:35 AM" at full size leaves only ~35px, so the clock drops to 56u (below). */
+.cp-side-top { display: grid; grid-template-columns: auto 1fr auto; grid-template-rows: auto auto; align-items: start; column-gap: calc(6 * var(--u)); position: relative; }
+.cp-side-top > .cp-side-clock { display: contents; }
+.cp-side-top .cp-ck-row { grid-column: 1; grid-row: 1; }
+.cp-side-top .cp-ck-d { grid-column: 1 / -1; grid-row: 2; }
+.sd-mini {
+  grid-column: 3; grid-row: 1; align-self: start;
+  display: none; flex-direction: column; align-items: center; gap: calc(2 * var(--u));
+  margin: 0; padding: 0; border: 0; background: none; color: #fff; font: inherit; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.cp-side.home .sd-mini { display: flex; }
+.sd-mini.none { visibility: hidden; }
+.sd-mini:active { transform: scale(0.97); }
+.sd-mini:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.85); outline-offset: 3px; border-radius: calc(10 * var(--u)); }
+.sd-mini-art { flex: none; display: block; width: calc(46 * var(--u)); height: calc(46 * var(--u)); }
+.sd-mini-art .wi { width: 100%; height: 100%; object-fit: contain; display: block; }
+.sd-mini-t { font-size: calc(28 * var(--u)); font-weight: 500; letter-spacing: -0.01em; line-height: 1; color: rgba(255, 255, 255, 0.96); font-variant-numeric: tabular-nums; }
+/* The clock's own hairline moved to the wrapper so it spans the whole rail width, under the date and the weather. */
+.cp-side.home .cp-side-top { padding-bottom: calc(14 * var(--u)); border-bottom: 1px solid rgba(255, 255, 255, 0.12); margin-bottom: calc(14 * var(--u)); row-gap: calc(6 * var(--u)); }
+.cp-side.home .cp-side-top .cp-side-clock { padding-bottom: 0; border-bottom: 0; margin-bottom: 0; }
+
+
+/* v2.9.207 (approved option 2): the small weather icon and outside temperature sit side by side on the time's line, top right of the clock.
+   The Home clock drops from 62u to 56u so "12:35 AM" leaves room for them inside the 300u rail. */
+.sd-mini { flex-direction: row; align-items: center; gap: calc(4 * var(--u)); margin-top: calc(4 * var(--u)); margin-right: calc(-6 * var(--u)); }
+.sd-mini-art { width: calc(34 * var(--u)); height: calc(34 * var(--u)); }
+.sd-mini-t { font-size: calc(28 * var(--u)); }
+.cp-side.home .cp-side-clock .cp-ck-t { font-size: calc(56 * var(--u)); }
+.cp-side.home .cp-side-clock .cp-ck-ap { font-size: calc(20 * var(--u)); padding-bottom: calc(6 * var(--u)); }
+
+/* Sidebar navigation, every screen: the five items spread evenly through the space between the clock block and the Leaving button
+   (which stays at the bottom), with taller touch rows and slightly larger icons and text. */
+.cp-side .cp-nav {
+  flex: 1 1 auto; min-height: 0; justify-content: space-evenly; gap: 0;
+  margin-top: calc(8 * var(--u)); margin-bottom: calc(4 * var(--u));
+}
+.cp-side .cp-nav button {
+  height: calc(64 * var(--u)); min-height: calc(64 * var(--u));
+  font-size: calc(24 * var(--u)); gap: calc(16 * var(--u));
+}
+.cp-side .cp-nav button svg { width: calc(30 * var(--u)); height: calc(30 * var(--u)); }
+.cp-side.home .cp-nav button { height: calc(64 * var(--u)); min-height: calc(64 * var(--u)); font-size: calc(24 * var(--u)); }
+.cp-side.home .cp-nav button svg { width: calc(30 * var(--u)); height: calc(30 * var(--u)); }
+.cp-side .cp-nav, .cp-side.home .cp-nav { margin-top: 0; }

@@ -125,7 +125,7 @@ button { font: inherit; color: inherit; }
 /* v2.9.204: no poster; title, meta, plot and buttons are one centered composition over the backdrop. */
 /* v2.9.206: no whole-image dimming; only a light top shade for the Back button, MOVIES label and title. The text group and cast get their own gradients. */
 /* v2.9.207: no scrim at all on Details; the title stays readable with a text shadow only. */
-/* v2.9.212: an even scrim over the whole backdrop (about 40% black), a little heavier toward the bottom, so the title, buttons and cast names read on bright art. */
+/* v2.9.213: an even scrim over the whole backdrop (about 40% black), a little heavier toward the bottom, so the title, buttons and cast names read on bright art. */
 .mv-details > .mv-bd::after { display: block; background: linear-gradient(180deg, rgba(0, 0, 0, 0.38) 0%, rgba(0, 0, 0, 0.40) 55%, rgba(0, 0, 0, 0.50) 100%); }
 .mv-details .mv-caps.big { left: calc(140 * var(--u)); top: calc(234 * var(--u)); width: calc(1000 * var(--u)); text-align: center; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85), 0 0 22px rgba(0, 0, 0, 0.75), 0 0 48px rgba(0, 0, 0, 0.55); }
 /* v2.9.206: meta, plot and buttons are a group sitting low, just above the cast; the upper area is open backdrop. */

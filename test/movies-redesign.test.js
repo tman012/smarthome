@@ -256,7 +256,7 @@ test('Details v2.9.206: no quality tags, the Watch label, smaller buttons, meta/
   assert.ok(!/Cast &amp; Crew|View Full Cast|data-cast/.test(det), 'no Cast & Crew label or View Full Cast link');
   assert.match(js, /slice\(0, 8\)/);
   assert.match(css, /\.mv-details \.mv-btn\.lg \{ height: calc\(58 \* var\(--u\)\)/);
-  assert.match(css, /\.mv-details > \.mv-bd::after \{ display: block; background: linear-gradient\(180deg, rgba\(0, 0, 0, 0\.38\)/, 'even scrim over the whole backdrop (v2.9.212)');
+  assert.match(css, /\.mv-details > \.mv-bd::after \{ display: block; background: linear-gradient\(180deg, rgba\(0, 0, 0, 0\.38\)/, 'even scrim over the whole backdrop (v2.9.213)');
   assert.match(css, /\.mv-details > \.mv-cast \{ z-index: 0; \}/);
   assert.match(css, /\.mv-people \{ position: absolute; left: 0; right: 0; top: calc\(74 \* var\(--u\)\)/);
 });
@@ -277,7 +277,7 @@ test('Details v2.9.207: no plot on the page, Info and Reviews buttons open glass
   assert.match(css, /\.mv-details \.mv-acts \{ left: 0; right: 0; justify-content: center; top: calc\(470 \* var\(--u\)\)/);
 });
 
-test('Details v2.9.212: no + (Add to Watchlist) button in the button row, and an even scrim over the whole backdrop', () => {
+test('Details v2.9.213: no + (Add to Watchlist) button in the button row, and an even scrim over the whole backdrop', () => {
   const css = fs.readFileSync(path.join(__dirname, '../public/css/movies.css'), 'utf8');
   const js = fs.readFileSync(path.join(__dirname, '../public/js/movies.js'), 'utf8');
   const det = js.slice(js.indexOf('function detailsHtml('), js.indexOf('function whereHtml('));

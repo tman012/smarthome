@@ -1,9 +1,6 @@
 /* MOCKUP ONLY (not deployed): reference-style Movie details (Clayface reference, 1024x576 scaled to the 1280x800 design). */
-.dr-page { position: absolute; inset: 0; overflow: hidden; color: #F2F5FA; background: #070C16; }
-.dr-bg { position: absolute; inset: calc(-60 * var(--u)); background: center / cover no-repeat; filter: blur(calc(34 * var(--u))) saturate(1.15) brightness(0.55); }
-.dr-glow { position: absolute; top: calc(-80 * var(--u)); right: calc(-120 * var(--u)); width: 62%; height: 120%; background: center / cover no-repeat; filter: blur(calc(70 * var(--u))) saturate(1.6); opacity: 0.55; mix-blend-mode: screen; -webkit-mask-image: radial-gradient(ellipse 70% 70% at 70% 45%, #000 0%, transparent 75%); mask-image: radial-gradient(ellipse 70% 70% at 70% 45%, #000 0%, transparent 75%); }
-.dr-shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(5, 9, 18, 0.86) 0%, rgba(5, 9, 18, 0.7) 45%, rgba(5, 9, 18, 0.5) 100%), linear-gradient(180deg, rgba(5, 9, 18, 0.55) 0%, rgba(5, 9, 18, 0.35) 40%, rgba(5, 9, 18, 0.7) 100%); }
-.dr-page > *:not(.dr-bg):not(.dr-glow):not(.dr-shade) { position: absolute; z-index: 2; }
+.dr-page { position: absolute; inset: 0; overflow: hidden; color: #F2F5FA; background: var(--app-bg); background-color: var(--app-bg-base); }
+.dr-page > * { position: absolute; z-index: 2; }
 
 .dr-back { left: calc(40 * var(--u)); top: calc(34 * var(--u)); }
 .dr-kicker { left: 0; right: 0; top: calc(46 * var(--u)); text-align: center; font-size: calc(19 * var(--u)); letter-spacing: 0.42em; font-weight: 500; color: rgba(225, 234, 248, 0.9); pointer-events: none; }
@@ -21,12 +18,12 @@
 .dr-btn.pri { height: calc(72 * var(--u)); padding: 0 calc(44 * var(--u)); border-radius: calc(36 * var(--u)); font-size: calc(25 * var(--u)); font-weight: 600; color: #0B1A33; background: linear-gradient(180deg, #F7FAFF 0%, #D6E4F7 100%); border-color: rgba(255, 255, 255, 0.8); box-shadow: 0 0 calc(26 * var(--u)) rgba(200, 225, 255, 0.25); }
 .dr-btn.pri .mv-ic { font-size: calc(26 * var(--u)); }
 
-.dr-poster { right: calc(110 * var(--u)); top: calc(112 * var(--u)); width: calc(290 * var(--u)); height: calc(435 * var(--u)); object-fit: cover; border-radius: calc(18 * var(--u)); border: 1.5px solid rgba(220, 232, 250, 0.45); box-shadow: 0 0 calc(40 * var(--u)) rgba(255, 255, 255, 0.12), 0 calc(20 * var(--u)) calc(50 * var(--u)) rgba(0, 0, 0, 0.6); }
+.dr-poster { position: absolute; right: calc(-310 * var(--u)); top: 50%; transform: translateY(-50%); width: calc(248 * var(--u)); height: calc(372 * var(--u)); object-fit: cover; border-radius: calc(18 * var(--u)); border: 1.5px solid rgba(220, 232, 250, 0.45); box-shadow: 0 0 calc(40 * var(--u)) rgba(255, 255, 255, 0.12), 0 calc(20 * var(--u)) calc(50 * var(--u)) rgba(0, 0, 0, 0.6); }
 
 .dr-cast { left: calc(80 * var(--u)); right: calc(40 * var(--u)); bottom: calc(22 * var(--u)); }
 .dr-cast h3 { margin: 0 0 calc(14 * var(--u)); font-size: calc(24 * var(--u)); font-weight: 600; color: #fff; }
 .dr-people { display: flex; gap: calc(22 * var(--u)); }
 .dr-person { flex: none; width: calc(118 * var(--u)); min-width: 0; }
-.dr-face { display: block; width: calc(118 * var(--u)); height: calc(118 * var(--u)); border-radius: calc(16 * var(--u)); background: #14203A center 20% / cover no-repeat; border: 1px solid rgba(200, 220, 250, 0.18); box-sizing: border-box; }
+.dr-face { display: block; object-fit: cover; object-position: center 20%; width: calc(118 * var(--u)); height: calc(118 * var(--u)); border-radius: calc(16 * var(--u)); background: #14203A center 20% / cover no-repeat; border: 1px solid rgba(200, 220, 250, 0.18); box-sizing: border-box; }
 .dr-person b { display: block; margin-top: calc(10 * var(--u)); font-size: calc(16 * var(--u)); font-weight: 600; line-height: calc(19 * var(--u)); color: #fff; }
 .dr-person em { display: block; margin-top: calc(3 * var(--u)); font-style: normal; font-size: calc(12.5 * var(--u)); letter-spacing: 0.08em; text-transform: uppercase; color: rgba(170, 184, 206, 0.85); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

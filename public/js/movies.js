@@ -12,7 +12,7 @@ import { roomPhotoUrl, setRoomImages } from './room-photos.js';
 import { store } from './store.js';
 import { sendToRoom } from './movies-send.js';
 import { railHtml } from './movies-rail.js';
-import { detailsRefHtml } from './movies-details-ref.js'; // MOCKUP ONLY
+import { detailsRefHtml, dropBlankCast } from './movies-details-ref.js'; // MOCKUP ONLY
 
 const API = '/api/luma';
 const LS_ROOM = 'sh.media.room';
@@ -269,7 +269,7 @@ async function openDetails(rk) {
 }
 async function showDetails(rk) {
   const m = await getJ(`${API}/movie/${encodeURIComponent(rk)}`);
-  S.cur = m; S.view = 'details'; setFull(true); S.page.innerHTML = (typeof location !== 'undefined' && true /* MOCKUP ONLY: always the reference-style details */) ? detailsRefHtml(m, { esc, ic, withW }) : detailsHtml(m); fitAll(S.page);
+  S.cur = m; S.view = 'details'; setFull(true); S.page.innerHTML = (typeof location !== 'undefined' && true /* MOCKUP ONLY: always the reference-style details */) ? detailsRefHtml(m, { esc, ic, withW }) : detailsHtml(m); fitAll(S.page); dropBlankCast(S.page);
 }
 async function openWhere(rk) {
   const m = S.cur && S.cur.rk === String(rk) ? S.cur : await getJ(`${API}/movie/${encodeURIComponent(rk)}`);

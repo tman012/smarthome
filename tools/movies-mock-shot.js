@@ -25,6 +25,7 @@ const UHD = { 2807: { uhd: true, dv: true, hdr: true, atmos: true }, 13411: { uh
 const qual = (rk) => { const q = cap.quality[rk] || { res: [] }; const u = UHD[rk] || {}; return { uhd: !!u.uhd || q.res.includes('4k'), dv: !!u.dv || q.dv, hdr: !!u.hdr || q.hdr, atmos: !!u.atmos || q.atmos }; };
 const movie = (rk) => { const d = cap.details[rk]; if (!d) return null; const tr = (cap.extras[rk] || []).some((e) => e.subtype === 'trailer'); return { ...d, quality: qual(rk), plexTrailer: tr ? '1' : '' }; };
 let NOW = null;
+const pool = () => { const seen = new Set(); return [...cap.home.released, ...cap.home.movies, ...cap.onDeck.map((d) => ({ kind: 'movie', rk: d.rk, title: d.title, sub: String(d.year || ''), art: d.artUrl, poster: '' }))].filter((x) => x && !seen.has(x.rk) && seen.add(x.rk)); };
 
 const plex = {
   configured: true,
@@ -44,6 +45,12 @@ const plex = {
   async releasedMovies() { return []; },
   async libraries() { return { libraries: [] }; },
   async search() { return { results: [] }; },
+  async moviesSearch(q) { const all = pool(); const low = String(q).toLowerCase(); return { results: all.filter((x) => x.title.toLowerCase().includes(low)) }; },
+  async moviesBrowse({ sort, offset = 0, limit = 40 } = {}) {
+    const all = pool().sort((a, b) => (sort === 'title' ? a.title.localeCompare(b.title) : 0));
+    const items = all.slice(offset, offset + limit);
+    return { items, total: all.length, offset, limit, hasMore: offset + items.length < all.length, sort };
+  },
   async genres() { return { genres: [], libraries: [] }; },
   async warm() {},
   async image(req, res, sp) {
@@ -115,6 +122,20 @@ const imgsLoaded = (page) => page.waitForFunction(() => {
     await page.waitForSelector('.mv-landing .mv-card');
     await imgsLoaded(page); await sleep(900);
     await page.screenshot({ path: path.join(out, `movies-landing-mock${SUF}.png`) });
+    await page.click('[data-search]');
+    await page.waitForSelector('[data-q]');
+    await page.type('[data-q]', process.env.QUERY || 'the', { delay: 30 });
+    await page.waitForSelector('.mv-searchpg .mv-card');
+    await imgsLoaded(page); await sleep(900);
+    await page.screenshot({ path: path.join(out, `movies-search-mock${SUF}.png`) });
+    await page.click('.mv-searchpg [data-back]');
+    await page.waitForSelector('.mv-landing .mv-card');
+    await page.click('[data-all="browse"]');
+    await page.waitForSelector('.mv-browsepg .mv-card');
+    await imgsLoaded(page); await sleep(900);
+    await page.screenshot({ path: path.join(out, `movies-browse-mock${SUF}.png`) });
+    await page.click('.mv-browsepg [data-back]');
+    await page.waitForSelector('.mv-landing .mv-card');
     await page.click(`.mv-card[data-rk="${process.env.DETAIL_RK || '95434'}"]`);
     await page.waitForSelector('.mv-details');
     await imgsLoaded(page); await sleep(900);

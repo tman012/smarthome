@@ -1,10 +1,12 @@
-// Movies (redesign mockup, not deployed): the Movies page inside the shell, beside the permanent sidebar, on the app's deep navy.
-// Landing: a featured hero (the newest Recently Released title), Continue Watching (the owner's own On Deck), New Releases, Recently
-// Added and a Browse All Movies bar. Details: poster, title, meta, picture and sound badges, synopsis, Play Movie, Trailer, cast and crew.
-// Where do you want to watch: the TV rooms from the existing play-to-room list, each on the same room photo the Home screen uses
-// (custom uploads included). Now Playing: the owner's movie from Plex with the room's controls.
-// Every title, row, picture, badge and person comes from Plex (/api/luma/movies/home, /api/luma/movie/<rk>); playback hand-off is the
-// existing POST /api/luma/play. Nothing is read from Luma's catalog.
+// Movies: the page inside the shell, beside the permanent sidebar, on the app-wide background.
+// Landing: a featured hero (the newest Recently Released title), Continue Watching (the owner's own On Deck), New Releases and Recently
+// Added, each tile plain artwork with the title and year underneath. The top-right magnifier searches the Plex movie libraries and the
+// grid button opens Browse All; both show results in the same tile style and a tap opens the details. Details: poster, title, meta,
+// picture and sound badges, synopsis, Play Movie, Trailer, cast and crew. Where do you want to watch: the TV rooms from the existing
+// play-to-room list, each on the same room photo the Home screen uses (custom uploads included). Now Playing: the owner's movie from
+// Plex with the room's controls.
+// Every title, row, picture, badge and person comes from Plex (/api/luma/movies/home, /movies/search, /movies/browse, /movie/<rk>);
+// playback hand-off is the existing POST /api/luma/play. Nothing is read from Luma's catalog.
 import { esc } from './util.js';
 import { roomPhotoUrl, setRoomImages } from './room-photos.js';
 import { store } from './store.js';
@@ -82,11 +84,10 @@ const APP = { family_room: 'Plezy' };
 
 function card(it, wide) {
   const art = withW(it.art, wide ? 780 : 500) || withW(it.poster, 342);
-  const logo = okImg(it.logo);
   const prog = it.progress != null ? `<span class="mv-prog"><i style="width:${Math.max(3, Math.round(it.progress * 100))}%"></i></span>` : '';
   return `<button type="button" class="mv-card${wide ? ' wide' : ''}" data-rk="${esc(it.rk)}" aria-label="${esc(it.title)}">
-    <span class="mv-card-img"${art ? ` style="background-image:url('${esc(art)}')"` : ''}></span>
-    ${logo ? `<img class="mv-card-logo" src="${esc(logo)}" alt="">` : `<b class="mv-card-t">${esc(it.title)}</b>`}${prog}</button>`;
+    <span class="mv-card-img"${art ? ` style="background-image:url('${esc(art)}')"` : ''}>${prog}</span>
+    <span class="mv-card-cap"><b>${esc(it.title)}</b><i>${esc(it.sub || it.year || '')}</i></span></button>`;
 }
 function row(title, items, wide, n) {
   if (!items || !items.length) return '';
@@ -108,7 +109,6 @@ function landingHtml(d) {
     ${row('Continue Watching', d.continue, true, 3)}
     ${row('New Releases', d.released, false, 5)}
     ${row('Recently Added', d.recent, false, 5)}
-    <button type="button" class="mv-browse" data-all="browse">${ic('clap')}<span>Browse All Movies</span>${ic('chev')}</button>
   </div>`;
 }
 
@@ -123,7 +123,7 @@ function castPick(m) {
   const withPhoto = all.filter((p) => p.photo);
   const actors = withPhoto.filter((p) => !p.job);
   const crew = withPhoto.filter((p) => p.job);
-  return [...actors, ...crew].slice(0, 6);
+  return [...actors, ...crew].slice(0, 8);
 }
 function detailsHtml(m) {
   const shown = castPick(m);
@@ -202,6 +202,74 @@ async function showLanding() {
   const d = S.home || (S.home = await getJ(`${API}/movies/home`));
   S.view = 'landing'; setFull(false); S.page.innerHTML = landingHtml(d); fitAll(S.page);
 }
+// Search and Browse All: the same tiles as the landing rows, on their own pages beside the sidebar. A tap opens the details; Back there
+// returns to the page it came from, with the query or the loaded list as it was.
+const SORTS = [['title', 'A\u2013Z'], ['added', 'Recently Added'], ['released', 'Newest'], ['rating', 'Top Rated']];
+const gridHtml = (items) => items.map((it) => card(it, false)).join('');
+function headHtml(mid) {
+  return `<header class="mv-head"><div class="mv-head-l"><button type="button" class="mv-round" data-back aria-label="Back">${ic('back')}</button>${mid}</div></header>`;
+}
+function searchHtml(q) {
+  return `<div class="mv-page mv-listpg mv-searchpg">${headHtml(`<label class="mv-sbox">${ic('search')}<input type="search" data-q value="${esc(q)}" placeholder="Search movies" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search"></label>`)}
+    <div class="mv-grid" data-grid></div></div>`;
+}
+function browseHtml(b) {
+  return `<div class="mv-page mv-listpg mv-browsepg">${headHtml(`<h1><span>All Movies</span></h1><nav class="mv-sorts">${SORTS.map(([k, l]) => `<button type="button" data-sort="${k}"${k === b.sort ? ' class="on"' : ''}>${l}</button>`).join('')}</nav>`)}
+    <div class="mv-grid" data-grid>${gridHtml(b.items)}</div></div>`;
+}
+async function showSearch(q = '') {
+  S.view = 'search'; S.q = q; setFull(false);
+  S.page.innerHTML = searchHtml(q);
+  const input = S.page.querySelector('[data-q]');
+  if (q) runSearch(q); else input.focus();
+}
+let searchSeq = 0;
+async function runSearch(q) {
+  const seq = ++searchSeq; const grid = S.page.querySelector('[data-grid]'); if (!grid) return;
+  q = q.trim();
+  if (!q) { grid.innerHTML = ''; return; }
+  let res = [];
+  try { res = (await getJ(`${API}/movies/search?q=${encodeURIComponent(q)}`)).results || []; } catch { res = null; }
+  if (seq !== searchSeq || !S || S.view !== 'search') return;
+  const g = S.page.querySelector('[data-grid]'); if (!g) return;
+  g.innerHTML = res === null ? '<p class="mv-none">Search is unavailable</p>' : res.length ? gridHtml(res) : '<p class="mv-none">No movies found</p>';
+  g.scrollTop = 0;
+}
+async function loadBrowse(more) {
+  const b = S.br; if (!b || b.busy || (more && !b.hasMore)) return;
+  b.busy = true;
+  try {
+    const j = await getJ(`${API}/movies/browse?sort=${b.sort}&offset=${more ? b.items.length : 0}&limit=40`);
+    if (S.br !== b) return;
+    if (!more) b.items = [];
+    b.items.push(...(j.items || [])); b.hasMore = !!j.hasMore;
+    const g = S.page.querySelector('[data-grid]');
+    if (g) { if (more) g.insertAdjacentHTML('beforeend', gridHtml(j.items || [])); else { g.innerHTML = gridHtml(b.items); g.scrollTop = 0; } }
+  } catch { toast("Couldn't load movies", 'err'); } finally { b.busy = false; }
+}
+async function showBrowse(sort, keep) {
+  if (!keep) S.br = { sort: sort || 'title', items: [], hasMore: true, busy: false, top: 0 };
+  S.view = 'browse'; setFull(false);
+  S.page.innerHTML = browseHtml(S.br);
+  const g = S.page.querySelector('[data-grid]');
+  g.addEventListener('scroll', () => { S.br.top = g.scrollTop; if (g.scrollTop + g.clientHeight > g.scrollHeight - 300) loadBrowse(true); });
+  if (keep) g.scrollTop = S.br.top; else await loadBrowse(false);
+}
+// Back from the details (or from a list page) goes to the page it was opened from, else the landing.
+async function goBack() {
+  const from = S.ret; S.ret = null;
+  if (S.view === 'details' || S.view === 'where') {
+    if (from && from.v === 'search') return showSearch(from.q);
+    if (from && from.v === 'browse' && S.br) return showBrowse(S.br.sort, true);
+  }
+  return showLanding();
+}
+async function openDetails(rk) {
+  if (S.view === 'search') S.ret = { v: 'search', q: S.q };
+  else if (S.view === 'browse') S.ret = { v: 'browse' };
+  else S.ret = null;
+  return showDetails(rk);
+}
 async function showDetails(rk) {
   const m = await getJ(`${API}/movie/${encodeURIComponent(rk)}`);
   S.cur = m; S.view = 'details'; setFull(true); S.page.innerHTML = detailsHtml(m); fitAll(S.page);
@@ -263,8 +331,11 @@ async function onClick(e) {
     if (t.matches('[data-room]')) return playIn(t.dataset.room);
     if (t.matches('[data-play]')) return openWhere(t.dataset.play);
     if (t.matches('[data-add]')) return addToWatchlist();
-    if (t.matches('[data-back]')) return showLanding();
-    if (t.matches('[data-rk]')) return showDetails(t.dataset.rk);
+    if (t.matches('[data-back]')) return goBack();
+    if (t.matches('[data-search]')) return showSearch('');
+    if (t.matches('[data-sort]')) { if (S.br && S.br.sort !== t.dataset.sort) return showBrowse(t.dataset.sort); return; }
+    if (t.matches('[data-all]')) { const k = t.dataset.all; return showBrowse(k === 'new_releases' ? 'released' : k === 'recently_added' ? 'added' : 'title'); }
+    if (t.matches('[data-rk]')) return openDetails(t.dataset.rk);
   } catch (err) { console.error(err); }
 }
 
@@ -274,6 +345,8 @@ export async function mountMovies(main, opts = {}) {
   S = { main, page: main.querySelector('.mv-scroll'), view: '', home: null, cur: null, rooms: null, toastT: 0 };
   document.documentElement.classList.add('mv-open');
   main.querySelector('.mv-root').addEventListener('click', onClick);
+  let qT = 0;
+  main.querySelector('.mv-root').addEventListener('input', (e) => { if (!e.target.matches('[data-q]')) return; S.q = e.target.value; clearTimeout(qT); const v = e.target.value; qT = setTimeout(() => runSearch(v), 250); });
   if (opts.view === 'now') { if (await showNowPlaying()) return; }
   if (opts.view === 'details' || opts.view === 'where') { await showDetails(opts.rk); if (opts.view === 'where') await openWhere(opts.rk); return; }
   await showLanding();

@@ -70,3 +70,60 @@ test('art images ask the photo transcoder for a 16:9 height', async (t) => {
   assert.strictEqual(tr.searchParams.get('height'), '720');
   assert.ok(!up.seen.some((u) => u.pathname.startsWith('/library/metadata/')), 'no raw fallback');
 });
+
+// ---- v2.9.200: search, Browse All and the logo-free tiles ----
+function movieServer() {
+  const meta = (rk, title, year, extra = {}) => ({ type: 'movie', ratingKey: String(rk), title, titleSort: title, year, addedAt: 1000 + Number(rk), originallyAvailableAt: `${year}-01-01`, audienceRating: 5 + (rk % 5), thumb: `/library/metadata/${rk}/thumb/1`, art: `/library/metadata/${rk}/art/1`, ...extra });
+  const libs = { 1: [meta(1, 'Wonder', 2017), meta(2, 'Wonder Woman', 2017), meta(3, 'Back to the Future', 1985)], 2: [meta(21, 'Wonder', 2017), meta(22, 'Ready Player One', 2018)], 3: [{ type: 'show', ratingKey: '31', title: 'Wonder Years', year: 1988 }] };
+  return server((u, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    if (u.pathname === '/library/sections') return res.end(JSON.stringify({ MediaContainer: { Directory: [{ key: '1', title: 'Movies', type: 'movie' }, { key: '2', title: '4K Movies', type: 'movie' }, { key: '3', title: 'TV Shows', type: 'show' }] } }));
+    const m = u.pathname.match(/^\/library\/sections\/(\d+)\/all$/);
+    if (m) return res.end(JSON.stringify({ MediaContainer: { totalSize: libs[m[1]].length, Metadata: libs[m[1]] } }));
+    return res.end('{}');
+  });
+}
+async function plexWithMovies(t) {
+  const up = await movieServer();
+  t.after(up.close);
+  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mv-test-'));
+  t.after(() => fs.rmSync(cacheDir, { recursive: true, force: true }));
+  const plex = createPlexLib({ url: up.base, token: 'tok-test', cacheDir, log: { log() {}, warn() {} }, warm: false });
+  t.after(() => plex.close());
+  return plex;
+}
+
+test('Movies search finds movies from every movie library, once each, and never shows', async (t) => {
+  const plex = await plexWithMovies(t);
+  const { results } = await plex.moviesSearch('wonder');
+  assert.deepStrictEqual(results.map((x) => `${x.title} ${x.sub}`).sort(), ['Wonder 2017', 'Wonder Woman 2017']);
+  assert.ok(results.every((x) => x.kind === 'movie' && /^\d+$/.test(x.rk)));
+  assert.match(results[0].poster, /^\/api\/luma\/img\/plex\?url=/);
+  assert.deepStrictEqual((await plex.moviesSearch('ready')).results.map((x) => x.title), ['Ready Player One']);
+  assert.deepStrictEqual((await plex.moviesSearch('zzzz')).results, []);
+  assert.deepStrictEqual((await plex.moviesSearch('')).results, []);
+});
+
+test('Browse All lists every movie library merged and de-duplicated, sorted, in pages', async (t) => {
+  const plex = await plexWithMovies(t);
+  const all = await plex.moviesBrowse({ sort: 'title', limit: 40 });
+  assert.strictEqual(all.total, 4);
+  assert.deepStrictEqual(all.items.map((x) => x.title), ['Back to the Future', 'Ready Player One', 'Wonder', 'Wonder Woman']);
+  assert.strictEqual(all.hasMore, false);
+  const p1 = await plex.moviesBrowse({ sort: 'title', limit: 3, offset: 0 });
+  const p2 = await plex.moviesBrowse({ sort: 'title', limit: 3, offset: 3 });
+  assert.deepStrictEqual([p1.items.length, p1.hasMore, p2.items.length, p2.hasMore], [3, true, 1, false]);
+  const added = await plex.moviesBrowse({ sort: 'added', limit: 40 });
+  assert.strictEqual(added.items[0].title, 'Ready Player One');
+});
+
+test('the Movies page tiles have no title art, show title and year underneath, and Browse All hangs off the grid button', () => {
+  const js = fs.readFileSync(path.join(__dirname, '../public/js/movies.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '../public/css/movies.css'), 'utf8');
+  assert.ok(!/mv-card-logo|class="mv-browse"|Browse All Movies/.test(js + css), 'no logo overlay or bottom Browse bar');
+  assert.match(js, /mv-card-cap"><b>\$\{esc\(it\.title\)\}<\/b><i>/);
+  assert.match(js, /data-all="browse"/);
+  assert.match(js, /\/movies\/search\?q=/);
+  assert.match(js, /\/movies\/browse\?sort=/);
+  assert.ok(!/mockup, not deployed/i.test(js + css));
+});

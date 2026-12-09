@@ -20,7 +20,7 @@ const FIRE = { viewport: { width: 853, height: 533 }, deviceScaleFactor: 1.5, ti
 const VW = 853;
 const VH = 533;
 const u = Math.min(VW / 1280, VH / 800);
-const MAIN_TITLE_U = 26;
+const MAIN_TITLE_U = 22;
 const COMPACT_TITLE_U = 18;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -105,7 +105,7 @@ test('compact room-open tile titles are smaller than the main Lights grid and fi
 
     for (const c of compact) {
       assert.ok(Math.abs(c.fontSize - compactWant) <= 1, `${c.label} compact title is ${COMPACT_TITLE_U}u (${c.fontSize.toFixed(2)}px, want ${compactWant.toFixed(2)}px)`);
-      assert.ok(c.fontSize <= main[0].fontSize * 0.75, `${c.label} compact ${c.fontSize.toFixed(2)}px is noticeably smaller than main ${main[0].fontSize.toFixed(2)}px`);
+      assert.ok(c.fontSize <= main[0].fontSize * 0.85, `${c.label} compact ${c.fontSize.toFixed(2)}px is noticeably smaller than main ${main[0].fontSize.toFixed(2)}px`);
       assert.equal(c.whiteSpace, 'nowrap', `${c.label} stays on a single line`);
       assert.equal(c.overflow, false, `${c.label} does not overflow its tile (text ${c.textW.toFixed(1)}px in ${c.tileW.toFixed(1)}px)`);
       assert.ok(c.insetL >= 8, `${c.label} has left breathing room (${c.insetL.toFixed(1)}px)`);

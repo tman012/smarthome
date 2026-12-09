@@ -1707,3 +1707,110 @@ html.cp-home, html.cp-home .cp-root { --cp-side: calc(300 * var(--u)); }
 }
 .tile-strip .ts-note em { font-style: normal; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .tile-strip .ts-note svg { width: calc(13 * var(--u)); height: calc(13 * var(--u)); flex: none; opacity: 0.9; display: block; }
+
+/* v2.9.192: Home screen polish (mockup). Home only (html.cp-home / .cp-side.home); every other screen is untouched.
+   Quiet and flat: no borders or glass on the temperatures, a soft highlight instead of a glowing selection, a plain navy backdrop,
+   names at the foot of each photo over a local fade, and no text glow anywhere. One corner radius (12u), one gap (14u). */
+html.cp-home .cp-root {
+  background:
+    radial-gradient(ellipse 70% 60% at 22% 0%, rgba(54, 86, 150, 0.16), transparent 70%),
+    linear-gradient(165deg, #0E1730 0%, #0A1122 55%, #070B16 100%);
+}
+html.cp-home .cp-root .cp-bg { background-image: none; filter: none; transform: none; opacity: 0 !important; transition: none; }
+
+/* Sidebar: a slightly lifted navy panel with hairline dividers; no blur. */
+.cp-side.home {
+  background: rgba(20, 32, 62, 0.34);
+  border-right: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  padding-top: calc(26 * var(--u));
+}
+.cp-side.home, .cp-side.home * { text-shadow: none !important; }
+.cp-side.home svg { filter: none !important; }
+.cp-side.home > * { margin-left: calc(22 * var(--u)); margin-right: calc(22 * var(--u)); }
+
+.cp-side.home .cp-side-clock { margin-bottom: calc(12 * var(--u)); padding-bottom: calc(12 * var(--u)); border-bottom: 1px solid rgba(255, 255, 255, 0.09); gap: calc(5 * var(--u)); }
+.cp-side.home .cp-side-clock .cp-ck-t { font-size: calc(48 * var(--u)); font-weight: 600; letter-spacing: -0.02em; }
+.cp-side.home .cp-side-clock .cp-ck-ap { font-size: calc(18 * var(--u)); font-weight: 500; color: rgba(255, 255, 255, 0.72); }
+.cp-side.home .cp-ck-d { font-size: calc(14 * var(--u)); font-weight: 400; letter-spacing: 0; color: rgba(255, 255, 255, 0.58); }
+
+/* Temperatures: Outside is the focal point; the floors are plain rows. */
+.cp-side.home .sd-box { height: calc(176 * var(--u)); min-height: calc(176 * var(--u)); gap: 0; }
+.cp-side.home .sd-rule { margin: calc(10 * var(--u)) 0 0; background: rgba(255, 255, 255, 0.09); }
+.cp-side.home .sd-card {
+  border: 0; border-radius: 0; background: none; box-shadow: none; padding: 0;
+  -webkit-backdrop-filter: none; backdrop-filter: none; overflow: visible;
+}
+.cp-side.home .sd-out .sd-sky { opacity: 0; }
+.cp-side.home .sd-out { height: calc(78 * var(--u)); gap: calc(10 * var(--u)); padding: 0; margin-bottom: calc(8 * var(--u)); }
+.cp-side.home .sd-out .sd-art { width: calc(56 * var(--u)); height: calc(56 * var(--u)); }
+.cp-side.home .sd-out .sd-art .wi { filter: none; }
+.cp-side.home .sd-out .sd-vr { margin: calc(10 * var(--u)) 0; background: rgba(255, 255, 255, 0.14); }
+.cp-side.home .sd-out .sd-ot { gap: calc(3 * var(--u)); }
+.cp-side.home .sd-out .sd-lb { font-size: calc(14 * var(--u)); font-weight: 400; color: rgba(255, 255, 255, 0.58); }
+.cp-side.home .sd-out b { font-size: calc(46 * var(--u)); font-weight: 600; letter-spacing: -0.02em; }
+.cp-side.home .sd-out .sd-hl { font-size: calc(14 * var(--u)); font-weight: 400; gap: calc(6 * var(--u)); color: rgba(255, 255, 255, 0.58); }
+.cp-side.home .sd-out .sd-hl .hi, .cp-side.home .sd-out .sd-hl .lo { color: rgba(255, 255, 255, 0.58); gap: calc(5 * var(--u)); }
+.cp-side.home .sd-out .sd-hl i { font-style: normal; font-weight: 400; color: rgba(255, 255, 255, 0.45); }
+.cp-side.home .sd-floor { height: calc(40 * var(--u)); gap: calc(10 * var(--u)); padding: 0; border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.cp-side.home .sd-floor .sd-vr { display: none; }
+.cp-side.home .sd-floor .sd-hs { width: calc(20 * var(--u)); height: calc(18 * var(--u)); stroke: rgba(255, 255, 255, 0.6); stroke-width: 2; }
+.cp-side.home .sd-floor .sd-hs .hi { stroke: rgba(255, 255, 255, 0.6); fill: none; }
+.cp-side.home .sd-floor .sd-lb { font-size: calc(14 * var(--u)); font-weight: 400; color: rgba(255, 255, 255, 0.62); }
+.cp-side.home .sd-floor b { font-size: calc(20 * var(--u)); font-weight: 600; letter-spacing: -0.01em; }
+
+/* Navigation: muted white; the selected item gets a soft translucent highlight and the only blue. No border, no glow. */
+.cp-side.home .cp-nav { gap: calc(6 * var(--u)); margin-top: calc(18 * var(--u)); }
+.cp-side.home .cp-nav button {
+  height: calc(46 * var(--u)); min-height: calc(46 * var(--u)); padding: 0 calc(14 * var(--u)); gap: calc(14 * var(--u));
+  border: 1px solid transparent; border-radius: calc(12 * var(--u)); background: none; box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  font-size: calc(17 * var(--u)); font-weight: 500; color: rgba(255, 255, 255, 0.66);
+}
+.cp-side.home .cp-nav button svg { width: calc(22 * var(--u)); height: calc(22 * var(--u)); color: rgba(255, 255, 255, 0.58); }
+.cp-side.home .cp-nav button.on {
+  color: #fff; background: rgba(var(--cp-sel-rgb), 0.20); border-color: rgba(var(--cp-sel-rgb), 0.30); box-shadow: none;
+}
+.cp-side.home .cp-nav button.on svg { color: var(--cp-sel-hex); }
+.cp-side.home .cp-leave { color: rgba(255, 255, 255, 0.7); }
+
+/* Room cards: bright photos, the name and status line at the bottom left over a local fade, thin border, 12u radius. */
+html.cp-home .cp-root:not(.detail) .cp-grid { column-gap: calc(14 * var(--u)); row-gap: calc(14 * var(--u)); }
+html.cp-home .cp-root:not(.detail) .cp-room { border-radius: calc(12 * var(--u)); border: 1px solid rgba(255, 255, 255, 0.12); }
+html.cp-home .cp-root:not(.detail) .cp-room-img { filter: brightness(1.12) saturate(1.05); }
+html.cp-home .cp-root:not(.detail) .cp-room-img::after,
+html.cp-home .cp-root:not(.detail) .cp-room.np .cp-room-img::after {
+  background:
+    radial-gradient(ellipse 80% 62% at 0% 100%, rgba(6, 10, 22, 0.80) 0%, rgba(6, 10, 22, 0.46) 48%, transparent 78%),
+    linear-gradient(to top, rgba(6, 10, 22, 0.52) 0%, transparent 38%);
+}
+html.cp-home .cp-root:not(.detail) .cp-room-cap {
+  /* The name keeps one height on every card, with a status line, a playing line or nothing under it (it never moves when media starts). */
+  position: absolute; left: calc(18 * var(--u)); right: calc(18 * var(--u)); bottom: calc(29 * var(--u)); min-height: calc(46 * var(--u)); z-index: 2;
+  display: flex; flex-direction: column; justify-content: flex-start; gap: calc(5 * var(--u)); align-items: flex-start; pointer-events: none;
+}
+html.cp-home .cp-root:not(.detail) .cp-room .cp-room-name {
+  position: static; inset: auto; display: block; padding: 0; max-width: 100%; text-align: left;
+  font-size: calc(22 * var(--u)); font-weight: 600; letter-spacing: -0.01em; line-height: 1.15; text-shadow: none;
+}
+html.cp-home .cp-room-st { display: flex; align-items: center; gap: calc(7 * var(--u)); font-size: calc(14 * var(--u)); font-weight: 400; line-height: 1; color: rgba(255, 255, 255, 0.66); }
+html.cp-home .cp-room-st svg { width: calc(16 * var(--u)); height: calc(16 * var(--u)); flex: none; display: block; }
+html.cp-home .cp-room-st.lit svg { color: #F6D78B; }
+.cp-root.detail .cp-room-cap { display: contents; }
+.cp-root.detail .cp-room-st { display: none; }
+.cp-room-st { display: none; }
+html.cp-home .cp-room-st { display: flex; }
+
+/* The playing line sits under the name: the clean title, then "Playing · <device>". No glass, no shadow. */
+html.cp-home .cp-root:not(.detail) .tile-strip,
+html.cp-home .cp-root:not(.detail) .tile-strip:active {
+  left: calc(18 * var(--u)); right: calc(18 * var(--u)); bottom: calc(12 * var(--u)); height: auto;
+  grid-template-columns: minmax(0, 1fr); column-gap: 0; padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+html.cp-home .tile-strip .ts-art { display: none; }
+html.cp-home .tile-strip b { font-size: calc(14 * var(--u)); font-weight: 500; text-shadow: none; color: rgba(255, 255, 255, 0.9); }
+html.cp-home .tile-strip .meta > span { display: flex; align-items: center; gap: calc(7 * var(--u)); margin-top: calc(4 * var(--u)); font-size: calc(14 * var(--u)); color: rgba(255, 255, 255, 0.66); }
+html.cp-home .tile-strip .meta > span svg { width: calc(16 * var(--u)); height: calc(16 * var(--u)); flex: none; display: block; }
+html.cp-home .tile-strip .ts-note { text-shadow: none; margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; }

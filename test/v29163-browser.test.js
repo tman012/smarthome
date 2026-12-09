@@ -88,7 +88,7 @@ test('home page: the sidebar shows the clock with the date, the Outside card and
     console.log('sidebar home', JSON.stringify(g));
     assert.equal(g.home, true);
     assert.match(g.time, /^\d{1,2}:\d{2}$/);
-    assert.match(g.date, /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), [A-Z][a-z]{2} \d{1,2}$/);
+    assert.match(g.date, /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), [A-Z][a-z]+ \d{1,2}$/); // v2.9.192: the full date on the wide rail
     assert.equal(g.boxVisible, true);
     assert.equal(g.boxTappable, true);
     assert.equal(g.out, '60°');

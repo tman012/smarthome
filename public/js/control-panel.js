@@ -241,9 +241,11 @@ function paintLights() {
     const bg = photo ? ` style="background-image:url('${esc(photo)}')"` : '';
     const np = npFor(r, ents);
     const mini = np ? tileStrip(r, np) : '';
+    // v2.9.192: the small status line under the name; only what is true (lights on or off), nothing for a room with no lights.
+    const st = np ? '' : c.all ? (on ? `${ICO.bulb}<span>${c.on} ${c.on === 1 ? 'light' : 'lights'} on</span>` : `${ICO.power}<span>All off</span>`) : '';
     return `<div class="cp-room${on ? ' on' : ''}${r.key === selected ? ' sel' : ''}${np ? ' np' : ''}" data-room="${esc(r.key)}" role="button" tabindex="0">
       <span class="cp-room-img"${bg}></span>
-      <span class="cp-room-name">${esc(r.name)}</span>${mini}
+      <span class="cp-room-cap"><span class="cp-room-name">${esc(r.name)}</span>${st ? `<span class="cp-room-st${on ? ' lit' : ''}">${st}</span>` : ''}</span>${mini}
     </div>`;
   }).join('');
 
@@ -337,9 +339,9 @@ function npStrip(room, ents) {
 function tileStrip(room, np) {
   if (np.also) {
     const m = np.also;
-    return `<span class="tile-strip duo" data-tile-np="${np.kind}" ${npAttrs(room, np)}>${npPic(np, 'ts-art')}<span class="meta both"><span class="row1"><b>${esc(np.title)}</b><span class="ts-note" ${npAttrs(room, m)} aria-label="${esc(m.title)}">${ICO.music}<em>${esc(m.title)}</em></span></span>${np.sub ? `<span>${esc(np.sub)}</span>` : ''}</span></span>`;
+    return `<span class="tile-strip duo" data-tile-np="${np.kind}" ${npAttrs(room, np)}>${npPic(np, 'ts-art')}<span class="meta both"><span class="row1"><b>${esc(np.title)}</b><span class="ts-note" ${npAttrs(room, m)} aria-label="${esc(m.title)}">${ICO.music}<em>${esc(m.title)}</em></span></span>${np.line ? `<span>${ICO.media}${esc(np.line)}</span>` : ''}</span></span>`;
   }
-  return `<span class="tile-strip" data-tile-np="${np.kind}" ${npAttrs(room, np)}>${npPic(np, 'ts-art')}<span class="meta"><b>${esc(np.title)}</b>${np.sub ? `<span>${esc(np.sub)}</span>` : ''}</span></span>`;
+  return `<span class="tile-strip" data-tile-np="${np.kind}" ${npAttrs(room, np)}>${npPic(np, 'ts-art')}<span class="meta"><b>${esc(np.title)}</b>${np.line ? `<span>${ICO.media}${esc(np.line)}</span>` : ''}</span></span>`;
 }
 async function openNowPlaying(el) {
   const key = el.getAttribute('data-np-room');
@@ -1124,7 +1126,7 @@ function paintSideWx() {
   const w = weatherEntity();
   const rng = out ? outsideRange() : null;
   const html = out
-    ? `<span class="sd-art">${weatherArt(out.cond, isNightNow())}</span><i class="sd-vr" aria-hidden="true"></i><span class="sd-ot"><span class="sd-lb">Outside</span><b data-wx-out>${out.temp}</b></span>${rng ? `<span class="sd-hl"><span class="hi">${ARROW('up')}${rng.hi}°</span><span class="lo">${ARROW('down')}${rng.lo}°</span></span>` : ''}`
+    ? `<span class="sd-art">${weatherArt(out.cond, isNightNow())}</span><i class="sd-vr" aria-hidden="true"></i><span class="sd-ot"><span class="sd-lb">Outside</span><b data-wx-out>${out.temp}</b></span>${rng ? `<span class="sd-hl"><span class="hi"><i>H</i>${rng.hi}°</span><span class="lo"><i>L</i>${rng.lo}°</span></span>` : ''}`
     : '';
   // The card keeps its own sky layers (they crossfade when the weather or the sun changes); only the text and art are rewritten.
   if (wxHtml !== html) {
@@ -1161,6 +1163,7 @@ function syncSide() {
     if (box) { box.setAttribute('aria-hidden', String(!home)); box.querySelectorAll('button').forEach((b) => { b.tabIndex = home ? 0 : -1; }); }
   }
   if (home) loadSideForecast();
+  paintClock();
 }
 
 // Sidebar clock, e.g. "11:32" with a smaller "AM", local time, no leading zero. Wakes once a minute on the
@@ -1170,7 +1173,9 @@ export function clockParts(now = new Date()) {
   const h = now.getHours();
   return { t: `${h % 12 || 12}:${String(now.getMinutes()).padStart(2, '0')}`, ap: h < 12 ? 'AM' : 'PM' };
 }
-export function dateLine(now = new Date()) { return now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); }
+export function dateLine(now = new Date(), long = false) {
+  return now.toLocaleDateString('en-US', long ? { weekday: 'long', month: 'long', day: 'numeric' } : { weekday: 'short', month: 'short', day: 'numeric' });
+}
 function paintClock() {
   const t = document.getElementById('cpClockT');
   const ap = document.getElementById('cpClockAp');
@@ -1179,7 +1184,8 @@ function paintClock() {
   if (t.textContent !== c.t) t.textContent = c.t;
   if (ap.textContent !== c.ap) ap.textContent = c.ap;
   const d = document.getElementById('cpClockD');
-  const ds = dateLine();
+  // v2.9.192: the Home rail has room for the full date ("Tuesday, December 8"); the narrow rail keeps the short one.
+  const ds = dateLine(new Date(), !!(sideEl && sideEl.classList.contains('home')));
   if (d && d.textContent !== ds) d.textContent = ds;
   const b = document.getElementById('cpClock');
   if (b) b.setAttribute('aria-label', `${c.t} ${c.ap}, ${ds}`);

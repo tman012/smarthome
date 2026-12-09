@@ -91,6 +91,16 @@ function deviceName(ids, ents, roomName) {
   return '';
 }
 
+// v2.9.192: a title that is a file name or a placeholder, never something to show on a card: no spaces and an underscore or an extension.
+export const isFileTitle = (t) => {
+  const v = String(t || '').trim();
+  if (!v) return false;
+  if (/^unknown\b/i.test(v)) return true;
+  return !/\s/.test(v) && (/_/.test(v) || /\.[a-z0-9]{2,4}$/i.test(v));
+};
+// The device as a person reads it: the NVIDIA SHIELD is "Shield TV".
+const deviceLabel = (d) => (/^shield$/i.test(d) ? 'Shield TV' : d);
+
 const first = (s) => text(s, 200).split(',')[0].trim();
 
 // The owner's Plex session for this room: an episode first, else the movie. A session names its room by the player (or the TV name typed in
@@ -167,11 +177,15 @@ export function nowPlayingFor({ ids, entities, roomKey = '', roomName = '', movi
       if (!art && c.a.scr) art = safeArt(c.a.art);
       // The TV's screen capture lives on its ADB entity, which is idle or on while the Remote entry is the one playing.
       if (!art) for (const id of ids || []) { const x = ents[id]; if (x && x.attrs && x.attrs.scr && /^(on|idle|playing|paused|buffering)$/.test(x.state) && kindOf(x) === 'video') { art = safeArt(x.attrs.art); if (art) break; } }
-      if (!title) title = c.app || 'Playing';
+      // v2.9.192: the card never shows a file name. With no library title for it, the app's name stands in.
+      if (!title || isFileTitle(title)) title = c.app || 'Playing';
       if (!plexNow) sub = [device, c.app && c.app !== title ? c.app : ''].filter(Boolean).join(' \u00b7 ');
-      return { id: c.id, kind: 'video', state: c.state, title, sub, art, app: c.app, device };
+      // The Rooms card's second line: "Playing \u00b7 Shield TV". It names the player, never a person.
+      const line = [c.state === 'paused' ? 'Paused' : 'Playing', deviceLabel(device)].filter(Boolean).join(' \u00b7 ');
+      return { id: c.id, kind: 'video', state: c.state, title, sub, line, art, app: c.app, device };
     }
-    return { id: c.id, kind: 'music', state: c.state, title: title || c.app || 'Playing', sub: first(c.a.media_artist) || (c.app && c.app !== title ? c.app : ''), art, app: c.app, device: '' };
+    const musicSub = first(c.a.media_artist) || (c.app && c.app !== title ? c.app : '');
+    return { id: c.id, kind: 'music', state: c.state, title: title || c.app || 'Playing', sub: musicSub, line: musicSub, art, app: c.app, device: '' };
   };
   const main = found[0];
   const out = describe(main);

@@ -34,7 +34,7 @@ test('Rooms grid: every tile name sits at the same raised position with or witho
   for (const k of Object.keys(idle)) assert.ok(Math.abs(idle[k].fromTop - busy[k].fromTop) < 0.6, `${k}: name moved ${idle[k].fromTop} -> ${busy[k].fromTop}`);
   const tops = Object.values(idle).map((x) => x.fromTop);
   assert.ok(tops.every((t) => Math.abs(t - tops[0]) < 0.6), `all names share one position: ${tops}`);
-  assert.ok(tops[0] < idle[Object.keys(idle)[0]].h * 0.5, 'raised above the vertical center');
+  assert.ok(tops[0] > idle[Object.keys(idle)[0]].h * 0.5, 'v2.9.192: bottom left, in the lower half of the tile');
   await ctx.close();
 });
 

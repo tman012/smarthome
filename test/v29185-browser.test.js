@@ -54,7 +54,7 @@ async function stack() {
 
 function norm(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
 
-test('Rooms grid keeps the real order and every tile, including now-playing, uses scrim B', { skip }, async () => {
+test('Rooms grid keeps the real order and every tile, including now-playing, uses the local bottom-left fade', { skip }, async () => {
   const s = await stack();
   const ctx = await browser.newContext(DESK);
   const page = await ctx.newPage();
@@ -89,19 +89,12 @@ test('Rooms grid keeps the real order and every tile, including now-playing, use
 
     assert.equal(styles.kitchen.np, false);
     assert.equal(styles.family.np, true);
-    // Regular tile: option B stops include 0.62 at mid and fade to transparent at the top.
-    assert.match(norm(styles.kitchen.bg), /0\.62/);
-    assert.match(norm(styles.kitchen.bg), /0\.86|0\.30/);
-    assert.doesNotMatch(norm(styles.kitchen.bg), /0\.8[0-9].*0\.22/);
-    // NP tile: option B mid stop is 0.58, not the old 0.40.
-    assert.match(norm(styles.family.bg), /0\.58/);
-    assert.doesNotMatch(norm(styles.family.bg), /0\.40/);
-    // Fuller name shadow on both.
+    // v2.9.192: the fade is local (a radial from the bottom-left corner under the name plus a light lift at the foot); the top stays clear.
     for (const row of [styles.kitchen, styles.family]) {
-      assert.match(norm(row.shadow), /14px/);
-      assert.match(norm(row.shadow), /22px/);
+      assert.match(norm(row.bg), /radial-gradient/);
+      assert.doesNotMatch(norm(row.bg), /0\.96|0\.86/, 'no heavy full-height scrim');
+      assert.equal(norm(row.shadow), 'none', 'no glow on the name');
     }
-
     if (SHOT) {
       fs.mkdirSync(SHOT, { recursive: true });
       await page.screenshot({ path: path.join(SHOT, 'rooms-v29185.png'), fullPage: false });

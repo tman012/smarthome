@@ -63,7 +63,7 @@ test('Rooms tile: a show reads as the show, season and episode, and its poster; 
     const { ctx, page, errors } = await page0(s);
     await page.waitForSelector(`${TILE}.np`, { timeout: 12000 });
     assert.equal(await page.textContent(`${TILE} .tile-strip b`), SHOW);
-    assert.equal(await page.textContent(`${TILE} .tile-strip .meta > span`), "S4 E3 \u00b7 Sage and Ginger's Baby Book");
+    assert.equal(await page.textContent(`${TILE} .tile-strip .meta > span`), 'Playing \u00b7 TV'); // v2.9.192: the second line is the status, not the episode
     assert.match(await page.getAttribute(`${TILE} .tile-strip img`, 'src'), /^\/api\/luma\/img\/plex\?url=%2Flibrary%2Fmetadata%2F4000%2Fthumb%2F1700000000/);
     assert.equal(await page.locator(`${TILE} .tile-strip .ts-note`).count(), 0, 'no song');
     assert.equal(await page.locator(`${TILE} .tile-strip button, ${TILE} .tile-strip [data-act]`).count(), 0, 'no pause button');
@@ -86,7 +86,7 @@ test('show and song together: tile and open room show both, the show side opens 
     await closeNpo(page);
     assert.equal(await page.textContent(`${TILE} .tile-strip b`), SHOW);
     assert.equal(await page.textContent(`${TILE} .tile-strip .ts-note em`), 'Midnight City');
-    assert.equal(await page.textContent(`${TILE} .tile-strip .meta > span:not(.row1)`), "S4 E3 \u00b7 Sage and Ginger's Baby Book");
+    assert.equal(await page.textContent(`${TILE} .tile-strip .meta > span:not(.row1)`), 'Playing \u00b7 TV'); // v2.9.192: the second line is the status, not the episode
     const g = await page.evaluate((sel) => { const r = (e) => e.getBoundingClientRect().toJSON(); const t = document.querySelector(`${sel} .tile-strip`); return { strip: r(t), b: r(t.querySelector('b')), note: r(t.querySelector('.ts-note')), sub: r(t.querySelector('.meta > span:not(.row1)')) }; }, TILE);
     assert.ok(g.note.left >= g.b.left && Math.abs(g.note.top + g.note.height / 2 - (g.b.top + g.b.height / 2)) < 12, 'the song sits on the title row');
     assert.ok(g.note.right <= g.strip.right && g.sub.bottom <= g.strip.bottom, 'inside the strip');
@@ -152,7 +152,7 @@ test('a movie reads as its title and year; idle shows nothing', { skip }, async 
     const { ctx, page, errors } = await page0(s);
     await page.waitForSelector(`${TILE}.np`, { timeout: 12000 });
     assert.equal(await page.textContent(`${TILE} .tile-strip b`), 'Rob Lowe: The Outsider');
-    assert.equal(await page.textContent(`${TILE} .tile-strip .meta > span`), '2015');
+    assert.equal(await page.textContent(`${TILE} .tile-strip .meta > span`), 'Playing \u00b7 TV');
     await shot(page, 'grid-movie-v29178.png');
     s.plex.set([]);
     await page.waitForFunction((sel) => !document.querySelector(`${sel} .tile-strip`), TILE, { timeout: 15000 });

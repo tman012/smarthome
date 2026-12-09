@@ -145,7 +145,7 @@ button { font: inherit; color: inherit; }
 .mv-btn.trl { width: calc(172 * var(--u)); }
 .mv-details .mv-btn.txt { padding: 0 calc(26 * var(--u)); min-width: calc(120 * var(--u)); }
 /* Without a scrim the glass buttons need a darker fill and a soft shadow to stay legible over a bright backdrop. */
-.mv-details .mv-acts .mv-btn:not(.pri) { background: rgba(6, 16, 34, 0.66); border-color: rgba(215, 232, 255, 0.55); box-shadow: 0 calc(4 * var(--u)) calc(18 * var(--u)) rgba(0, 4, 16, 0.4); }
+.mv-details .mv-acts .mv-btn:not(.pri) { background: rgba(6, 16, 34, 0.78); border-color: rgba(215, 232, 255, 0.55); box-shadow: 0 calc(4 * var(--u)) calc(18 * var(--u)) rgba(0, 4, 16, 0.4); }
 .mv-details .mv-acts .mv-btn.pri { box-shadow: 0 calc(4 * var(--u)) calc(20 * var(--u)) rgba(0, 4, 16, 0.45); }
 .mv-details .mv-btn.sq { width: calc(58 * var(--u)); }
 .mv-details .mv-btn.sq .mv-ic { font-size: calc(23 * var(--u)); }

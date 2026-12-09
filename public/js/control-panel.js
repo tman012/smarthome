@@ -605,6 +605,7 @@ function paintHub(kind) {
 // v2.9.196: no blurred room photo behind the panel any more; every tab sits on the shared navy backdrop (--app-bg in css/app-bg.css).
 function setTab(next) {
   closeLeavePad();
+  document.documentElement.classList.remove('mv-open', 'mv-full');
   tab = next;
   selected = tab === 'lights' ? selected : '';
   (sideEl || root).querySelectorAll('.cp-nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
@@ -629,7 +630,7 @@ function openExisting(fn) {
 async function openHubCard(key) {
   try {
     if (key === 'music') await load('musicland').then((m) => m.openMusicLanding());
-    else if (key === 'movies') await load('media').then((m) => m.openMedia());
+    else if (key === 'movies') { root.classList.remove('detail'); await import('./movies.js').then((m) => m.mountMovies(root.querySelector('.cp-main'))); } // Movies redesign (mockup)
     else if (key === 'shows') await load('media').then((m) => m.openMedia({ shows: true }));
     else if (key === 'livetv') await import('./livetv.js').then((m) => m.openLiveTv());
     else if (key === 'sports') await import('./sports.js').then((m) => m.openSports()); // v2.9.187: Game Day (ported under /gd/), not the Ravens schedule

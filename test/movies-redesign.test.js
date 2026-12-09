@@ -133,3 +133,43 @@ test('the Back button on the full-bleed pages is not covered by the centered kic
   assert.match(css, /\.mv-kicker \{ pointer-events: none;/);
   assert.match(css, /\.mv-details > \.mv-round, \.mv-now > \.mv-round \{ position: absolute; z-index: 3;/);
 });
+
+// ---- v2.9.202: the sending indicator ----
+test('sending to a room always ends on Playing in <Room> or a failure, never a silent close', async () => {
+  const { sendToRoom } = await import('../public/js/movies-send.js');
+  const run = async (post) => { const seen = []; const ok = await sendToRoom({ room: { id: 'living_room', name: 'Living Room' }, post, onState: (s) => seen.push(s) }); return { ok, seen }; };
+  const good = await run(async () => ({ ok: true, room: 'Living Room' }));
+  assert.deepStrictEqual(good.seen, [{ state: 'sending', text: 'Sending to Living Room\u2026' }, { state: 'ok', text: 'Playing in Living Room' }]);
+  assert.strictEqual(good.ok, true);
+  const noName = await run(async () => ({ ok: true }));
+  assert.strictEqual(noName.seen[1].text, 'Playing in Living Room');
+  const refused = await run(async () => ({ ok: false, error: 'tv offline' }));
+  assert.deepStrictEqual(refused.seen.map((x) => x.state), ['sending', 'err']);
+  assert.strictEqual(refused.seen[1].text, "Couldn't play in Living Room");
+  assert.strictEqual(refused.ok, false);
+  const down = await run(async () => { throw new Error('network'); });
+  assert.deepStrictEqual(down.seen.map((x) => x.state), ['sending', 'err']);
+  assert.strictEqual(down.seen[1].text, "Couldn't reach Living Room");
+  const empty = await run(async () => ({}));
+  assert.strictEqual(empty.seen[empty.seen.length - 1].state, 'err');
+});
+
+test('the Where sheet shows the sending state before anything closes, and has no panel of its own', () => {
+  const js = fs.readFileSync(path.join(__dirname, '../public/js/movies.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '../public/css/movies.css'), 'utf8');
+  const play = js.slice(js.indexOf('async function playIn('), js.indexOf('// Opens on the Movies page'));
+  assert.ok(!/closeModal\(\)/.test(play.slice(0, play.indexOf('if (ok)'))), 'the sheet stays open while sending and on failure');
+  assert.match(play, /sendToRoom\(/);
+  assert.match(css, /\.mv-check\.sending/);
+  assert.match(css, /\.mv-room\.err/);
+  assert.match(css, /\.mv-modal \{[^}]*var\(--bd\)/, 'the movie backdrop is behind the room buttons');
+  const sheet = css.match(/\.mv-sheet \{[^}]*\}/)[0];
+  assert.ok(!/background|border:|box-shadow/.test(sheet), 'the sheet has no panel background');
+});
+
+test('tiles carry the title and year inside, over a bottom gradient, and the landing scrolls', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../public/css/movies.css'), 'utf8');
+  assert.match(css, /\.mv-card-cap \{ position: absolute;[^}]*bottom:/);
+  assert.match(css, /\.mv-card::after \{[^}]*linear-gradient\(180deg, rgba\(4, 9, 20, 0\)/);
+  assert.match(css, /\.mv-landing\.mv-page \{ overflow-y: auto;/);
+});

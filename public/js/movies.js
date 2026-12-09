@@ -10,6 +10,7 @@
 import { esc } from './util.js';
 import { roomPhotoUrl, setRoomImages } from './room-photos.js';
 import { store } from './store.js';
+import { sendToRoom } from './movies-send.js';
 
 const API = '/api/luma';
 const LS_ROOM = 'sh.media.room';
@@ -29,6 +30,7 @@ const P = {
   more: '<circle cx="5.5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="18.5" cy="12" r="1.3" fill="currentColor"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  warn: '<path d="M12 6.5v7M12 17.4v.2"/>',
   check: '<path d="m6.5 12.5 3.6 3.6 7.4-8"/>',
   tv: '<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8 20.5h8"/>',
   trailer: '<rect x="3" y="8" width="18" height="12.5" rx="1.8"/><path d="m3.3 8-.5-2.6 15.6-2.9.5 2.6M7.6 4.6l2 3.1M12.4 3.7l2 3.1"/><path d="m10.5 11.6 4 2.6-4 2.6z" fill="currentColor"/>',
@@ -83,11 +85,11 @@ const DEVICE = { family_room: 'Shield TV', foyer: 'Shield TV', living_room: 'Goo
 const APP = { family_room: 'Plezy' };
 
 function card(it, wide) {
-  const art = withW(it.art, wide ? 780 : 500) || withW(it.poster, 342);
+  const art = withW(it.art, wide ? 780 : 640) || withW(it.poster, 342);
   const prog = it.progress != null ? `<span class="mv-prog"><i style="width:${Math.max(3, Math.round(it.progress * 100))}%"></i></span>` : '';
-  return `<button type="button" class="mv-card${wide ? ' wide' : ''}" data-rk="${esc(it.rk)}" aria-label="${esc(it.title)}">
-    <span class="mv-card-img"${art ? ` style="background-image:url('${esc(art)}')"` : ''}>${prog}</span>
-    <span class="mv-card-cap"><b>${esc(it.title)}</b><i>${esc(it.sub || it.year || '')}</i></span></button>`;
+  return `<button type="button" class="mv-card${wide ? ' wide' : ''}${prog ? ' has-prog' : ''}" data-rk="${esc(it.rk)}" aria-label="${esc(it.title)}">
+    <span class="mv-card-img"${art ? ` style="background-image:url('${esc(art)}')"` : ''}></span>
+    <span class="mv-card-cap"><b>${esc(it.title)}</b><i>${esc(it.sub || it.year || '')}</i></span>${prog}</button>`;
 }
 function row(title, items, wide, n) {
   if (!items || !items.length) return '';
@@ -107,8 +109,8 @@ function landingHtml(d) {
     <header class="mv-head"><h1>${ic('clap')}<span>Movies</span></h1><div class="mv-head-btns"><button type="button" class="mv-round" data-search aria-label="Search">${ic('search')}</button><button type="button" class="mv-round" data-all="browse" aria-label="Browse">${ic('grid')}</button></div></header>
     ${hero}
     ${row('Continue Watching', d.continue, true, 3)}
-    ${row('New Releases', d.released, false, 5)}
-    ${row('Recently Added', d.recent, false, 5)}
+    ${row('New Releases', d.released, false, 8)}
+    ${row('Recently Added', d.recent, false, 8)}
   </div>`;
 }
 
@@ -159,9 +161,8 @@ function whereHtml(m, rooms, sel) {
   const rows = Math.max(1, Math.ceil(rooms.length / 2));
   const rh = Math.min(179, Math.floor((730 - 211 - 28 - (rows - 1) * 20) / rows));
   const sh = 211 + rows * rh + (rows - 1) * 20 + 28;
-  return `<div class="mv-modal" data-modal role="dialog" aria-modal="true" aria-label="Where do you want to watch?">
+  return `<div class="mv-modal" data-modal role="dialog" aria-modal="true" aria-label="Where do you want to watch?" style="--bd:url('${esc(withW(m.backdrop, 1280))}')">
     <div class="mv-sheet" style="--rh:${rh}; --sh:${sh}">
-      <span class="mv-sheet-bd" style="background-image:url('${esc(withW(m.backdrop, 1280))}')"></span>
       <img class="mv-wposter" src="${esc(withW(m.poster, 342))}" alt="">
       <h2 class="mv-wh2">Where do you want to watch?</h2>
       <div class="mv-caps wt" data-fit>${esc(m.title)}</div>
@@ -288,20 +289,47 @@ async function openWhere(rk) {
 }
 function closeModal() { const m = S && S.page.querySelector('[data-modal]'); if (m) { m.remove(); setFull(S.view !== 'landing'); } }
 
-// The existing play-to-room hand-off: resume point, then POST /api/luma/play { rk, room, offset }.
+// The existing play-to-room hand-off: resume point, then POST /api/luma/play { rk, room, offset }. The chosen room card shows the
+// progress: Sending to <Room>..., then Playing in <Room> (the sheet closes a moment later) or a failure line (the sheet stays so another
+// room can be tried).
+function paintRoom(id, state, text) {
+  const cards = [...S.page.querySelectorAll('.mv-room')];
+  const busy = state === 'sending' || state === 'ok';
+  for (const c of cards) {
+    const me = c.dataset.room === id;
+    const em = c.querySelector('em');
+    if (em && em.dataset.line === undefined) em.dataset.line = em.textContent;
+    c.classList.remove('sending', 'ok', 'err');
+    c.classList.toggle('sel', me);
+    c.classList.toggle('dim', busy && !me);
+    c.disabled = busy;
+    c.querySelector('.mv-check')?.remove();
+    if (em) { em.textContent = me ? text : em.dataset.line; em.classList.toggle('st', me); }
+    if (me) {
+      c.classList.add(state);
+      c.insertAdjacentHTML('beforeend', `<i class="mv-check ${state}">${state === 'ok' ? ic('check') : state === 'err' ? ic('warn') : ''}</i>`);
+    }
+  }
+}
 async function playIn(roomId) {
   const m = S.cur; const room = (S.rooms || []).find((r) => r.id === roomId);
-  if (!m || !room) return;
-  closeModal();
-  let offset = 0;
-  try { const rs = await getJ(`${API}/resume/${m.rk}`); if (rs.resume && rs.offset > 0) offset = rs.offset; } catch { /* from the start */ }
-  toast(`Starting in ${room.name}`, 'busy');
-  try {
-    const r = await fetch(`${API}/play`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rk: m.rk, room: room.id, offset }) });
-    const j = await r.json().catch(() => ({}));
-    if (j.ok) { try { localStorage.setItem(LS_ROOM, room.id); } catch { /* fine */ } toast(`Playing in ${j.room || room.name}`, 'ok'); }
-    else toast(j.error || `Couldn't play in ${room.name}`, 'err');
-  } catch { toast(`Couldn't reach ${room.name}`, 'err'); }
+  if (!m || !room || S.sending) return;
+  S.sending = true;
+  const ok = await sendToRoom({
+    room,
+    onState: ({ state, text }) => { if (S && S.page.querySelector('.mv-room')) paintRoom(room.id, state, text); },
+    post: async () => {
+      let offset = 0;
+      try { const rs = await getJ(`${API}/resume/${m.rk}`); if (rs.resume && rs.offset > 0) offset = rs.offset; } catch { /* from the start */ }
+      const r = await fetch(`${API}/play`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rk: m.rk, room: room.id, offset }) });
+      return r.json().catch(() => ({}));
+    },
+  });
+  if (S) S.sending = false;
+  if (ok) {
+    try { localStorage.setItem(LS_ROOM, room.id); } catch { /* fine */ }
+    setTimeout(() => { if (S && !S.sending && S.page.querySelector('[data-modal]')) closeModal(); }, 1800);
+  }
 }
 
 // Opens on the Movies page; with the page not mounted it mounts it first (into the shell's .cp-main).
@@ -327,7 +355,7 @@ async function onClick(e) {
   const t = e.target.closest('button, [data-rk]');
   if (!t || !S) return;
   try {
-    if (t.matches('[data-close]') || (e.target.matches('[data-modal]'))) return closeModal();
+    if (t.matches('[data-close]') || (e.target.matches('[data-modal]'))) return S.sending ? undefined : closeModal();
     if (t.matches('[data-room]')) return playIn(t.dataset.room);
     if (t.matches('[data-play]')) return openWhere(t.dataset.play);
     if (t.matches('[data-add]')) return addToWatchlist();

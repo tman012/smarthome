@@ -122,6 +122,10 @@ const imgsLoaded = (page) => page.waitForFunction(() => {
     await page.waitForSelector('.mv-landing .mv-card');
     await imgsLoaded(page); await sleep(900);
     await page.screenshot({ path: path.join(out, `movies-landing-mock${SUF}.png`) });
+    await page.evaluate(() => { const l = document.querySelector('.mv-landing'); l.scrollTop = l.scrollHeight; });
+    await sleep(900);
+    await page.screenshot({ path: path.join(out, `movies-landing-scrolled-mock${SUF}.png`) });
+    await page.evaluate(() => { document.querySelector('.mv-landing').scrollTop = 0; });
     await page.click('[data-search]');
     await page.waitForSelector('[data-q]');
     await page.type('[data-q]', process.env.QUERY || 'the', { delay: 30 });
@@ -148,6 +152,21 @@ const imgsLoaded = (page) => page.waitForFunction(() => {
     await page.waitForSelector('.mv-modal .mv-room');
     await imgsLoaded(page); await sleep(900);
     await page.screenshot({ path: path.join(out, `movies-where-to-watch-mock${SUF}.png`) });
+    // The sending indicator, on intercepted calls only (nothing is ever sent to a room).
+    let mode = 'ok';
+    await page.route('**/api/luma/play', async (r) => { await sleep(2500); return mode === 'ok' ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, room: 'Family Room' }) }) : r.fulfill({ status: 500, contentType: 'application/json', body: '{"ok":false}' }); });
+    await page.click('.mv-room:nth-child(2)');
+    await sleep(900);
+    await page.screenshot({ path: path.join(out, `movies-sending-mock${SUF}.png`) });
+    await page.waitForSelector('.mv-room.ok');
+    await page.screenshot({ path: path.join(out, `movies-sent-mock${SUF}.png`) });
+    await page.waitForSelector('[data-modal]', { state: 'detached', timeout: 6000 });
+    await page.click('.mv-details [data-play]'); await page.waitForSelector('.mv-modal .mv-room'); await sleep(600);
+    mode = 'err';
+    await page.click('.mv-room:nth-child(3)');
+    await page.waitForSelector('.mv-room.err', { timeout: 8000 });
+    await sleep(300);
+    await page.screenshot({ path: path.join(out, `movies-send-failed-mock${SUF}.png`) });
     const d = movie(process.env.DETAIL_RK || '95434');
     // Sample playback: the details' movie 54:08 in, on the Family Room SHIELD in Plezy.
     NOW = { rk: d.rk, title: d.title, year: d.year, runtime: d.runtime, state: 'playing', pos: 3248, dur: d.runtime * 60, room: 'Family Room', tv: '', app: 'Plezy', backdrop: d.backdrop, logo: d.logo, poster: d.poster };

@@ -319,7 +319,7 @@ function paint(root, expanded) {
 export function openLightsHub() {
   const expanded = new Set();
   const html = `
-    <div class="hub-bg hub-bg-home" data-hub-bg><img src="/img/wallpaper-blur.jpg" alt="" decoding="async"></div>
+    <div class="hub-bg hub-bg-home" data-hub-bg></div>
     <i class="hub-scr" aria-hidden="true"></i>
     <div class="lh-head">
       ${backRow('Lights')}

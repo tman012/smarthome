@@ -70,7 +70,7 @@ test('Home: plain temperatures, quiet nav, bottom-left names with status lines, 
         radius: cs('.cp-room').borderTopLeftRadius,
         gapC: grid.columnGap, gapR: grid.rowGap,
         gapPx: rooms.length > 3 ? { h: rb(rooms[1]).left - rb(rooms[0]).right, v: rb(rooms[2]).top - rb(rooms[0]).bottom } : null,
-        bgOpacity: cs('.cp-bg').opacity,
+        bgDisplay: cs('.cp-bg').display,
         rootBg: cs('.cp-root').backgroundImage,
         glow, sideGlow,
         hl: cs('.sd-hl').fontSize, outSep: cs('.sd-out .sd-vr').display, icon: rb(document.querySelector('.sd-out .sd-art')).width, bulb: (() => { const e = document.querySelector('.cp-room-st.lit svg'); return e ? getComputedStyle(e).color : ''; })(), off: (() => { const e = document.querySelector('.cp-room-st:not(.lit) svg'); return e ? getComputedStyle(e).color : ''; })(),
@@ -100,7 +100,7 @@ test('Home: plain temperatures, quiet nav, bottom-left names with status lines, 
     assert.ok(v.icon >= px(80), `large weather icon (${v.icon})`);
     assert.equal(v.bulb, 'rgb(247, 201, 72)', 'lit bulbs are amber');
     assert.notEqual(v.off, v.bulb, 'other status icons stay muted');
-    assert.equal(v.bgOpacity, '0', 'no blurred photo behind the cards');
+    assert.equal(v.bgDisplay, 'none', 'no blurred photo behind the cards');
     assert.match(v.rootBg, /linear-gradient/);
     assert.equal(v.glow, 0, 'no blurred text glow on the cards');
     assert.equal(v.sideGlow, 0, 'no text shadow in the sidebar');

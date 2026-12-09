@@ -93,14 +93,14 @@ async function open(s) {
 // The sidebar is genuinely see-through: a low-alpha tint with a backdrop blur, nothing of the page
 // sheet stacked on top of it, the warm ambient photo up behind it, and no opaque page slab.
 async function glass(page) {
-  // the ambient photo fades in over 0.8s
-  await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('.cp-bg')).opacity) > 0.95, null, { timeout: 4000 }).catch(() => {});
+  await page.waitForFunction(() => { const e = document.querySelector('.cp-side'); return e && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none'; }, null, { timeout: 4000 }).catch(() => {});
+  await new Promise((r) => setTimeout(r, 500));
   return page.evaluate(() => {
     const side = document.querySelector('.cp-side');
     const cs = getComputedStyle(side);
     const m = String(cs.backgroundColor).match(/rgba?\((\d+)[,\s]+(\d+)[,\s]+(\d+)(?:[,\s/]+([\d.]+))?/);
     const r = side.getBoundingClientRect();
-    const stack = document.elementsFromPoint(r.left + r.width / 2, r.top + r.height * 0.8).slice(0, 3).map((e) => e.className && String(e.className));
+    const stack = document.elementsFromPoint(r.left + r.width / 2, r.top + r.height * 0.8).slice(0, 3).map((e) => (e.closest && e.closest('.cp-side') ? 'cp-side' : (e.className && String(e.className))));
     const bg = document.querySelector('.cp-bg');
     const scrim = document.querySelector('.scrim.page:not(.under)');
     const sheet = scrim && scrim.querySelector(':scope > .sheet');
@@ -109,9 +109,8 @@ async function glass(page) {
       alpha: m ? (m[4] != null ? Number(m[4]) : 1) : null,
       blur: cs.backdropFilter || cs.webkitBackdropFilter || '',
       top: stack[0] || '',
-      hasBg: document.getElementById('cpRoot').classList.contains('has-bg'),
-      bgOpacity: Number(getComputedStyle(bg).opacity),
-      photo: getComputedStyle(document.getElementById('cpRoot')).getPropertyValue('--cp-photo'),
+      bgDisplay: getComputedStyle(bg).display,
+      rootBg: getComputedStyle(document.getElementById('cpRoot')).backgroundImage,
       scrimAlpha: scrim ? alphaOf(getComputedStyle(scrim).backgroundColor) : null,
       sheetAlpha: sheet ? alphaOf(getComputedStyle(sheet).backgroundColor) : null,
       scrimLeft: scrim ? scrim.getBoundingClientRect().left : null,
@@ -121,11 +120,10 @@ async function glass(page) {
 }
 function assertGlass(g, where) {
   assert.ok(g.alpha !== null && g.alpha <= 0.32, `${where}: sidebar tint is translucent (alpha ${g.alpha})`);
-  assert.match(g.blur, /blur\(/, `${where}: sidebar frosts what is behind it`);
+  assert.ok(!/blur/.test(g.blur), `${where}: the lighter navy panel does not blur (there is no photo behind it)`);
   assert.match(g.top, /cp-side/, `${where}: nothing is stacked over the sidebar (${g.top})`);
-  assert.equal(g.hasBg, true, `${where}: the warm ambient photo stays up behind the sidebar`);
-  assert.ok(g.bgOpacity > 0.9, `${where}: ambient backdrop is visible (opacity ${g.bgOpacity})`);
-  assert.match(g.photo, /url\(/, `${where}: ambient backdrop has a photo`);
+  assert.equal(g.bgDisplay, 'none', `${where}: no ambient photo layer`);
+  assert.ok(/gradient/.test(g.rootBg) && !/url\(/.test(g.rootBg), `${where}: the shared navy gradient is the backdrop`);
   if (g.scrimAlpha !== null) {
     assert.equal(g.scrimAlpha, 0, `${where}: the full-page scrim is no longer an opaque #0B0D11 slab`);
     assert.ok(g.sheetAlpha < 0.8, `${where}: the page is smoked glass, not opaque (alpha ${g.sheetAlpha})`);

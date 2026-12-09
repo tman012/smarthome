@@ -243,11 +243,6 @@ function paintLights() {
   const main = root.querySelector('.cp-main');
   if (!main) return;
 
-  const bgRoom = sel || rooms.find((r) => roomPhotoUrl(r));
-  const bgPhoto = bgRoom ? roomPhotoUrl(bgRoom) : '';
-  root.style.setProperty('--cp-photo', bgPhoto ? `url('${bgPhoto}')` : 'none');
-  root.classList.toggle('has-bg', !!bgPhoto);
-
   const grid = rooms.map((r) => {
     const c = counts(r, ents);
     const on = c.on > 0;
@@ -607,24 +602,7 @@ function paintHub(kind) {
   </div>`;
 }
 
-// The warm, blurred room photo behind the glass sidebar stays up on EVERY tab (Climate, Media, Movies,
-// TV, Music, Live TV, Security, More), not just Lights, so the sidebar always has something to frost.
-const AMBIENT_FALLBACK = '/img/wallpaper-blur.jpg';
-function keepAmbient() {
-  if (!root) return;
-  const cur = root.style.getPropertyValue('--cp-photo');
-  if (!cur || cur === 'none') {
-    let photo = '';
-    try {
-      const rooms = sortRooms(roomList(), withOverlays());
-      const r = rooms.find((x) => roomPhotoUrl(x));
-      photo = r ? roomPhotoUrl(r) : '';
-    } catch { photo = ''; }
-    root.style.setProperty('--cp-photo', `url('${photo || AMBIENT_FALLBACK}')`);
-  }
-  root.classList.add('has-bg');
-}
-
+// v2.9.196: no blurred room photo behind the panel any more; every tab sits on the shared navy backdrop (--app-bg in css/app-bg.css).
 function setTab(next) {
   closeLeavePad();
   tab = next;
@@ -636,7 +614,6 @@ function setTab(next) {
   else {
     // v2.9.145: the ambient room photo stays behind the glass sidebar on every tab. Removing it here is
     // what left the sidebar reading as a flat black bar on Media, Movies and TV.
-    keepAmbient();
     if (tab === 'media' || tab === 'more') paintHub(tab);
     else if (tab === 'climate') openExisting(() => import('./nest.js').then((m) => m.openThermostats()));
     else if (tab === 'security') openExisting(() => import('./cameras.js').then((m) => m.openCameras()));

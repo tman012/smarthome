@@ -422,7 +422,7 @@ export function openHomeHub() {
   const st = panelStates(ents, store.lights);
   const tiles = HOME_TILES.filter((t) => t.key === 'tvs' || t.key === 'printer' || t.key === 'lights' || t.key === 'rooms' || (st[t.key] && !st[t.key].hidden));
   const html = `
-    <div class="hub-bg hub-bg-home" data-hub-bg><img src="/img/wallpaper-blur.jpg" alt="" decoding="async"></div>
+    <div class="hub-bg hub-bg-home" data-hub-bg></div>
     <i class="hub-scr" aria-hidden="true"></i>
     <i class="hub-scr-side" aria-hidden="true"></i>
     ${backRow('Home')}

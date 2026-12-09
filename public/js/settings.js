@@ -5,11 +5,12 @@ import { roomMediaIds } from './room-media.js';
 import { overlayOn, setOverlay } from './panel-prefs.js';
 import { customPhotoUrl, defaultPhotoUrl, setRoomImages } from './room-photos.js';
 import { logoHtml, setAppLogos } from './app-logos.js';
+import { applyAppBackground, loadAppBackground } from './app-background.js';
 import { applyTheme, THEME_DEFAULTS, THEME_SWATCHES, themeFromSettings } from './theme.js';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
-const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', wallpaper: 'Wallpaper', photos: 'Room Photos', logos: 'App Logos', theme: 'Theme', idle: 'Idle', weather: 'Weather', media: 'Media', favorites: 'Favorites', buttons: 'Buttons', tvs: 'TVs', leaving: 'Leaving', panel: 'This Panel' };
+const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', wallpaper: 'Wallpaper', background: 'App Background', photos: 'Room Photos', logos: 'App Logos', theme: 'Theme', idle: 'Idle', weather: 'Weather', media: 'Media', favorites: 'Favorites', buttons: 'Buttons', tvs: 'TVs', leaving: 'Leaving', panel: 'This Panel' };
 const WHOLE_LABEL = 'Main';
 let spotify = { configured: false, connected: false, need: [] };
 const ROW_LABEL = { released: 'Recently Released', movies: 'Recently Added Movies', shows: 'Recently Added TV' };
@@ -431,6 +432,68 @@ async function loadRoomPhotos() {
 }
 let photoKey = '';
 
+// v2.9.196: App Background. The picture behind every page of the panel (not Weather's skies, not the idle wallpaper). A picked image is shrunk
+// here to at most 2560 px on the long side and sent as a JPEG; the file lives on the server (data/app-background). No picture set means
+// the default blue gradient, shown in the thumbnail.
+let appBg = { custom: false, url: '' };
+let appBgErr = '';
+let appBgBusy = false;
+
+function renderBackground() {
+  const thumb = appBg.custom && appBg.url ? ` style="background-image:url('${esc(appBg.url)}')"` : '';
+  return `<section class="card photos-card"><div class="row photo-row${appBgBusy ? ' busy' : ''}" data-bg-row><button type="button" class="rp-thumb ab-thumb" data-ab-pick aria-label="Change app background">`
+    + `<span class="rp-img${appBg.custom ? '' : ' ab-default'}"${thumb}></span><span class="rp-cam">${CAMERA}</span></button>`
+    + `<span class="lab">App Background</span>${appBgErr ? `<span class="rp-err">${esc(appBgErr)}</span>` : ''}`
+    + `${appBg.custom ? '<button type="button" class="pill" data-ab-reset>Reset to default</button>' : ''}</div>`
+    + `<input type="file" accept="image/jpeg,image/png,image/webp" hidden data-ab-file></section>`;
+}
+
+async function shrinkBackground(file) {
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const k = Math.min(1, 2560 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(bmp.width * k));
+  c.height = Math.max(1, Math.round(bmp.height * k));
+  const g = c.getContext('2d');
+  g.fillStyle = '#0B1829'; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(bmp, 0, 0, c.width, c.height);
+  if (bmp.close) bmp.close();
+  const blob = await new Promise((resolve) => c.toBlob(resolve, 'image/jpeg', 0.86));
+  if (!blob) throw new Error('encode');
+  return blob;
+}
+
+async function appBgRequest(method, body) {
+  try {
+    const res = await fetch('/api/app-background', { method, credentials: 'same-origin', cache: 'no-store', headers: body ? { 'Content-Type': 'image/jpeg' } : {}, body });
+    if (res.status === 401) { location.replace(`/pin.html?next=${encodeURIComponent('/settings#background')}`); return null; }
+    return await res.json().catch(() => null);
+  } catch { return null; }
+}
+
+async function uploadBackground(file) {
+  appBgErr = '';
+  let blob;
+  try { blob = await shrinkBackground(file); } catch { appBgErr = 'Unsupported image'; paint(); return; }
+  appBgBusy = true; paint();
+  const j = await appBgRequest('PUT', blob);
+  appBgBusy = false;
+  if (j && j.ok) { appBg = { custom: !!j.custom, url: j.url || '' }; applyAppBackground(appBg.custom ? appBg.url : ''); flashSaved(); } else appBgErr = j && j.error ? j.error : 'Upload failed';
+  paint();
+}
+
+async function resetBackground() {
+  appBgErr = '';
+  const j = await appBgRequest('DELETE');
+  if (j && j.ok) { appBg = { custom: false, url: '' }; applyAppBackground(''); flashSaved(); } else appBgErr = 'Upload failed';
+  paint();
+}
+
+async function loadBackground() {
+  const j = await loadAppBackground();
+  appBg = j && j.ok ? { custom: !!j.custom, url: j.url || '' } : { custom: false, url: '' };
+}
+
 // v2.9.195: App Logos. The logo shown before the app name on the Home tile's playing line. A picked PNG, JPEG or WebP is sent as it is
 // (transparency kept); the files live on the server (data/app-logos).
 let appLogoState = { logos: {}, apps: [] };
@@ -680,7 +743,7 @@ async function loadSpotify() {
 
 function paint() {
   const page = $('#page');
-  const html = { rooms: renderRooms, cameras: renderCameras, christmas: renderChristmas, wallpaper: renderWallpaper, photos: renderPhotos, logos: renderLogos, theme: renderTheme, climate: renderClimate, idle: renderIdle, weather: renderWeather, media: renderMedia, favorites: renderFavorites, buttons: renderButtons, tvs: renderTvs, leaving: renderLeaving, panel: renderPanel }[section]();
+  const html = { rooms: renderRooms, cameras: renderCameras, christmas: renderChristmas, wallpaper: renderWallpaper, background: renderBackground, photos: renderPhotos, logos: renderLogos, theme: renderTheme, climate: renderClimate, idle: renderIdle, weather: renderWeather, media: renderMedia, favorites: renderFavorites, buttons: renderButtons, tvs: renderTvs, leaving: renderLeaving, panel: renderPanel }[section]();
   page.innerHTML = html;
   $('#title').textContent = TITLES[section] || 'Settings';
   for (const a of $$('[data-nav]')) a.classList.toggle('on', a.dataset.nav === section);
@@ -981,11 +1044,14 @@ async function load() {
   await loadSpotify();
   await loadRoomPhotos();
   await loadAppLogos();
+  await loadBackground();
   const hash = (location.hash || '#rooms').slice(1);
   show(hash);
 }
 
 document.addEventListener('click', (e) => {
+  if (e.target.closest && e.target.closest('[data-ab-pick]')) { const f = $('[data-ab-file]'); if (f) { f.value = ''; f.click(); } return; }
+  if (e.target.closest && e.target.closest('[data-ab-reset]')) { resetBackground(); return; }
   const alp = e.target.closest && e.target.closest('[data-al-pick]');
   if (alp) { logoKey = alp.dataset.alPick; const f = $('[data-al-file]'); if (f) { f.value = ''; f.click(); } return; }
   const alr = e.target.closest && e.target.closest('[data-al-reset]');
@@ -1070,6 +1136,7 @@ document.addEventListener('click', (e) => {
   if (rm) { if (removeFrom(rm.dataset.remove, rm.dataset.eid, rm.dataset.list)) queueSave(); }
 });
 document.addEventListener('change', (e) => {
+  if (e.target && e.target.matches && e.target.matches('[data-ab-file]')) { const f = e.target.files && e.target.files[0]; if (f) uploadBackground(f); return; }
   if (e.target && e.target.matches && e.target.matches('[data-al-file]')) { const f = e.target.files && e.target.files[0]; if (f && logoKey) uploadLogo(logoKey, f); return; }
   if (e.target && e.target.matches && e.target.matches('[data-rp-file]')) { const f = e.target.files && e.target.files[0]; if (f && photoKey) uploadPhoto(photoKey, f); return; }
   const ov = e.target.closest && e.target.closest('[data-overlay]');

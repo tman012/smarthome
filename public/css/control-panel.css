@@ -100,12 +100,9 @@ html.cp-open .n-pop { display: none !important; }
   z-index: 32;
   display: none;
   overflow: hidden;
-  background:
-    radial-gradient(ellipse 48% 64% at 8% 38%, rgba(196, 140, 62, 0.22), transparent 64%),
-    radial-gradient(ellipse 55% 42% at 82% -4%, rgba(196, 140, 62, 0.28), transparent 62%),
-    radial-gradient(ellipse 36% 28% at 70% 8%, rgba(40, 52, 28, 0.22), transparent 55%),
-    radial-gradient(ellipse 80% 70% at 50% 120%, rgba(20, 16, 14, 0.55), transparent 50%),
-    #0B0D11;
+  /* v2.9.196: the one shared deep-navy page backdrop (public/css/app-bg.css) on every screen. */
+  background: var(--app-bg);
+  background-color: var(--app-bg-base);
   color: #fff;
   font-family: 'Amazon Ember', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -115,26 +112,8 @@ html.cp-open .cp-side { display: flex; }
 /* The panel is always up now; Now Playing and the live-game screen still take over the whole screen on top of it. */
 html.cp-open .npo, html.cp-open #mpo, html.cp-open .glo { z-index: 41; }
 
-/* Ambient backdrop: the selected room's own photo, blurred and darkened, peeking around
-   the floating detail card the way the Lights reference design does. */
-.cp-bg {
-  position: absolute;
-  inset: calc(-40 * var(--u));
-  z-index: 0;
-  background-image:
-    radial-gradient(ellipse 85% 70% at 18% 88%, rgba(7, 8, 10, 0.94) 0%, transparent 62%),
-    linear-gradient(122deg, rgba(7, 8, 10, 0.90) 0%, rgba(7, 8, 10, 0.52) 40%, rgba(7, 8, 10, 0.2) 66%, rgba(7, 8, 10, 0.08) 100%),
-    var(--cp-photo, none);
-  background-size: cover, cover, cover;
-  background-position: center, center, 78% 24%;
-  background-repeat: no-repeat;
-  filter: blur(calc(16 * var(--u))) brightness(0.74) saturate(1.05);
-  transform: scale(1.06);
-  opacity: 0;
-  transition: opacity 0.8s ease;
-  pointer-events: none;
-}
-.cp-root.has-bg .cp-bg { opacity: 1; }
+/* v2.9.196: no per-page blurred photo behind the panel any more; every screen uses the shared navy backdrop (--app-bg). */
+.cp-bg { display: none; }
 
 .cp-side {
   position: fixed;
@@ -150,12 +129,12 @@ html.cp-open .npo, html.cp-open #mpo, html.cp-open .glo { z-index: 41; }
   flex-direction: column;
   align-items: center;
   padding: calc(32 * var(--u)) 0 calc(14 * var(--u));
-  /* Pretty transparent glass so the warm blurred backdrop shows through, instead of a solid black bar. */
-  background: rgba(12, 14, 18, 0.26);
-  border-right: 1px solid rgba(255, 255, 255, 0.10);
-  box-shadow: 1px 0 0 rgba(0, 0, 0, 0.18);
-  backdrop-filter: blur(18px) saturate(1.15);
-  -webkit-backdrop-filter: blur(18px) saturate(1.15);
+  /* v2.9.196: the same lighter navy panel on every screen (--app-side-bg), no photo to frost any more. */
+  background: var(--app-side-bg);
+  border-right: 1px solid var(--app-side-line);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 .cp-side-clock {
   /* Replaces the old top-left Home icon: the live time, e.g. "11:32" with a smaller "AM". */
@@ -382,7 +361,7 @@ html.cp-open .npo, html.cp-open #mpo, html.cp-open .glo { z-index: 41; }
   z-index: 0;
   border-radius: inherit;
   overflow: hidden;
-  background: linear-gradient(145deg, #2a2218 0%, #141218 55%, #1a140e 100%);
+  background: linear-gradient(145deg, #111D30 0%, #141218 55%, #0A111D 100%);
   background-size: cover;
   background-position: center;
 }
@@ -525,7 +504,7 @@ html.cp-open .npo, html.cp-open #mpo, html.cp-open .glo { z-index: 41; }
   height: 100%;
   width: calc(var(--thumb) * 0.5 + var(--pct) * (100% - var(--thumb)) / 100);
   border-radius: inherit;
-  background: linear-gradient(90deg, #6E655A 0%, #D9B97E 55%, #FFF2CC 100%);
+  background: linear-gradient(90deg, #325691 0%, #D9B97E 55%, #FFF2CC 100%);
 }
 .cp-fill.rgb { background: linear-gradient(90deg, #6C5CE7 0%, #B39DFF 65%, #EFE9FF 100%); }
 .cp-thumb {
@@ -635,7 +614,7 @@ html.cp-open .npo, html.cp-open #mpo, html.cp-open .glo { z-index: 41; }
   inset: 0;
   border-radius: inherit;
   overflow: hidden;
-  background: linear-gradient(145deg, #2a2218 0%, #141218 55%, #1a140e 100%) center / cover no-repeat;
+  background: linear-gradient(145deg, #111D30 0%, #141218 55%, #0A111D 100%) center / cover no-repeat;
   background-size: cover;
   background-position: center;
 }
@@ -862,7 +841,8 @@ html.cp-open .scrim.page:has(> .sheet:not(.climate):not(.camview))::before {
   position: absolute;
   top: 0; bottom: 0; right: 0;
   left: calc(-1 * var(--cp-side));
-  background: rgba(10, 11, 14, 0.64);
+  background: var(--app-bg);
+  background-color: var(--app-bg-base);
   pointer-events: none;
 }
 /* Whatever the panel painted underneath (the Media hub cards, the More hub) must not ghost through
@@ -1239,10 +1219,11 @@ html.cp-open .sheet.hub.weather {
    the page shows, on every screen. ~14% tint and an 8px blur let the backdrop through; a soft shadow keeps the clock, weather readout,
    nav labels and gear readable. */
 .cp-side {
-  background: rgba(12, 14, 18, 0.14);
-  border-right: 1px solid rgba(255, 255, 255, 0.10);
-  backdrop-filter: blur(8px) saturate(1.1);
-  -webkit-backdrop-filter: blur(8px) saturate(1.1);
+  /* v2.9.196: the one lighter navy sidebar panel (--app-side-bg) on every screen; no blur, there is no photo behind it any more. */
+  background: var(--app-side-bg);
+  border-right: 1px solid var(--app-side-line);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 .cp-side .cp-side-clock,
 .cp-side .cp-ck-t,
@@ -1250,7 +1231,7 @@ html.cp-open .sheet.hub.weather {
 .cp-side .cp-wx,
 .cp-side .cp-wx b,
 .cp-side .cp-nav button {
-  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.95), 0 0 22px rgba(0, 0, 0, 0.75), 0 1px 3px rgba(0, 0, 0, 0.9);
+  text-shadow: none;
 }
 .cp-side .cp-nav button svg,
 .cp-side .cp-wx svg,
@@ -1258,7 +1239,7 @@ html.cp-open .sheet.hub.weather {
 .cp-side .cp-leave,
 .cp-side .cp-gear svg,
 .cp-side .cp-leave svg {
-  filter: drop-shadow(0 1px 8px rgba(0, 0, 0, 0.9)) drop-shadow(0 0 12px rgba(0, 0, 0, 0.65));
+  filter: none;
 }
 /* Media detail: the art and its scrim are laid over the whole screen width, then clipped to the pane by .md-x */
 html.cp-open .md-x .md-bd, html.cp-open .md-x .md-scr { left: calc(-1 * var(--cp-side)); width: calc(100% + var(--cp-side)); }
@@ -1712,17 +1693,12 @@ html.cp-home, html.cp-home .cp-root { --cp-side: calc(300 * var(--u)); }
    Quiet and flat: no borders or glass on the temperatures, a soft highlight instead of a glowing selection, a plain navy backdrop,
    names at the foot of each photo over a local fade, and no text glow. One corner radius (18u), one gap (16u). Sizes and brightness follow
    Taylor's reference image (the rail is 300u wide, so a size in u is a size in px on the 1280-wide render). */
-html.cp-home .cp-root {
-  background:
-    radial-gradient(ellipse 70% 60% at 24% 0%, rgba(40, 78, 120, 0.30), transparent 70%),
-    linear-gradient(165deg, #14283E 0%, #0B1829 55%, #060E19 100%);
-}
-html.cp-home .cp-root .cp-bg { background-image: none; filter: none; transform: none; opacity: 0 !important; transition: none; }
+html.cp-home .cp-root { background: var(--app-bg); background-color: var(--app-bg-base); }
 
 /* Sidebar: a slightly lifted navy panel with hairline dividers; no blur. */
 .cp-side.home {
-  background: rgba(34, 62, 96, 0.30);
-  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--app-side-bg);
+  border-right: 1px solid var(--app-side-line);
   box-shadow: none;
   -webkit-backdrop-filter: none; backdrop-filter: none;
   padding-top: calc(22 * var(--u));
@@ -1861,4 +1837,46 @@ html.cp-home .tile-strip.pl .pl-eq i:nth-child(4) { animation-delay: -0.15s; }
 @media (prefers-reduced-motion: reduce) {
   html.cp-home .tile-strip.pl .pl-title.scroll .pl-run { animation: none; }
   html.cp-home .tile-strip.pl .pl-eq i { animation: none; height: 60%; }
+}
+
+/* v2.9.196: one blue background on every screen. The per-page photo layers (hub backdrops and their dark fades) are gone; the shared
+   navy gradient (--app-bg) shows through instead. Weather keeps its own condition sky and the idle wallpaper (.wp, .wps) is untouched. */
+html.cp-open .scrim.page > .sheet.hub:not(.weather) > .hub-bg,
+html.cp-open .scrim.page > .sheet.hub:not(.weather) > .hub-scr,
+html.cp-open .scrim.page > .sheet.hub:not(.weather) > .hub-scr-side,
+html.cp-open .sheet.lightshub .hub-bg,
+html.cp-open .sheet.lightshub .hub-scr { display: none; }
+html.cp-open .scrim.page > .sheet.hub:not(.weather) { background: transparent; }
+
+/* v2.9.196: blue glass for every card, tile, sheet and modal (tokens in css/app-bg.css): thin light border, soft inner highlight. */
+.cp-card,
+.cp-detail,
+.tvc,
+.xp,
+html.cp-open .sheet.rooms .rm,
+.sheet.rooms .rm { background: var(--glass-bg); border-color: var(--glass-border); box-shadow: var(--glass-shadow); }
+.cp-detail { background: linear-gradient(180deg, rgba(44, 80, 126, 0.60), rgba(22, 44, 76, 0.68)); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.cp-dhero { background-color: #1D3859; }
+.cp-dhero::after { background: linear-gradient(180deg, rgba(29, 56, 89, 0.06) 30%, #1D3859 100%); }
+.cp-card { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.sheet.rooms .rm.on { border-color: var(--glass-border-strong); }
+.sheet.rooms .rm-wrap { background: linear-gradient(var(--accent-soft), var(--accent-soft)), rgba(10, 22, 42, 0.55); }
+.xp { border-width: 1px; border-color: var(--glass-border); }
+.cp-pad-scrim { background: rgba(4, 10, 22, 0.55); }
+.cp-pad-card { background: var(--glass-bg-strong); border-color: var(--glass-border-strong); box-shadow: 0 22px 60px rgba(2, 8, 20, 0.55), var(--glass-hi); }
+.sheet.hub button.hub-pill, .cp-genres .hub-pill { background: var(--glass-bg-hover); border: 1px solid var(--glass-border); }
+.sheet.hub button.hub-pill:active, .sheet.hub button.hub-pill[data-pr], .cp-genres .hub-pill:active, .cp-genres .hub-pill[data-pr] { background: rgba(120, 170, 225, 0.42); }
+.rm.sel, .rm.sel:active, .rm.sel[data-pr] { background: linear-gradient(180deg, rgba(220, 236, 252, 0.94), rgba(190, 214, 244, 0.92)); color: #0F2036; }
+.rm.sel .ms { color: #0F2036; }
+.cm, .sc-cam { background: linear-gradient(160deg, #1B3150, #0E1C30); }
+.p3-bg { background: none; }
+.cp-mcard-img { background-color: #14263F; background-image: linear-gradient(145deg, #1B3354 0%, #0F1D33 55%, #14263F 100%); }
+.cp-morehub .cp-mcard-settings .cp-mcard-img { background: var(--glass-bg); border: 1px solid var(--glass-border); }
+.cp-morehub .cp-mcard-settings .cp-mcard-img::after { background: radial-gradient(ellipse 60% 70% at 50% 45%, rgba(142, 196, 240, 0.12), transparent 70%); }
+html.cp-open .scrim:not(.page) { background: rgba(4, 10, 22, 0.62); }
+.cp-mcard-img::after {
+  background:
+    linear-gradient(rgba(22, 56, 108, 0.30), rgba(22, 56, 108, 0.30)),
+    radial-gradient(ellipse 70% 80% at 50% 50%, rgba(2, 8, 20, 0.40), rgba(2, 8, 20, 0.10) 75%),
+    linear-gradient(to top, rgba(2, 8, 20, 0.78) 0%, rgba(2, 8, 20, 0.36) 40%, rgba(2, 8, 20, 0.10) 75%, transparent 100%);
 }

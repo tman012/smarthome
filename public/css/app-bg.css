@@ -1,0 +1,47 @@
+/* v2.9.196: ONE shared app background and glass token set (deep navy, soft light falloff, blue glass with thin light borders), taken from
+   Taylor's Home, Music and Movies references. Every screen of the panel and Settings reads these; nothing else paints a page backdrop.
+   Not covered on purpose: the Weather screen's condition skies (public/img/sky) and the idle/screensaver wallpaper (.wp, .wps).
+
+   Tokens (custom properties on :root):
+     --app-bg-base, --app-bg, --app-bg-hi        page backdrop: flat base colour, the full gradient stack, and just the soft top-left light
+     --app-bg-scrim                               the dark-navy scrim laid over an uploaded app background picture (Settings > App Background)
+     --app-side-bg, --app-side-line               the permanent left sidebar (lighter navy panel) and its hairline
+     --glass-bg, --glass-bg-flat, --glass-bg-strong, --glass-bg-hover, --glass-bg-on     blue glass surfaces: card, flat card, sheet/modal, pressed/hover, selected
+     --glass-border, --glass-border-strong, --glass-hi, --glass-shadow, --glass-blur      thin light border, inner top highlight, drop shadow, backdrop blur
+     --app-text, --app-muted, --app-faint, --app-accent, --app-accent-rgb                    text and accent colours that sit on the blue
+   Classes: .app-bg (page backdrop), .app-side (sidebar panel), .glass, .glass-flat, .glass-strong (surfaces), .glass-row (list row). */
+:root {
+  --app-bg-base: #0B1829;
+  --app-bg-hi: radial-gradient(ellipse 70% 60% at 24% 0%, rgba(40, 78, 120, 0.30), transparent 70%);
+  --app-bg:
+    radial-gradient(ellipse 70% 60% at 24% 0%, rgba(40, 78, 120, 0.30), transparent 70%),
+    radial-gradient(ellipse 60% 50% at 96% 100%, rgba(30, 62, 108, 0.20), transparent 72%),
+    linear-gradient(165deg, #14283E 0%, #0B1829 55%, #060E19 100%);
+  --app-bg-scrim: linear-gradient(rgba(8, 18, 34, 0.58), rgba(6, 14, 28, 0.70));
+  --app-side-bg: rgba(34, 62, 96, 0.30);
+  --app-side-line: rgba(255, 255, 255, 0.08);
+  --glass-bg: linear-gradient(180deg, rgba(86, 134, 192, 0.20) 0%, rgba(40, 78, 124, 0.24) 100%);
+  --glass-bg-flat: rgba(52, 92, 142, 0.22);
+  --glass-bg-strong: linear-gradient(180deg, rgba(30, 58, 94, 0.94) 0%, rgba(18, 38, 66, 0.96) 100%);
+  --glass-bg-hover: rgba(86, 134, 192, 0.30);
+  --glass-bg-on: rgba(142, 196, 240, 0.26);
+  --glass-border: rgba(150, 196, 245, 0.20);
+  --glass-border-strong: rgba(170, 210, 250, 0.34);
+  --glass-hi: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  --glass-shadow: 0 8px 26px rgba(2, 8, 20, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  --glass-blur: blur(14px) saturate(1.1);
+  --app-text: rgba(255, 255, 255, 0.95);
+  --app-muted: rgba(214, 228, 245, 0.62);
+  --app-faint: rgba(214, 228, 245, 0.40);
+  --app-accent-rgb: 142, 196, 240;
+  --app-accent: #8EC4F0;
+}
+.app-bg { background: var(--app-bg); background-color: var(--app-bg-base); }
+.app-side {
+  background: var(--app-side-bg); border-right: 1px solid var(--app-side-line); box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.glass { background: var(--glass-bg); border: 1px solid var(--glass-border); box-shadow: var(--glass-shadow); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+.glass-flat { background: var(--glass-bg-flat); border: 1px solid var(--glass-border); box-shadow: var(--glass-hi); }
+.glass-strong { background: var(--glass-bg-strong); border: 1px solid var(--glass-border-strong); box-shadow: var(--glass-shadow); }
+.glass-row { background: var(--glass-bg-flat); border-bottom: 1px solid var(--glass-border); }

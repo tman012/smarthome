@@ -1,5 +1,5 @@
 'use strict';
-// v2.9.176: the glass sidebar frosts the page's own backdrop on every screen. For each screen of the panel (853x533 @1.5x) the sidebar is
+// v2.9.176 (v2.9.196: now the shared navy backdrop and lighter navy sidebar panel on every screen): the sidebar matches the page's own backdrop. For each screen of the panel (853x533 @1.5x) the sidebar is
 // hidden for a moment, a screenshot is taken, and the color just inside the sidebar's right edge (what the glass frosts) is compared with
 // the color just right of it (the page). A page whose backdrop starts at the edge, like the old dark sidebar beside a gold TV remote, fails.
 const { test, before, after } = require('node:test');
@@ -53,8 +53,8 @@ for (const sc of [...L.PANEL, ...L.SETTINGS]) {
     assert.ok(r.median <= MAX_MEDIAN, `${sc.key}: color under the sidebar edge differs from the page by ${r.median} (left ${r.left}, right ${r.right})`);
     assert.ok(r.p90 <= MAX_P90, `${sc.key}: p90 distance ${r.p90}`);
     if (sc.settings) return;
-    assert.equal(glass.bg, 'rgba(12, 14, 18, 0.14)', `${sc.key}: sidebar tint`);
-    assert.match(glass.bf, /blur\(8px\)/, `${sc.key}: sidebar blur`);
+    assert.equal(glass.bg, 'rgba(34, 62, 96, 0.3)', `${sc.key}: the shared lighter navy sidebar panel (--app-side-bg)`);
+    assert.ok(!/blur/.test(glass.bf), `${sc.key}: no blur, nothing behind the panel to frost`);
     assert.equal(glass.parent, 'BODY', `${sc.key}: the sidebar is a body-level layer`);
     if (!COVERS_SIDEBAR.has(sc.key)) assert.ok(r.sidebarVisible, `${sc.key}: the sidebar is on top and visible`);
   });

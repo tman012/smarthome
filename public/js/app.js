@@ -10,6 +10,7 @@ import { load, prefetchPopups } from './lazy.js';
 import { initIdle, setIdleMs, setIdleMusic, setIdleLive } from './idle.js';
 import { applyMode } from './mode.js';
 import { initWallpaper } from './wallpaper.js';
+import { initAppBackground } from './app-background.js';
 import { initControlPanel } from './control-panel.js';
 import { applyTheme, themeFromSettings } from './theme.js';
 import { installFullyHooks } from './fully-hooks.js';
@@ -79,6 +80,7 @@ start();
 if (document.readyState === 'complete') prefetchPopups(); else window.addEventListener('load', () => prefetchPopups(), { once: true });
 initIdle();
 initWallpaper();
+initAppBackground();
 initControlPanel();
 setTimeout(() => load('moviepl').then((m) => m.initMovieNow()).catch((err) => console.error(err)), 1200);
 

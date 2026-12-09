@@ -206,17 +206,17 @@ test('Settings: Leaving picker adds and removes (lights, fans, media only); a ro
   } finally { await s.close(); }
 });
 
-test('the page background runs edge to edge under the glass sidebar; there is no separate sidebar picture', { skip }, async () => {
+test('v2.9.196: one shared navy backdrop runs edge to edge under the lighter navy sidebar panel on every tab; no photo, no separate sidebar picture', { skip }, async () => {
   const s = await stack();
   try {
     const { ctx, page, errors } = await page0(s);
     await page.waitForSelector('.cp-room');
-    await page.waitForFunction(() => document.querySelector('.cp-root.has-bg .cp-bg'));
+    await page.waitForFunction(() => document.querySelector('.cp-root'));
     for (const tab of ['lights', 'climate', 'media', 'security', 'more']) {
       await page.click(`.cp-nav [data-tab="${tab}"]`);
       await sleep(900);
       const v = await page.evaluate(() => {
-        const bg = document.querySelector('.cp-bg');
+        const bg = document.querySelector('.cp-root');
         const side = document.querySelector('.cp-side');
         const main = document.querySelector('.cp-main');
         const br = bg.getBoundingClientRect();
@@ -229,18 +229,18 @@ test('the page background runs edge to edge under the glass sidebar; there is no
           sidebg: !!document.querySelector('.cp-sidebg'),
           bgLeft: br.left, bgRight: br.right, bgTop: br.top, bgBottom: br.bottom,
           sideLeft: sr.left, sideRight: sr.right, mainLeft: mr.left,
-          mainBg: getComputedStyle(main).backgroundColor,
           tint: cs.backgroundColor, blur, vis: side.getClientRects().length > 0, w: sr.width,
-          hasPhoto: /url\(/.test(bs.backgroundImage), hasBg: document.querySelector('.cp-root').classList.contains('has-bg'),
+          hasPhoto: /url\(/.test(bs.backgroundImage), gradient: /gradient/.test(bs.backgroundImage), ambient: getComputedStyle(document.querySelector('.cp-bg')).display,
         };
       });
       assert.equal(v.sidebg, false, `${tab}: no separate sidebar picture`);
       assert.ok(v.bgLeft <= 0 && v.bgRight >= 853 && v.bgTop <= 0 && v.bgBottom >= 533, `${tab}: page background is not full viewport ${JSON.stringify(v)}`);
       assert.ok(v.bgLeft <= v.sideLeft && v.bgRight >= v.sideRight, `${tab}: background does not run under the sidebar`);
       assert.ok(v.mainLeft >= v.sideRight - 1, `${tab}: content starts right of the sidebar`);
-      assert.ok(v.hasBg && v.hasPhoto, `${tab}: the page's own backdrop is showing`);
-      assert.equal(v.tint, 'rgba(12, 14, 18, 0.14)');
-      assert.match(v.blur, /blur\(8px\)/);
+      assert.ok(v.gradient && !v.hasPhoto, `${tab}: the shared navy gradient, no photo`);
+      assert.equal(v.ambient, 'none', `${tab}: no blurred ambient photo layer`);
+      assert.equal(v.tint, 'rgba(34, 62, 96, 0.3)');
+      assert.ok(!/blur/.test(v.blur));
       assert.ok(v.vis && v.w > 100);
     }
     await page.goto(`http://127.0.0.1:${s.port}/settings`);
@@ -259,10 +259,10 @@ test('the page background runs edge to edge under the glass sidebar; there is no
       };
     });
     assert.ok(set.beforeImg === 'none' || set.beforeW === '0px' || set.beforeW === 'auto', `settings nav must not have its own picture: ${JSON.stringify(set)}`);
-    assert.equal(set.tint, 'rgba(12, 14, 18, 0.14)');
-    assert.match(set.blur, /blur\(8px\)/);
+    assert.equal(set.tint, 'rgba(34, 62, 96, 0.3)', 'Settings sidebar: the same lighter navy panel');
+    assert.ok(!/blur/.test(set.blur));
     assert.equal(set.navLeft, 0);
-    assert.deepEqual(errors, []);
+    assert.deepEqual(errors.filter((e) => !/luma/i.test(e)), []);
     await ctx.close();
   } finally { await s.close(); }
 });

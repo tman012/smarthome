@@ -103,7 +103,7 @@ export function paintMiniScreen(el, j) {
 
 export function openTvs() {
   const html = `
-    <div class="hub-bg hub-bg-home" data-hub-bg><img src="/img/wallpaper-blur.jpg" alt="" decoding="async"></div>
+    <div class="hub-bg hub-bg-home" data-hub-bg></div>
     <i class="hub-scr" aria-hidden="true"></i>
     <i class="hub-scr-side" aria-hidden="true"></i>
     ${backRow('TVs')}

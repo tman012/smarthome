@@ -5,11 +5,11 @@
 @font-face { font-family: 'Amazon Ember'; font-weight: 700; font-style: normal; font-display: swap; src: url(/fonts/AmazonEmber-Bold.woff2) format('woff2'); }
 *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
 :root { --accent: #8ab4f8; --text: #eef1f7; --muted: rgba(238, 241, 247, 0.62); --key: rgba(255, 255, 255, 0.07); --key-on: rgba(255, 255, 255, 0.16); --font: 'Amazon Ember', system-ui, -apple-system, 'Segoe UI', sans-serif; color-scheme: dark; }
-html, body { height: 100%; background: #0b1020; overflow: hidden; overscroll-behavior: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html, body { height: 100%; background: var(--app-bg-base, #0B1829); overflow: hidden; overscroll-behavior: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 html.standalone, html.standalone body { height: calc(100% + env(safe-area-inset-top, 0px)); height: var(--full-h, calc(100% + env(safe-area-inset-top, 0px))); }
 body {
   color: var(--text); font: 15px/1.35 var(--font); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none;
-  background: radial-gradient(900px 560px at 15% -10%, rgba(138, 180, 248, 0.2), transparent 62%), radial-gradient(800px 520px at 100% 100%, rgba(197, 138, 249, 0.1), transparent 60%), #0b1020;
+  background: var(--app-bg, #0B1829);
 }
 * { touch-action: manipulation; }
 .wrap { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: calc(env(safe-area-inset-top, 0px) + 24px) calc(env(safe-area-inset-right, 0px) + 24px) calc(max(env(safe-area-inset-bottom, 0px), var(--sa-gap, 0px)) + 24px) calc(env(safe-area-inset-left, 0px) + 24px); }

@@ -115,3 +115,16 @@ test('trailer stream: without the CDN allowed, an online extra is refused', asyn
     assert.equal(s.hits.cdn.length, 0);
   } finally { await s.close(); }
 });
+
+test('the default trailer CDN allowlist is the Internet Video Archive and its CloudFront edge over plain https only', () => {
+  const { TRAILER_CDN } = require('../lib/plex-lib');
+  const ok = (s) => TRAILER_CDN(new URL(s));
+  assert.ok(ok('https://video.internetvideoarchive.net/a.mp4'));
+  assert.ok(ok('https://dlza6g8e6iucb.cloudfront.net/a.mp4?x=1'));
+  assert.ok(!ok('http://dlza6g8e6iucb.cloudfront.net/a.mp4'));
+  assert.ok(!ok('https://cloudfront.net.evil.com/a.mp4'));
+  assert.ok(!ok('https://evilcloudfront.net/a.mp4'));
+  assert.ok(!ok('https://user@dlza6g8e6iucb.cloudfront.net/a.mp4'));
+  assert.ok(!ok('https://dlza6g8e6iucb.cloudfront.net:8443/a.mp4'));
+  assert.ok(!ok('https://127.0.0.1/a.mp4'));
+});

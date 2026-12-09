@@ -140,6 +140,10 @@ const imgsLoaded = (page) => page.waitForFunction(() => {
     await page.waitForSelector('.mv-details');
     await imgsLoaded(page); await sleep(900);
     await page.screenshot({ path: path.join(out, `movies-details-mock${SUF}.png`) });
+    await page.click('.mv-details [data-back]');
+    await page.waitForSelector('.mv-landing .mv-card');
+    await page.click(`.mv-card[data-rk="${process.env.DETAIL_RK || '95434'}"]`);
+    await page.waitForSelector('.mv-details');
     await page.click('.mv-details [data-play]');
     await page.waitForSelector('.mv-modal .mv-room');
     await imgsLoaded(page); await sleep(900);

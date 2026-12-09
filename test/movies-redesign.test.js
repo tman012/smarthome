@@ -127,3 +127,9 @@ test('the Movies page tiles have no title art, show title and year underneath, a
   assert.match(js, /\/movies\/browse\?sort=/);
   assert.ok(!/mockup, not deployed/i.test(js + css));
 });
+
+test('the Back button on the full-bleed pages is not covered by the centered kicker', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../public/css/movies.css'), 'utf8');
+  assert.match(css, /\.mv-kicker \{ pointer-events: none;/);
+  assert.match(css, /\.mv-details > \.mv-round, \.mv-now > \.mv-round \{ position: absolute; z-index: 3;/);
+});

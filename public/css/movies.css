@@ -100,9 +100,10 @@ button { font: inherit; color: inherit; }
   background: linear-gradient(90deg, rgba(5, 12, 26, 0.9) 0%, rgba(5, 12, 26, 0.62) 38%, rgba(5, 12, 26, 0.3) 72%, rgba(5, 12, 26, 0.12) 100%), linear-gradient(180deg, rgba(5, 12, 26, 0.45) 0%, rgba(5, 12, 26, 0.1) 25%, rgba(5, 12, 26, 0.4) 62%, rgba(5, 12, 26, 0.9) 100%), rgba(10, 28, 58, 0.32);
 }
 .mv-details > *:not(.mv-bd), .mv-now > *:not(.mv-bd) { position: absolute; z-index: 1; }
-.mv-kicker { text-align: center; white-space: nowrap; font-size: calc(16 * var(--u)); letter-spacing: 0.24em; color: rgba(215, 227, 244, 0.85); font-weight: 500; }
+.mv-kicker { pointer-events: none; text-align: center; white-space: nowrap; font-size: calc(16 * var(--u)); letter-spacing: 0.24em; color: rgba(215, 227, 244, 0.85); font-weight: 500; }
 
 /* ---------- Details (full-bleed) ---------- */
+.mv-details > .mv-round, .mv-now > .mv-round { position: absolute; z-index: 3; }
 .mv-round.back { left: calc(27.5 * var(--u)); top: calc(34.5 * var(--u)); }
 .mv-details .mv-kicker { left: 0; right: 0; top: calc(44.5 * var(--u)); }
 .mv-poster { left: calc(43.75 * var(--u)); top: calc(102 * var(--u)); width: calc(260 * var(--u)); height: calc(348 * var(--u)); object-fit: cover; border-radius: calc(14 * var(--u)); border: 1px solid rgba(190, 215, 255, 0.4); box-shadow: 0 calc(12 * var(--u)) calc(32 * var(--u)) rgba(0, 0, 0, 0.5); }

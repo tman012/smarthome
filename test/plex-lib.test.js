@@ -456,3 +456,21 @@ test('the Plex metadata request asks for critic reviews (includeReviews=1)', () 
   assert.match(src, /includeExtras: 1, includeReviews: 1/);
   assert.match(src, /reviews: reviewsOf\(m\)/);
 });
+
+test('ratingsOf keeps the Rotten Tomatoes audience score apart from the critics score', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../lib/plex-lib.js'), 'utf8');
+  const vm = require('vm');
+  const a = src.indexOf('function ratingsOf(meta) {');
+  const b = src.indexOf('\n}\n', a) + 3;
+  const ctx = { asArray: (x) => (Array.isArray(x) ? x : x == null ? [] : [x]), num: (x) => (x == null || x === '' || !Number.isFinite(Number(x)) ? null : Number(x)) };
+  vm.createContext(ctx);
+  vm.runInContext(src.slice(a, b) + ';this.ratingsOf = ratingsOf;', ctx);
+  const ratingsOf = ctx.ratingsOf;
+  const r = ratingsOf({ Rating: [
+    { image: 'imdb://image.rating', value: 8.5, type: 'audience' },
+    { image: 'rottentomatoes://image.rating.ripe', value: 9.3, type: 'critic' },
+    { image: 'rottentomatoes://image.rating.upright', value: 9.5, type: 'audience' },
+  ] });
+  assert.strictEqual(r.rtc && r.rtc.score, 93);
+  assert.strictEqual(r.rta && r.rta.score, 95);
+});

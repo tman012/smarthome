@@ -12,7 +12,7 @@ import { roomPhotoUrl, setRoomImages } from './room-photos.js';
 import { store } from './store.js';
 import { sendToRoom } from './movies-send.js';
 import { railHtml } from './movies-rail.js';
-import { detailsRefHtml, dropBlankCast } from './movies-details-ref.js'; // MOCKUP ONLY
+import { detailsRefHtml, dropBlankCast } from './movies-details-ref.js';
 
 const API = '/api/luma';
 const LS_ROOM = 'sh.media.room';
@@ -111,30 +111,6 @@ function landingHtml(d) {
     ${row('Continue Watching', d.continue)}
     ${row('New Releases', d.released, { progress: false })}
     ${row('Recently Added', d.recent, { progress: false })}
-  </div>`;
-}
-
-function personHtml(p) {
-  const photo = typeof p.photo === 'string' && p.photo.startsWith('/api/') ? p.photo : '';
-  const role = p.role || p.job || '';
-  return `<div class="mv-person"><span class="mv-face"${photo ? ` style="background-image:url('${esc(photo)}')"` : ''}>${photo ? '' : esc(String(p.name).split(/\s+/).map((w) => w[0]).slice(0, 2).join(''))}</span><b>${esc(String(p.name).replace(/\s+/, '\n'))}</b>${role ? `<em>${esc(role)}</em>` : ''}</div>`;
-}
-// Six people for the Cast & Crew row: the ones Plex has a photo for, actors first, then crew (the director).
-function castPick(m) {
-  const all = (m.cast || []).filter((p) => p && p.name);
-  const withPhoto = all.filter((p) => p.photo);
-  const actors = withPhoto.filter((p) => !p.job);
-  const crew = withPhoto.filter((p) => p.job);
-  return [...actors, ...crew].slice(0, 8);
-}
-function detailsHtml(m) {
-  const shown = castPick(m);
-  return `<div class="mv-page mv-details">
-    <span class="mv-bd" style="background-image:url('${esc(withW(m.backdrop, 1280))}')"></span>
-    <button type="button" class="mv-round back" data-back aria-label="Back">${ic('back')}</button><span class="mv-kicker">MOVIES</span>
-    <h2 class="mv-caps big" data-fit>${esc(m.title)}</h2>
-    <div class="mv-acts"><button type="button" class="mv-btn pri lg" data-play="${esc(m.rk)}">${ic('play')}<span>Watch</span></button>${m.plexTrailer ? `<button type="button" class="mv-btn lg trl" data-trailer="${esc(m.plexTrailer)}">${ic('trailer')}<span>Trailer</span></button>` : ''}<button type="button" class="mv-btn lg txt" data-info>${ic('info')}<span>Info</span></button><button type="button" class="mv-btn lg txt" data-reviews><span>Reviews</span></button></div>
-    ${shown.length ? `<section class="mv-cast"><div class="mv-people">${shown.map(personHtml).join('')}</div></section>` : ''}
   </div>`;
 }
 
@@ -269,7 +245,7 @@ async function openDetails(rk) {
 }
 async function showDetails(rk) {
   const m = await getJ(`${API}/movie/${encodeURIComponent(rk)}`);
-  S.cur = m; S.view = 'details'; setFull(true); S.page.innerHTML = (typeof location !== 'undefined' && true /* MOCKUP ONLY: always the reference-style details */) ? detailsRefHtml(m, { esc, ic, withW }) : detailsHtml(m); fitAll(S.page); dropBlankCast(S.page);
+  S.cur = m; S.view = 'details'; setFull(true); S.page.innerHTML = detailsRefHtml(m, { esc, ic, withW }); fitAll(S.page); dropBlankCast(S.page);
 }
 async function openWhere(rk) {
   const m = S.cur && S.cur.rk === String(rk) ? S.cur : await getJ(`${API}/movie/${encodeURIComponent(rk)}`);

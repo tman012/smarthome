@@ -1,24 +1,28 @@
-/* MOCKUP ONLY (not deployed): reference-style Movie details (Clayface reference, 1024x576 scaled to the 1280x800 design). */
+/* v2.9.214: reference-style Movie details on the app-wide blue background (no backdrop, no poster). */
 .dr-page { position: absolute; inset: 0; overflow: hidden; color: #F2F5FA; background: var(--app-bg); background-color: var(--app-bg-base); }
 .dr-page > * { position: absolute; z-index: 2; }
+/* Top block (title, meta, full plot, buttons) sits above the Cast row, which is pinned to the bottom and always stays on screen.
+   A long plot scrolls inside its own area (no visible scrollbar) instead of pushing into the cast or being cut off. */
+.dr-page > .dr-left { display: flex; flex-direction: column; align-items: flex-start; top: calc(124 * var(--u)); bottom: calc(262 * var(--u)); width: calc(1120 * var(--u)); }
 
 .dr-back { left: calc(40 * var(--u)); top: calc(34 * var(--u)); }
 .dr-kicker { left: 0; right: 0; top: calc(46 * var(--u)); text-align: center; font-size: calc(19 * var(--u)); letter-spacing: 0.42em; font-weight: 500; color: rgba(225, 234, 248, 0.9); pointer-events: none; }
 .dr-kicker::after { content: ''; position: absolute; left: 50%; top: calc(34 * var(--u)); width: calc(64 * var(--u)); height: calc(3 * var(--u)); margin-left: calc(-32 * var(--u) + 0.21em); border-radius: 2px; background: #4FA8FF; box-shadow: 0 0 calc(12 * var(--u)) rgba(79, 168, 255, 0.9); }
 
-.dr-left { left: calc(80 * var(--u)); top: calc(140 * var(--u)); width: calc(680 * var(--u)); }
-.dr-title { font-size: calc(64 * var(--u)); letter-spacing: 0.34em; line-height: 1.05; text-shadow: 0 2px 14px rgba(0, 0, 0, 0.6); }
+.dr-left { left: calc(80 * var(--u)); }
+/* no poster: the content block uses the width */
+.dr-title { max-width: 100%; font-size: calc(64 * var(--u)); letter-spacing: 0.34em; line-height: 1.05; text-shadow: 0 2px 14px rgba(0, 0, 0, 0.6); }
 .dr-meta { display: flex; align-items: center; gap: calc(14 * var(--u)); margin-top: calc(26 * var(--u)); font-size: calc(22 * var(--u)); color: rgba(190, 202, 222, 0.85); }
 .dr-dot { font-style: normal; opacity: 0.8; }
 .dr-badge { display: inline-flex; align-items: center; justify-content: center; min-width: calc(40 * var(--u)); height: calc(34 * var(--u)); padding: 0 calc(8 * var(--u)); box-sizing: border-box; border: 1.5px solid rgba(215, 226, 244, 0.7); border-radius: calc(6 * var(--u)); font-size: calc(19 * var(--u)); font-weight: 600; color: #EEF3FB; }
-.dr-plot { margin: calc(26 * var(--u)) 0 0; max-width: calc(640 * var(--u)); font-size: calc(21 * var(--u)); line-height: calc(31 * var(--u)); color: rgba(214, 222, 236, 0.9); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.dr-acts { display: flex; align-items: center; gap: calc(18 * var(--u)); margin-top: calc(38 * var(--u)); }
+.dr-plot { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; margin: calc(22 * var(--u)) 0 0; max-width: calc(1040 * var(--u)); font-size: calc(21 * var(--u)); line-height: calc(31 * var(--u)); color: rgba(214, 222, 236, 0.9); }
+.dr-plot::-webkit-scrollbar { display: none; }
+.dr-acts { flex: none; display: flex; align-items: center; gap: calc(18 * var(--u)); margin-top: calc(30 * var(--u)); }
+.dr-meta, .dr-title { flex: none; }
 .dr-btn { display: inline-flex; align-items: center; justify-content: center; gap: calc(12 * var(--u)); height: calc(66 * var(--u)); padding: 0 calc(34 * var(--u)); border-radius: calc(33 * var(--u)); font-size: calc(23 * var(--u)); font-weight: 500; color: #F2F5FA; background: rgba(255, 255, 255, 0.06); border: 1.5px solid rgba(215, 228, 250, 0.45); cursor: pointer; }
 .dr-btn .mv-ic { font-size: calc(24 * var(--u)); }
 .dr-btn.pri { height: calc(72 * var(--u)); padding: 0 calc(44 * var(--u)); border-radius: calc(36 * var(--u)); font-size: calc(25 * var(--u)); font-weight: 600; color: #0B1A33; background: linear-gradient(180deg, #F7FAFF 0%, #D6E4F7 100%); border-color: rgba(255, 255, 255, 0.8); box-shadow: 0 0 calc(26 * var(--u)) rgba(200, 225, 255, 0.25); }
 .dr-btn.pri .mv-ic { font-size: calc(26 * var(--u)); }
-
-.dr-poster { position: absolute; right: calc(-310 * var(--u)); top: 50%; transform: translateY(-50%); width: calc(248 * var(--u)); height: calc(372 * var(--u)); object-fit: cover; border-radius: calc(18 * var(--u)); border: 1.5px solid rgba(220, 232, 250, 0.45); box-shadow: 0 0 calc(40 * var(--u)) rgba(255, 255, 255, 0.12), 0 calc(20 * var(--u)) calc(50 * var(--u)) rgba(0, 0, 0, 0.6); }
 
 .dr-cast { left: calc(80 * var(--u)); right: calc(40 * var(--u)); bottom: calc(22 * var(--u)); }
 .dr-cast h3 { margin: 0 0 calc(14 * var(--u)); font-size: calc(24 * var(--u)); font-weight: 600; color: #fff; }
@@ -27,3 +31,5 @@
 .dr-face { display: block; object-fit: cover; object-position: center 20%; width: calc(118 * var(--u)); height: calc(118 * var(--u)); border-radius: calc(16 * var(--u)); background: #14203A center 20% / cover no-repeat; border: 1px solid rgba(200, 220, 250, 0.18); box-sizing: border-box; }
 .dr-person b { display: block; margin-top: calc(10 * var(--u)); font-size: calc(16 * var(--u)); font-weight: 600; line-height: calc(19 * var(--u)); color: #fff; }
 .dr-person em { display: block; margin-top: calc(3 * var(--u)); font-style: normal; font-size: calc(12.5 * var(--u)); letter-spacing: 0.08em; text-transform: uppercase; color: rgba(170, 184, 206, 0.85); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The plot area shows whole lines only (a long plot is trimmed at a line end with an ellipsis by fitPlot). */
+.dr-plot { overflow: hidden; }

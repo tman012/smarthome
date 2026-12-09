@@ -130,8 +130,10 @@ test('the Movies page tiles have no title art, show title and year underneath, a
 
 test('the Back button on the full-bleed pages is not covered by the centered kicker', () => {
   const css = fs.readFileSync(path.join(__dirname, '../public/css/movies.css'), 'utf8');
+  const css2 = fs.readFileSync(path.join(__dirname, '../public/css/movies-details-ref.css'), 'utf8');
   assert.match(css, /\.mv-kicker \{ pointer-events: none;/);
-  assert.match(css, /\.mv-details > \.mv-round, \.mv-now > \.mv-round \{ position: absolute; z-index: 3;/);
+  assert.match(css2, /\.dr-page > \* \{ position: absolute; z-index: 2;/);
+  assert.match(css2, /\.dr-kicker \{[^}]*pointer-events: none;/);
 });
 
 // ---- v2.9.202: the sending indicator ----
@@ -217,20 +219,61 @@ test('every landing rail uses the Continue Watching tile size (3 across) and scr
   assert.match(css, /\.mv-landing\.mv-page \{ overflow-y: auto/);
 });
 
-test('Details: no poster, centered title, meta, wider centered plot and buttons, and Cast & Crew without a panel over a bottom gradient', () => {
-  const css = fs.readFileSync(path.join(__dirname, '../public/css/movies.css'), 'utf8');
+test('Details v2.9.214: reference-style layout on the app-wide blue background, no backdrop, no poster, full plot, Watch/Trailer/Info/Reviews, cast without blank photos', async () => {
+  const css = fs.readFileSync(path.join(__dirname, '../public/css/movies-details-ref.css'), 'utf8');
+  const old = fs.readFileSync(path.join(__dirname, '../public/css/movies.css'), 'utf8');
   const js = fs.readFileSync(path.join(__dirname, '../public/js/movies.js'), 'utf8');
-  assert.ok(!/class="mv-poster"|\.mv-poster \{/.test(js + css), 'poster removed');
-  assert.match(css, /\.mv-details \.mv-caps\.big \{[^}]*text-align: center/);
-  assert.match(css, /\.mv-details \.mv-meta\.lg \{ left: 0; right: 0; justify-content: center/);
-  assert.match(css, /\.mv-syn \{ left: calc\(176 \* var\(--u\)\); top: calc\(344 \* var\(--u\)\); width: calc\(928 \* var\(--u\)\); text-align: center/);
-  assert.match(css, /\.mv-details \.mv-acts \{ left: 0; right: 0; justify-content: center; top: calc\(470 \* var\(--u\)\)/);
-  const cast = css.match(/\n\.mv-cast \{[^}]*\}/)[0];
-  const decls = cast.replace(/box-sizing/g, '').split(/[;{}]/).map((d) => d.split(':')[0].trim()).filter(Boolean);
-  assert.ok(!decls.some((d) => /^(background|border|backdrop-filter|-webkit-backdrop-filter)/.test(d)), `no cast panel background or border: ${decls}`);
-  assert.ok(!/\.mv-cast::before/.test(css), 'no shade behind the cast (scrims removed in v2.9.207)');
-  assert.match(css, /\.mv-people \{[^}]*justify-content: center/);
-  assert.match(js, /slice\(0, 8\)/);
+  const ref = fs.readFileSync(path.join(__dirname, '../public/js/movies-details-ref.js'), 'utf8');
+  const sw = fs.readFileSync(path.join(__dirname, '../public/sw.js'), 'utf8');
+  // the new layout is the real Details page: no forced-layout hack, no old Details markup
+  assert.match(js, /S\.page\.innerHTML = detailsRefHtml\(m, \{ esc, ic, withW \}\);/);
+  assert.ok(!/MOCKUP|detailsref|true \/\*/.test(js + ref + css), 'no mockup hack left');
+  assert.ok(!/function detailsHtml|function castPick|function personHtml/.test(js), 'old Details layout code removed');
+  assert.ok(!/\.mv-details/.test(old), 'old Details styles removed');
+  assert.match(sw, /\/css\/movies-details-ref\.css/);
+  assert.match(sw, /\/js\/movies-details-ref\.js/);
+  // app-wide blue background, no movie backdrop or glow
+  assert.match(css, /\.dr-page \{[^}]*background: var\(--app-bg\); background-color: var\(--app-bg-base\);/);
+    const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '').replace(/backdrop-filter/g, '');
+  assert.ok(!/dr-bg|dr-glow|dr-shade|backdrop/.test(strip(ref) + strip(css)), 'no backdrop layers');
+  // no poster
+  assert.ok(!/dr-poster/.test(ref + css), 'poster removed');
+  // full plot on the page, no clamp; long plots scroll inside their area and the cast stays pinned to the bottom
+  assert.match(ref, /<p class="dr-plot">\$\{esc\(m\.summary\)\}<\/p>/);
+  const plot = css.match(/\n\.dr-plot \{[^}]*\}/)[0];
+  assert.ok(!/line-clamp/.test(plot), 'no 2-line clamp');
+  assert.match(plot, /overflow-y: auto/);
+  assert.match(css, /\.dr-page > \.dr-left \{[^}]*bottom: calc\(\d+ \* var\(--u\)\)/);
+  assert.match(css, /\n\.dr-cast \{[^}]*bottom: calc\(\d+ \* var\(--u\)\)/);
+  // buttons: Watch, Trailer, Info, Reviews; no +
+  const acts = ref.slice(ref.indexOf('<div class="dr-acts">'), ref.indexOf('</div>', ref.indexOf('<div class="dr-acts">')));
+  const order = ['data-play=', 'data-trailer=', 'data-info', 'data-reviews'].map((k) => acts.indexOf(k));
+  assert.ok(order.every((i, n) => i >= 0 && (n === 0 || i > order[n - 1])), 'Watch, Trailer, Info, Reviews in order');
+  assert.ok(!/data-add|ic\('plus'\)/.test(acts), 'no + button');
+  assert.match(acts, /<span>Watch<\/span>/);
+  assert.match(js, /function infoPopHtml\(m\)/);
+  assert.match(js, /function reviewsPopHtml\(m\)/);
+  // cast: at most 8, actors only, only those Plex has a photo for, and photos that fail to load are dropped
+  assert.match(ref, /!p\.job\)\.slice\(0, 8\)/);
+  assert.match(ref, /p\.photo\.startsWith\('\/api\/'\)/);
+  assert.match(ref, /addEventListener\('error', drop/);
+  assert.match(js, /dropBlankCast\(S\.page\);/);
+  // long plots: trimmed to whole lines with an ellipsis (never a sliced line), Info pop-up keeps the full plot
+  assert.match(ref, /export function fitPlot\(root\)/);
+  assert.match(ref, /el\.scrollHeight <= el\.clientHeight \+ 1/);
+  assert.match(css, /\n\.dr-plot \{ overflow: hidden; \}/);
+  // rendered markup: roles stay with their own actor (Plex pairs them), directors are not in the cast row
+  const mod = await import('data:text/javascript;base64,' + Buffer.from(ref).toString('base64'));
+  const html = mod.detailsRefHtml({ rk: '1', title: 'Clayface', summary: 'Plot', rating: 'R', year: 2026, runtime: 108,
+    cast: [{ name: 'James Watkins', job: 'Director', photo: '/api/luma/img/plex?url=d' },
+      { name: 'Naomi Ackie', role: 'Caitlyn Corr', photo: '/api/luma/img/plex?url=a' },
+      { name: 'No Photo', role: 'Someone', photo: '' },
+      { name: 'Max Minghella', role: 'John Borrelli', photo: '/api/luma/img/plex?url=b' }] },
+  { esc: (s) => String(s), ic: () => '', withW: (u) => u || '' });
+  assert.ok(!/dr-poster|dr-bg/.test(html));
+  assert.match(html, /<b>Naomi Ackie<\/b><em>Caitlyn Corr<\/em>/);
+  assert.match(html, /<b>Max Minghella<\/b><em>John Borrelli<\/em>/);
+  assert.ok(!/No Photo|James Watkins/.test(html), 'no blank-photo cast and no director in the cast row');
 });
 
 test('Where do you want to watch: app-wide background (no movie backdrop), no poster or meta line, centered heading and title, scrim over the room photos', () => {
@@ -246,46 +289,3 @@ test('Where do you want to watch: app-wide background (no movie backdrop), no po
   assert.match(js, /class="mv-check"/);
 });
 
-test('Details v2.9.206: no quality tags, the Watch label, smaller buttons, meta/plot/buttons low above the cast, no whole-image dimming, 8 people and no Cast & Crew label', () => {
-  const css = fs.readFileSync(path.join(__dirname, '../public/css/movies.css'), 'utf8');
-  const js = fs.readFileSync(path.join(__dirname, '../public/js/movies.js'), 'utf8');
-  const det = js.slice(js.indexOf('function detailsHtml('), js.indexOf('function whereHtml('));
-  assert.ok(!/Play Movie/.test(det), 'renamed to Watch');
-  assert.match(det, /<span>Watch<\/span>/);
-  assert.ok(!/mv-bdgs|badges\(/.test(det), 'no resolution/HDR/audio tags on details');
-  assert.ok(!/Cast &amp; Crew|View Full Cast|data-cast/.test(det), 'no Cast & Crew label or View Full Cast link');
-  assert.match(js, /slice\(0, 8\)/);
-  assert.match(css, /\.mv-details \.mv-btn\.lg \{ height: calc\(58 \* var\(--u\)\)/);
-  assert.match(css, /\.mv-details > \.mv-bd::after \{ display: block; background: linear-gradient\(180deg, rgba\(0, 0, 0, 0\.38\)/, 'even scrim over the whole backdrop (v2.9.213)');
-  assert.match(css, /\.mv-details > \.mv-cast \{ z-index: 0; \}/);
-  assert.match(css, /\.mv-people \{ position: absolute; left: 0; right: 0; top: calc\(74 \* var\(--u\)\)/);
-});
-
-test('Details v2.9.207: no plot on the page, Info and Reviews buttons open glass pop-ups, even scrim, title centered in the open area, Watch row lower', () => {
-  const css = fs.readFileSync(path.join(__dirname, '../public/css/movies.css'), 'utf8');
-  const js = fs.readFileSync(path.join(__dirname, '../public/js/movies.js'), 'utf8');
-  const det = js.slice(js.indexOf('function detailsHtml('), js.indexOf('function whereHtml('));
-  assert.ok(!/mv-syn|mv-meta lg/.test(det), 'no plot or meta line on the details page');
-  assert.match(det, /data-info>/);
-  assert.match(det, /data-reviews>/);
-  assert.ok(!/mv-details[\s\S]*data-more/.test(det), 'the More button is replaced by Info and Reviews');
-  assert.match(js, /function infoPopHtml\(m\)/);
-  assert.match(js, /function reviewsPopHtml\(m\)/);
-  assert.match(js, /data-popclose/);
-  assert.match(css, /\.mv-popcard \{/);
-  assert.match(css, /\.mv-details \.mv-caps\.big \{[^}]*top: calc\(234 \* var\(--u\)\)/);
-  assert.match(css, /\.mv-details \.mv-acts \{ left: 0; right: 0; justify-content: center; top: calc\(470 \* var\(--u\)\)/);
-});
-
-test('Details v2.9.213: no + (Add to Watchlist) button in the button row, and an even scrim over the whole backdrop', () => {
-  const css = fs.readFileSync(path.join(__dirname, '../public/css/movies.css'), 'utf8');
-  const js = fs.readFileSync(path.join(__dirname, '../public/js/movies.js'), 'utf8');
-  const det = js.slice(js.indexOf('function detailsHtml('), js.indexOf('function whereHtml('));
-  const acts = det.slice(det.indexOf('<div class="mv-acts">'), det.indexOf('</div>', det.indexOf('<div class="mv-acts">')));
-  assert.ok(!/data-add|ic\('plus'\)/.test(acts), 'no + button');
-  assert.match(acts, /data-info>/);
-  assert.match(acts, /data-reviews>/);
-  const scrim = css.match(/\.mv-details > \.mv-bd::after \{[^}]*\}/)[0];
-  assert.match(scrim, /display: block/);
-  assert.ok(!/90deg/.test(scrim), 'even across, not a side shade');
-});

@@ -182,3 +182,53 @@ test('every picture width the Movies page asks for is one the image route serves
   assert.ok(asked.size >= 3, `found ${[...asked]}`);
   for (const w of asked) assert.ok(WIDTHS.has(w), `width ${w} is not served`);
 });
+
+test('every rail shows at most 10 movies and then a View All tile that opens the same View All as the header link', async () => {
+  const { railHtml, RAIL_MAX } = await import('../public/js/movies-rail.js');
+  const esc = (s) => String(s ?? '');
+  const ic = () => '<svg></svg>';
+  const card = (it, o) => `<button class="mv-card${o.progress && it.progress != null ? ' has-prog' : ''}" data-rk="${it.rk}"></button>`;
+  const items = Array.from({ length: 20 }, (_, i) => ({ rk: String(i + 1), title: `M${i}`, progress: 0.5 }));
+  assert.strictEqual(RAIL_MAX, 10);
+  const html = railHtml({ title: 'New Releases', items, key: 'new_releases', progress: false, esc, ic, card });
+  assert.strictEqual((html.match(/data-rk=/g) || []).length, 10, '10 movie tiles');
+  assert.ok(!html.includes('data-rk="11"'), 'the 11th movie is not in the rail');
+  const tiles = html.slice(html.indexOf('<div class="mv-cards">'));
+  assert.ok(tiles.lastIndexOf('mv-more') > tiles.lastIndexOf('data-rk='), 'the View All tile is last');
+  const alls = [...html.matchAll(/data-all="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepStrictEqual(alls, ['new_releases', 'new_releases'], 'header link and end tile open the same View All');
+  assert.ok(!html.includes('has-prog'), 'no progress bar outside Continue Watching');
+  const cw = railHtml({ title: 'Continue Watching', items: items.slice(0, 3), key: 'continue_watching', esc, ic, card });
+  assert.strictEqual((cw.match(/has-prog/g) || []).length, 3, 'Continue Watching keeps its progress bars');
+  assert.strictEqual(railHtml({ title: 'X', items: [], key: 'x', esc, ic, card }), '');
+});
+
+test('every landing rail uses the Continue Watching tile size (3 across) and scrolls sideways with no scrollbar and snapping', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../public/css/movies.css'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, '../public/js/movies.js'), 'utf8');
+  const rail = css.match(/\n\.mv-cards \{[^}]*\}/)[0];
+  assert.match(rail, /--th: 172;/);
+  assert.match(css, /\.mv-cards > \.mv-card \{ scroll-snap-align: start; width: calc\(\(100% - 2 \* 14 \* var\(--u\)\) \/ 3\); \}/);
+  assert.match(rail, /overflow-x: auto/);
+  assert.match(rail, /scrollbar-width: none/);
+  assert.match(rail, /scroll-snap-type: x mandatory/);
+  assert.match(css, /\.mv-cards::-webkit-scrollbar \{ display: none; \}/);
+  assert.ok(!/cards\.wide|card\$\{wide/.test(js + css), 'no separate small-tile rail');
+  assert.match(css, /\.mv-landing\.mv-page \{ overflow-y: auto/);
+});
+
+test('Details: no poster, centered title, meta, wider centered plot and buttons, and Cast & Crew without a panel over a bottom gradient', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../public/css/movies.css'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, '../public/js/movies.js'), 'utf8');
+  assert.ok(!/class="mv-poster"|\.mv-poster \{/.test(js + css), 'poster removed');
+  assert.match(css, /\.mv-details \.mv-caps\.big \{[^}]*text-align: center/);
+  assert.match(css, /\.mv-details \.mv-meta\.lg \{ left: 0; right: 0; justify-content: center/);
+  assert.match(css, /\.mv-syn \{ left: calc\(176 \* var\(--u\)\); top: calc\(262 \* var\(--u\)\); width: calc\(928 \* var\(--u\)\); text-align: center/);
+  assert.match(css, /\.mv-details \.mv-acts \{ left: 0; right: 0; justify-content: center; top: calc\(424 \* var\(--u\)\)/);
+  const cast = css.match(/\n\.mv-cast \{[^}]*\}/)[0];
+  const decls = cast.replace(/box-sizing/g, '').split(/[;{}]/).map((d) => d.split(':')[0].trim()).filter(Boolean);
+  assert.ok(!decls.some((d) => /^(background|border|backdrop-filter|-webkit-backdrop-filter)/.test(d)), `no cast panel background or border: ${decls}`);
+  assert.match(css, /\.mv-cast::before \{[^}]*pointer-events: none;[^}]*linear-gradient\(180deg/);
+  assert.match(css, /\.mv-people \{[^}]*justify-content: center/);
+  assert.match(js, /slice\(0, 6\)/);
+});

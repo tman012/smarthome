@@ -1,6 +1,6 @@
 'use strict';
 // Caches the app shell only. API, SSE, camera and media responses are never touched.
-const VERSION = 'smarthome-shell-v235';
+const VERSION = 'smarthome-shell-v236';
 const SHELL = [
   '/', '/index.html', '/manifest.webmanifest', '/css/app-bg.css', '/css/app.css',
   '/js/app.js', '/js/idle.js',
@@ -10,7 +10,7 @@ const SHELL = [
   '/js/icons.js', '/js/util.js', '/js/press.js', '/js/lazy.js', '/js/standalone.js', '/js/xmas.js', '/js/xmas-model.js', '/js/wallpaper.js', '/js/app-background.js', '/js/app-logos.js', '/js/theme.js',
   '/icons/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png',
   '/fonts/MSR.woff2', '/fonts/AmazonEmber-Light.woff2', '/fonts/AmazonEmber-Regular.woff2', '/fonts/AmazonEmber-Medium.woff2', '/fonts/AmazonEmber-SemiBold.woff2', '/fonts/AmazonEmber-Bold.woff2', '/fonts/AmazonEmber-Italic.woff2', '/fonts/AmazonEmber-SemiBoldItalic.woff2', '/fonts/AmazonEmber-BoldItalic.woff2', '/fonts/AmazonEmberDisplay-Light.woff2', '/fonts/Cinzel-Regular.woff2',
-  '/css/control-panel.css', '/css/music-landing.css', '/css/idle-stack.css', '/css/movies.css', '/js/movies.js', '/js/movies-send.js',
+  '/css/control-panel.css', '/css/music-landing.css', '/css/idle-stack.css', '/css/movies.css', '/js/movies.js', '/js/movies-send.js', '/js/movies-rail.js',
   '/js/control-panel.js', '/js/room-rows.js', '/js/room-media.js', '/js/panel-prefs.js', '/js/fully-hooks.js', '/js/room-photos.js',
   '/img/wallpaper-blur.jpg',
   '/img/weather/current-sky-bg.jpg',

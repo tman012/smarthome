@@ -11,6 +11,7 @@ import { esc } from './util.js';
 import { roomPhotoUrl, setRoomImages } from './room-photos.js';
 import { store } from './store.js';
 import { sendToRoom } from './movies-send.js';
+import { railHtml } from './movies-rail.js';
 
 const API = '/api/luma';
 const LS_ROOM = 'sh.media.room';
@@ -84,18 +85,15 @@ const DEVICE = { family_room: 'Shield TV', foyer: 'Shield TV', living_room: 'Goo
 // The Family Room plays through Plezy on its SHIELD; every other Plex room plays in the Plex app.
 const APP = { family_room: 'Plezy' };
 
-function card(it, wide) {
-  const art = withW(it.art, wide ? 780 : 500) || withW(it.poster, 342);
-  const prog = it.progress != null ? `<span class="mv-prog"><i style="width:${Math.max(3, Math.round(it.progress * 100))}%"></i></span>` : '';
-  return `<button type="button" class="mv-card${wide ? ' wide' : ''}${prog ? ' has-prog' : ''}" data-rk="${esc(it.rk)}" aria-label="${esc(it.title)}">
+function card(it, { progress = true } = {}) {
+  const art = withW(it.art, 780) || withW(it.poster, 342);
+  const prog = progress && it.progress != null ? `<span class="mv-prog"><i style="width:${Math.max(3, Math.round(it.progress * 100))}%"></i></span>` : '';
+  return `<button type="button" class="mv-card${prog ? ' has-prog' : ''}" data-rk="${esc(it.rk)}" aria-label="${esc(it.title)}">
     <span class="mv-card-img"${art ? ` style="background-image:url('${esc(art)}')"` : ''}></span>
     <span class="mv-card-cap"><b>${esc(it.title)}</b><i>${esc(it.sub || it.year || '')}</i></span>${prog}</button>`;
 }
-function row(title, items, wide, n) {
-  if (!items || !items.length) return '';
-  return `<section class="mv-row"><header><h3>${esc(title)}</h3><button type="button" class="mv-all" data-all="${esc(slug(title))}">View All${ic('chev')}</button></header>
-    <div class="mv-cards${wide ? ' wide' : ''}">${items.slice(0, n).map((it) => card(it, wide)).join('')}</div></section>`;
-}
+// Every rail: the Continue Watching tile size, up to 10 movies, then a View All tile (public/js/movies-rail.js).
+const row = (title, items, opts = {}) => railHtml({ title, items, key: slug(title), esc, ic, card, ...opts });
 
 function landingHtml(d) {
   const h = d.hero;
@@ -108,9 +106,9 @@ function landingHtml(d) {
   return `<div class="mv-page mv-landing">
     <header class="mv-head"><h1>${ic('clap')}<span>Movies</span></h1><div class="mv-head-btns"><button type="button" class="mv-round" data-search aria-label="Search">${ic('search')}</button><button type="button" class="mv-round" data-all="browse" aria-label="Browse">${ic('grid')}</button></div></header>
     ${hero}
-    ${row('Continue Watching', d.continue, true, 3)}
-    ${row('New Releases', d.released, false, 8)}
-    ${row('Recently Added', d.recent, false, 8)}
+    ${row('Continue Watching', d.continue)}
+    ${row('New Releases', d.released, { progress: false })}
+    ${row('Recently Added', d.recent, { progress: false })}
   </div>`;
 }
 
@@ -125,14 +123,13 @@ function castPick(m) {
   const withPhoto = all.filter((p) => p.photo);
   const actors = withPhoto.filter((p) => !p.job);
   const crew = withPhoto.filter((p) => p.job);
-  return [...actors, ...crew].slice(0, 8);
+  return [...actors, ...crew].slice(0, 6);
 }
 function detailsHtml(m) {
   const shown = castPick(m);
   return `<div class="mv-page mv-details">
     <span class="mv-bd" style="background-image:url('${esc(withW(m.backdrop, 1280))}')"></span>
     <button type="button" class="mv-round back" data-back aria-label="Back">${ic('back')}</button><span class="mv-kicker">MOVIES</span>
-    <img class="mv-poster" src="${esc(withW(m.poster, 342))}" alt="">
     <h2 class="mv-caps big" data-fit>${esc(m.title)}</h2>
     <div class="mv-meta lg">${metaLine(m, 'yrr')}<span class="mv-bdgs">${badges(m.quality)}</span></div>
     <p class="mv-syn">${esc(m.summary)}</p>
@@ -206,7 +203,7 @@ async function showLanding() {
 // Search and Browse All: the same tiles as the landing rows, on their own pages beside the sidebar. A tap opens the details; Back there
 // returns to the page it came from, with the query or the loaded list as it was.
 const SORTS = [['title', 'A\u2013Z'], ['added', 'Recently Added'], ['released', 'Newest'], ['rating', 'Top Rated']];
-const gridHtml = (items) => items.map((it) => card(it, false)).join('');
+const gridHtml = (items) => items.map((it) => card(it)).join('');
 function headHtml(mid) {
   return `<header class="mv-head"><div class="mv-head-l"><button type="button" class="mv-round" data-back aria-label="Back">${ic('back')}</button>${mid}</div></header>`;
 }

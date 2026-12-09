@@ -126,6 +126,20 @@ const imgsLoaded = (page) => page.waitForFunction(() => {
     await sleep(900);
     await page.screenshot({ path: path.join(out, `movies-landing-scrolled-mock${SUF}.png`) });
     await page.evaluate(() => { document.querySelector('.mv-landing').scrollTop = 0; });
+    // v2.9.204: each rail scrolled to its end shows the View All tile; the end tile opens the rail's View All page.
+    for (const rail of ['continue_watching', 'new_releases', 'recently_added']) {
+      await page.evaluate((r) => { const c = document.querySelector(`.mv-row[data-rail="${r}"] .mv-cards`); if (c) c.scrollLeft = c.scrollWidth; }, rail);
+    }
+    await page.evaluate(() => { const l = document.querySelector('.mv-landing'); l.scrollTop = l.scrollHeight; });
+    await imgsLoaded(page); await sleep(1200);
+    console.log('rails', JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('.mv-row')].map((r) => { const c = r.querySelector('.mv-cards'); const cards = [...c.querySelectorAll('.mv-card')]; const w = cards[0].getBoundingClientRect().width; return { rail: r.dataset.rail, movies: cards.filter((x) => !x.classList.contains('mv-more')).length, more: !!c.lastElementChild.classList.contains('mv-more'), tileW: Math.round(w), fits: Math.round((c.clientWidth + 1) / (w + 14 * w / 322) * 10) / 10, atEnd: Math.round(c.scrollWidth - c.clientWidth - c.scrollLeft) }; }))));
+    await page.screenshot({ path: path.join(out, `movies-rail-end-mock${SUF}.png`) });
+    await page.click('.mv-row[data-rail="new_releases"] .mv-more');
+    await page.waitForSelector('.mv-browsepg .mv-card');
+    console.log('end tile opened browse:', await page.evaluate(() => document.querySelector('.mv-browsepg h1, .mv-browsepg .mv-head-l')?.textContent.trim()));
+    await page.click('.mv-browsepg [data-back]');
+    await page.waitForSelector('.mv-landing .mv-card');
+    await page.evaluate(() => { document.querySelector('.mv-landing').scrollTop = 0; document.querySelectorAll('.mv-cards').forEach((c) => { c.scrollLeft = 0; }); });
     await page.click('[data-search]');
     await page.waitForSelector('[data-q]');
     await page.type('[data-q]', process.env.QUERY || 'the', { delay: 30 });
@@ -148,7 +162,9 @@ const imgsLoaded = (page) => page.waitForFunction(() => {
     await page.waitForSelector('.mv-landing .mv-card');
     await page.click(`.mv-card[data-rk="${process.env.DETAIL_RK || '95434'}"]`);
     await page.waitForSelector('.mv-details');
-    await page.click('.mv-details [data-play]');
+    await page.click('.mv-details [data-play]', { force: true });
+    await sleep(800);
+    console.log('after play click:', await page.evaluate(() => ({ modal: !!document.querySelector('.mv-modal'), details: !!document.querySelector('.mv-details'), landing: !!document.querySelector('.mv-landing'), top: document.elementFromPoint(480, 450)?.outerHTML.slice(0, 120) })));
     await page.waitForSelector('.mv-modal .mv-room');
     await imgsLoaded(page); await sleep(900);
     await page.screenshot({ path: path.join(out, `movies-where-to-watch-mock${SUF}.png`) });

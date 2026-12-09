@@ -158,12 +158,10 @@ function whereHtml(m, rooms, sel) {
   const rows = Math.max(1, Math.ceil(rooms.length / 2));
   const rh = Math.min(179, Math.floor((730 - 211 - 28 - (rows - 1) * 20) / rows));
   const sh = 211 + rows * rh + (rows - 1) * 20 + 28;
-  return `<div class="mv-modal" data-modal role="dialog" aria-modal="true" aria-label="Where do you want to watch?" style="--bd:url('${esc(withW(m.backdrop, 1280))}')">
+  return `<div class="mv-modal" data-modal role="dialog" aria-modal="true" aria-label="Where do you want to watch?">
     <div class="mv-sheet" style="--rh:${rh}; --sh:${sh}">
-      <img class="mv-wposter" src="${esc(withW(m.poster, 342))}" alt="">
       <h2 class="mv-wh2">Where do you want to watch?</h2>
       <div class="mv-caps wt" data-fit>${esc(m.title)}</div>
-      <div class="mv-meta wm">${metaLine(m)}</div>
       <button type="button" class="mv-round mv-x" data-close aria-label="Close">${ic('x')}</button>
       <div class="mv-rooms">${rooms.map((r) => `<button type="button" class="mv-room${r.id === sel ? ' sel' : ''}" data-room="${esc(r.id)}">
         <span class="mv-room-img"${r.photo ? ` style="background-image:url('${esc(r.photo)}')"` : ''}></span>

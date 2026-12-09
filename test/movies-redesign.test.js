@@ -162,7 +162,7 @@ test('the Where sheet shows the sending state before anything closes, and has no
   assert.match(play, /sendToRoom\(/);
   assert.match(css, /\.mv-check\.sending/);
   assert.match(css, /\.mv-room\.err/);
-  assert.match(css, /\.mv-modal \{[^}]*var\(--bd\)/, 'the movie backdrop is behind the room buttons');
+  assert.match(css, /\.mv-modal \{[^}]*var\(--app-bg\)/, 'the app-wide background is behind the room buttons (v2.9.205)');
   const sheet = css.match(/\.mv-sheet \{[^}]*\}/)[0];
   assert.ok(!/background|border:|box-shadow/.test(sheet), 'the sheet has no panel background');
 });
@@ -231,4 +231,17 @@ test('Details: no poster, centered title, meta, wider centered plot and buttons,
   assert.match(css, /\.mv-cast::before \{[^}]*pointer-events: none;[^}]*linear-gradient\(180deg/);
   assert.match(css, /\.mv-people \{[^}]*justify-content: center/);
   assert.match(js, /slice\(0, 6\)/);
+});
+
+test('Where do you want to watch: app-wide background (no movie backdrop), no poster or meta line, centered heading and title, scrim over the room photos', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../public/css/movies.css'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, '../public/js/movies.js'), 'utf8');
+  const modal = css.match(/\n\.mv-modal \{[^}]*\}/)[0];
+  assert.match(modal, /background: var\(--app-bg\)/);
+  assert.ok(!/--bd/.test(modal + js), 'no movie backdrop');
+  assert.ok(!/mv-wposter|mv-meta wm/.test(js + css), 'no poster thumbnail or year/rating/runtime line');
+  assert.match(css, /\.mv-wh2 \{ left: 0; right: 0; text-align: center/);
+  assert.match(css, /\.mv-caps\.wt \{ left: calc\(140 \* var\(--u\)\); right: calc\(140 \* var\(--u\)\); width: auto; text-align: center/);
+  assert.match(css, /\.mv-room::before \{[^}]*linear-gradient\(90deg, rgba\(4, 10, 22, 0\.92\)/);
+  assert.match(js, /class="mv-check"/);
 });

@@ -23,7 +23,9 @@ const cap = JSON.parse(fs.readFileSync(path.join(CAP, 'data.json'), 'utf8'));
 // The 4K Movies copies (read the same way, from Plex's own stream records): 4K, Dolby Vision, HDR and Atmos.
 const UHD = { 2807: { uhd: true, dv: true, hdr: true, atmos: true }, 13411: { uhd: true, dv: true, hdr: true, atmos: true } };
 const qual = (rk) => { const q = cap.quality[rk] || { res: [] }; const u = UHD[rk] || {}; return { uhd: !!u.uhd || q.res.includes('4k'), dv: !!u.dv || q.dv, hdr: !!u.hdr || q.hdr, atmos: !!u.atmos || q.atmos }; };
-const movie = (rk) => { const d = cap.details[rk]; if (!d) return null; const tr = (cap.extras[rk] || []).some((e) => e.subtype === 'trailer'); return { ...d, quality: qual(rk), plexTrailer: tr ? '1' : '' }; };
+const movie = (rk) => { const d = cap.details[rk]; if (!d) return null; const tr = (cap.extras[rk] || []).some((e) => e.subtype === 'trailer'); return { ...d, quality: qual(rk), plexTrailer: tr ? '1' : '', tmdbRating: 8.3, reviews: [
+    { critic: 'Pauline Kael', source: 'The New Yorker', text: 'A sample critic review snippet from Plex, used only by the mock renderer.', fresh: true },
+    { critic: 'Richard Roeper', source: 'Chicago Sun-Times', text: 'A second sample critic review snippet, marked rotten.', fresh: false }] }; };
 let NOW = null;
 const pool = () => { const seen = new Set(); return [...cap.home.released, ...cap.home.movies, ...cap.onDeck.map((d) => ({ kind: 'movie', rk: d.rk, title: d.title, sub: String(d.year || ''), art: d.artUrl, poster: '' }))].filter((x) => x && !seen.has(x.rk) && seen.add(x.rk)); };
 
@@ -158,6 +160,15 @@ const imgsLoaded = (page) => page.waitForFunction(() => {
     await page.waitForSelector('.mv-details');
     await imgsLoaded(page); await sleep(900);
     await page.screenshot({ path: path.join(out, `movies-details-mock${SUF}.png`) });
+    console.log('details boxes', JSON.stringify(await page.evaluate(() => { const R = (s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; }; return { title: R('.mv-details .mv-caps.big'), acts: R('.mv-details .mv-acts'), people: R('.mv-people'), cast: R('.mv-cast') }; })));
+    for (const k of ['info', 'reviews']) {
+      await page.click(`.mv-details [data-${k}]`);
+      await page.waitForSelector(`.mv-pop[data-pop="${k}"]`);
+      await sleep(700);
+      await page.screenshot({ path: path.join(out, `movies-${k}-popup-mock${SUF}.png`) });
+      await page.click('.mv-popx');
+      await page.waitForSelector('[data-popwrap]', { state: 'detached' });
+    }
     await page.click('.mv-details [data-back]');
     await page.waitForSelector('.mv-landing .mv-card');
     await page.click(`.mv-card[data-rk="${process.env.DETAIL_RK || '95434'}"]`);

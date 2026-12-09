@@ -124,8 +124,9 @@ button { font: inherit; color: inherit; }
 .mv-caps.big { font-size: calc(49 * var(--u)); letter-spacing: 0.36em; height: calc(52 * var(--u)); }
 /* v2.9.204: no poster; title, meta, plot and buttons are one centered composition over the backdrop. */
 /* v2.9.206: no whole-image dimming; only a light top shade for the Back button, MOVIES label and title. The text group and cast get their own gradients. */
-.mv-details > .mv-bd::after { background: linear-gradient(180deg, rgba(3, 8, 18, 0.42) 0%, rgba(3, 8, 18, 0.12) 16%, rgba(3, 8, 18, 0) 30%); }
-.mv-details .mv-caps.big { left: calc(140 * var(--u)); top: calc(104 * var(--u)); width: calc(1000 * var(--u)); text-align: center; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6), 0 0 28px rgba(0, 0, 0, 0.45); }
+/* v2.9.207: no scrim at all on Details; the title stays readable with a text shadow only. */
+.mv-details > .mv-bd::after { display: none; }
+.mv-details .mv-caps.big { left: calc(140 * var(--u)); top: calc(234 * var(--u)); width: calc(1000 * var(--u)); text-align: center; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85), 0 0 22px rgba(0, 0, 0, 0.75), 0 0 48px rgba(0, 0, 0, 0.55); }
 /* v2.9.206: meta, plot and buttons are a group sitting low, just above the cast; the upper area is open backdrop. */
 .mv-details .mv-meta.lg { left: 0; right: 0; justify-content: center; top: calc(300 * var(--u)); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 14px rgba(0, 0, 0, 0.8); height: calc(35 * var(--u)); font-size: calc(23.5 * var(--u)); color: #fff; }
 .mv-meta.lg .mv-bdgs { margin-left: calc(30 * var(--u)); gap: calc(22 * var(--u)); }
@@ -133,7 +134,7 @@ button { font: inherit; color: inherit; }
 .mv-meta.lg .mv-bdg.k { width: calc(61 * var(--u)); padding: 0; border: 2px solid #fff; font-size: calc(21 * var(--u)); }
 .mv-meta.lg .mv-bdg svg { width: calc(21 * var(--u)); height: calc(14 * var(--u)); }
 .mv-syn { left: calc(176 * var(--u)); top: calc(344 * var(--u)); width: calc(928 * var(--u)); text-align: center; margin: 0; font-size: calc(19 * var(--u)); line-height: calc(29 * var(--u)); color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 16px rgba(0, 0, 0, 0.85); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.mv-details .mv-acts { left: 0; right: 0; justify-content: center; top: calc(452 * var(--u)); gap: calc(15 * var(--u)); }
+.mv-details .mv-acts { left: 0; right: 0; justify-content: center; top: calc(470 * var(--u)); gap: calc(15 * var(--u)); }
 .mv-details .mv-btn.lg { height: calc(58 * var(--u)); border-radius: calc(29 * var(--u)); font-size: calc(22 * var(--u)); gap: calc(10 * var(--u)); }
 .mv-btn.lg { height: calc(67 * var(--u)); border-radius: calc(34 * var(--u)); font-size: calc(25 * var(--u)); gap: calc(12 * var(--u)); }
 .mv-details .mv-btn.lg .mv-ic { font-size: calc(24 * var(--u)); }
@@ -142,6 +143,10 @@ button { font: inherit; color: inherit; }
 .mv-btn.pri.lg { width: calc(230 * var(--u)); font-weight: 600; box-shadow: 0 0 calc(22 * var(--u)) rgba(190, 220, 255, 0.28); }
 .mv-details .mv-btn.trl { width: calc(150 * var(--u)); }
 .mv-btn.trl { width: calc(172 * var(--u)); }
+.mv-details .mv-btn.txt { padding: 0 calc(26 * var(--u)); min-width: calc(120 * var(--u)); }
+/* Without a scrim the glass buttons need a darker fill and a soft shadow to stay legible over a bright backdrop. */
+.mv-details .mv-acts .mv-btn:not(.pri) { background: rgba(6, 16, 34, 0.66); border-color: rgba(215, 232, 255, 0.55); box-shadow: 0 calc(4 * var(--u)) calc(18 * var(--u)) rgba(0, 4, 16, 0.4); }
+.mv-details .mv-acts .mv-btn.pri { box-shadow: 0 calc(4 * var(--u)) calc(20 * var(--u)) rgba(0, 4, 16, 0.45); }
 .mv-details .mv-btn.sq { width: calc(58 * var(--u)); }
 .mv-details .mv-btn.sq .mv-ic { font-size: calc(23 * var(--u)); }
 .mv-btn.sq { width: calc(75 * var(--u)); }
@@ -150,7 +155,7 @@ button { font: inherit; color: inherit; }
   left: 0; right: 0; top: calc(520 * var(--u)); bottom: 0; box-sizing: border-box;
 }
 /* Dark bottom gradient over the backdrop behind the cast, so the names and roles stay readable. */
-.mv-cast::before { content: ''; position: absolute; left: 0; right: 0; top: calc(-250 * var(--u)); bottom: 0; pointer-events: none; background: radial-gradient(ellipse 62% 42% at 50% 36%, rgba(3, 8, 18, 0.6) 0%, rgba(3, 8, 18, 0.42) 45%, rgba(3, 8, 18, 0) 100%), linear-gradient(180deg, rgba(3, 8, 18, 0) 0%, rgba(3, 8, 18, 0.1) 45%, rgba(3, 8, 18, 0.55) 72%, rgba(3, 8, 18, 0.86) 100%); }
+/* v2.9.207: no shade behind the cast either (scrims removed); names and roles use text shadows. */
 .mv-cast header { position: absolute; left: calc(34 * var(--u)); right: calc(34 * var(--u)); top: calc(10 * var(--u)); height: calc(32 * var(--u)); display: flex; align-items: center; justify-content: space-between; }
 .mv-cast h3 { margin: 0; font-size: calc(23 * var(--u)); font-weight: 600; }
 .mv-cast .mv-all { font-size: calc(14 * var(--u)); gap: calc(6 * var(--u)); }
@@ -164,7 +169,7 @@ button { font: inherit; color: inherit; }
 }
 .mv-face::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 calc(18 * var(--u)) rgba(4, 10, 22, 0.55); }
 .mv-person b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: calc(5 * var(--u)) 0 0 calc(6 * var(--u)); font-size: calc(14.5 * var(--u)); font-weight: 600; line-height: calc(16 * var(--u)); height: calc(32 * var(--u)); color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); white-space: pre-line; }
-.mv-person em { display: block; margin: calc(5 * var(--u)) 0 0 calc(6 * var(--u)); font-style: normal; font-size: calc(11.5 * var(--u)); font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(185, 200, 222, 0.8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mv-person em { display: block; margin: calc(5 * var(--u)) 0 0 calc(6 * var(--u)); font-style: normal; font-size: calc(11.5 * var(--u)); font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(205, 218, 238, 0.92); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 12px rgba(0, 0, 0, 0.8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- Where do you want to watch (full-bleed) ---------- */
 /* v2.9.205: the app-wide blue background (or the uploaded Settings > App Background picture), no movie backdrop. */
@@ -236,3 +241,29 @@ button { font: inherit; color: inherit; }
 .mv-toast.in { opacity: 1; transform: translate(-50%, 0); }
 
 .mv-x { background: rgba(110, 140, 190, 0.4); color: #fff; }
+
+/* ---------- v2.9.207: Info and Reviews pop-ups on Details (glass sheet on the blue app style, centered) ---------- */
+.mv-scroll > .mv-pop { position: absolute; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; background: rgba(3, 8, 18, 0.5); }
+.mv-popcard {
+  position: relative; width: calc(900 * var(--u)); max-height: calc(660 * var(--u)); box-sizing: border-box; display: flex; flex-direction: column;
+  border-radius: calc(28 * var(--u)); padding: calc(26 * var(--u)) calc(40 * var(--u)) calc(34 * var(--u));
+  background: var(--glass-bg-strong); border: 1px solid var(--glass-border-strong); box-shadow: 0 calc(20 * var(--u)) calc(60 * var(--u)) rgba(0, 4, 16, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  -webkit-backdrop-filter: blur(22px) saturate(1.1); backdrop-filter: blur(22px) saturate(1.1); color: #F2F5FA;
+}
+.mv-popcard header { display: flex; align-items: center; justify-content: space-between; height: calc(52 * var(--u)); flex: none; }
+.mv-popcard h3 { margin: 0; font-size: calc(30 * var(--u)); font-weight: 600; }
+.mv-popx { position: relative; }
+.mv-popbody { overflow-y: auto; min-height: 0; scrollbar-width: none; padding-top: calc(6 * var(--u)); }
+.mv-popbody::-webkit-scrollbar { display: none; }
+.mv-meta.lg.pop { position: static; display: flex; justify-content: flex-start; height: auto; margin-bottom: calc(18 * var(--u)); text-shadow: none; color: rgba(205, 218, 236, 0.92); }
+.mv-popplot { margin: 0; font-size: calc(22 * var(--u)); line-height: calc(33 * var(--u)); color: rgba(236, 242, 250, 0.96); }
+.mv-rates { display: flex; flex-wrap: wrap; gap: calc(16 * var(--u)); margin-bottom: calc(22 * var(--u)); }
+.mv-rate { flex: 1 1 0; min-width: calc(170 * var(--u)); display: flex; flex-direction: column; align-items: center; gap: calc(6 * var(--u)); padding: calc(18 * var(--u)) calc(10 * var(--u)); border-radius: calc(18 * var(--u)); background: var(--glass-bg-flat); border: 1px solid var(--glass-border); }
+.mv-rate b { font-size: calc(38 * var(--u)); font-weight: 600; line-height: 1; }
+.mv-rate span { font-size: calc(15 * var(--u)); color: rgba(205, 218, 236, 0.85); text-align: center; }
+.mv-revs { display: flex; flex-direction: column; gap: calc(14 * var(--u)); }
+.mv-rev { margin: 0; padding: calc(16 * var(--u)) calc(22 * var(--u)); border-radius: calc(16 * var(--u)); background: rgba(255, 255, 255, 0.05); border-left: calc(4 * var(--u)) solid rgba(160, 200, 255, 0.5); }
+.mv-rev.fresh { border-left-color: #6FD69A; }
+.mv-rev.rotten { border-left-color: #F08A7A; }
+.mv-rev p { margin: 0; font-size: calc(19 * var(--u)); line-height: calc(28 * var(--u)); }
+.mv-rev footer { margin-top: calc(8 * var(--u)); font-size: calc(15 * var(--u)); color: rgba(190, 206, 228, 0.85); }

@@ -131,9 +131,7 @@ function detailsHtml(m) {
     <span class="mv-bd" style="background-image:url('${esc(withW(m.backdrop, 1280))}')"></span>
     <button type="button" class="mv-round back" data-back aria-label="Back">${ic('back')}</button><span class="mv-kicker">MOVIES</span>
     <h2 class="mv-caps big" data-fit>${esc(m.title)}</h2>
-    <div class="mv-meta lg">${metaLine(m, 'yrr')}</div>
-    <p class="mv-syn">${esc(m.summary)}</p>
-    <div class="mv-acts"><button type="button" class="mv-btn pri lg" data-play="${esc(m.rk)}">${ic('play')}<span>Watch</span></button>${m.plexTrailer ? `<button type="button" class="mv-btn lg trl" data-trailer="${esc(m.plexTrailer)}">${ic('trailer')}<span>Trailer</span></button>` : ''}<button type="button" class="mv-btn lg sq" data-add aria-label="Add to Watchlist">${ic('plus')}</button><button type="button" class="mv-btn lg sq" data-more aria-label="More">${ic('more')}</button></div>
+    <div class="mv-acts"><button type="button" class="mv-btn pri lg" data-play="${esc(m.rk)}">${ic('play')}<span>Watch</span></button>${m.plexTrailer ? `<button type="button" class="mv-btn lg trl" data-trailer="${esc(m.plexTrailer)}">${ic('trailer')}<span>Trailer</span></button>` : ''}<button type="button" class="mv-btn lg sq" data-add aria-label="Add to Watchlist">${ic('plus')}</button><button type="button" class="mv-btn lg txt" data-info>${ic('info')}<span>Info</span></button><button type="button" class="mv-btn lg txt" data-reviews><span>Reviews</span></button></div>
     ${shown.length ? `<section class="mv-cast"><div class="mv-people">${shown.map(personHtml).join('')}</div></section>` : ''}
   </div>`;
 }
@@ -253,6 +251,7 @@ async function showBrowse(sort, keep) {
 }
 // Back from the details (or from a list page) goes to the page it was opened from, else the landing.
 async function goBack() {
+  if (S.page.querySelector('[data-popwrap]')) return closePop();
   const from = S.ret; S.ret = null;
   if (S.view === 'details' || S.view === 'where') {
     if (from && from.v === 'search') return showSearch(from.q);
@@ -282,6 +281,34 @@ async function openWhere(rk) {
   S.page.insertAdjacentHTML('beforeend', whereHtml(m, rooms, sel));
   S.rooms = rooms; fitAll(S.page);
 }
+// v2.9.207: Info (plot, year, runtime, rating) and Reviews (Plex ratings and critic snippets) pop-ups on Details.
+function popShell(kind, title, body) {
+  return `<div class="mv-pop" data-pop="${kind}" data-popwrap role="dialog" aria-modal="true" aria-label="${esc(title)}">
+    <div class="mv-popcard"><header><h3>${esc(title)}</h3><button type="button" class="mv-round mv-popx" data-popclose aria-label="Close">${ic('x')}</button></header>
+      <div class="mv-popbody">${body}</div></div></div>`;
+}
+function infoPopHtml(m) {
+  const meta = metaLine(m, 'yrr');
+  return popShell('info', 'Info', `${meta ? `<div class="mv-meta lg pop">${meta}</div>` : ''}${m.summary ? `<p class="mv-popplot">${esc(m.summary)}</p>` : ''}`);
+}
+function reviewsPopHtml(m) {
+  const r = m.ratings || {};
+  const pct = (x) => (x && x.score != null ? `${Math.round(x.score)}%` : '');
+  const cells = [];
+  if (r.rtc) cells.push(`<div class="mv-rate"><b>${pct(r.rtc)}</b><span>Rotten Tomatoes Critics</span></div>`);
+  if (r.rta) cells.push(`<div class="mv-rate"><b>${pct(r.rta)}</b><span>Rotten Tomatoes Audience</span></div>`);
+  if (r.imdb) cells.push(`<div class="mv-rate"><b>${esc(String(r.imdb.score))}</b><span>IMDb</span></div>`);
+  if (m.tmdbRating != null) cells.push(`<div class="mv-rate"><b>${esc(String(m.tmdbRating))}</b><span>TMDB</span></div>`);
+  const revs = (m.reviews || []).map((v) => `<blockquote class="mv-rev${v.fresh === true ? ' fresh' : v.fresh === false ? ' rotten' : ''}"><p>${esc(v.text)}</p><footer>${esc([v.critic, v.source].filter(Boolean).join(' · '))}</footer></blockquote>`).join('');
+  return popShell('reviews', 'Reviews', `${cells.length ? `<div class="mv-rates">${cells.join('')}</div>` : ''}${revs ? `<div class="mv-revs">${revs}</div>` : ''}`);
+}
+function openPop(kind) {
+  const m = S && S.cur; if (!m) return;
+  closePop();
+  S.page.insertAdjacentHTML('beforeend', kind === 'info' ? infoPopHtml(m) : reviewsPopHtml(m));
+}
+function closePop() { const p = S && S.page.querySelector('[data-popwrap]'); if (p) p.remove(); }
+
 function closeModal() { const m = S && S.page.querySelector('[data-modal]'); if (m) { m.remove(); setFull(S.view !== 'landing'); } }
 
 // The existing play-to-room hand-off: resume point, then POST /api/luma/play { rk, room, offset }. The chosen room card shows the
@@ -353,6 +380,9 @@ async function onClick(e) {
     if (t.matches('[data-close]') || (e.target.matches('[data-modal]'))) return S.sending ? undefined : closeModal();
     if (t.matches('[data-room]')) return playIn(t.dataset.room);
     if (t.matches('[data-play]')) return openWhere(t.dataset.play);
+    if (t.matches('[data-popclose]') || e.target.matches('[data-popwrap]')) return closePop();
+    if (t.matches('[data-info]')) return openPop('info');
+    if (t.matches('[data-reviews]')) return openPop('reviews');
     if (t.matches('[data-add]')) return addToWatchlist();
     if (t.matches('[data-back]')) return goBack();
     if (t.matches('[data-search]')) return showSearch('');

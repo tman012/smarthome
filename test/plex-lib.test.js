@@ -450,3 +450,9 @@ test('movie details proxy Plex Role thumbs, including metadata-static.plex.tv, a
     fs.rmSync(cacheDir, { recursive: true, force: true });
   }
 });
+
+test('the Plex metadata request asks for critic reviews (includeReviews=1)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../lib/plex-lib.js'), 'utf8');
+  assert.match(src, /includeExtras: 1, includeReviews: 1/);
+  assert.match(src, /reviews: reviewsOf\(m\)/);
+});

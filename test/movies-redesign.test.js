@@ -224,11 +224,11 @@ test('Details: no poster, centered title, meta, wider centered plot and buttons,
   assert.match(css, /\.mv-details \.mv-caps\.big \{[^}]*text-align: center/);
   assert.match(css, /\.mv-details \.mv-meta\.lg \{ left: 0; right: 0; justify-content: center/);
   assert.match(css, /\.mv-syn \{ left: calc\(176 \* var\(--u\)\); top: calc\(344 \* var\(--u\)\); width: calc\(928 \* var\(--u\)\); text-align: center/);
-  assert.match(css, /\.mv-details \.mv-acts \{ left: 0; right: 0; justify-content: center; top: calc\(452 \* var\(--u\)\)/);
+  assert.match(css, /\.mv-details \.mv-acts \{ left: 0; right: 0; justify-content: center; top: calc\(470 \* var\(--u\)\)/);
   const cast = css.match(/\n\.mv-cast \{[^}]*\}/)[0];
   const decls = cast.replace(/box-sizing/g, '').split(/[;{}]/).map((d) => d.split(':')[0].trim()).filter(Boolean);
   assert.ok(!decls.some((d) => /^(background|border|backdrop-filter|-webkit-backdrop-filter)/.test(d)), `no cast panel background or border: ${decls}`);
-  assert.match(css, /\.mv-cast::before \{[^}]*pointer-events: none;[^}]*linear-gradient\(180deg/);
+  assert.ok(!/\.mv-cast::before/.test(css), 'no shade behind the cast (scrims removed in v2.9.207)');
   assert.match(css, /\.mv-people \{[^}]*justify-content: center/);
   assert.match(js, /slice\(0, 8\)/);
 });
@@ -255,9 +255,24 @@ test('Details v2.9.206: no quality tags, the Watch label, smaller buttons, meta/
   assert.ok(!/mv-bdgs|badges\(/.test(det), 'no resolution/HDR/audio tags on details');
   assert.ok(!/Cast &amp; Crew|View Full Cast|data-cast/.test(det), 'no Cast & Crew label or View Full Cast link');
   assert.match(js, /slice\(0, 8\)/);
-  assert.match(css, /\.mv-details \.mv-meta\.lg \{[^}]*top: calc\(300 \* var\(--u\)\)/);
   assert.match(css, /\.mv-details \.mv-btn\.lg \{ height: calc\(58 \* var\(--u\)\)/);
-  assert.match(css, /\.mv-details > \.mv-bd::after \{ background: linear-gradient\(180deg, rgba\(3, 8, 18, 0\.42\) 0%/);
+  assert.match(css, /\.mv-details > \.mv-bd::after \{ display: none; \}/);
   assert.match(css, /\.mv-details > \.mv-cast \{ z-index: 0; \}/);
   assert.match(css, /\.mv-people \{ position: absolute; left: 0; right: 0; top: calc\(74 \* var\(--u\)\)/);
+});
+
+test('Details v2.9.207: no plot on the page, Info and Reviews buttons open glass pop-ups, no scrims, title centered in the open area, Watch row lower', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../public/css/movies.css'), 'utf8');
+  const js = fs.readFileSync(path.join(__dirname, '../public/js/movies.js'), 'utf8');
+  const det = js.slice(js.indexOf('function detailsHtml('), js.indexOf('function whereHtml('));
+  assert.ok(!/mv-syn|mv-meta lg/.test(det), 'no plot or meta line on the details page');
+  assert.match(det, /data-info>/);
+  assert.match(det, /data-reviews>/);
+  assert.ok(!/mv-details[\s\S]*data-more/.test(det), 'the More button is replaced by Info and Reviews');
+  assert.match(js, /function infoPopHtml\(m\)/);
+  assert.match(js, /function reviewsPopHtml\(m\)/);
+  assert.match(js, /data-popclose/);
+  assert.match(css, /\.mv-popcard \{/);
+  assert.match(css, /\.mv-details \.mv-caps\.big \{[^}]*top: calc\(234 \* var\(--u\)\)/);
+  assert.match(css, /\.mv-details \.mv-acts \{ left: 0; right: 0; justify-content: center; top: calc\(470 \* var\(--u\)\)/);
 });

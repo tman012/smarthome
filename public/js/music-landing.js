@@ -7,7 +7,7 @@ import { openSheet } from './sheet.js';
 import { AUDIO_ROOMS, AUDIO_DENON, AUDIO_SPOTIFY, AUDIO_EVERYWHERE_ENTITIES } from './layout.js';
 import { audioPlaying } from './summary.js';
 import { mountArt } from './art.js';
-import { blurredBackdrop, mountProgress } from './nowkit.js';
+import { mountProgress } from './nowkit.js';
 import { openPlayTo } from './playto.js';
 import { nowDevice, roomsText, roomList, activeRoom, rowVolume, playItemOn, reopenNow } from './playing.js';
 import { setAudioStep } from './controls.js';
@@ -43,14 +43,12 @@ const ICON = {
 };
 
 const HTML = `
-  <div class="ml-tint" data-tint><canvas width="48" height="48"></canvas><canvas width="48" height="48"></canvas></div>
   <header class="ml-head">
     <h1>Music</h1>
     <button type="button" class="ml-round" data-search aria-label="Search">${ICON.search}</button>
     <button type="button" class="ml-room" data-room aria-label="Speaker">${ICON.speaker}<span data-room-name></span>${ICON.down}</button>
   </header>
   <section class="ml-hero" data-hero hidden>
-    <div class="ml-hero-bg" data-hero-bg><canvas width="48" height="48"></canvas><canvas width="48" height="48"></canvas></div>
     <span class="ml-hero-art ml-art" data-hero-art></span>
     <div class="ml-hero-tx">
       <span class="ml-kick">Pick up where you left off</span>
@@ -67,7 +65,6 @@ const HTML = `
     <button type="button" data-link="liked">${ICON.heart}<span>Liked Songs</span>${ICON.chev}</button>
   </nav>
   <footer class="ml-mini" data-mini hidden>
-    <div class="ml-mini-bg" data-mini-bg><canvas width="48" height="48"></canvas><canvas width="48" height="48"></canvas></div>
     <button type="button" class="ml-mini-art ml-art" data-mini-art aria-label="Now Playing"><img alt=""><img alt=""></button>
     <button type="button" class="ml-mini-tx" data-mini-open aria-label="Now Playing"><b data-mini-title></b><span data-mini-by></span></button>
     <div class="ml-mini-ctl">
@@ -89,12 +86,9 @@ export function openMusicLanding() {
   const sheet = openSheet({ cls: 'ml', label: 'Music', html: HTML, page: true, onClose: () => { closed = true; off(); prog.stop(); clearTimeout(resumeTimer); if (picker) picker.close(); } });
   const el = sheet.el;
   const $ = (s) => el.querySelector(s);
-  const tint = blurredBackdrop($('[data-tint]'), { size: 3, dark: 0.2 });
-  const heroBg = blurredBackdrop($('[data-hero-bg]'), { size: 3, dark: 0.4 });
-  const miniBg = blurredBackdrop($('[data-mini-bg]'), { size: 3, dark: 0.5 });
   const heroArt = $('[data-hero-art]');
   const mini = $('[data-mini]');
-  const miniArt = mountArt($('[data-mini-art]'), { hideEmpty: false, onShow: miniBg.show, onClear: miniBg.clear });
+  const miniArt = mountArt($('[data-mini-art]'), { hideEmpty: false });
   const prog = mountProgress($('[data-prog]'), { live: () => !closed, knob: 12, total: true });
   const ppBtn = $('[data-pp]');
   const resumeBtn = $('[data-resume]');
@@ -132,7 +126,7 @@ export function openMusicLanding() {
     heroSig = sig;
     const box = $('[data-hero]');
     setHidden(box, !hero);
-    if (!hero) { heroBg.clear(); tint.clear(); return; }
+    if (!hero) return;
     setText($('[data-hero-title]'), hero.title);
     setText($('[data-hero-sub]'), hero.sub || KIND[hero.kind] || '');
     heroArt.innerHTML = '';
@@ -140,7 +134,7 @@ export function openMusicLanding() {
       const im = new Image();
       im.alt = '';
       im.decoding = 'async';
-      im.addEventListener('load', () => { if (closed) return; heroArt.append(im); try { heroBg.show(im, hero.thumb); tint.show(im, hero.thumb); } catch { /* keep the plain background */ } }, { once: true });
+      im.addEventListener('load', () => { if (closed) return; heroArt.append(im); }, { once: true });
       im.src = hero.thumb;
     }
   }

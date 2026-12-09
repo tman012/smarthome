@@ -1,10 +1,7 @@
 /* Movies (redesign mockup): measured from Taylor's four reference screens and scaled to the tablet (every size is in --u, 1280x800 design px).
    Landing sits beside the permanent sidebar; Details, Where do you want to watch and Now Playing are full-bleed (the sidebar leaves).
    Glass is for controls only; text has no glow. */
-html.mv-open .cp-root {
-  background: radial-gradient(ellipse 70% 60% at 70% 0%, #17325A 0%, transparent 70%), radial-gradient(ellipse 60% 70% at 0% 100%, #0E2240 0%, transparent 70%), linear-gradient(180deg, #0B1A33 0%, #07111F 100%);
-}
-html.mv-open .cp-bg { opacity: 0 !important; }
+/* The page backdrop is the app-wide one (--app-bg from css/app-bg.css, or the uploaded Settings > App Background picture); nothing here paints it. */
 html.mv-open .cp-main { justify-content: stretch; }
 html.mv-full .cp-side { display: none !important; }
 html.mv-full .cp-main { left: 0 !important; }
@@ -20,7 +17,7 @@ html.mv-full .cp-main { left: 0 !important; }
 button { font: inherit; color: inherit; }
 .mv-round {
   width: calc(49 * var(--u)); height: calc(49 * var(--u)); border-radius: 50%; display: grid; place-items: center; cursor: pointer; padding: 0; font-size: calc(24 * var(--u));
-  background: rgba(120, 160, 210, 0.2); border: 1px solid rgba(180, 210, 255, 0.22); -webkit-tap-highlight-color: transparent;
+  background: var(--glass-bg-flat); border: 1px solid var(--glass-border-strong); -webkit-tap-highlight-color: transparent;
 }
 .mv-round:active { background: rgba(140, 180, 230, 0.34); }
 .mv-meta { display: flex; align-items: center; white-space: nowrap; font-size: calc(16.5 * var(--u)); color: rgba(222, 232, 246, 0.86); }
@@ -35,7 +32,7 @@ button { font: inherit; color: inherit; }
 .mv-acts { display: flex; }
 .mv-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: calc(9 * var(--u)); cursor: pointer; white-space: nowrap; padding: 0;
-  background: rgba(130, 170, 225, 0.16); border: 1.5px solid rgba(170, 205, 255, 0.34); color: #fff; font-weight: 500; -webkit-tap-highlight-color: transparent;
+  background: var(--glass-bg-flat); border: 1.5px solid var(--glass-border-strong); color: #fff; font-weight: 500; -webkit-tap-highlight-color: transparent;
 }
 .mv-btn.pri { background: linear-gradient(180deg, #F3F8FF 0%, #C9DDF5 100%); border-color: rgba(255, 255, 255, 0.7); color: #0B1A33; font-weight: 600; }
 .mv-btn:active { filter: brightness(0.9); }
@@ -116,7 +113,7 @@ button { font: inherit; color: inherit; }
 .mv-btn.sq .mv-ic { font-size: calc(26 * var(--u)); }
 .mv-cast {
   left: calc(29 * var(--u)); top: calc(475 * var(--u)); width: calc(1223 * var(--u)); height: calc(313 * var(--u)); box-sizing: border-box; border-radius: calc(25 * var(--u));
-  background: rgba(18, 38, 68, 0.55); border: 1px solid rgba(150, 190, 245, 0.28); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  background: var(--glass-bg-strong); border: 1px solid var(--glass-border-strong); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
 }
 .mv-cast header { position: absolute; left: calc(38 * var(--u)); right: calc(38 * var(--u)); top: calc(15 * var(--u)); height: calc(40 * var(--u)); display: flex; align-items: center; justify-content: space-between; }
 .mv-cast h3 { margin: 0; font-size: calc(29 * var(--u)); font-weight: 600; }
@@ -136,7 +133,7 @@ button { font: inherit; color: inherit; }
 .mv-modal { position: fixed; inset: 0; z-index: 60; background: rgba(2, 6, 14, 0.78); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
 .mv-sheet {
   position: absolute; left: calc(40.6 * var(--u)); top: 50%; transform: translateY(-50%); width: calc(1198.4 * var(--u)); height: calc(var(--sh) * var(--u)); box-sizing: border-box; border-radius: calc(26 * var(--u)); overflow: hidden;
-  background: linear-gradient(180deg, #0C1A30 0%, #091426 100%); border: 1.5px solid rgba(120, 165, 225, 0.4); box-shadow: 0 calc(20 * var(--u)) calc(60 * var(--u)) rgba(0, 0, 0, 0.6);
+  background: var(--glass-bg-strong), var(--app-bg-base); border: 1.5px solid var(--glass-border-strong); box-shadow: 0 calc(20 * var(--u)) calc(60 * var(--u)) rgba(0, 0, 0, 0.6);
 }
 .mv-sheet-bd { position: absolute; left: 0; right: 0; top: 0; height: calc(215 * var(--u)); background-size: cover; background-position: 70% 28%; opacity: 0.8; filter: brightness(0.75) saturate(0.9); }
 .mv-sheet-bd::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #091426 0%, rgba(9, 20, 38, 0.88) 22%, rgba(9, 20, 38, 0.2) 62%, rgba(9, 20, 38, 0) 100%), linear-gradient(180deg, rgba(9, 20, 38, 0) 55%, #0A1628 100%); }

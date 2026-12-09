@@ -16,12 +16,13 @@ const shot = skip ? null : require('../tools/music-landing-shot.js');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function run(mode, fn) {
+async function run(mode, fn, opts = {}) {
   const calls = [];
   const spotify = [];
   let page;
   await shot.render(mode, path.join(require('os').tmpdir(), `ml-test-${mode}.png`), {
     wait: 1500,
+    ...opts,
     prepare: async (p) => {
       p.on('request', (r) => { const u = new URL(r.url()); if (u.pathname.startsWith('/api/spotify/')) spotify.push(u.pathname); });
       await p.route('**/api/audio', (r) => { calls.push(JSON.parse(r.request().postData() || '{}')); return r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
@@ -54,6 +55,15 @@ test('idle: the last played playlist, four favorites, three shortcuts, no mini p
     const used = [...new Set(spotify.filter((p) => !p.startsWith('/api/spotify/thumb/')))].sort();
     assert.deepEqual(used, ['/api/spotify/library', '/api/spotify/library/playlists', '/api/spotify/library/recent']);
   });
+});
+
+test('the hero subtitle is the item type when Spotify sends only digits or nothing, and a real subtitle stays', { skip }, async () => {
+  const sub = () => async ({ page }) => page.evaluate(() => document.querySelector('[data-hero-sub]').textContent);
+  for (const [recentSub, want] of [['12172177173', 'Playlist'], ['', 'Playlist'], ['  ', 'Playlist'], ['Time-Life', 'Time-Life']]) {
+    let got;
+    await run('idle', async (ctx) => { got = await sub()(ctx); }, { recentSub });
+    assert.equal(got, want, `subtitle ${JSON.stringify(recentSub)}`);
+  }
 });
 
 test('Resume starts the last played playlist on the chosen speaker, and nothing else', { skip }, async () => {

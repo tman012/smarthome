@@ -23,9 +23,10 @@ function library() {
   return { playlists, recent, art };
 }
 
-async function render(mode, out, { wait = 2500, extra, prepare } = {}) {
+async function render(mode, out, { wait = 2500, extra, prepare, recentSub } = {}) {
   const s = await stack();
   const lib = library();
+  if (recentSub !== undefined) lib.recent.forEach((x) => { x.sub = recentSub; });
   s.mock.setState('media_player.shield', { state: 'idle', attributes: { friendly_name: 'SHIELD' } });
   if (mode === 'playing') {
     const now = new Date().toISOString();

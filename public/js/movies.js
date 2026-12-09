@@ -85,7 +85,7 @@ const DEVICE = { family_room: 'Shield TV', foyer: 'Shield TV', living_room: 'Goo
 const APP = { family_room: 'Plezy' };
 
 function card(it, wide) {
-  const art = withW(it.art, wide ? 780 : 640) || withW(it.poster, 342);
+  const art = withW(it.art, wide ? 780 : 500) || withW(it.poster, 342);
   const prog = it.progress != null ? `<span class="mv-prog"><i style="width:${Math.max(3, Math.round(it.progress * 100))}%"></i></span>` : '';
   return `<button type="button" class="mv-card${wide ? ' wide' : ''}${prog ? ' has-prog' : ''}" data-rk="${esc(it.rk)}" aria-label="${esc(it.title)}">
     <span class="mv-card-img"${art ? ` style="background-image:url('${esc(art)}')"` : ''}></span>

@@ -173,3 +173,12 @@ test('tiles carry the title and year inside, over a bottom gradient, and the lan
   assert.match(css, /\.mv-card::after \{[^}]*linear-gradient\(180deg, rgba\(4, 9, 20, 0\)/);
   assert.match(css, /\.mv-landing\.mv-page \{ overflow-y: auto;/);
 });
+
+test('every picture width the Movies page asks for is one the image route serves', () => {
+  const { WIDTHS } = require('../lib/plex-lib');
+  const js = fs.readFileSync(path.join(__dirname, '../public/js/movies.js'), 'utf8');
+  const asked = new Set();
+  for (const m of js.matchAll(/withW\([^()]*(?:\([^()]*\)[^()]*)*\)/g)) for (const n of m[0].matchAll(/\b(\d{3,4})\b/g)) asked.add(n[1]);
+  assert.ok(asked.size >= 3, `found ${[...asked]}`);
+  for (const w of asked) assert.ok(WIDTHS.has(w), `width ${w} is not served`);
+});

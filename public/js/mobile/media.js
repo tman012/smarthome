@@ -130,6 +130,12 @@ async function postJ(url, body) {
   return r.json().catch(() => null);
 }
 
+// Plex's saved spot for a title, or null: { offset (ms), at ('1:57:37') }.
+async function fetchResume(rk) {
+  const d = await getJ(`${API_LUMA}/resume/${encodeURIComponent(rk)}`).catch(() => null);
+  return d && d.resume && d.offset > 0 ? { offset: d.offset, at: d.at || '' } : null;
+}
+
 function loadHls() {
   if (window.Hls) return Promise.resolve();
   return (hlsPromise = hlsPromise || new Promise((ok, bad) => {
@@ -177,8 +183,11 @@ function lumaRoomIconSvg(name, size = 32) {
 
 const PHONE_ICON_SVG = '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2.5" ry="2.5"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>';
 
-async function openPlayRoomSheet({ title, postPlay, roomsUrl = `${API_LUMA}/rooms`, onThisDevice = null, ctx }) {
+// resumeRk: the Plex title being played. When Plex has a saved spot for it, a room tap asks Resume or Play from beginning first;
+// postPlay then gets the offset in milliseconds (0 = from the beginning), which is what /api/luma/play takes.
+async function openPlayRoomSheet({ title, postPlay, roomsUrl = `${API_LUMA}/rooms`, onThisDevice = null, resumeRk = '', ctx }) {
   let closing = false;
+  const resumeP = resumeRk ? fetchResume(resumeRk) : null;
   const sheet = ctx.openSheet({
     title: 'Select Room',
     lumaPlay: true,
@@ -200,7 +209,7 @@ async function openPlayRoomSheet({ title, postPlay, roomsUrl = `${API_LUMA}/room
     panel.style.transform = 'translate3d(0, 100%, 0)';
     portal.style.transition = 'background 220ms ease';
     portal.style.background = 'rgba(0, 0, 0, 0)';
-    setTimeout(() => ctx.closeSheet(), 250);
+    setTimeout(() => { if (portal.isConnected) ctx.closeSheet(); }, 250); // closeSheet takes the top sheet: only while this one is still there
   };
 
   portal.addEventListener('click', (e) => {
@@ -262,17 +271,41 @@ async function openPlayRoomSheet({ title, postPlay, roomsUrl = `${API_LUMA}/room
       renderRoomList();
       return;
     }
+    const at = e.target.closest('[data-start-at]');
+    if (at) {
+      ctx.haptic(10);
+      startIn(at.dataset.startRoom, at.dataset.startName, Number(at.dataset.startAt));
+      return;
+    }
     const b = e.target.closest('[data-pick-tv]');
     if (!b) return;
     ctx.haptic(10);
     const roomId = b.dataset.pickTv;
     const roomName = b.dataset.pickName;
+    if (resumeP) {
+      b.disabled = true;
+      const spot = await resumeP;
+      if (closing || !b.isConnected) return;
+      if (spot) { renderResumeStep(roomId, roomName, spot); return; }
+    }
+    startIn(roomId, roomName, 0);
+  });
+
+  const renderResumeStep = (roomId, roomName, spot) => {
+    const row = (offset, icon, label) => `<button type="button" class="lpb-row" data-start-at="${offset}" data-start-room="${esc(roomId)}" data-start-name="${esc(roomName)}">${icon}<span>${label}</span></button>`;
+    sheet.body.innerHTML = `<div class="lpb-pad">
+      <p class="lpb-lbl">${esc(roomName)}</p>
+      <div class="lpb-list">${row(spot.offset, IC.play(26), spot.at ? `Resume from ${esc(spot.at)}` : 'Resume')}${row(0, IC.back(26), 'Play from beginning')}</div>
+    </div>`;
+  };
+
+  const startIn = async (roomId, roomName, offset) => {
     sheet.body.innerHTML = `<div class="lpb-status">
       <div class="lpb-spin lg"></div>
       <p class="lpb-st-t">Starting playback...</p>
       <p class="lpb-st-s">${esc(roomName)}</p>
     </div>`;
-    const res = await postPlay(roomId, roomName);
+    const res = await postPlay(roomId, roomName, offset);
     if (!sheet.body.isConnected) return;
     if (res && res.ok) {
       sheet.body.innerHTML = `<div class="lpb-status">
@@ -287,7 +320,7 @@ async function openPlayRoomSheet({ title, postPlay, roomsUrl = `${API_LUMA}/room
         <button type="button" class="lpb-retry" data-lpb-retry>Try Again</button>
       </div>`;
     }
-  });
+  };
 
   const d = await getJ(roomsUrl);
   if (!sheet.body.isConnected) return;
@@ -856,34 +889,61 @@ function wirePlotExpand(container) {
   });
 }
 
+const SOURCES_SHOWN = 20;
+const fileSize = (b) => (b > 0 ? `${(b / 1073741824).toFixed(1)} GB` : '');
+// Luma's tracker search: { sid, releases }, most seeders first. The links stay on the server: a grab names the list and the release.
 async function openSourcesSheet({ tmdb, title, year, type = 'movie', season = null, ctx }) {
-  const sheet = ctx.openSheet({ title: 'Sources', stack: true, html: '<div class="m-empty">Searching available sources…</div>' });
-  const qs = new URLSearchParams({ tmdb: String(tmdb || ''), title: title || '', ...(year ? { year: String(year) } : {}), ...(type === 'tv' ? { type: 'tv', ...(season ? { season: String(season) } : {}) } : {}) });
-  const d = await getJ(`${API_LUMA}/sources?${qs}`);
+  const sheet = ctx.openSheet({ title: type === 'tv' ? `Sources · Season ${season}` : 'Sources', stack: true, html: '<div class="m-empty">Searching available sources…</div>' });
+  const qs = new URLSearchParams({ tmdb: String(tmdb || ''), title: title || '' });
+  if (type === 'tv') { qs.set('type', 'tv'); qs.set('season', String(season)); } else if (year) qs.set('year', String(year));
+  const d = await getJ(`${API_LUMA}/sources?${qs}`).catch(() => null);
   if (!sheet.body.isConnected) return;
-  const groups = (d && (d.groups || d.buckets)) || [];
-  const flat = Array.isArray(d && d.items) ? d.items : groups.flatMap((g) => g.items || []);
-  if (!flat.length) {
+  if (!d || !Array.isArray(d.releases)) {
+    sheet.body.innerHTML = '<div class="m-empty">Luma couldn’t search its trackers. Try again in a moment.</div>';
+    return;
+  }
+  const list = d.releases;
+  if (!list.length) {
     sheet.body.innerHTML = '<div class="m-empty">No download sources found right now.</div>';
     return;
   }
-  sheet.body.innerHTML = `<div class="m-list">${flat.slice(0, 20).map((s, idx) => `<div class="m-ctrl">
+  const info = (x) => [x.res, x.type, fileSize(x.size), `${x.seeders} seeds`, x.indexer].filter((v) => v && v !== 'Unknown').join(' · ');
+  sheet.body.innerHTML = `<div class="m-list">${list.slice(0, SOURCES_SHOWN).map((x) => `<div class="m-ctrl">
     <div class="m-ctrl-top">
-      <div class="m-ctrl-tx"><b>${esc(s.title || s.name || 'Release')}</b><small>${esc([s.quality || s.res, s.size, s.seeders != null ? `${s.seeders} seeds` : ''].filter(Boolean).join(' · '))}</small></div>
-      <button type="button" class="m-act-btn pri" data-grab="${idx}">Grab</button>
+      <div class="m-ctrl-tx"><b>${esc(x.title)}</b><small>${esc(info(x))}</small></div>
+      <button type="button" class="m-act-btn pri" data-grab="${x.id}"${x.grab ? '' : ' disabled'}>Grab</button>
     </div>
-  </div>`).join('')}</div>`;
+  </div>`).join('')}</div>${list.length > SOURCES_SHOWN ? `<div class="m-empty" style="padding:14px">Top ${SOURCES_SHOWN} of ${list.length} by seeders</div>` : ''}`;
   sheet.body.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-grab]');
-    if (!b) return;
-    const item = flat[Number(b.dataset.grab)];
-    if (!item) return;
+    if (!b || b.disabled) return;
     ctx.haptic(10);
     b.disabled = true;
     b.textContent = '…';
-    const r = await postJ(`${API_LUMA}/grab`, { ...item, tmdb, title, year, media_type: type });
-    if (r && r.ok) { ctx.toast('Download started!'); ctx.closeSheet(); }
-    else { b.disabled = false; b.textContent = 'Grab'; ctx.toast('Could not grab source'); }
+    const r = await postJ(`${API_LUMA}/grab`, { sid: d.sid, id: Number(b.dataset.grab) }).catch(() => null);
+    if (r && r.ok) {
+      ctx.toast(r.already ? 'Already downloading' : 'Download started!');
+      if (sheet.body.isConnected) ctx.closeSheet();
+    } else {
+      b.disabled = false;
+      b.textContent = 'Grab';
+      ctx.toast((r && r.error) || 'Could not grab source');
+    }
+  });
+}
+
+// A title in the library plays its Plex trailer through the server (plexTrailer: a Plex key); any other has a YouTube id (trailer).
+function openTrailerSheet(t, ctx) {
+  const sheet = ctx.openSheet({
+    title: `${t.title} — Trailer`,
+    stack: true,
+    html: `<div class="m-video-box">${t.plexTrailer
+      ? `<video src="${API_LUMA}/trailer/${encodeURIComponent(t.plexTrailer)}" controls autoplay playsinline></video>`
+      : `<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(t.trailer)}?autoplay=1&playsinline=1" allow="autoplay; fullscreen" allowfullscreen></iframe>`}</div>`,
+    onClose: () => {
+      const v = sheet.body.querySelector('video');
+      if (v) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch { /* ignore */ } }
+    },
   });
 }
 
@@ -897,7 +957,7 @@ async function openMovieDetail(rk, ctx, { tmdb = null, seed = null, stack = fals
 
   const [m, res, wl] = await Promise.all([
     fetchDetail('movie', rk, tmdb),
-    rk ? getJ(`${API_LUMA}/resume/${encodeURIComponent(rk)}`).catch(() => null) : Promise.resolve(null),
+    rk ? fetchResume(rk) : Promise.resolve(null),
     getJ(`${API_LUMA}/watchlist`).catch(() => null),
   ]);
   if (modal.isClosed()) return;
@@ -918,20 +978,19 @@ async function openMovieDetail(rk, ctx, { tmdb = null, seed = null, stack = fals
 
   const owned = m.inLibrary !== false && !!m.rk;
   let inWatchlist = !!(m.tmdb && wl && Array.isArray(wl.ids) && wl.ids.includes(Number(m.tmdb)));
-  const resumeSec = (res && Number(res.seconds)) || 0;
-  const ytKey = m.trailerKey || (m.trailer && m.trailer.key) || '';
+  const hasTrailer = !!(m.plexTrailer || m.trailer);
   const directors = (m.cast || []).filter((c) => c && c.job === 'Director').map((c) => c.name);
   const libs = (m.libraries || []).map((l) => (typeof l === 'string' ? l : l.name)).filter(Boolean);
 
   const buildStackHtml = () => {
     const primaryCta = owned
-      ? `<button type="button" class="ld-watch-pill" data-mv-play>${IC.play(16)}${resumeSec > 60 ? 'Resume' : 'Watch'}</button>`
+      ? `<button type="button" class="ld-watch-pill" data-mv-play>${IC.play(16)}${res ? 'Resume' : 'Watch'}</button>`
       : inWatchlist
         ? `<button type="button" class="ld-watch-pill wl-in" data-mv-wl>${IC.check(16)}In Watchlist</button>`
         : `<button type="button" class="ld-watch-pill" data-mv-wl>${IC.plus(16)}Add to Watchlist</button>`;
 
     const acts = [];
-    if (ytKey) acts.push(`<button type="button" class="ld-act" data-mv-trailer="${esc(ytKey)}"><span class="ld-act-circ">${IC.trailer(19)}</span><span>Trailer</span></button>`);
+    if (hasTrailer) acts.push(`<button type="button" class="ld-act" data-mv-trailer><span class="ld-act-circ">${IC.trailer(19)}</span><span>Trailer</span></button>`);
     if (m.tmdb) acts.push(`<button type="button" class="ld-act${inWatchlist ? ' green' : ''}" data-mv-wl><span class="ld-act-circ">${IC.bookmark(19)}</span><span>${inWatchlist ? 'In List' : 'Watchlist'}</span></button>`);
     if (m.tmdb) acts.push(`<button type="button" class="ld-act" data-mv-sources><span class="ld-act-circ">${IC.activity(19)}</span><span>Sources</span></button>`);
     if (owned && m.rk) acts.push(`<button type="button" class="ld-act" data-mv-similar><span class="ld-act-circ">${IC.sparkle(19)}</span><span>Similar</span></button>`);
@@ -963,18 +1022,15 @@ async function openMovieDetail(rk, ctx, { tmdb = null, seed = null, stack = fals
         openPlayRoomSheet({
           title: m.title,
           ctx,
-          postPlay: (roomId) => postJ(`${API_LUMA}/play`, { rk: String(m.rk || rk), room: roomId, resume: resumeSec > 60 }),
+          resumeRk: String(m.rk || rk),
+          postPlay: (roomId, _name, offset) => postJ(`${API_LUMA}/play`, { rk: String(m.rk || rk), room: roomId, offset }),
         });
         return;
       }
       const tr = e.target.closest('[data-mv-trailer]');
       if (tr) {
         ctx.haptic(6);
-        ctx.openSheet({
-          title: `${m.title} — Trailer`,
-          stack: true,
-          html: `<div class="m-video-box"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(tr.dataset.mvTrailer)}?autoplay=1&playsinline=1" allow="autoplay; fullscreen" allowfullscreen></iframe></div>`,
-        });
+        openTrailerSheet(m, ctx);
         return;
       }
       if (e.target.closest('[data-mv-wl]') && m.tmdb) {
@@ -1035,7 +1091,7 @@ async function openShowDetail(rk, ctx, { tmdb = null, seed = null, stack = false
   const owned = sh.inLibrary !== false && !!sh.rk;
   const seasons = (sh.seasons || []).filter((x) => x.n > 0);
   let curSeason = seasons[0] ? seasons[0].n : 1;
-  const ytKey = sh.trailerKey || (sh.trailer && sh.trailer.key) || '';
+  const hasTrailer = !!(sh.plexTrailer || sh.trailer);
   const creators = (sh.cast || []).filter((c) => c && c.job === 'Creator').map((c) => c.name);
   const seasonsLabel = sh.seasonsCount ? `${sh.seasonsCount} Season${sh.seasonsCount === 1 ? '' : 's'}` : '';
   const metaParts = [sh.year, seasonsLabel, sh.network, ...((sh.genres || []).slice(0, 1))];
@@ -1072,7 +1128,7 @@ async function openShowDetail(rk, ctx, { tmdb = null, seed = null, stack = false
     const eps = (d && d.episodes) || [];
     box.innerHTML = eps.length ? `<div class="m-list">${eps.map((ep) => `<button type="button" class="ld-ep-row" data-ep-play="${esc(ep.rk)}" data-ep-title="${esc(`${sh.title} · S${n}E${ep.n} ${ep.title}`)}">
       <span class="ld-ep-still">${okPlexImg(ep.still, 480) ? `<img src="${esc(okPlexImg(ep.still, 480))}" alt="" loading="lazy">` : IC.shows(18)}</span>
-      <span class="ld-ep-tx"><b>${ep.n}. ${esc(ep.title)}</b><small>${esc(ep.summary || '')}</small></span>
+      <span class="ld-ep-tx"><b>${ep.n}. ${esc(ep.title)}</b><small>${esc(ep.overview || '')}</small></span>
       ${IC.play(15)}
     </button>`).join('')}</div>` : '<div class="m-empty">No episodes found.</div>';
   };
@@ -1081,7 +1137,7 @@ async function openShowDetail(rk, ctx, { tmdb = null, seed = null, stack = false
   if (seasons.length) acts.push(`<button type="button" class="ld-act" data-sh-seasons><span class="ld-act-circ">${IC.menu(19)}</span><span>Seasons</span></button>`);
   if (owned) acts.push(`<button type="button" class="ld-act" data-sh-shuffle><span class="ld-act-circ">${IC.shuffle(19)}</span><span>Shuffle</span></button>`);
   if (sh.tmdb) acts.push(`<button type="button" class="ld-act" data-sh-sources><span class="ld-act-circ">${IC.activity(19)}</span><span>Sources</span></button>`);
-  if (ytKey) acts.push(`<button type="button" class="ld-act" data-sh-trailer="${esc(ytKey)}"><span class="ld-act-circ">${IC.trailer(19)}</span><span>Trailer</span></button>`);
+  if (hasTrailer) acts.push(`<button type="button" class="ld-act" data-sh-trailer><span class="ld-act-circ">${IC.trailer(19)}</span><span>Trailer</span></button>`);
 
   const stackHtml = `${lumaRatingsHtml(sh.ratings)}
     ${owned ? `<button type="button" class="ld-watch-pill" data-sh-watch>${IC.play(16)}Watch</button>` : ''}
@@ -1112,7 +1168,7 @@ async function openShowDetail(rk, ctx, { tmdb = null, seed = null, stack = false
       if (e.target.closest('[data-sh-seasons]')) { ctx.haptic(6); openSeasonsSheet(); return; }
       if (e.target.closest('[data-sh-watch]')) {
         ctx.haptic(8);
-        openPlayRoomSheet({ title: sh.title, ctx, postPlay: (roomId) => postJ(`${API_LUMA}/play`, { rk: String(sh.rk || rk), room: roomId, resume: true }) });
+        openPlayRoomSheet({ title: sh.title, ctx, resumeRk: String(sh.rk || rk), postPlay: (roomId, _name, offset) => postJ(`${API_LUMA}/play`, { rk: String(sh.rk || rk), room: roomId, offset }) });
         return;
       }
       if (e.target.closest('[data-sh-shuffle]')) {
@@ -1128,17 +1184,13 @@ async function openShowDetail(rk, ctx, { tmdb = null, seed = null, stack = false
       const tr = e.target.closest('[data-sh-trailer]');
       if (tr) {
         ctx.haptic(6);
-        ctx.openSheet({
-          title: `${sh.title} — Trailer`,
-          stack: true,
-          html: `<div class="m-video-box"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(tr.dataset.shTrailer)}?autoplay=1&playsinline=1" allow="autoplay; fullscreen" allowfullscreen></iframe></div>`,
-        });
+        openTrailerSheet(sh, ctx);
         return;
       }
       const ep = e.target.closest('[data-ep-play]');
       if (ep) {
         ctx.haptic(8);
-        openPlayRoomSheet({ title: ep.dataset.epTitle, ctx, postPlay: (roomId) => postJ(`${API_LUMA}/play`, { rk: String(ep.dataset.epPlay), room: roomId }) });
+        openPlayRoomSheet({ title: ep.dataset.epTitle, ctx, resumeRk: ep.dataset.epPlay, postPlay: (roomId, _name, offset) => postJ(`${API_LUMA}/play`, { rk: String(ep.dataset.epPlay), room: roomId, offset }) });
       }
     });
   });
@@ -1444,8 +1496,8 @@ async function paintWheel(stage, ctx) {
     });
   };
   const loadDeal = async () => {
-    const res = await postJ('/api/movie-wheel/deal', { count: 12 });
-    slices = (res && (res.movies || res.items)) || [];
+    const res = await getJ('/api/movie-wheel/deal?n=12').catch(() => null);
+    slices = (res && res.movies) || [];
     winner = null;
     if (ctx.route.tab === 'media' && ctx.route.sub === 'wheel') draw();
   };
@@ -1469,11 +1521,12 @@ export async function renderLumaMobile(stage, ctx, kind) {
   if (!d) { body.innerHTML = '<div class="m-empty">Luma is unavailable right now.</div>'; return; }
 
   if (kind === 'activity') {
+    const pct = (x) => Math.round((Number(x.progress) || 0) * 100); // the server sends 0 to 1
     const act = d.active || [];
     const rec = d.recent || [];
     body.innerHTML = `
       <div class="m-sec-h" style="margin-top:0"><h2>Downloading Now (${act.length})</h2></div>
-      ${act.length ? `<div class="m-list">${act.map((x) => `<div class="m-ctrl on"><div class="m-ctrl-tx"><b>${esc(x.title || x.name)}</b><small>${Math.round(Number(x.progress) || 0)}% · ${esc(x.status || 'Downloading')}</small></div><div class="p3-prog-bar"><i style="width:${Math.round(Number(x.progress) || 0)}%"></i></div></div>`).join('')}</div>` : '<div class="m-empty" style="padding:14px">Nothing downloading right now.</div>'}
+      ${act.length ? `<div class="m-list">${act.map((x) => `<div class="m-ctrl on"><div class="m-ctrl-tx"><b>${esc(x.title || x.name)}</b><small>${pct(x)}% · ${esc(x.status || 'Downloading')}</small></div><div class="p3-prog-bar"><i style="width:${pct(x)}%"></i></div></div>`).join('')}</div>` : '<div class="m-empty" style="padding:14px">Nothing downloading right now.</div>'}
       <div class="m-sec-h"><h2>Recent Downloads</h2></div>
       ${rec.length ? `<div class="m-list">${rec.slice(0, 20).map((x) => `<div class="m-ctrl"><div class="m-ctrl-tx"><b>${esc(x.title || x.name)}</b><small>${esc(x.quality || x.status || 'Completed')}</small></div></div>`).join('')}</div>` : '<div class="m-empty" style="padding:14px">No recent downloads.</div>'}`;
     return;

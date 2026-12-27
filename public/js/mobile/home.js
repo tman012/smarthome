@@ -57,7 +57,7 @@ const DEFAULT_PILLS = [
   { id: 'popcorn', title: 'Popcorn' },
   { id: 'libraries', title: 'Libraries' },
   { id: 'activity', title: 'Activity' },
-  { id: 'tv-calendar', title: 'Watchlist' },
+  { id: 'tv-calendar', title: 'TV Calendar' },
   { id: 'rooms', title: 'Rooms' },
 ];
 
@@ -172,9 +172,9 @@ export function renderHome(stage, ctx) {
       ctx.haptic(6);
       const id = pill.dataset.lhPill;
       if (id === 'popcorn') ctx.go('media', 'wheel');
-      else if (id === 'libraries') ctx.go('media', 'movies');
+      else if (id === 'libraries') ctx.go('media', 'library');
       else if (id === 'activity') ctx.go('more', 'activity');
-      else if (id === 'tv-calendar') ctx.go('more', 'watchlist');
+      else if (id === 'tv-calendar') ctx.go('more', 'tvcalendar');
       else if (id === 'rooms') ctx.go('smarthome', 'rooms');
       return;
     }

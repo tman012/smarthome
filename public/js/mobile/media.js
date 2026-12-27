@@ -10,12 +10,14 @@ import { esc } from '../util.js';
 import { IC } from './icons.js';
 import { openLumaDetailSheet, prefetchTitle, fetchDetail, fetchColors, primeColors } from './luma-sheet.js';
 import { getJ, postJ, openSourcesSheet, openQualitySheet, openAddShowSheet, monitorLabel } from './get-media.js';
+import { renderActivity, renderTvCalendar, renderLibraries, renderLibrary } from './luma-pages.js';
 
 const SUBS = [
   { key: 'overview', label: 'Overview', icon: () => IC.media(15) },
   { key: 'music', label: 'Music', icon: () => IC.music(15) },
   { key: 'movies', label: 'Movies', icon: () => IC.movies(15) },
   { key: 'shows', label: 'TV Shows', icon: () => IC.shows(15) },
+  { key: 'library', label: 'Libraries', icon: () => IC.menu(15) },
   { key: 'livetv', label: 'Live TV', icon: () => IC.livetv(15) },
   { key: 'sports', label: 'Sports', icon: () => IC.sports(15) },
   { key: 'wheel', label: 'Wheel', icon: () => IC.wheel(15) },
@@ -1467,8 +1469,16 @@ async function paintWheel(stage, ctx) {
 }
 
 // ---------- 7. LUMA PAGES (Watchlist, Activity, Missing Movies) ----------
+const libName = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
+const pageKit = (ctx, home) => ({
+  open: (kind, rk, tmdb) => openLumaCard(kind, rk, tmdb, ctx), seed: rememberSeed, prefetch: wirePointerPrefetch, img: okPlexImg,
+  back: () => { if (history.state && history.state.tab) history.back(); else home(); }, // opened by its address: there is no page before it
+});
+
 export async function renderLumaMobile(stage, ctx, kind) {
-  const titles = { watchlist: 'Watchlist', activity: 'Downloads & Activity', missing: 'Missing Movies' };
+  if (kind === 'activity') { renderActivity(stage, ctx, pageKit(ctx, () => ctx.go('more'))); return; }
+  if (kind === 'tvcalendar') { renderTvCalendar(stage, ctx, pageKit(ctx, () => ctx.go('more'))); return; }
+  const titles = { watchlist: 'Watchlist', missing: 'Missing Movies' };
   stage.innerHTML = `<div class="m-wrap" data-lp-root>
     <div class="m-top"><div class="m-top-l"><button type="button" class="m-icon-btn" data-lp-back aria-label="Back">${IC.back(20)}</button><h1 class="m-top-title">${titles[kind] || 'Library'}</h1></div></div>
     <div data-lp-body><div class="m-empty">Loading…</div></div>
@@ -1476,22 +1486,10 @@ export async function renderLumaMobile(stage, ctx, kind) {
   const root = stage.querySelector('[data-lp-root]');
   root.querySelector('[data-lp-back]').addEventListener('click', () => ctx.go('more'));
   const body = root.querySelector('[data-lp-body]');
-  const endpoint = kind === 'watchlist' ? '/watchlist/all' : kind === 'activity' ? '/activity' : '/missing';
+  const endpoint = kind === 'watchlist' ? '/watchlist/all' : '/missing';
   const d = await getJ(`${API_LUMA}${endpoint}`);
   if (!body.isConnected) return;
   if (!d) { body.innerHTML = '<div class="m-empty">Luma is unavailable right now.</div>'; return; }
-
-  if (kind === 'activity') {
-    const pct = (x) => Math.round((Number(x.progress) || 0) * 100); // the server sends 0 to 1
-    const act = d.active || [];
-    const rec = d.recent || [];
-    body.innerHTML = `
-      <div class="m-sec-h" style="margin-top:0"><h2>Downloading Now (${act.length})</h2></div>
-      ${act.length ? `<div class="m-list">${act.map((x) => `<div class="m-ctrl on"><div class="m-ctrl-tx"><b>${esc(x.title || x.name)}</b><small>${pct(x)}% · ${esc(x.status || 'Downloading')}</small></div><div class="p3-prog-bar"><i style="width:${pct(x)}%"></i></div></div>`).join('')}</div>` : '<div class="m-empty" style="padding:14px">Nothing downloading right now.</div>'}
-      <div class="m-sec-h"><h2>Recent Downloads</h2></div>
-      ${rec.length ? `<div class="m-list">${rec.slice(0, 20).map((x) => `<div class="m-ctrl"><div class="m-ctrl-tx"><b>${esc(x.title || x.name)}</b><small>${esc(x.quality || x.status || 'Completed')}</small></div></div>`).join('')}</div>` : '<div class="m-empty" style="padding:14px">No recent downloads.</div>'}`;
-    return;
-  }
 
   const list = kind === 'watchlist'
     ? [...(d.movies || []).map((x) => ({ ...x, _k: 'movie' })), ...(d.tv || []).map((x) => ({ ...x, _k: 'show' }))]
@@ -1520,5 +1518,7 @@ export function renderMedia(stage, ctx, sub = '', params = {}) {
   else if (s === 'livetv') paintLiveTv(stage, ctx);
   else if (s === 'sports') paintSports(stage, ctx);
   else if (s === 'wheel') paintWheel(stage, ctx);
+  else if (s.startsWith('library/')) renderLibrary(stage, ctx, pageKit(ctx, () => ctx.go('media', 'library')), libName(s.slice(8)));
+  else if (s === 'library') renderLibraries(stage, ctx, pageKit(ctx, () => ctx.go('media')));
   else paintOverview(stage, ctx);
 }

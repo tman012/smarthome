@@ -452,7 +452,8 @@ window.addEventListener('popstate', (e) => {
 
 function parseHashAndGo() {
   const raw = String(location.hash || '').replace(/^#\/?/, '');
-  const [t, s] = raw.split('/');
+  const [t, a, lib] = raw.split('/');
+  const s = a === 'library' && lib ? `library/${lib}` : a; // one library's page: #media/library/<name>
   const valid = new Set(['home', 'smarthome', 'media', 'voice', 'more', 'weather', 'calendar']);
   go(valid.has(t) ? t : 'home', s || '', {}, { pushHash: false });
 }

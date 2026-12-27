@@ -26,7 +26,7 @@ const SPOT = 7057917; // 1:57:37
 // ---- Plex: a half-watched movie with a trailer extra, a show with one season, and enough movies for a wheel ----
 const film = (rk, title, extra = {}) => ({ ratingKey: String(rk), type: 'movie', title, titleSort: title, year: 2000, addedAt: rk, summary: 'Plot.', duration: 8000000, contentRating: 'R',
   thumb: `/library/metadata/${rk}/thumb/5`, art: `/library/metadata/${rk}/art/5`, Genre: [{ tag: 'Drama' }], librarySectionTitle: 'Movies', ...extra });
-const films = [film(101, 'Half Watched', { viewOffset: SPOT, Guid: [{ id: 'tmdb://603' }] }), ...Array.from({ length: 14 }, (_, i) => film(110 + i, `Film ${i}`))];
+const films = [film(101, 'Half Watched', { viewOffset: SPOT, Guid: [{ id: 'tmdb://603' }] }), ...Array.from({ length: 130 }, (_, i) => film(1000 + i, `Film ${i}`, i < 3 ? { Genre: [{ tag: 'Western' }] } : {}))];
 const show = { ratingKey: '202', type: 'show', title: 'A Show', year: 2020, childCount: 1, thumb: '/library/metadata/202/thumb/5', art: '/library/metadata/202/art/5', summary: 'A series.', Guid: [{ id: 'tmdb://1399' }], Genre: [{ tag: 'Drama' }] };
 const season = { ratingKey: '203', type: 'season', title: 'Season 1', index: 1, leafCount: 1, parentRatingKey: '202' };
 const episode = { ratingKey: '204', type: 'episode', title: 'Pilot', index: 1, parentIndex: 1, grandparentRatingKey: '202', summary: 'The one where it starts.', duration: 1380000, originallyAvailableAt: '2020-01-01' };
@@ -60,7 +60,15 @@ function startPlex() {
 
 // ---- Luma: its own answers, in its own words ----
 const posts = [];
-const lumaUp = { sources: true, choices: true, added: false };
+const lumaUp = { sources: true, choices: true, added: false, qbit: true, calendar: true };
+// Luma is asked from the Saturday before the week; the episodes sit on that week's Sunday, whatever today is. 9 PM New York on Sunday is Monday in UTC.
+const plus = (d, n) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+const calendar = (start) => {
+  const sun = plus(start, 1);
+  const ep = (o) => ({ show: 'A Show', series_id: 1, tmdb_id: 1399, season: 2, episode: 1, title: 'One', air_date: sun, airstamp: `${plus(sun, 1)}T02:00:00+00:00`, runtime: 30, monitored: true, downloaded: false, quality: null, grab: null, poster_path: '/a.jpg', ...o });
+  return [ep({}), ep({ episode: 2, title: 'Two', downloaded: true }), ep({ show: 'Had It', series_id: 2, tmdb_id: 2, downloaded: true, quality: '1080p WEB', airstamp: null }),
+    ep({ show: 'Week Before', series_id: 3, air_date: start, airstamp: `${start}T15:00:00+00:00` })];
+};
 const releases = [
   { title: 'Half.Watched.1080p.WEB-DL.x265', quality: 'WEBDL-1080p', size: 4294967296, seeders: 90, indexer: 'TrackerB', protocol: 'torrent', download_url: 'https://t.example/x265', info_hash: 'd' },
   { title: 'Half.Watched.1080p.BluRay', quality: 'Bluray-1080p', size: 9594967296, seeders: 9, indexer: 'TrackerB', protocol: 'torrent', download_url: 'https://t.example/br', info_hash: 'e' },
@@ -84,9 +92,11 @@ async function lumaFetch(url, o = {}) {
   if (p === '/api/settings/tv/add-options') return json({ profiles: [{ id: 3, name: 'HD', default: true }, { id: 7, name: '4K', default: false }], libraries: [{ id: 'p_tv', name: 'TV' }, { id: 'p_kids', name: 'Kids' }] });
   if (/^\/api\/tv\/seasons\/(1399|1400)$/.test(p)) return json({ success: true, seasons: seasonsOf });
   if (p === '/api/settings/tv/shows/by-tmdb/1400') return lumaUp.added ? json({ monitor: 'none', monitored: true }) : json({ error: 'Not found' }, 404);
+  if (p === '/api/tv/1399') return json({ id: 1399, name: 'A Show', plex_rating_key: '202' });
   if (p === '/api/tv/1400') return json({ id: 1400, name: 'New Show', first_air_date: '2024-01-01', number_of_seasons: 2, overview: 'Plot.' });
-  if (p === '/api/downloads/queue') return json({ downloads: [{ title: 'Coming Down', media_type: 'movie', progress: 0.5, status: 'downloading' }] });
-  if (p === '/api/downloads/history') return json({ history: [] });
+  if (p === '/api/downloads/queue') return json(lumaUp.qbit ? { downloads: [{ title: 'Coming Down', name: 'Coming.Down.2026.1080p-GRP', hash: 'a'.repeat(40), tmdb_id: 604, media_type: 'movie', progress: 0.5, status: 'downloading', speed: 5242880, eta: '12m', size_total: 4294967296, tracker: 'IPT' }] } : { downloads: [], unavailable: true });
+  if (p === '/api/downloads/history') return json({ history: [{ tmdb_title: 'A Show', tmdb_id: 1399, media_type: 'tv', season: 1, episode: 1, episode_title: 'Pilot', completed_timestamp: Math.floor(Date.now() / 1000) - 7200, origin_label: 'TV Auto', torrent_name: 'A.Show.S01E01-GRP', tracker: 'BHD', success: true }] });
+  if (p === '/api/settings/tv/calendar') return lumaUp.calendar ? json({ episodes: calendar(u.searchParams.get('start')) }) : json({}, 500);
   if (p === '/api/movies/watchlist/tmdb-ids') return json({ tmdb_ids: [] });
   if (p === '/api/movie/604') return json({ id: 604, title: 'Not Owned', release_date: '2026-01-01', overview: 'Plot.', videos: { results: [{ site: 'YouTube', type: 'Trailer', key: 'irVNGjRFZGk', official: true }] } });
   return json({}, 404);
@@ -282,10 +292,80 @@ test('Movie Wheel deals movies, spins and names a pick', { skip }, async () => {
   assert.match(await page.locator('.m-ctrl.on').innerText(), /Tonight’s Pick: (Film \d+|Half Watched)/);
 });
 
-test('Activity shows a half-finished download as 50%', { skip }, async () => {
-  await page.evaluate(() => window.__shMobile.go('more', 'activity'));
-  await page.waitForSelector('.p3-prog-bar i');
-  assert.match(await page.locator('[data-lp-body]').innerText(), /Coming Down\s+50%/);
-  assert.equal(await page.locator('.p3-prog-bar i').getAttribute('style'), 'width:50%');
+const goTo = (...a) => page.evaluate((x) => { const { ctx: c, go } = window.__shMobile; c.closeSheet(true); go(...x); }, a);
+const text = () => page.locator('[data-lp-body]').innerText();
+
+test('Activity: progress, speed and time left; the arrow shows the file and tracker; a row opens its title', { skip }, async () => {
+  await goTo('more', 'activity');
+  await page.waitForSelector('.lp-bar i');
+  assert.match(await text(), /Coming Down\s+50% · 5\.0 MB\/s · 12m left[\s\S]*A Show\s+S1E1 Pilot · TV Auto · 2h ago/);
+  assert.equal(await page.locator('.lp-bar i').getAttribute('style'), 'width:50%');
+  assert.doesNotMatch(await text(), /Coming\.Down\.2026/);
+  await tap('[data-lp-file]');
+  assert.match(await text(), /Coming\.Down\.2026\.1080p-GRP\s+Tracker: IPT · 4\.0 GB/);
+  await tap('[data-lp-open="show:1399"]');
+  await page.waitForSelector('.ld-actions');
+});
+
+test('Activity says qBittorrent is not answering instead of "nothing downloading"', { skip }, async () => {
+  lumaUp.qbit = false;
+  try {
+    await goTo('home');
+    await new Promise((r) => setTimeout(r, 4100)); // the server keeps the queue 4 s
+    await goTo('more', 'activity');
+    await page.waitForFunction(() => /qBittorrent isn’t answering/.test(document.querySelector('[data-lp-body]')?.textContent || ''));
+  } finally { lumaUp.qbit = true; }
+});
+
+test('the Home TV Calendar pill opens the calendar: New York days, episodes together, and what is missing', { skip }, async () => {
+  await goTo('home');
+  await tap('[data-lh-pill="tv-calendar"]');
+  await page.waitForSelector('.cal-day.today');
+  assert.equal(await page.locator('.cal-day').count(), 7);
+  await tap('[data-cal-week="-7"]');
+  await page.waitForFunction(() => !document.querySelector('.cal-day.today'));
+  await page.locator('.cal-day').first().click();
+  assert.match(await text(), /Sunday, [\s\S]*9 PM\s+A Show\s+S02E01–E02 · 2 episodes\s+Missing\s+Time not announced\s+Had It\s+S02E01 · One\s+In library · 1080p WEB/);
+  assert.doesNotMatch(await text(), /Week Before/);
+  await page.locator('.cal-day').nth(3).click();
+  assert.match(await text(), /Nothing airs this day/);
+  await tap('[data-cal-today]');
+  await page.waitForSelector('.cal-day.today.on');
+  lumaUp.calendar = false;
+  try {
+    await tap('[data-cal-week="7"]');
+    await page.waitForSelector('[data-lp-retry]');
+  } finally { lumaUp.calendar = true; }
+  await tap('[data-lp-retry]');
+  await page.waitForSelector('.cal-day');
+  assert.equal((await fetch(`${base}/api/luma/tvcalendar?week=nope`)).status, 400);
+});
+
+test('Libraries: the Home pill lists them; a library loads on scroll, jumps to a letter, filters by genre, and Back returns', { skip }, async () => {
+  await goTo('home');
+  await tap('[data-lh-pill="libraries"]');
+  await page.waitForSelector('[data-lib="Movies"]');
+  assert.deepEqual(await page.locator('[data-lib]').allInnerTexts(), ['Movies', 'TV Shows']);
+  await tap('[data-lib="Movies"]');
+  const count = () => page.locator('[data-lib-grid] .m-poster').count();
+  await page.waitForSelector('[data-lib-grid] .m-poster');
+  assert.match(await text(), /131 titles/);
+  for (let i = 0; i < 40 && (await count()) < 131; i++) { await page.evaluate(() => window.scrollTo(0, 1e6)); await page.waitForTimeout(50); }
+  assert.equal(await count(), 131);
+  const box = await page.locator('[data-lib-az]').boundingBox();
+  await page.mouse.click(box.x + 12, box.y + box.height * (8.5 / 27)); // H
+  await page.waitForFunction(() => document.querySelectorAll('[data-lib-grid] .m-poster').length === 1);
+  assert.match(await page.locator('[data-lib-grid]').innerText(), /Half Watched/);
+  await tap('[data-lib-up]');
+  await page.waitForFunction(() => document.querySelectorAll('[data-lib-grid] .m-poster').length === 61);
+  await tap('[data-lib-genre]');
+  await tap('[data-g="Western"]');
+  await page.waitForFunction(() => document.querySelectorAll('[data-lib-grid] .m-poster').length === 3);
+  assert.equal(await page.locator('[data-lib-az]').isVisible(), false);
+  await page.reload();
+  await page.waitForSelector('[data-lib-grid] .m-poster');
+  assert.match(await page.locator('.m-top-title').innerText(), /^Movies$/);
+  await tap('[data-lp-back]');
+  await page.waitForSelector('[data-lib="Movies"]');
   assert.deepEqual(errors, []);
 });

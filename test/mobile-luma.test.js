@@ -60,7 +60,7 @@ function startPlex() {
 
 // ---- Luma: its own answers, in its own words ----
 const posts = [];
-const lumaUp = { sources: true, choices: true, added: false, qbit: true, calendar: true };
+const lumaUp = { sources: true, choices: true, added: false, qbit: true, calendar: true, cancel: true };
 // Luma is asked from the Saturday before the week; the episodes sit on that week's Sunday, whatever today is. 9 PM New York on Sunday is Monday in UTC.
 const plus = (d, n) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 const calendar = (start) => {
@@ -82,7 +82,7 @@ const seasonsOf = [{ season_number: 0, name: 'Specials', episode_count: 3 }, { s
 async function lumaFetch(url, o = {}) {
   const u = new URL(url); const p = u.pathname;
   const json = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
-  if ((o.method || 'GET') !== 'GET') { posts.push({ path: p, body: JSON.parse(o.body || '{}') }); if (p === '/api/settings/tv/shows') lumaUp.added = true; return json({ ok: true, success: true }); }
+  if ((o.method || 'GET') !== 'GET') { posts.push({ path: p, body: JSON.parse(o.body || '{}') }); if (p.startsWith('/api/downloads/cancel/')) return lumaUp.cancel ? json({ success: true, files_deleted: true }) : json({ success: false, error: 'That download has finished, so it was left alone' }, 409); if (p === '/api/settings/tv/shows') lumaUp.added = true; return json({ ok: true, success: true }); }
   if (p === '/api/plex/resume_info/101') return json({ has_resume_point: true, offset_ms: SPOT, time_string: '1:57:37' });
   if (p.startsWith('/api/plex/resume_info/')) return json({ has_resume_point: false, offset_ms: 0, time_string: '0:00' });
   if (p === '/api/settings/rooms') return json({ rooms: [{ id: 'den', name: 'Den', devices: [{ id: 'shield', host: '10.0.0.9', services: [{ id: 'plex', type: 'plex' }] }] }] });
@@ -305,6 +305,30 @@ test('Activity: progress, speed and time left; the arrow shows the file and trac
   assert.match(await text(), /Coming\.Down\.2026\.1080p-GRP\s+Tracker: IPT · 4\.0 GB/);
   await tap('[data-lp-open="show:1399"]');
   await page.waitForSelector('.ld-actions');
+});
+
+test('Cancel Download asks first, sends only the ID, and shows why Luma refused', { skip }, async () => {
+  posts.length = 0;
+  await goTo('more', 'activity');
+  await tap('[data-lp-file]');
+  await tap('[data-lp-cancel]');
+  await tap('[data-no]');
+  assert.equal(posts.length, 0);
+  lumaUp.cancel = false;
+  try {
+    await tap('[data-lp-cancel]');
+    await tap('[data-yes]');
+    await page.waitForFunction(() => /it was left alone/.test(document.body.innerText));
+  } finally { lumaUp.cancel = true; }
+  await page.waitForFunction(() => !document.querySelector('[data-yes]'));
+  await tap('[data-lp-cancel]');
+  await tap('[data-yes]');
+  await page.waitForFunction(() => /Download canceled/.test(document.body.innerText));
+  assert.deepEqual(posts.map((x) => [x.path, x.body]), Array(2).fill([`/api/downloads/cancel/${'a'.repeat(40)}`, {}]));
+  for (const hash of ['all', `${'a'.repeat(40)}|${'b'.repeat(40)}`, null]) {
+    assert.equal((await fetch(`${base}/api/luma/cancel`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hash }) })).status, 400);
+  }
+  assert.equal(posts.length, 2);
 });
 
 test('Activity says qBittorrent is not answering instead of "nothing downloading"', { skip }, async () => {

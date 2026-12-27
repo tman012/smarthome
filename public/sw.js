@@ -1,7 +1,7 @@
 'use strict';
 // Caches the app shell, and (v2.9.246) the room photos and room asset pictures, whose URLs carry their version (?v=) so a copy never goes
 // stale: those are answered from the cache first, so opening a room is instant. Other API, SSE, camera and media responses are never touched.
-const VERSION = 'smarthome-shell-v341';
+const VERSION = 'smarthome-shell-v342';
 const SHELL = [
   '/', '/index.html', '/mobile', '/manifest.webmanifest', '/manifest-mobile.webmanifest', '/css/app-bg.css', '/css/app.css', '/css/mobile.css',
   '/js/mobile/app.js', '/js/mobile/icons.js', '/js/mobile/home.js', '/js/mobile/smarthome.js', '/js/mobile/media.js', '/js/mobile/get-media.js', '/js/mobile/luma-pages.js', '/js/mobile/luma-sheet.js', '/js/mobile/voice.js', '/js/mobile/daily.js',

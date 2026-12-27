@@ -3,7 +3,7 @@
 // { open(kind, rk, tmdb), seed(kind, item), prefetch(el), img(path, w), back() }.
 import { esc } from '../util.js';
 import { IC } from './icons.js';
-import { getJ } from './get-media.js';
+import { getJ, postJ } from './get-media.js';
 
 const API = '/api/luma';
 const plural = (n, w) => `${n.toLocaleString('en-US')} ${w}${n === 1 ? '' : 's'}`;
@@ -43,7 +43,7 @@ export async function renderActivity(stage, ctx, kit) {
         <button type="button" class="lp-row-open" ${x.tmdb ? `data-lp-open="${x.kind}:${x.tmdb}"` : 'disabled'}>${art(x.poster)}<span class="lp-tx"><b>${esc(x.title)}</b><small>${esc(sub)}</small>${bar}</span></button>
         ${x.file || facts ? `<button type="button" class="lp-more" data-lp-file="${esc(key)}" aria-expanded="${on}" aria-label="File details">${IC.chev(18)}</button>` : ''}
       </div>
-      ${on ? `<div class="lp-file">${x.file ? `<p>${esc(x.file)}</p>` : ''}${facts ? `<small>${esc(facts)}</small>` : ''}</div>` : ''}
+      ${on ? `<div class="lp-file">${x.file ? `<p>${esc(x.file)}</p>` : ''}${facts ? `<small>${esc(facts)}</small>` : ''}${x.hash && x.progress < 1 && x.status !== 'importing' ? `<button type="button" class="m-act-btn lp-cancel" data-lp-cancel="${x.hash}">Cancel Download</button>` : ''}</div>` : ''}
     </div>`;
   };
   const activeSub = (x) => (x.status === 'importing' ? 'Adding to your library'
@@ -64,7 +64,24 @@ export async function renderActivity(stage, ctx, kit) {
     if (!body.isConnected) return;
     if (d && Array.isArray(d.active) && Array.isArray(d.recent)) { last = d; paint(); } else if (!last) { shown = ''; body.innerHTML = retryHtml('Luma is unavailable right now.'); }
   };
+  const askCancel = (x) => {
+    const sheet = ctx.openSheet({ title: 'Cancel this download?', stack: true, html: `<p class="gm-note l">${esc(x.title)} stops downloading and its unfinished files are deleted.</p>
+      <div class="gm-foot"><button type="button" class="m-act-btn" data-no>Keep Downloading</button><button type="button" class="m-act-btn lp-stop" data-yes>Cancel Download</button></div>` });
+    sheet.body.querySelector('[data-no]').addEventListener('click', () => ctx.closeSheet());
+    const yes = sheet.body.querySelector('[data-yes]');
+    yes.addEventListener('click', async () => {
+      ctx.haptic(10);
+      yes.disabled = true;
+      yes.textContent = 'Canceling…';
+      const r = await postJ(`${API}/cancel`, { hash: x.hash }).catch(() => null);
+      if (sheet.body.isConnected) ctx.closeSheet();
+      ctx.toast(r && r.ok ? (r.filesDeleted ? 'Download canceled' : 'Download canceled. Its files were kept.') : (r && r.error) || 'Couldn’t cancel the download');
+      load();
+    });
+  };
   body.addEventListener('click', (e) => {
+    const c = e.target.closest('[data-lp-cancel]');
+    if (c) { ctx.haptic(6); const x = last.active.find((a) => a.hash === c.dataset.lpCancel); if (x) askCancel(x); return; }
     const f = e.target.closest('[data-lp-file]');
     if (f) { ctx.haptic(6); const k = f.dataset.lpFile; if (!open.delete(k)) open.add(k); paint(); return; }
     const o = e.target.closest('[data-lp-open]');

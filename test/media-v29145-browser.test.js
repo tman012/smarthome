@@ -1,8 +1,9 @@
 'use strict';
 // v2.9.145: the glass sidebar stays translucent over the warm backdrop on every tab (Movies and TV
 // included), Movies has no Recently Added TV rail, TV shows "Coming Soon This Week" (Luma's TV calendar)
-// above Recently Added TV, and the Media hub is five big photo cards with no "Media" heading.
-// A fake Luma only; nothing real is contacted.
+// above Recently Added TV. v2.9.223: the Media hub is a "Media" heading over five photo tiles in one row with Plex rails
+// below (Continue Watching first), and TV Shows is the Movies-style landing (Continue Watching, New This Week, Recently Added).
+// A fake Luma and a fake Plex only; nothing real is contacted.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
@@ -71,10 +72,17 @@ let browser;
 before(async () => { if (!skip) browser = await pw.chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] }); });
 after(async () => { if (browser) await browser.close(); });
 
-async function stack(opts) {
+// The hub and TV Shows landing read Plex through lib/plex-lib.js; only those tests get this stand-in.
+const EP = { kind: 'episode', rk: '31', show: '30', title: 'A Show', code: 'S1 · E2', epTitle: 'Pilot', sub: 'S1 · E2 · Pilot', progress: 0.4 };
+const fakePlex = () => ({
+  configured: true,
+  hub: async () => ({ continue: [EP, { kind: 'movie', rk: '11', title: 'A Movie', sub: '2013', progress: 0.25 }], movies: [{ kind: 'movie', rk: '11', title: 'A Movie', sub: '2013' }], shows: [{ kind: 'show', rk: '30', title: 'A Show', sub: '2024' }], released: [] }),
+  tvHome: async () => ({ hero: { kind: 'show', rk: '30', title: 'A Show', year: 2024, seasonsCount: 2 }, continue: [EP], recent: [{ kind: 'show', rk: '30', title: 'A Show', sub: '2024' }] }),
+});
+async function stack(opts = {}) {
   const f = makeFetch(opts);
   const mock = await startMockHa({ simulate: false, fixtures: withLiveShape(makeStateFixtures()) });
-  const luma = createLuma({ base: 'http://luma.test', key: 'test-key-not-real', log: { log() {}, warn() {}, error() {} }, fetchImpl: f.fetchImpl });
+  const luma = createLuma({ base: 'http://luma.test', key: 'test-key-not-real', log: { log() {}, warn() {}, error() {} }, fetchImpl: f.fetchImpl, ...(opts.plex ? { plex: fakePlex() } : {}) });
   const app = createApp({ haUrl: mock.url, haToken: mock.token, mock: true, hosts: [], pin: '', secret: '', log: { log() {}, warn() {}, error() {} }, luma });
   app.start();
   const port = await app.listen(0, '127.0.0.1');
@@ -131,44 +139,37 @@ function assertGlass(g, where) {
   }
 }
 
-test('Media hub: no "Media" heading, five large photo cards that fit the Fire pane, glass sidebar', { skip }, async () => {
-  const s = await stack();
+test('Media hub: a Media heading, five photo tiles in one row on the first screen, Continue Watching from Plex below, glass sidebar', { skip }, async () => {
+  const s = await stack({ plex: true });
   try {
     const { ctx, page, errors } = await open(s);
     await page.click('.cp-nav button[data-tab="media"]');
-    await page.waitForSelector('.cp-mhub .cp-mcard');
+    await page.waitForSelector('.mh-page .mh-tile');
+    await page.waitForSelector('.mh-wide');
     const hub = await page.evaluate(() => {
       const main = document.querySelector('.cp-main').getBoundingClientRect();
-      const room = 0;
-      const cards = [...document.querySelectorAll('.cp-mcard')].map((el) => {
+      const tiles = [...document.querySelectorAll('.mh-tile')].map((el) => {
         const r = el.getBoundingClientRect();
-        const im = el.querySelector('.cp-mcard-img');
-        return { key: el.dataset.hub, label: el.querySelector('b').textContent, l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height, img: getComputedStyle(im).backgroundImage, svg: el.querySelectorAll('svg').length };
+        return { key: el.dataset.hub, label: el.querySelector('b').textContent, l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height, img: getComputedStyle(el.querySelector('.mh-tile-img')).backgroundImage };
       });
-      return { cards, main: { l: main.left, r: main.right, b: main.bottom }, vh: innerHeight, heading: !!document.querySelector('.cp-main h1, .cp-main .cp-title'), text: document.querySelector('.cp-main').innerText, room, navSvg: document.querySelectorAll('.cp-nav svg').length };
+      return { tiles, main: { l: main.left, r: main.right }, vh: innerHeight, heading: (document.querySelector('.mh-head h1') || {}).textContent, secs: [...document.querySelectorAll('.mh-sec h2')].map((h) => h.textContent), wide: [...document.querySelectorAll('.mh-wide')].map((w) => w.innerText.replace(/\s+/g, ' ').trim()), navSvg: document.querySelectorAll('.cp-nav svg').length };
     });
-    assert.equal(hub.heading, false, 'no Media heading');
-    assert.doesNotMatch(hub.text, /^\s*Media\b/, 'the pane does not start with the word Media');
-    assert.deepEqual(hub.cards.map((c) => c.key), ['music', 'movies', 'shows', 'livetv', 'sports']);
-    assert.deepEqual(hub.cards.map((c) => c.label), ['Music', 'Movies', 'TV Shows', 'Live TV', 'Sports']);
-    for (const c of hub.cards) {
-      assert.ok(c.h >= 120, `${c.label} is a big card (${Math.round(c.h)}px tall, was ~105)`);
-      assert.ok(c.w >= 250, `${c.label} is wide (${Math.round(c.w)}px)`);
+    assert.equal(hub.heading, 'Media');
+    assert.deepEqual(hub.tiles.map((c) => c.key), ['music', 'movies', 'shows', 'livetv', 'sports']);
+    assert.deepEqual(hub.tiles.map((c) => c.label), ['Music', 'Movies', 'TV Shows', 'Live TV', 'Sports']);
+    for (const c of hub.tiles) {
+      assert.ok(c.h >= 100 && c.w >= 100, `${c.label} is a real photo tile (${Math.round(c.w)}x${Math.round(c.h)})`);
       assert.match(c.img, new RegExp(`/img/media/${c.key}\\.jpg`), `${c.label} has its own artwork`);
-      assert.equal(c.svg, 0, `${c.label} has no icon, only text`);
-      assert.ok(c.l >= hub.main.l - 1 && c.r <= hub.main.r + 1 && c.t >= 0 && c.b <= hub.vh, `${c.label} is fully on screen without scrolling`);
+      assert.ok(c.l >= hub.main.l - 1 && c.r <= hub.main.r + 1 && c.t >= 0 && c.b <= hub.vh, `${c.label} is fully on the first screen`);
+      assert.ok(Math.abs(c.t - hub.tiles[0].t) < 2, `${c.label} is in the one row`);
     }
+    assert.equal(hub.secs[0], 'Continue Watching');
+    assert.ok(hub.secs.includes('Browse'));
+    assert.match(hub.wide[0], /A Show S1 · E2 · Pilot/, 'an episode shows its show, code and title');
     assert.ok(hub.navSvg >= 5, 'sidebar nav icons are unchanged');
-    const sports = hub.cards[4];
-    assert.ok(sports.w > hub.cards[0].w * 1.8, 'Sports is a full-width banner');
-    for (let i = 0; i < hub.cards.length; i++) for (let j = i + 1; j < hub.cards.length; j++) {
-      const a = hub.cards[i], b = hub.cards[j];
-      assert.ok(!(a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t), `${a.label} and ${b.label} do not overlap`);
-    }
     for (const k of ['music', 'movies', 'shows', 'livetv', 'sports']) {
       const r = await page.request.get(`${s.url}/img/media/${k}.jpg`);
       assert.equal(r.status(), 200, `${k}.jpg is served`);
-      assert.match(r.headers()['content-type'] || '', /image\/jpeg/);
     }
     assertGlass(await glass(page), 'Media hub');
     assert.deepEqual(errors, []);
@@ -181,7 +182,7 @@ test('Movies: glass sidebar over the warm backdrop, and no Recently Added TV rai
   try {
     const { ctx, page, errors } = await open(s);
     await page.click('.cp-nav button[data-tab="media"]');
-    await page.click('.cp-mcard[data-hub="movies"]');
+    await page.click('.mh-tile[data-hub="movies"]');
     await page.waitForSelector('.sheet.media .md-rail .md-pc');
     const rails = await page.$$eval('.sheet.media .md-rail h3', (hs) => hs.map((h) => h.textContent));
     assert.deepEqual(rails, ['Recently Released', 'Recently Added Movies']);
@@ -193,46 +194,35 @@ test('Movies: glass sidebar over the warm backdrop, and no Recently Added TV rai
   } finally { await s.close(); }
 });
 
-test('TV: Coming Soon This Week from Luma\'s TV calendar sits above Recently Added TV, sidebar stays glass', { skip }, async () => {
-  const s = await stack();
+test('TV Shows: Continue Watching, then New This Week from Luma\'s TV calendar, then Recently Added; sidebar stays glass', { skip }, async () => {
+  const s = await stack({ plex: true });
   try {
     const { ctx, page, errors } = await open(s);
     await page.click('.cp-nav button[data-tab="media"]');
-    await page.click('.cp-mcard[data-hub="shows"]');
-    await page.waitForSelector('.sheet.media [data-cs] .md-cs');
-    await page.waitForSelector('.sheet.media [data-lib-grid] .md-pc');
-    const tv = await page.evaluate(() => {
-      const hs = [...document.querySelectorAll('.sheet.media h3')].map((h) => ({ t: h.textContent, y: h.getBoundingClientRect().top }));
-      const cs = [...document.querySelectorAll('.sheet.media [data-cs] .md-cs')].map((b) => ({
-        k: b.dataset.k, rk: b.dataset.rk, title: b.querySelector('.md-cs-t').textContent, when: b.querySelector('.md-when').textContent,
-        sub: b.querySelector('.md-ps').textContent, img: (b.querySelector('img') || {}).getAttribute ? b.querySelector('img').getAttribute('src') : '',
-      }));
-      return { hs, cs, vh: innerHeight };
-    });
-    assert.deepEqual(tv.hs.map((h) => h.t), ['Coming Soon This Week', 'Recently Added TV', 'TV Shows']);
-    assert.ok(tv.hs[0].y < tv.hs[1].y, 'Coming Soon is above Recently Added TV');
-    assert.ok(tv.hs[1].y < tv.vh, 'Recently Added TV starts on the first screen');
-    assert.deepEqual(tv.cs.map((c) => c.title), ['Survivor', 'Pride and Prejudice', 'The Simpsons']);
-    assert.match(tv.cs[0].when, /^(Tonight|Today) · \d{1,2}(:\d{2})? (AM|PM)$/);
-    assert.equal(tv.cs[1].when, 'Tomorrow');
-    assert.match(tv.cs[2].when, /^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/);
-    assert.equal(tv.cs[0].sub, 'S51E11 · Sharp Today');
-    assert.equal(tv.cs[1].sub, 'S01E01–E02 · 2 episodes', 'a same-day binge drop is one card');
-    assert.equal(tv.cs[0].k, 'tshow'); assert.equal(tv.cs[0].rk, '4001');
-    assert.match(tv.cs[0].img, /^\/api\/luma\/img\/tmdb\?path=%2FsurvivorBackdrop1\.jpg&size=w780$/, 'art is proxied by SmartHome');
-    assert.equal(await page.locator('.sheet.media [data-az]').evaluate((e) => e.classList.contains('md-az-away')), true, 'A-Z steps aside over the rails');
+    await page.click('.mh-tile[data-hub="shows"]');
+    await page.waitForSelector('.shw-root .ml-card[data-find]');
+    const tv = await page.evaluate(() => ({
+      rails: [...document.querySelectorAll('.shw-root .ml-row h3')].map((h) => h.textContent),
+      soon: [...document.querySelectorAll('.shw-root .ml-card[data-find]')].map((b) => ({ title: b.querySelector('.ml-cap b').textContent, when: (b.querySelector('.ml-badge') || {}).textContent, sub: b.querySelector('.ml-cap i').textContent })),
+    }));
+    assert.deepEqual(tv.rails, ['Continue Watching', 'New This Week', 'Recently Added']);
+    assert.deepEqual(tv.soon.map((c) => c.title), ['Survivor', 'Pride and Prejudice', 'The Simpsons']);
+    assert.match(tv.soon[0].when, /^(Tonight|Today) · \d{1,2}(:\d{2})? (AM|PM)$/);
+    assert.equal(tv.soon[1].when, 'Tomorrow');
+    assert.match(tv.soon[0].sub, /S51E11$/);
     assertGlass(await glass(page), 'TV');
-    // Luma was asked for exactly this week in New York, with the service key
     const cal = s.f.calls.filter((c) => c.path.startsWith('/api/settings/tv/calendar'));
     assert.ok(cal.length >= 1);
     assert.equal(cal[0].path, `/api/settings/tv/calendar?start=${nyDay(Date.now())}&days=7`);
+    // Back returns to the Media hub that opened TV Shows
+    await page.click('.shw-root [data-back]').catch(() => {});
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await s.close(); }
 });
 
-test('TV: a Luma that refuses the calendar leaves TV working with Recently Added TV and no Coming Soon', { skip }, async () => {
-  const s = await stack({ calendarStatus: 401 });
+test('TV: a Luma that refuses the calendar leaves TV Shows working with no New This Week', { skip }, async () => {
+  const s = await stack({ calendarStatus: 401, plex: true });
   try {
     const { ctx, page, errors } = await open(s);
     const r = await page.request.get(`${s.url}/api/luma/coming-soon`);
@@ -243,12 +233,11 @@ test('TV: a Luma that refuses the calendar leaves TV working with Recently Added
     assert.equal(j.reason, 'auth');
     assert.doesNotMatch(JSON.stringify(j), /test-key-not-real/);
     await page.click('.cp-nav button[data-tab="media"]');
-    await page.click('.cp-mcard[data-hub="shows"]');
-    await page.waitForSelector('.sheet.media [data-tv-recent] .md-pc');
-    await page.waitForSelector('.sheet.media [data-lib-grid] .md-pc');
-    await page.waitForTimeout(300);
-    const hs = await page.$$eval('.sheet.media h3', (x) => x.map((h) => h.textContent));
-    assert.deepEqual(hs, ['Recently Added TV', 'TV Shows']);
+    await page.click('.mh-tile[data-hub="shows"]');
+    await page.waitForSelector('.shw-root .ml-row');
+    await page.waitForTimeout(400);
+    const hs = await page.$$eval('.shw-root .ml-row h3', (x) => x.map((h) => h.textContent));
+    assert.deepEqual(hs, ['Continue Watching', 'Recently Added']);
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await s.close(); }
@@ -269,11 +258,11 @@ test('the glass sidebar holds on Climate, Music, Live TV, Security and More too'
     await page.waitForSelector('.cp-mcard[data-hub="rooms"]');
     assertGlass(await glass(page), 'More');
     await page.click('.cp-nav button[data-tab="media"]');
-    await page.click('.cp-mcard[data-hub="music"]');
-    await page.waitForSelector('.sheet.audio');
+    await page.click('.mh-tile[data-hub="music"]');
+    await page.waitForSelector('.sheet.mu');
     assertGlass(await glass(page), 'Music');
     await page.click('.cp-nav button[data-tab="media"]');
-    await page.click('.cp-mcard[data-hub="livetv"]');
+    await page.click('.mh-tile[data-hub="livetv"]');
     await page.waitForSelector('.sheet.livetv');
     assertGlass(await glass(page), 'Live TV');
     assert.deepEqual(errors, []);

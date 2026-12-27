@@ -110,7 +110,7 @@ test('the Weather card opens the Weather screen: fits the pane, sidebar pinned, 
   } finally { await ctx.close(); await s.close(); }
 });
 
-test('glass layout (v2.9.176): hero art + big temp, 5-slot hourly glass card top right, 5-day glass card along the bottom, pin + location top right, no Updated or refresh, sky photo', { skip }, async () => {
+test('minimal morning-brief layout (v2.9.267): open hero + briefing + 4 inline metrics + 6-point hourly curve on left, vertical week forecast card on right, pin + location top right, sky photo', { skip }, async () => {
   const s = await stack();
   const { ctx, page } = await more(s);
   try {
@@ -125,39 +125,46 @@ test('glass layout (v2.9.176): hero art + big temp, 5-slot hourly glass card top
         temp: document.querySelector('.wx-temp').textContent, cond: document.querySelector('.wx-cond').textContent, hl: document.querySelector('.wx-hl').textContent,
         tempWeight: Number(getComputedStyle(document.querySelector('.wx-temp')).fontWeight), tempFont: parseFloat(getComputedStyle(document.querySelector('.wx-temp')).fontSize),
         heroArt: document.querySelector('.wx-hero-art img.wi') ? new URL(document.querySelector('.wx-hero-art img.wi').src).pathname : '', heroArtW: box('.wx-hero-art').w,
-        sub: q('[data-wx-sub] span').map((e) => e.textContent.trim()),
+        brief: document.querySelector('[data-wx-brief]') ? document.querySelector('[data-wx-brief]').textContent.trim() : '',
+        metrics: q('[data-wx-metric]').map((m) => m.dataset.wxMetric),
+        noTiles: q('[data-wx-tile]').length,
         hours: q('[data-wx-hour]').map((h) => h.innerText.replace(/\s+/g, ' ').trim()), hourIcons: q('.wx-hr img.wi').length,
+        curve: !!document.querySelector('.wx-hours svg.wx-curve path'),
         days: q('[data-wx-day]').map((r) => r.innerText.replace(/\s+/g, ' ').trim()), dayIcons: q('.wx-di img.wi').length,
-        dayCaps: q('.wx-dn').every((e) => getComputedStyle(e).textTransform === 'uppercase'),
-        dayDividers: q('.wx-day + .wx-day').every((e) => parseFloat(getComputedStyle(e).borderLeftWidth) > 0), hourDividers: q('.wx-hr + .wx-hr').every((e) => parseFloat(getComputedStyle(e).borderLeftWidth) > 0),
+        todayDot: !!document.querySelector('.wx-day.today .wx-now-dot'),
+        noHourDividers: q('.wx-hr + .wx-hr').every((e) => parseFloat(getComputedStyle(e).borderLeftWidth) === 0),
+        dayRowRules: q('.wx-day + .wx-day').every((e) => parseFloat(getComputedStyle(e).borderTopWidth) > 0),
         weekGlass: glass('.wx-week'), hoursGlass: glass('.wx-hours'),
         loc: document.querySelector('[data-wx-loc-t]').textContent, pin: !!document.querySelector('[data-wx-loc] svg.wx-pin'),
         noUpd: !document.querySelector('[data-wx-upd], [data-wx-refresh], .wx-upd, .wx-refresh'),
-        locBox: box('[data-wx-loc]'), back: box('.sheet.weather .hub-back'), backText: box('.sheet.weather .hub-back span'),
-        pane: box('.sheet.weather'), hero: box('.wx-hero'), heroRow: box('.wx-hero-row'),
-        subSpans: (() => { const spans = [...document.querySelectorAll('[data-wx-sub] span')]; if (!spans.length) return null; return { l: spans[0].getBoundingClientRect().left, r: spans[spans.length-1].getBoundingClientRect().right }; })(),
+        locBox: box('[data-wx-loc]'), back: box('.sheet.weather .hub-back'),
+        pane: box('.sheet.weather'), hero: box('.wx-hero'), metricsBox: box('.wx-metrics'),
         week: box('.wx-week'), hoursBox: box('.wx-hours'),
         sky: document.querySelector('[data-wx-sky]').dataset.sky, skyImg: getComputedStyle(document.querySelector('[data-wx-sky] .sky-l')).backgroundImage,
         art: q('.sheet.weather img.wi').map((i) => new URL(i.src).pathname), text: document.querySelector('.sheet.weather').innerText,
       };
     });
     assert.equal(d.temp.replace(/\s/g, ''), '48°');
-    assert.ok(d.tempWeight <= 300 && d.tempFont > 90, `huge thin temp (${d.tempWeight}, ${d.tempFont}px)`);
+    assert.ok(d.tempWeight <= 300 && d.tempFont > 90, `huge light temp (${d.tempWeight}, ${d.tempFont}px)`);
     assert.equal(d.cond, 'Partly Cloudy');
     assert.match(d.hl, /H\s*\d+°/); assert.match(d.hl, /L\s*\d+°/);
-    assert.match(d.heroArt, /^\/img\/weather\/[a-z-]+\.png$/); assert.ok(d.heroArtW > 100, 'large hero art');
-    assert.equal(d.sub.length, 0, 'v2.9.176: no details line under H / L');
-    assert.equal(d.hours.length, 5); assert.ok(d.hours.every((h) => /^\d{1,2} (AM|PM) \d+°$/.test(h)), `five 3-hour slots: ${d.hours}`);
-    assert.equal(d.hourIcons, 5);
-    assert.equal(d.days.length, 5); assert.match(d.days[0], /^today \d+° \d+°$/i); assert.equal(d.dayIcons, 5); assert.ok(d.dayCaps);
-    assert.ok(d.dayDividers && d.hourDividers, 'hairline dividers between columns');
-    for (const g of [d.weekGlass, d.hoursGlass]) { assert.match(g.blur, /blur/); assert.ok(g.radius >= 12 && g.border >= 1 && g.bg, 'frosted glass card'); }
+    assert.match(d.heroArt, /^\/img\/weather\/[a-z-]+\.png$/); assert.ok(d.heroArtW > 60, 'balanced hero art');
+    assert.ok(d.brief.length > 0, 'out-the-door briefing line shown');
+    assert.equal(d.noTiles, 0, 'no 6-tile dashboard wall');
+    assert.equal(d.metrics.length, 4, '4 quiet inline essentials');
+    assert.equal(d.hours.length, 6); assert.match(d.hours[0], /^Now \d+°/); assert.ok(d.hours.slice(1).every((h) => /^\d{1,2} (AM|PM) \d+°/.test(h)), `Now + 5 spaced slots: ${d.hours}`);
+    assert.equal(d.hourIcons, 6);
+    assert.equal(d.curve, true, 'smooth temperature trend curve');
+    assert.ok(d.days.length >= 5 && d.days.length <= 7); assert.match(d.days[0], /^Today \d+° \d+°/); assert.equal(d.dayIcons, d.days.length);
+    assert.equal(d.todayDot, true, 'current temp dot on Today range bar');
+    assert.ok(d.noHourDividers && d.dayRowRules, 'no vertical gridlines in hourly; subtle horizontal rules in vertical week');
+    for (const g of [d.weekGlass, d.hoursGlass]) { assert.match(g.blur, /blur/); assert.ok(g.radius >= 12 && g.border >= 1 && g.bg, 'smoked glass card'); }
     assert.ok(d.art.every((u) => /^\/img\/weather\/[a-z-]+\.png$/.test(u)), 'the same art as the Home weather cards');
     assert.equal(d.loc, 'Manchester, MD'); assert.ok(d.pin); assert.ok(d.noUpd, 'Updated text and refresh control are gone');
     assert.ok(d.locBox.r >= d.pane.r - 56 && d.locBox.t <= d.back.b, `location top right (${d.locBox.r} vs ${d.pane.r})`);
     assert.ok(d.locBox.l >= d.back.r + 4, `location does not cover the back header (${d.locBox.l} vs ${d.back.r})`);
-    assert.ok(d.hero.r <= d.hoursBox.l + 40 && d.hoursBox.b <= d.week.t && d.week.b <= 533, 'hero left of the hourly card, days card along the bottom');
-    assert.ok(d.week.w > d.hoursBox.w * 1.6, 'days card runs the full width');
+    assert.ok(d.hero.b <= d.metricsBox.t + 2 && d.metricsBox.b <= d.hoursBox.t && d.hoursBox.r <= d.week.l && d.week.b <= 533, 'hero, metrics and hourly stack on the left; week card sits on the right');
+    assert.ok(Math.abs(d.week.b - d.hoursBox.b) < 2, 'hourly card and week card align along the bottom edge');
     assert.match(d.skyImg, /\/img\/sky\/partly-night\.jpg/); assert.equal(d.sky, 'partly-night', 'v2.9.182: the sky follows the condition and the sun');
     assert.doesNotMatch(d.text, BAD);
     const g = await geometry(page);

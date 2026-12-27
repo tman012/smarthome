@@ -25,7 +25,7 @@ test('the page is served with the mode of sun.sun already on <html>', async () =
         assert.equal(modeOf(r.text), want, `${p} with ${sun}`);
         const B = (await s.req({ path: '/api/health', headers: lan })).json.build;
         assert.equal(r.text.replace(/ data-mode="(day|night)"/, ''), index.replace('<html lang="en">', `<html lang="en" data-build="${B}">`)
-          .replace('href="/css/app-bg.css"', `href="/v/${B}/css/app-bg.css"`).replace('href="/css/app.css"', `href="/v/${B}/css/app.css"`).replace('href="/css/control-panel.css"', `href="/v/${B}/css/control-panel.css"`).replace('href="/css/idle-stack.css"', `href="/v/${B}/css/idle-stack.css"`).replace('src="/js/app.js"', `src="/v/${B}/js/app.js"`));
+          .replace(/href="\/css\/([a-z0-9-]+\.css)"/g, (m0, f) => `href="/v/${B}/css/${f}"`).replace('src="/js/app.js"', `src="/v/${B}/js/app.js"`)); // v2.9.246: every stylesheet
         assert.equal(r.headers['cache-control'], 'no-store');
         assert.equal(r.headers.etag, undefined);
         assert.match(r.headers['content-type'], /^text\/html/);

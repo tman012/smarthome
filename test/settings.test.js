@@ -16,7 +16,7 @@ test('defaults match current panel behavior and clean clamps values', () => {
   assert.deepEqual(d.home.cards.map((c) => [c.id, c.on]), [['temp', true], ['hourly', true], ['daily', true], ['avail', true], ['game1', true], ['game2', true]]);
   assert.deepEqual(d.home.games, { game1: { league: 'nfl', team: '33' }, game2: { league: 'cfb', team: '120' } });
   assert.equal(d.home.interval, 12);
-  assert.deepEqual(d.idle, { timeout: 60, music: true, liveGames: true });
+  assert.deepEqual(d.idle, { timeout: 60, music: true, liveGames: true, movieFull: true, musicFull: true, homeRoom: '' });
   assert.equal(d.weather.entity, '');
   assert.deepEqual(d.media.rows, { released: true, movies: true, shows: true });
   assert.deepEqual(d.rooms, { order: [], hidden: [], entities: {}, names: {}, seeded: false, v3: false, config: {} });
@@ -53,6 +53,10 @@ test('defaults match current panel behavior and clean clamps values', () => {
   assert.equal(c.idle.liveGames, true);
   assert.equal(clean({ idle: { liveGames: false } }).idle.liveGames, false);
   assert.equal(clean({ idle: { timeout: 60 } }).idle.liveGames, true);
+  // v2.9.229: the two full-screen Now Playing switches are house settings (on unless turned off)
+  assert.equal(clean({ idle: { movieFull: false } }).idle.movieFull, false);
+  assert.equal(clean({ idle: { timeout: 60 } }).idle.movieFull, true);
+  assert.equal(clean({ idle: { musicFull: false } }).idle.musicFull, false);
   assert.equal(c.weather.entity, '');
   assert.deepEqual(c.rooms.hidden, ['office']);
   assert.deepEqual(c.rooms.entities.office.hidden, ['switch.x']);

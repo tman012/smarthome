@@ -1,5 +1,9 @@
 import { ROOM_DOMAINS } from './layout.js';
 
+// v2.9.250: a light's place on the photo counts only while the light is in the room (Main or its own row). One taken out of the room
+// kept its place and went on lighting the photo, though Settings no longer showed it (the Living Room's WLED strip on the chandelier).
+const inRoom = (saved, id) => ((saved.main && saved.main.lights) || []).includes(id) || (saved.items || []).some((x) => x && x.id === id);
+
 // Rooms found in Home Assistant with the entities that belong in a room view, minus anything in `shown`.
 // The side panel will use this; Home itself ends at Kitchen.
 export function discoverRooms(groups, entities, shown = new Set()) {
@@ -145,7 +149,7 @@ export function roomChoices({ groups = [], entities = {}, rooms = {}, settings }
     const room = { key, name: names[key] || cfg.name || name, ...(area ? { area } : {}), ...(areaIcon ? { areaIcon } : {}), switches, scene: cfg.scene || null, whole: wholeOf(block, switches, pool) };
     const saved = configFor(st, key);
     room.config = saved
-      ? { main: { label: (saved.main && saved.main.label) || '', lights: ((saved.main && saved.main.lights) || []).filter(isMainId) }, items: (saved.items || []).filter((x) => x && x.id), ...(Array.isArray(saved.media) ? { media: saved.media.filter((x) => x && x.id) } : {}), ...(saved.floor ? { floor: saved.floor } : {}) }
+      ? { main: { label: (saved.main && saved.main.label) || '', lights: ((saved.main && saved.main.lights) || []).filter(isMainId) }, items: (saved.items || []).filter((x) => x && x.id), ...(Array.isArray(saved.media) ? { media: saved.media.filter((x) => x && x.id) } : {}), ...(saved.floor ? { floor: saved.floor } : {}), ...(saved.temp ? { temp: saved.temp } : {}), ...(Array.isArray(saved.spots) ? { spots: saved.spots.filter((x) => x && x.id && inRoom(saved, x.id)) } : {}), ...(Array.isArray(saved.screen) && saved.screen.length === 4 ? { screen: saved.screen } : {}), ...(Array.isArray(saved.assets) ? { assets: saved.assets.filter((x) => x && x.id) } : {}), ...(saved.cap && typeof saved.cap === 'object' ? { cap: saved.cap } : {}) }
       : defaultRoomConfig(room, group, entities);
     // A light (or switch) that has its own row in Devices is never also part of Main: Main turns on and off the rest.
     const own = new Set(room.config.items.map((x) => x.id));

@@ -1,7 +1,7 @@
 // After a minute with no input, the panel shows the large Now Playing view if music is playing, or the Lights main
 // screen with nothing open if it is not. Input only stamps the time; one timer wakes, does the work if the view is not already right, and
 // waits another minute so a later change (music stopping while the player is up) is handled too.
-import { withOverlays } from './store.js';
+import { withOverlays, subscribe } from './store.js';
 import { closeSheet, closeAllSheets, sheetOpen, sheetsSleeping } from './sheet.js';
 import { showHome, homeView } from './home.js';
 import { controlPanelAtRest, showLightsMain } from './control-panel.js';
@@ -38,6 +38,26 @@ async function musicPlaying() {
 }
 
 // A movie playing on the owner's Plex server (the movie Now Playing screen).
+// v2.9.244: between two songs the player is briefly not "playing". An idle tick landing in that gap closed the music page, and the next song
+// opened it again (the page went away and came back on every track change). Music that played in the last 45 seconds, with the Music page
+// open, keeps the page as it is.
+const MUSIC_GAP_MS = 45000;
+let musicAt = 0;
+let playingMod = null;
+function watchMusic() {
+  import('./playing.js').then((m) => { playingMod = m; }).catch(() => {});
+  subscribe(() => {
+    if (!playingMod) return;
+    const dev = playingMod.nowDevice(withOverlays());
+    if (dev && dev.state === 'playing') musicAt = performance.now();
+  });
+}
+async function musicPageHeld() {
+  if (!musicAt || performance.now() - musicAt > MUSIC_GAP_MS) return false;
+  const m = await load('musicland');
+  return !!(m.musicPageOpen && m.musicPageOpen());
+}
+
 async function moviePlaying() {
   const m = await load('moviepl');
   return m.moviePlaying();
@@ -50,12 +70,12 @@ async function showMovie() {
   if (!m.movieNowOpen()) m.showMovieNow(false);
 }
 
+// v2.9.226: music full screen is the Music page (sidebar kept) on its Now Playing view, not the old overlay.
 async function showMusic() {
+  const m = await load('musicland');
+  if (m.musicPageOpen && m.musicPageOpen()) return;
   if (sheetOpen()) closeSheet(true);
-  if (npoOpen()) return;
-  const m = await load('nowplaying');
-  m.initNowPlaying();
-  m.showNowPlaying();
+  m.openMusic({ now: true });
 }
 
 function goHome() {
@@ -82,7 +102,8 @@ async function idleFire() {
   try {
     if (liveGames && await Promise.resolve(liveFns.isLive && liveFns.isLive())) await liveFns.show();
     else if (music && overlayOn('music') && await musicPlaying()) await showMusic();
-    else if (music && overlayOn('movie') && await moviePlaying()) await showMovie();
+    else if (overlayOn('movie') && await moviePlaying()) await showMovie();
+    else if (music && overlayOn('music') && await musicPageHeld()) { /* between two songs: the Music page stays */ }
     else if (homeView() !== 'home' || sheetOpen() || npoOpen() || gloOpen() || !controlPanelAtRest()) goHome();
   } catch (err) { console.error(err); }
   last = performance.now();
@@ -92,6 +113,8 @@ async function idleFire() {
 const touched = () => { last = performance.now(); if (!timer) arm(ms); };
 // Input inside a same-origin frame (Sports) never reaches this document, so the frame reports it here.
 export function touchIdle() { touched(); }
+// v2.9.259: how long since the last touch (the new-build reload waits for a quiet tablet)
+export function untouchedMs() { return performance.now() - last; }
 
 export function setIdleMs(n) {
   const v = Number(n);
@@ -110,6 +133,7 @@ export function setIdleLiveHandlers(fns) { liveFns = { ...liveFns, ...(fns || {}
 export function initIdle() {
   if (started) return;
   started = true;
+  watchMusic();
   last = performance.now();
   for (const type of ['pointerdown', 'touchstart', 'keydown']) {
     document.addEventListener(type, touched, { capture: true, passive: true });

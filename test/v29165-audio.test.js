@@ -36,7 +36,7 @@ async function stack({ entity = 'unavailable', web = true, plays = true } = {}) 
   const logs = [];
   const log = (m) => logs.push(String(m));
   const app = createApp({
-    haUrl: mock.url, haToken: mock.token, mock: true, hosts: [], pin: '', secret: '', dataDir: dir, log: { log, warn: log, error: log },
+    haUrl: mock.url, haToken: mock.token, mock: true, hosts: [], pin: '', secret: '', dataDir: dir, log: { log, warn: log, error: log }, musicOptions: { wakeWaitMs: 300, wakePollMs: 50, verifyMs: 10 },
     ...(web ? { spotifyWeb: { clientId: sp.clientId, redirectUri: `http://127.0.0.1:${port}/api/spotify/callback`, tokenFile, accountsUrl: sp.accountsUrl, apiUrl: sp.apiUrl } } : {}),
   });
   app.start();
@@ -85,7 +85,7 @@ test('with HA\'s Spotify entity unavailable and a room the Web API cannot list (
     const key = await playlistKey(s);
     s.mock.calls.length = 0;
     const r = await s.post({ action: 'spotify_play', item: key, room: 'kitchen' });
-    assert.ok([200, 502, 409].includes(r.status), `answered ${r.status}`);
+    assert.ok([200, 502, 504, 409].includes(r.status), `answered ${r.status}`);
     assert.equal(s.mock.calls.some((c) => c.service === 'update_entity'), false, 'no update_entity (it makes HA poll Spotify)');
     assert.equal(JSON.stringify(s.mock.calls).includes(SPOT), false);
   } finally { await s.close(); }

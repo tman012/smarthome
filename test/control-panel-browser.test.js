@@ -2,6 +2,7 @@
 // Fire-tablet Control Panel: house icon, Lights photo cards, Media and More hubs.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const { OPEN_CARDS } = require('./cards-open');
 const fs = require('fs');
 const path = require('path');
 
@@ -31,7 +32,7 @@ async function stack() {
 }
 
 async function open(s) {
-  const ctx = await browser.newContext(FIRE);
+  const ctx = await browser.newContext(FIRE); await ctx.addInitScript(OPEN_CARDS);
   const page = await ctx.newPage();
   page.setDefaultTimeout(6000);
   const errors = [];
@@ -294,9 +295,9 @@ test('tapping a different room card while one is open switches the detail to it'
     await page.waitForSelector('.cp-room');
     const keys = await page.evaluate(() => [...document.querySelectorAll('.cp-room')].map((r) => r.dataset.room));
     assert.ok(keys.length >= 2, 'at least two rooms render');
-    await page.click(`.cp-room[data-room="${keys[0]}"]`);
+    await page.evaluate(() => { const b = document.querySelector('[data-detail-close]'); if (b) b.click(); }); await page.click(`.cp-room[data-room="${keys[0]}"]`);
     await page.waitForFunction((k) => (document.querySelector('.cp-room.sel') || {}).dataset.room === k, keys[0]);
-    await page.click(`.cp-room[data-room="${keys[1]}"]`);
+    await page.evaluate(() => { const b = document.querySelector('[data-detail-close]'); if (b) b.click(); }); await page.click(`.cp-room[data-room="${keys[1]}"]`);
     await page.waitForFunction((k) => (document.querySelector('.cp-room.sel') || {}).dataset.room === k, keys[1]);
     const stillOpen = await page.evaluate(() => !!document.querySelector('#cpRoot.detail'));
     assert.equal(stillOpen, true, 'the detail panel stays open while switching rooms');
@@ -354,7 +355,8 @@ test('v2.9.171: the Main row is the first row under the room photo, with the roo
       return { hero: r(hero), bri: r(bri), row: r(row), hasBri: !!document.querySelector('[data-room-bri]'), main: (document.querySelector('.cp-row.cp-main-row .cp-row-name, .cp-row.cp-main-row .cp-name') || {}).textContent };
     });
     assert.equal(layout.hasBri, true, 'overall room brightness slider is present');
-    assert.ok(layout.hero && layout.bri && layout.bri.t >= layout.hero.b - 1, 'slider sits below the room photo');
+    // v2.9.237: the room is full screen; Main is the first card along the bottom of the photo
+    assert.ok(layout.hero && layout.bri && layout.bri.t >= layout.hero.t + layout.hero.h * 0.6 && layout.bri.b <= layout.hero.b, 'slider sits in the bottom cards, over the photo');
     assert.ok(layout.row && layout.bri.t >= layout.row.t && layout.bri.b <= layout.row.b + 1, 'slider sits in the first row');
     assert.equal(layout.main, 'Main', 'the first row is Main');
     assert.ok(layout.bri.h >= 24, `slider hit area is tall enough (${layout.bri.h})`);
@@ -467,14 +469,23 @@ test('a horizontal touch drag on a slider still engages it', { skip }, async () 
   } finally { await s.close(); }
 });
 
-test('clicking empty space in the Rooms grid closes the open room detail', { skip }, async () => {
+test('v2.9.237: the open room fills the screen beside the sidebar, hides the room list, and its Back button closes it', { skip }, async () => {
   const s = await stack();
   try {
     const { ctx, page, errors } = await open(s);
     await page.evaluate(() => window.__shPanel.open('lights'));
     await page.click('.cp-room');
     await page.waitForFunction(() => document.querySelector('#cpRoot.detail'));
-    await page.click('.cp-col', { position: { x: 20, y: 8 } });
+    await page.waitForTimeout(500);
+    const g = await page.evaluate(() => {
+      const r = (el) => el.getBoundingClientRect();
+      const d = r(document.querySelector('.cp-detail')); const side = r(document.querySelector('.cp-side, .cp-nav, aside:not(.cp-detail)'));
+      return { d: d.toJSON(), vw: innerWidth, vh: innerHeight, col: getComputedStyle(document.querySelector('.cp-col')).opacity, sideR: side.right };
+    });
+    assert.ok(g.d.width > (g.vw - g.sideR) * 0.9, `the room is nearly the full width beside the sidebar (${g.d.width} of ${g.vw - g.sideR})`);
+    assert.ok(g.d.height > g.vh * 0.9, 'and the full height');
+    assert.equal(g.col, '0', 'the room list is hidden');
+    await page.click('[data-detail-close]');
     await page.waitForFunction(() => !document.querySelector('#cpRoot.detail'));
     assert.deepEqual(errors, []);
     await ctx.close();

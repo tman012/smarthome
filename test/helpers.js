@@ -164,7 +164,7 @@ async function openPill(page, key, floor) { // eslint-disable-line no-unused-var
     // Music is hidden until live Echos are in the store; open the sheet directly
     // so audio tests still reach the popup after Idle Home no longer uses the 3x2 menu.
     if (await page.$('.sheet.menu')) await closeAllSheets(page);
-    await page.evaluate(() => import('/js/audio.js').then((m) => m.openAudio()));
+    await page.evaluate(() => import('/js/music.js').then((m) => m.openAudio()));
     return;
   }
   await page.waitForSelector(pill);

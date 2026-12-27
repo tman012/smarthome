@@ -11,15 +11,17 @@ import { esc } from './util.js';
 import { roomPhotoUrl, setRoomImages } from './room-photos.js';
 import { store } from './store.js';
 import { sendToRoom } from './movies-send.js';
-import { railHtml } from './movies-rail.js';
-import { detailsRefHtml, dropBlankCast } from './movies-details-ref.js';
+import { actsHtml, detailsRefHtml, dropBlankCast, preloadArt, backdropOf, logoOf, similarHtml, rateCells } from './movies-details-ref.js';
+import { landingShell, wideCard, posterCard, rail, mountHero, wirePictures, settlePictures } from './media-landing.js';
 import { openTrailerPlayer } from './movies-trailer.js';
+import { openSources } from './movies-sources.js';
 
 const API = '/api/luma';
 const LS_ROOM = 'sh.media.room';
 const LS_TRAILER = 'sh.media.trailer';
-const okImg = (p) => (typeof p === 'string' && p.startsWith(`${API}/img/plex?`) ? p : '');
-const withW = (p, w) => { const u = okImg(p); return u ? (/[?&]w=/.test(u) ? u.replace(/([?&]w=)\d+/, `$1${w}`) : `${u}&w=${w}`) : ''; };
+const okImg = (p) => (typeof p === 'string' && (p.startsWith(`${API}/img/plex?`) || p.startsWith(`${API}/img/tmdb?`)) ? p : '');
+// TMDB pictures (titles not in the library) come at the size the server picked
+const withW = (p, w) => { const u = okImg(p); if (u && u.startsWith(`${API}/img/tmdb?`)) return u; return u ? (/[?&]w=/.test(u) ? u.replace(/([?&]w=)\d+/, `$1${w}`) : `${u}&w=${w}`) : ''; };
 const slug = (s) => String(s || '').toLowerCase().replace(/[\u2019']/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 
 const P = {
@@ -27,11 +29,14 @@ const P = {
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.4-4.4"/>',
   grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/>',
   play: '<path d="M7 4.8v14.4a.8.8 0 0 0 1.2.7l11.3-7.2a.8.8 0 0 0 0-1.4L8.2 4.1A.8.8 0 0 0 7 4.8z" fill="currentColor" stroke="none"/>',
+  layers: '<path d="m12 3.5 8.5 4.5-8.5 4.5L3.5 8z"/><path d="m3.5 12 8.5 4.5 8.5-4.5"/><path d="m3.5 16 8.5 4.5 8.5-4.5"/>',
+  sort: '<path d="M4.5 7h15M7.5 12h9M10.5 17h3"/>',
   star: '<path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.2"/>',
   chev: '<path d="m9 6 6 6-6 6"/>',
-  back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+  back: '<path d="M14.5 5.5L8 12l6.5 6.5"/>', // the Live TV chevron (sheet.js), shared by Movies, TV Shows and Sports
   down: '<path d="m6 9 6 6 6-6"/>',
+  dl: '<path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/>',
   more: '<circle cx="5.5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="18.5" cy="12" r="1.3" fill="currentColor"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
@@ -50,30 +55,60 @@ const P = {
   remote: '<rect x="7.5" y="2.5" width="9" height="19" rx="3"/><circle cx="12" cy="8" r="1.8"/><path d="M12 13v.1M12 16.5v.1"/>',
   power: '<path d="M12 3.5v8"/><path d="M7 6.5a7.5 7.5 0 1 0 10 0"/>',
 };
-const ic = (n, cls = '') => `<svg class="mv-ic${cls ? ` ${cls}` : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
+export const ic = (n, cls = '') => `<svg class="mv-ic${cls ? ` ${cls}` : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`;
 // The Plex chevron stands in until Settings > App Logos (v2.9.195) has the app's own logo.
 const PLEX_MARK = '<svg class="mv-app" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="5.5" fill="#1F1F1F"/><path d="M8.6 5.2h3.9l4.1 6.8-4.1 6.8H8.6l4.1-6.8z" fill="#E5A00D"/></svg>';
 
 const runtime = (m) => (m && m.runtime ? `${Math.floor(m.runtime / 60) ? `${Math.floor(m.runtime / 60)}h ` : ''}${m.runtime % 60}m` : '');
 const metaLine = (m, order = 'yrt') => (order === 'yrt' ? [m.year, m.rating, runtime(m)] : [m.year, runtime(m), m.rating]).filter(Boolean).map((x) => esc(String(x))).join('<i class="mv-dot">·</i>');
-function badges(q) {
-  if (!q) return '';
-  const b = [];
-  if (q.uhd) b.push('<span class="mv-bdg k">4K</span>');
-  if (q.dv) b.push('<span class="mv-bdg"><svg viewBox="0 0 24 16" aria-hidden="true"><path d="M2 2h4.5a6 6 0 0 1 0 12H2zM22 2h-4.5a6 6 0 0 0 0 12H22z" fill="currentColor"/></svg>Dolby Vision</span>');
-  else if (q.hdr) b.push('<span class="mv-bdg">HDR</span>');
-  if (q.atmos) b.push('<span class="mv-bdg"><svg viewBox="0 0 24 16" aria-hidden="true"><path d="M2 2h4.5a6 6 0 0 1 0 12H2zM22 2h-4.5a6 6 0 0 0 0 12H22z" fill="currentColor"/></svg>Atmos</span>');
-  return b.join('');
-}
 const clock = (s) => { s = Math.max(0, Math.round(s || 0)); const h = Math.floor(s / 3600); const m = Math.floor((s % 3600) / 60); const x = s % 60; return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`; };
 const getJ = async (p) => { const r = await fetch(p, { credentials: 'same-origin' }); if (!r.ok) throw new Error(String(r.status)); return r.json(); };
 
 let S = null;
+// v2.9.223: the landing's data stays in memory between visits (and is read ahead from the Media hub), so Movies opens at once.
+let HOME = null; // { at, d }
+let homeFlight = null;
+function fetchHome() {
+  if (!homeFlight) homeFlight = getJ(`${API}/movies/home`).then((d) => { HOME = { at: Date.now(), d }; return d; }).finally(() => { homeFlight = null; });
+  return homeFlight;
+}
+// v2.9.224: a movie's details (and its backdrop and logo, decoded) are read ahead the moment a finger touches its card, and kept a
+// few minutes, so Details opens complete. The resume point comes alongside for the Resume button.
+const MOVIE = new Map(); // rk -> { at, p }
+function getMovie(rk) {
+  rk = String(rk);
+  const c = MOVIE.get(rk);
+  if (c && Date.now() - c.at < 5 * 60e3) return c.p;
+  const p = getJ(`${API}/movie/${encodeURIComponent(rk)}`);
+  MOVIE.set(rk, { at: Date.now(), p });
+  p.catch(() => { if (MOVIE.get(rk) && MOVIE.get(rk).p === p) MOVIE.delete(rk); });
+  if (MOVIE.size > 40) MOVIE.delete(MOVIE.keys().next().value);
+  return p;
+}
+const RESUME = new Map(); // rk -> { at, p }
+function getResume(rk) {
+  rk = String(rk);
+  const c = RESUME.get(rk);
+  if (c && Date.now() - c.at < 30e3) return c.p;
+  const p = getJ(`${API}/resume/${encodeURIComponent(rk)}`).catch(() => null);
+  RESUME.set(rk, { at: Date.now(), p });
+  return p;
+}
+export function warmMovie(rk) {
+  if (!/^\d{1,9}$/.test(String(rk || ''))) return;
+  getMovie(rk).then((m) => { preloadArt(backdropOf(m, withW)); }).catch(() => {});
+  getResume(rk);
+}
+// Read ahead from the Media hub: the landing's data, then its first backdrop and logo, decoded, so the hero is there on arrival.
+export function prefetchMovies() {
+  const art = (d) => { if (d && d.hero) { preloadArt(backdropOf(d.hero, withW)); preloadArt(logoOf(d.hero, withW)); } };
+  if (!HOME || Date.now() - HOME.at > 60e3) fetchHome().then(art).catch(() => {}); else art(HOME.d);
+}
 
 // Details, Where do you want to watch and Now Playing are full-bleed: the sidebar leaves while they are up and returns with the landing page.
 function setFull(on) { document.documentElement.classList.toggle('mv-full', !!on); }
 // A long title keeps the reference's wide letter spacing as far as it fits, then tightens it and, last, the size.
-function fit(el) {
+export function fit(el) {
   if (!el || !el.clientWidth) return;
   el.style.letterSpacing = ''; el.style.fontSize = '';
   const avail = el.clientWidth;
@@ -90,36 +125,46 @@ const DEVICE = { family_room: 'Shield TV', foyer: 'Shield TV', living_room: 'Goo
 // The Family Room plays through Plezy on its SHIELD; every other Plex room plays in the Plex app.
 const APP = { family_room: 'Plezy' };
 
-function card(it, { progress = true } = {}) {
-  const art = withW(it.art, 780) || withW(it.poster, 342);
-  const prog = progress && it.progress != null ? `<span class="mv-prog"><i style="width:${Math.max(3, Math.round(it.progress * 100))}%"></i></span>` : '';
-  return `<button type="button" class="mv-card${prog ? ' has-prog' : ''}" data-rk="${esc(it.rk)}" aria-label="${esc(it.title)}">
-    <span class="mv-card-img"${art ? ` style="background-image:url('${esc(art)}')"` : ''}></span>
-    <span class="mv-card-cap"><b>${esc(it.title)}</b><i>${esc(it.sub || it.year || '')}</i></span>${prog}</button>`;
+// Search and Browse All: poster tiles (title and year in the label); a tap opens the details.
+// v2.9.243: Search covers every movie and show (Luma's TMDB search): owned movies open as before, owned shows on TV Shows, and
+// titles not in the library (tmovie / tshow, rk = the TMDB id) open their TMDB details with Watchlist and Download.
+function card(it) {
+  const k = it.kind || 'movie';
+  const attrs = k === 'movie' ? `data-rk="${esc(it.rk)}"` : k === 'show' ? `data-showrk="${esc(it.rk)}"` : `data-tm="${k === 'tshow' ? 'show' : 'movie'}:${esc(it.rk)}"`;
+  const label = it.sub ? `${it.title} (${it.sub})` : it.title;
+  const html = posterCard({ attrs: `${attrs}${k === 'movie' || k === 'show' ? '' : ' data-notlib'}`, title: label, img: withW(it.poster, 300) || withW(it.art, 480) }, esc);
+  return k === 'show' || k === 'tshow' ? html.replace('<span class="ml-frame">', '<span class="ml-frame"><i class="mv-kind">TV</i>') : html;
 }
-// Every rail: the Continue Watching tile size, up to 10 movies, then a View All tile (public/js/movies-rail.js).
-const row = (title, items, opts = {}) => railHtml({ title, items, key: slug(title), esc, ic, card, ...opts });
 
-function landingHtml(d) {
-  const h = d.hero;
-  const hero = h ? `<section class="mv-hero" data-rk="${esc(h.rk)}">
-      <span class="mv-hero-img" style="background-image:url('${esc(withW(h.backdrop, 1280))}')"></span>
-      <div class="mv-hero-body"><h2 class="mv-caps hero" data-fit>${esc(h.title)}</h2>
-        <div class="mv-meta">${metaLine(h)}<span class="mv-bdgs">${badges(h.quality)}</span></div>
-        <div class="mv-acts"><button type="button" class="mv-btn pri" data-play="${esc(h.rk)}">${ic('play')}<span>Play</span></button><button type="button" class="mv-btn" data-rk="${esc(h.rk)}">${ic('info')}<span>Details</span></button></div>
-      </div></section>` : '';
-  return `<div class="mv-page mv-landing">
-    <header class="mv-head"><h1>${ic('clap')}<span>Movies</span></h1><div class="mv-head-btns"><button type="button" class="mv-round" data-search aria-label="Search">${ic('search')}</button><button type="button" class="mv-round" data-all="browse" aria-label="Browse">${ic('grid')}</button></div></header>
-    ${hero}
-    ${row('Continue Watching', d.continue)}
-    ${row('New Releases', d.released, { progress: false })}
-    ${row('Recently Added', d.recent, { progress: false })}
-  </div>`;
+// v2.9.227: the landing (public/js/media-landing.js): a rotating full-bleed hero (the newest releases), then Continue Watching as wide
+// stills and New Releases / Recently Added as posters.
+const HERO_SLIDES = 5;
+const cert = (r) => (r ? `<span class="ml-cert">${esc(r)}</span>` : '');
+function movieSlide(m) {
+  if (!m || !m.rk) return null;
+  const meta = [m.year ? esc(String(m.year)) : '', cert(m.rating), runtime(m) ? esc(runtime(m)) : ''].filter(Boolean).join('<i class="ml-sep"></i>');
+  return { key: m.rk, title: m.title, logo: logoOf(m, withW), backdrop: backdropOf(m, withW), meta, rates: rateCells(m, esc), genres: m.genres || [], summary: m.summary || '', play: `data-play="${esc(m.rk)}"`, info: `data-rk="${esc(m.rk)}"` };
+}
+function heroSlides(d) {
+  if (!d.hero) return [];
+  const seen = new Set([String(d.hero.rk)]);
+  const more = (d.released || []).filter((x) => x && x.rk && x.art && !seen.has(String(x.rk)) && seen.add(String(x.rk))).slice(0, HERO_SLIDES - 1);
+  return [{ data: movieSlide(d.hero) }, ...more.map((x) => ({ data: null, load: () => getMovie(x.rk).then(movieSlide) }))];
+}
+function landingHtml(d, slides) {
+  const wide = (it) => wideCard({ attrs: `data-rk="${esc(it.rk)}"`, title: it.title, sub: it.sub || '', img: withW(it.art, 480) || withW(it.poster, 342), progress: it.progress }, esc);
+  const post = (it) => posterCard({ attrs: `data-rk="${esc(it.rk)}"`, title: it.title, img: withW(it.poster, 300) || withW(it.art, 480) }, esc);
+  const rows = [
+    rail({ title: 'Continue Watching', key: 'continue_watching', shape: 'wide', cards: (d.continue || []).slice(0, 12).map(wide), esc, ic }),
+    rail({ title: 'New Releases', key: 'new_releases', all: 'new_releases', cards: (d.released || []).slice(0, 14).map(post), esc, ic }),
+    rail({ title: 'Recently Added', key: 'recently_added', all: 'recently_added', cards: (d.recent || []).slice(0, 14).map(post), esc, ic }),
+  ];
+  return landingShell({ label: 'Movies', searchLabel: 'Search movies', browseLabel: 'Libraries and genres', browseAttr: 'data-pick', rows, esc, ic, slides });
 }
 
 // The TV rooms of the existing play-to-room list, in the Settings > Play To order with hidden rooms left out, and only rooms with a
 // working player. Each card is the room's Home photo (roomPhotoUrl, so a custom upload wins).
-async function watchRooms() {
+export async function watchRooms() {
   const [raw, imgs] = await Promise.all([getJ(`${API}/rooms`).catch(() => null), getJ('/api/room-images').catch(() => null)]);
   if (imgs && imgs.images) setRoomImages(imgs.images);
   const st = (store.settings && store.settings.playTo) || { order: [], hidden: [] };
@@ -134,21 +179,25 @@ async function watchRooms() {
   });
 }
 // Watch lists the TV rooms. Trailer (trailer = the trailer's rating key) lists This Tablet first, then the same rooms.
-function whereHtml(m, rooms, sel, trailer = '') {
-  const count = rooms.length + (trailer ? 1 : 0);
+// opts (v2.9.228, Sports): tablet: offer This Tablet without a trailer; suffix: the words after the title (' Trailer' for a trailer).
+// tabletLabel: the local card's name (Live TV: 'This Device').
+export function whereHtml(m, rooms, sel, trailer = '', opts = {}) {
+  const tab = opts.tablet != null ? !!opts.tablet : !!trailer;
+  const suffix = opts.suffix != null ? opts.suffix : (trailer ? ' Trailer' : '');
+  const count = rooms.length + (tab ? 1 : 0);
   const rows = Math.max(1, Math.ceil(count / 2));
   const rh = Math.min(179, Math.floor((730 - 211 - 28 - (rows - 1) * 20) / rows));
   const sh = 211 + rows * rh + (rows - 1) * 20 + 28;
   const chk = (on) => (on ? `<i class="mv-check">${ic('check')}</i>` : '');
-  const tablet = trailer ? `<button type="button" class="mv-room tablet${sel === 'tablet' ? ' sel' : ''}" data-tablet>
+  const tablet = tab ? `<button type="button" class="mv-room tablet${sel === 'tablet' ? ' sel' : ''}" data-tablet>
         <span class="mv-room-img tablet"></span>
-        <span class="mv-room-txt">${ic('tablet')}<b>This Tablet</b><em>Fire HD 10</em></span>${chk(sel === 'tablet')}</button>` : '';
+        <span class="mv-room-txt">${ic('tablet')}<b>${esc(opts.tabletLabel || 'This Tablet')}</b><em>Fire HD 10</em></span>${chk(sel === 'tablet')}</button>` : '';
   return `<div class="mv-modal" data-modal role="dialog" aria-modal="true" aria-label="Where do you want to watch?">
     <div class="mv-sheet" style="--rh:${rh}; --sh:${sh}">
       <h2 class="mv-wh2">Where do you want to watch?</h2>
-      <div class="mv-caps wt" data-fit>${esc(m.title)}${trailer ? ' Trailer' : ''}</div>
+      <div class="mv-caps wt" data-fit>${esc(m.title)}${esc(suffix)}</div>
       <button type="button" class="mv-round mv-x" data-close aria-label="Close">${ic('x')}</button>
-      <div class="mv-rooms${trailer ? ' tr' : ''}">${tablet}${rooms.map((r) => `<button type="button" class="mv-room${r.id === sel ? ' sel' : ''}" data-room="${esc(r.id)}">
+      <div class="mv-rooms${tab ? ' tr' : ''}">${tablet}${rooms.map((r) => `<button type="button" class="mv-room${r.id === sel ? ' sel' : ''}" data-room="${esc(r.id)}">
         <span class="mv-room-img"${r.photo ? ` style="background-image:url('${esc(r.photo)}')"` : ''}></span>
         <span class="mv-room-txt">${ic('tv')}<b>${esc(r.name)}</b><em>${esc(r.line)}</em></span>${chk(r.id === sel)}</button>`).join('')}</div>
     </div></div>`;
@@ -179,9 +228,38 @@ function toast(text, kind = '') {
   clearTimeout(S.toastT); S.toastT = setTimeout(() => t.classList.remove('in'), kind === 'busy' ? 60000 : 3000);
 }
 
+// The landing lives in its own layer (.mv-land) and is never torn down while Movies is open: the other views paint over it, and Back
+// shows it again as it was (scroll, rails, hero), with nothing to fetch or decode. Fresher data repaints it only when it changed.
+function setView(v) {
+  S.view = v;
+  const root = S.main.querySelector('.mv-root');
+  if (root) root.classList.toggle('on-land', v === 'landing');
+  if (v === 'landing') S.page.innerHTML = '';
+}
+function paintLanding(d) {
+  const sig = JSON.stringify(d);
+  if (S.landSig === sig) return;
+  const pg = S.land.querySelector('.ml-landing'); const top = pg ? pg.scrollTop : 0;
+  if (S.hero) S.hero.stop();
+  S.landSig = sig; S.home = d;
+  const slides = heroSlides(d);
+  S.land.innerHTML = landingHtml(d, slides);
+  const np = S.land.querySelector('.ml-landing'); if (np && top) np.scrollTop = top;
+  settlePictures(S.land);
+  const hero = S.land.querySelector('[data-hero]');
+  S.hero = hero ? mountHero(hero, slides, { esc, ic, scroller: np, isActive: () => !!S && S.view === 'landing' }) : null;
+}
 async function showLanding() {
-  const d = S.home || (S.home = await getJ(`${API}/movies/home`));
-  S.view = 'landing'; setFull(false); S.page.innerHTML = landingHtml(d); fitAll(S.page);
+  if (!S.landSig) {
+    if (!HOME) S.land.innerHTML = '<div class="mv-page ml-landing ml-loading"><div class="ml-skel-hero"></div><div class="ml-skel-row"><i></i><i></i><i></i><i></i></div></div>';
+    let d;
+    try { d = HOME ? HOME.d : await fetchHome(); } catch { if (S) S.land.innerHTML = '<div class="mv-page ml-landing"><p class="mv-none">Movies are unavailable</p></div>'; return; }
+    if (!S) return;
+    paintLanding(d);
+  }
+  setView('landing'); setFull(false);
+  if (S.hero) S.hero.resume();
+  if (HOME && Date.now() - HOME.at > 60e3) fetchHome().then((x) => { if (S) paintLanding(x); }).catch(() => {});
 }
 // Search and Browse All: the same tiles as the landing rows, on their own pages beside the sidebar. A tap opens the details; Back there
 // returns to the page it came from, with the query or the loaded list as it was.
@@ -190,16 +268,56 @@ const gridHtml = (items) => items.map((it) => card(it)).join('');
 function headHtml(mid) {
   return `<header class="mv-head"><div class="mv-head-l"><button type="button" class="mv-round" data-back aria-label="Back">${ic('back')}</button>${mid}</div></header>`;
 }
+// v2.9.244: one search for the whole Media section. Opened from Media (All), Movies (Movies) or TV Shows (TV Shows); the chips switch it.
+// Results: "Results" centered, one row of 5, then More for the next rows.
+const SCOPES = [['all', 'All'], ['movies', 'Movies'], ['tv', 'TV Shows']];
+const PLACEHOLDER = { all: 'Search movies & TV shows', movies: 'Search movies', tv: 'Search TV shows' };
+const RES_ROW = 5;
 function searchHtml(q) {
-  return `<div class="mv-page mv-listpg mv-searchpg">${headHtml(`<label class="mv-sbox">${ic('search')}<input type="search" data-q value="${esc(q)}" placeholder="Search movies" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search"></label>`)}
-    <div class="mv-grid" data-grid></div></div>`;
+  const sc = S.scope || 'all';
+  return `<div class="mv-page mv-listpg mv-searchpg">${headHtml(`<label class="mv-sbox">${ic('search')}<input type="search" data-q value="${esc(q)}" placeholder="${PLACEHOLDER[sc]}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search"></label>`
+    + `<nav class="mv-scopes" role="tablist" aria-label="Search in">${SCOPES.map(([k, l]) => `<button type="button" role="tab" data-scope="${k}" aria-selected="${k === sc}"${k === sc ? ' class="on"' : ''}>${l}</button>`).join('')}</nav>`)}
+    <div class="mv-resbox" data-grid></div></div>`;
+}
+const inScope = (it) => { const k = it.kind || 'movie'; return S.scope === 'movies' ? (k === 'movie' || k === 'tmovie') : S.scope === 'tv' ? (k === 'show' || k === 'tshow') : true; };
+function paintResults(top) {
+  const g = S && S.page.querySelector('[data-grid]'); if (!g) return;
+  if (S.res === null) { g.innerHTML = '<p class="mv-none">Search is unavailable</p>'; return; }
+  if (!S.res) { g.innerHTML = ''; return; }
+  // the same title twice (a movie in two Plex libraries, 4K and HD) shows once
+  const seen = new Set();
+  const list = S.res.filter(inScope).filter((it) => { const k = `${/show/.test(it.kind || '') ? 's' : 'm'}|${String(it.title || '').toLowerCase()}|${it.sub || ''}`; if (seen.has(k)) return false; seen.add(k); return true; });
+  if (!list.length) { g.innerHTML = '<p class="mv-none">Nothing found</p>'; return; }
+  const n = Math.min(list.length, S.shown || RES_ROW);
+  g.innerHTML = `<h2 class="mv-reshead">Results</h2><div class="mv-grid mv-res5">${gridHtml(list.slice(0, n))}</div>`
+    + (list.length > n ? `<button type="button" class="mv-moreres" data-more-res aria-label="Show more results"><span>More</span>${ic('down')}</button>` : '');
+  if (top !== false) g.scrollTop = 0;
+}
+// v2.9.258: the title row, then a Sort button on the left above the posters (it drops a menu of the sorts) and the count on the right;
+// five posters across with room between them.
+const countOf = (n, noun) => (n == null ? '' : `${Number(n).toLocaleString('en-US')} ${noun}${n === 1 ? '' : 's'}`);
+const countText = (n) => countOf(n, 'movie');
+// Shared with TV Shows: the Sort button with the count on the right, and its glass menu (dropped under the button, inside page).
+export function browseToolsHtml(sorts, sort, total, noun) {
+  const cur = (sorts.find(([k]) => k === sort) || sorts[0])[1];
+  return `<div class="mv-btools"><button type="button" class="mv-sortbtn" data-sortmenu aria-haspopup="menu">${ic('sort')}<span>${esc(cur)}</span>${ic('down')}</button><span class="mv-bcount" data-bcount>${countOf(total, noun)}</span></div>`;
+}
+export function setBrowseCount(page, total, noun) { const c = page && page.querySelector('[data-bcount]'); if (c) c.textContent = countOf(total, noun); }
+export function openSortMenuIn(page, btn, sorts, sort) {
+  const old = page.querySelector('[data-popwrap]'); if (old) old.remove();
+  const r = btn.getBoundingClientRect(); const o = page.getBoundingClientRect();
+  const rows = sorts.map(([k, l]) => `<button type="button" class="pk-row${k === sort ? ' on' : ''}" data-sort="${k}" role="menuitemradio" aria-checked="${k === sort}"><span>${l}</span>${k === sort ? `<i class="pk-check">${ic('check')}</i>` : ''}</button>`).join('');
+  page.insertAdjacentHTML('beforeend', `<div class="pk-wrap" data-pop="sort" data-popwrap><div class="pk-menu pk-sortm" role="menu" aria-label="Sort" style="top:${Math.round(r.bottom - o.top + 12)}px;left:${Math.round(r.left - o.left)}px"><div class="pk-list">${rows}</div></div></div>`);
 }
 function browseHtml(b) {
-  return `<div class="mv-page mv-listpg mv-browsepg">${headHtml(`<h1><span>All Movies</span></h1><nav class="mv-sorts">${SORTS.map(([k, l]) => `<button type="button" data-sort="${k}"${k === b.sort ? ' class="on"' : ''}>${l}</button>`).join('')}</nav>`)}
+  const title = b.library && b.genre ? `${b.genre} in ${b.library}` : (b.library || b.genre || 'All Movies');
+  return `<div class="mv-page mv-listpg mv-browsepg">${headHtml(`<h1><span>${esc(title)}</span></h1>`)}
+    ${browseToolsHtml(SORTS, b.sort, b.total, 'movie')}
     <div class="mv-grid" data-grid>${gridHtml(b.items)}</div></div>`;
 }
+function openSortMenu(btn) { if (S && S.br) openSortMenuIn(S.page, btn, SORTS, S.br.sort); }
 async function showSearch(q = '') {
-  S.view = 'search'; S.q = q; setFull(false);
+  setView('search'); S.q = q; setFull(false);
   S.page.innerHTML = searchHtml(q);
   const input = S.page.querySelector('[data-q]');
   if (q) runSearch(q); else input.focus();
@@ -208,29 +326,32 @@ let searchSeq = 0;
 async function runSearch(q) {
   const seq = ++searchSeq; const grid = S.page.querySelector('[data-grid]'); if (!grid) return;
   q = q.trim();
-  if (!q) { grid.innerHTML = ''; return; }
+  if (!q) { S.res = undefined; grid.innerHTML = ''; return; }
   let res = [];
-  try { res = (await getJ(`${API}/movies/search?q=${encodeURIComponent(q)}`)).results || []; } catch { res = null; }
+  try { res = (await getJ(`${API}/search?q=${encodeURIComponent(q)}`)).results || []; } catch { res = null; }
   if (seq !== searchSeq || !S || S.view !== 'search') return;
-  const g = S.page.querySelector('[data-grid]'); if (!g) return;
-  g.innerHTML = res === null ? '<p class="mv-none">Search is unavailable</p>' : res.length ? gridHtml(res) : '<p class="mv-none">No movies found</p>';
-  g.scrollTop = 0;
+  S.res = res; S.shown = RES_ROW;
+  paintResults();
 }
 async function loadBrowse(more) {
   const b = S.br; if (!b || b.busy || (more && !b.hasMore)) return;
   b.busy = true;
   try {
-    const j = await getJ(`${API}/movies/browse?sort=${b.sort}&offset=${more ? b.items.length : 0}&limit=40`);
+    const fq = `${b.library ? `&library=${encodeURIComponent(b.library)}` : ''}${b.genre ? `&genre=${encodeURIComponent(b.genre)}` : ''}`;
+    const j = await getJ(`${API}/movies/browse?sort=${b.sort}&offset=${more ? b.items.length : 0}&limit=40${fq}`);
     if (S.br !== b) return;
     if (!more) b.items = [];
     b.items.push(...(j.items || [])); b.hasMore = !!j.hasMore;
+    if (j.total != null) { b.total = j.total; const c = S.page.querySelector('[data-bcount]'); if (c) c.textContent = countText(b.total); }
     const g = S.page.querySelector('[data-grid]');
-    if (g) { if (more) g.insertAdjacentHTML('beforeend', gridHtml(j.items || [])); else { g.innerHTML = gridHtml(b.items); g.scrollTop = 0; } }
+    if (g) { if (more) g.insertAdjacentHTML('beforeend', gridHtml(j.items || [])); else { g.innerHTML = b.items.length ? gridHtml(b.items) : '<p class="mv-none">No movies here</p>'; g.scrollTop = 0; } }
   } catch { toast("Couldn't load movies", 'err'); } finally { b.busy = false; }
 }
-async function showBrowse(sort, keep) {
-  if (!keep) S.br = { sort: sort || 'title', items: [], hasMore: true, busy: false, top: 0 };
-  S.view = 'browse'; setFull(false);
+// filter: { library, genre } from the Libraries / Genres picker; a sort chip keeps the current filter.
+async function showBrowse(sort, keep, filter) {
+  const f = filter || (S.br && !keep && S.view === 'browse' ? { library: S.br.library, genre: S.br.genre } : {});
+  if (!keep) S.br = { sort: sort || 'title', items: [], hasMore: true, busy: false, top: 0, library: f.library || '', genre: f.genre || '' };
+  setView('browse'); setFull(false);
   S.page.innerHTML = browseHtml(S.br);
   const g = S.page.querySelector('[data-grid]');
   g.addEventListener('scroll', () => { S.br.top = g.scrollTop; if (g.scrollTop + g.clientHeight > g.scrollHeight - 300) loadBrowse(true); });
@@ -239,25 +360,57 @@ async function showBrowse(sort, keep) {
 // Back from the details (or from a list page) goes to the page it was opened from, else the landing.
 async function goBack() {
   if (S.page.querySelector('[data-popwrap]')) return closePop();
+  // a movie opened from More Like This: Back returns to the movie it was opened from
+  if (S.view === 'details' && S.dstack && S.dstack.length) return showDetails(S.dstack.pop());
+  if (S.view === 'tdetails') { const from = S.ret; S.ret = null; if (from && from.v === 'search') return showSearch(from.q); if (S.exit) { const exit = S.exit; unmountMovies(); return exit(); } return showLanding(); }
   const from = S.ret; S.ret = null;
   if (S.view === 'details' || S.view === 'where') {
     if (from && from.v === 'search') return showSearch(from.q);
     if (from && from.v === 'browse' && S.br) return showBrowse(S.br.sort, true);
   }
+  // A library or genre picked on the landing goes back to the landing.
+  if (S.view === 'browse' && S.br && (S.br.library || S.br.genre)) return showLanding();
+  // Opened from the Media hub: Back from the page it opened on returns to the hub.
+  if (S.exit) { const exit = S.exit; unmountMovies(); return exit(); }
   return showLanding();
 }
 async function openDetails(rk) {
+  if (S.view === 'details' && S.cur) { (S.dstack || (S.dstack = [])).push(S.cur.rk); return showDetails(rk); }
+  S.dstack = [];
   if (S.view === 'search') S.ret = { v: 'search', q: S.q };
   else if (S.view === 'browse') S.ret = { v: 'browse' };
   else S.ret = null;
   return showDetails(rk);
 }
 async function showDetails(rk) {
-  const m = await getJ(`${API}/movie/${encodeURIComponent(rk)}`);
-  S.cur = m; S.view = 'details'; setFull(true); S.page.innerHTML = detailsRefHtml(m, { esc, ic, withW }); fitAll(S.page); dropBlankCast(S.page);
+  getResume(rk);
+  const m = await getMovie(rk);
+  if (!S) return;
+  S.cur = m; setView('details'); setFull(true); S.page.innerHTML = detailsRefHtml(m, { esc, ic, withW }); fitAll(S.page); dropBlankCast(S.page);
+  getResume(rk).then((r) => {
+    const w = S && S.view === 'details' && S.cur === m && S.page.querySelector('[data-watch]');
+    if (w && r && r.resume && r.at) w.textContent = `Resume from ${r.at}`;
+  });
+  // More Like This fills in below the first screen when Plex answers; empty, the section stays hidden.
+  getJ(`${API}/movie/${encodeURIComponent(rk)}/similar`).then((j) => {
+    const sec = S && S.view === 'details' && S.cur === m && S.page.querySelector('[data-similar]');
+    const items = (j && j.items) || [];
+    if (!sec || !items.length) return;
+    sec.querySelector('[data-similar-row]').innerHTML = similarHtml(items, { esc, withW });
+    sec.hidden = false;
+  }).catch(() => {});
+}
+// More: glide down to the rest of the page (Cast first), stopping where the heading sits clear of the Back button.
+function moreBelow() {
+  const sc = S && S.page.querySelector('[data-dmscroll]');
+  const hero = sc && sc.querySelector('.dm-hero');
+  const band = S && S.page.querySelector('.dm-topband');
+  if (!sc || !hero) return;
+  const top = Math.max(0, hero.offsetHeight - (band ? band.offsetHeight * 0.85 : 0));
+  try { sc.scrollTo({ top, behavior: 'smooth' }); } catch { sc.scrollTop = top; }
 }
 async function openWhere(rk, { trailer = '' } = {}) {
-  const m = S.cur && S.cur.rk === String(rk) ? S.cur : await getJ(`${API}/movie/${encodeURIComponent(rk)}`);
+  const m = S.cur && S.cur.rk === String(rk) ? S.cur : await getMovie(rk);
   S.cur = m;
   const rooms = await watchRooms();
   if (!rooms.length && !trailer) { toast('No TV rooms found', 'err'); return; }
@@ -306,13 +459,47 @@ function openPop(kind) {
 }
 function closePop() { const p = S && S.page.querySelector('[data-popwrap]'); if (p) p.remove(); }
 
+// v2.9.255: the grid button on the Movies landing: pick Libraries or Genres, then one of them; it opens on the Browse grid.
+// v2.9.257: a quiet menu that drops from the button itself: a Libraries | Genres switch, then a plain list (name, and the number of
+// movies on the right). No pictures. A tap outside closes it.
+let FACETS = null;
+const fmtN = (c) => Number(c || 0).toLocaleString('en-US');
+function pickHtml(tab, d) {
+  const seg = ['libs', 'genres'].map((k) => `<button type="button" role="tab" data-picktab="${k}" aria-selected="${k === tab}"${k === tab ? ' class="on"' : ''}>${k === 'libs' ? 'Libraries' : 'Genres'}</button>`).join('');
+  let list;
+  if (d === undefined) list = `<div class="pk-list">${'<i class="pk-skel"></i>'.repeat(6)}</div>`;
+  else if (!d) list = '<p class="pk-none">Your libraries aren’t reachable right now. Try again in a moment.</p>';
+  else {
+    const rows = tab === 'libs' ? d.libraries.filter((x) => x.count > 0) : d.genres;
+    const key = tab === 'libs' ? 'data-picklib' : 'data-pickgenre';
+    list = `<div class="pk-list">${rows.map((x) => `<button type="button" class="pk-row" ${key}="${esc(x.name)}"><span>${esc(x.name)}</span><em>${fmtN(x.count)}</em></button>`).join('')}</div>`;
+  }
+  return `<div class="pk-wrap" data-pop="pick" data-popwrap data-tab="${tab}"><div class="pk-menu" role="dialog" aria-label="Browse movies">
+    <nav class="pk-seg" role="tablist">${seg}</nav><div class="pk-scroll">${list}</div></div></div>`;
+}
+let PICK_TAB = 'libs';
+async function openPick(tab = PICK_TAB) {
+  if (!S) return;
+  PICK_TAB = tab;
+  const had = S.page.querySelector('[data-pop="pick"]');
+  const html = pickHtml(tab, FACETS ? FACETS.d : undefined);
+  if (had) had.outerHTML = html.replace('class="pk-wrap"', 'class="pk-wrap still"'); else { closePop(); S.page.insertAdjacentHTML('beforeend', html); }
+  if (FACETS && Date.now() - FACETS.at < 5 * 60e3) return;
+  let d = null;
+  try { d = await getJ(`${API}/movies/facets`); } catch { d = FACETS ? FACETS.d : null; }
+  if (d && Array.isArray(d.libraries) && Array.isArray(d.genres)) FACETS = { d, at: Date.now() }; else d = null;
+  const pop = S && S.page.querySelector('[data-pop="pick"]');
+  if (pop && pop.dataset.tab === tab) pop.outerHTML = pickHtml(tab, d).replace('class="pk-wrap"', 'class="pk-wrap still"');
+}
+
 function closeModal() { const m = S && S.page.querySelector('[data-modal]'); if (m) { m.remove(); setFull(S.view !== 'landing'); } }
 
 // The existing play-to-room hand-off: resume point, then POST /api/luma/play { rk, room, offset }. The chosen room card shows the
 // progress: Sending to <Room>..., then Playing in <Room> (the sheet closes a moment later) or a failure line (the sheet stays so another
 // room can be tried).
-function paintRoom(id, state, text) {
-  const cards = [...S.page.querySelectorAll('.mv-room')];
+function paintRoom(id, state, text) { paintRoomIn(S.page, id, state, text); }
+export function paintRoomIn(root, id, state, text) {
+  const cards = [...root.querySelectorAll('.mv-room')];
   const busy = state === 'sending' || state === 'ok';
   for (const c of cards) {
     const me = c.dataset.room === id;
@@ -354,6 +541,100 @@ async function playIn(roomId) {
 }
 
 // Opens on the Movies page; with the page not mounted it mounts it first (into the shell's .cp-main).
+// v2.9.243: a title not in the library: its TMDB details (GET /api/luma/tmovie|tshow/<id>). A movie Plex has after all answers with its
+// library entry and opens as usual.
+let wlIds = null; let wlAt = 0;
+async function watchIds(force) {
+  if (!force && wlIds && Date.now() - wlAt < 30e3) return wlIds;
+  try { const j = await getJ(`${API}/watchlist${force ? '?fresh=1' : ''}`); wlIds = new Set(j.ids || []); wlAt = Date.now(); } catch { /* unknown */ }
+  return wlIds || new Set();
+}
+async function openTmdb(kind, id) {
+  if (S.view === 'search') S.ret = { v: 'search', q: S.q };
+  let m; try { m = await getJ(`${API}/${kind === 'show' ? 'tshow' : 'tmovie'}/${encodeURIComponent(id)}`); } catch { toast("Couldn't open", 'err'); return; }
+  if (!S) return;
+  if (m.rk && m.kind === 'movie') { S.dstack = []; return showDetails(m.rk); }
+  if (m.rk && m.kind === 'show') return openShow(m.rk);
+  m.kind = kind === 'show' ? 'show' : 'movie';
+  if (m.kind === 'movie') m.inWatchlist = (await watchIds()).has(Number(m.tmdb));
+  else await tvStatus(m);
+  if (!S) return;
+  S.cur = m; setView('tdetails'); setFull(true);
+  S.page.innerHTML = detailsRefHtml(m, { esc, ic, withW }); fitAll(S.page); dropBlankCast(S.page);
+}
+// An owned show opens on TV Shows; its Back returns to this search.
+async function openShow(rk) {
+  const fromSearch = S.view === 'search' || !!(S.ret && S.ret.v === 'search');
+  const main = S.main; const q = S.view === 'search' ? S.q : (S.ret && S.ret.q) || ''; const exit = S.exit; const scope = S.scope;
+  unmountMovies();
+  const t = await import('./tvshows.js');
+  // v2.9.259: opened from somewhere other than search (the Watchlist page), Back goes straight back there
+  if (!fromSearch && exit) return t.mountTv(main, { view: 'show', rk, exit: () => { t.unmountTv(); return exit(); } });
+  return t.mountTv(main, { view: 'show', rk, exit: () => { t.unmountTv(); return mountMovies(main, { view: 'search', q, scope, exit }); } });
+}
+// v2.9.243: a show's Watchlist is Luma's TV, as in Luma: pick what to monitor; Luma adds the show and looks for those episodes.
+const MONITORS = [['all', 'Entire series', 'Every season, aired and coming'], ['future', 'Future episodes', 'Only episodes that haven\u2019t aired yet'],
+  ['first_season', 'First season', 'Season 1 only'], ['last_season', 'Latest season', 'The newest season only']];
+async function tvStatus(m) {
+  try {
+    const s = await getJ(`${API}/tvstatus/${encodeURIComponent(m.tmdb)}`);
+    m.inLuma = !!s.inLuma; const mm = MONITORS.find((x) => x[0] === s.monitor);
+    m.monitorLabel = s.inLuma ? (mm ? `Monitoring: ${mm[1]}` : 'In Luma') : '';
+  } catch { m.inLuma = false; }
+}
+function choiceHtml(kind, title, sub, rows) {
+  return `<div class="mv-pop mv-choice" data-pop="${kind}" data-popwrap role="dialog" aria-modal="true" aria-label="${esc(title)}">
+    <div class="mv-popcard"><header><h3>${esc(title)}<small>${esc(sub)}</small></h3><button type="button" class="mv-round mv-popx" data-popclose aria-label="Close">${ic('x')}</button></header>
+      <div class="mv-popbody mv-choices">${rows}</div></div></div>`;
+}
+function openMonitor() {
+  const m = S.cur; if (!m || !m.tmdb) return;
+  if (m.inLuma) { toast(`${m.title} is in Luma${m.monitorLabel ? ` \u00b7 ${m.monitorLabel.replace('Monitoring: ', '')}` : ''}`, 'ok'); return; }
+  closePop();
+  S.page.insertAdjacentHTML('beforeend', choiceHtml('monitor', 'Watchlist', `${m.title} \u00b7 what should Luma get?`,
+    MONITORS.map(([k, l, d]) => `<button type="button" class="mv-choice-row" data-monitor="${k}"><b>${esc(l)}</b><span>${esc(d)}</span></button>`).join('')));
+}
+async function addShow(monitor) {
+  const m = S.cur; closePop(); if (!m || !m.tmdb || S.wlBusy) return;
+  S.wlBusy = true; toast('Adding to Luma\u2026', 'busy');
+  try {
+    const r = await fetch(`${API}/tvadd`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tmdb: m.tmdb, monitor }) });
+    const j = await r.json().catch(() => ({}));
+    if (!j.ok) throw new Error(j.error || 'no');
+    const mm = MONITORS.find((x) => x[0] === monitor);
+    m.inLuma = true; if (!j.already) m.monitorLabel = `Monitoring: ${mm[1]}`; else await tvStatus(m);
+    toast(j.already ? 'Already in Luma' : 'Added \u00b7 Luma will look for the episodes', 'ok');
+  } catch (e) { toast(e && e.message && e.message !== 'no' ? e.message : "Couldn't add the show", 'err'); }
+  if (!S) return;
+  S.wlBusy = false;
+  if (S.cur === m) { const a = S.page.querySelector('.dm-acts'); if (a) a.innerHTML = actsHtml(m, { esc, ic }); }
+}
+function openSeasons() {
+  const m = S.cur; if (!m || !m.tmdb) return;
+  const n = Math.min(60, Math.max(1, Number(m.seasonsCount) || 1));
+  closePop();
+  S.page.insertAdjacentHTML('beforeend', choiceHtml('seasons', 'Sources', `${m.title} \u00b7 pick a season`,
+    `<div class="mv-seasons">${Array.from({ length: n }, (_, i) => `<button type="button" class="mv-season" data-season="${i + 1}">Season ${i + 1}</button>`).join('')}</div>`));
+}
+
+// Luma's watchlist, as Luma does it: add (Luma then searches for the movie itself), or remove after a confirm.
+async function toggleWatchlist(btn) {
+  const m = S.cur; if (!m || !m.tmdb || S.wlBusy) return;
+  if (m.inWatchlist && !btn.dataset.sure) { btn.dataset.sure = '1'; btn.querySelector('span').textContent = 'Remove from Watchlist?'; setTimeout(() => { if (btn.isConnected && btn.dataset.sure) { delete btn.dataset.sure; btn.querySelector('span').textContent = 'In Watchlist'; } }, 3500); return; }
+  S.wlBusy = true;
+  try {
+    const r = m.inWatchlist
+      ? await fetch(`${API}/watchlist/${m.tmdb}`, { method: 'DELETE', credentials: 'same-origin' })
+      : await fetch(`${API}/watchlist`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tmdb: m.tmdb, title: m.title, year: m.year || null }) });
+    const j = await r.json().catch(() => ({}));
+    if (!j.ok) throw new Error('no');
+    m.inWatchlist = !m.inWatchlist; if (wlIds) wlIds[m.inWatchlist ? 'add' : 'delete'](Number(m.tmdb));
+    toast(m.inWatchlist ? 'Added to Watchlist \u00b7 Luma will look for it' : 'Removed from Watchlist', 'ok');
+  } catch { toast(m.inWatchlist ? "Couldn't remove" : "Couldn't add", 'err'); }
+  if (S) S.wlBusy = false;
+  if (S && S.cur === m && btn.isConnected) { delete btn.dataset.sure; btn.classList.toggle('on', m.inWatchlist); btn.innerHTML = `${ic(m.inWatchlist ? 'check' : 'plus')}<span>${m.inWatchlist ? 'In Watchlist' : 'Watchlist'}</span>`; }
+}
+
 // The existing watchlist route (POST /api/luma/watchlist), the same one the old details page used.
 async function addToWatchlist() {
   const m = S.cur; if (!m || !m.tmdb) { toast("Couldn't add", 'err'); return; }
@@ -368,12 +649,13 @@ export async function showNowPlaying() {
   if (!S) { const main = document.querySelector('.cp-main'); if (!main) return false; await mountMovies(main, { view: 'now' }); return S && S.view === 'now'; }
   const j = await getJ('/api/plex/now');
   if (!j || !j.now) return false;
-  S.view = 'now'; setFull(true); S.page.innerHTML = nowHtml(j.now, j.now.room); fitAll(S.page);
+  setView('now'); setFull(true); S.page.innerHTML = nowHtml(j.now, j.now.room); fitAll(S.page);
   return true;
 }
 
 async function onClick(e) {
-  const t = e.target.closest('button, [data-rk]');
+  if (S && e.target.matches('.pk-wrap')) return closePop(); // a tap outside the Libraries / Genres menu closes it
+  const t = e.target.closest('button, [data-rk], [data-tm], [data-showrk]');
   if (!t || !S) return;
   try {
     if (t.matches('[data-close]') || (e.target.matches('[data-modal]'))) return S.sending ? undefined : closeModal();
@@ -385,9 +667,30 @@ async function onClick(e) {
     if (t.matches('[data-info]')) return openPop('info');
     if (t.matches('[data-reviews]')) return openPop('reviews');
     if (t.matches('[data-add]')) return addToWatchlist();
+    if (t.matches('[data-wl]')) return toggleWatchlist(t);
+    if (t.matches('[data-sources]')) { const m = S.cur; if (m && m.tmdb) openSources(S.page, m, { esc, ic, toast, art: backdropOf(m, withW) }); return; }
+    if (t.matches('[data-tvadd]')) return openMonitor();
+    if (t.matches('[data-monitor]')) return addShow(t.dataset.monitor);
+    if (t.matches('[data-seasons]')) return openSeasons();
+    if (t.matches('[data-season]')) { const m = S.cur; const n = Number(t.dataset.season); closePop(); if (m && m.tmdb) openSources(S.page, m, { esc, ic, toast, art: backdropOf(m, withW) }, { season: n }); return; }
+    if (t.matches('[data-tm]')) { const [k, id] = t.dataset.tm.split(':'); return openTmdb(k, id); }
+    if (t.matches('[data-showrk]')) return openShow(t.dataset.showrk);
+    if (t.matches('[data-more]')) return moreBelow();
     if (t.matches('[data-back]')) return goBack();
-    if (t.matches('[data-search]')) return showSearch('');
-    if (t.matches('[data-sort]')) { if (S.br && S.br.sort !== t.dataset.sort) return showBrowse(t.dataset.sort); return; }
+    if (t.matches('[data-search]')) { S.scope = 'movies'; return showSearch(''); }
+    if (t.matches('[data-pick]')) return openPick();
+    if (t.matches('[data-picktab]')) return openPick(t.dataset.picktab);
+    if (t.matches('[data-picklib]')) { closePop(); return showBrowse('title', false, { library: t.dataset.picklib }); }
+    if (t.matches('[data-pickgenre]')) { closePop(); return showBrowse('title', false, { genre: t.dataset.pickgenre }); }
+    if (t.matches('[data-scope]')) {
+      S.scope = t.dataset.scope; S.shown = RES_ROW;
+      S.page.querySelectorAll('[data-scope]').forEach((b) => { const on = b.dataset.scope === S.scope; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
+      const inp = S.page.querySelector('[data-q]'); if (inp) inp.placeholder = PLACEHOLDER[S.scope];
+      return paintResults();
+    }
+    if (t.matches('[data-more-res]')) { S.shown = (S.shown || RES_ROW) + RES_ROW * 2; return paintResults(false); }
+    if (t.matches('[data-sortmenu]')) return openSortMenu(t);
+    if (t.matches('[data-sort]')) { closePop(); if (S.br && S.br.sort !== t.dataset.sort) return showBrowse(t.dataset.sort); return; }
     if (t.matches('[data-all]')) { const k = t.dataset.all; return showBrowse(k === 'new_releases' ? 'released' : k === 'recently_added' ? 'added' : 'title'); }
     if (t.matches('[data-rk]')) return openDetails(t.dataset.rk);
   } catch (err) { console.error(err); }
@@ -395,14 +698,20 @@ async function onClick(e) {
 
 // main: the shell's .cp-main. opts.view: 'landing' (default), 'details', 'where' or 'now'; opts.rk for details and where.
 export async function mountMovies(main, opts = {}) {
-  main.innerHTML = '<div class="mv-root"><div class="mv-scroll"></div></div>';
-  S = { main, page: main.querySelector('.mv-scroll'), view: '', home: null, cur: null, rooms: null, toastT: 0 };
+  main.innerHTML = '<div class="mv-root"><div class="mv-land"></div><div class="mv-scroll"></div></div>';
+  S = { main, page: main.querySelector('.mv-scroll'), land: main.querySelector('.mv-land'), landSig: '', hero: null, view: '', home: null, cur: null, rooms: null, toastT: 0, exit: typeof opts.exit === 'function' ? opts.exit : null };
+  wirePictures(main.querySelector('.mv-root'));
   document.documentElement.classList.add('mv-open');
   main.querySelector('.mv-root').addEventListener('click', onClick);
+  main.querySelector('.mv-root').addEventListener('pointerdown', (e) => { const t = e.target.closest('[data-rk]'); if (t) warmMovie(t.dataset.rk); }, { passive: true });
   let qT = 0;
   main.querySelector('.mv-root').addEventListener('input', (e) => { if (!e.target.matches('[data-q]')) return; S.q = e.target.value; clearTimeout(qT); const v = e.target.value; qT = setTimeout(() => runSearch(v), 250); });
   if (opts.view === 'now') { if (await showNowPlaying()) return; }
+  if (opts.view === 'browse') { await showBrowse(opts.sort || 'title'); return; }
+  // v2.9.259: straight to a title's details by TMDB id (the Watchlist page); Back goes to opts.exit
+  if (opts.view === 'tm' && opts.tm) { await openTmdb(opts.tm.kind === 'show' ? 'show' : 'movie', opts.tm.id); return; }
+  if (opts.view === 'search') { S.scope = SCOPES.some(([k]) => k === opts.scope) ? opts.scope : 'all'; await showSearch(opts.q || ''); return; }
   if (opts.view === 'details' || opts.view === 'where') { await showDetails(opts.rk); if (opts.view === 'where') await openWhere(opts.rk); return; }
   await showLanding();
 }
-export function unmountMovies() { S = null; document.documentElement.classList.remove('mv-open', 'mv-full'); }
+export function unmountMovies() { if (S && S.hero) S.hero.stop(); S = null; document.documentElement.classList.remove('mv-open', 'mv-full'); }

@@ -136,8 +136,8 @@ test('Weather screen on the tablet: condition skies, readable text on sunny, sid
       const png = await page.screenshot();
       if (SHOT) fs.writeFileSync(path.join(SHOT, `weather-v29190-${file}-mock.png`), png); // shot-first
       if (key === 'clear-day') {
-        // plain backdrop strips (clear of text and icons): above the 5-day card, and between the hero and the hourly card
-        const strips = [{ x: geo.side + 20, y: geo.week.y - 16, w: 160, h: 10 }, { x: geo.temp.r + 8, y: geo.hours.y + 20, w: Math.max(6, geo.hours.x - geo.temp.r - 16), h: 60 }];
+        // plain backdrop strips (clear of text and icons): in the gap above the hourly strip, at the left and in the middle (v2.9.229 layout)
+        const strips = [{ x: geo.side + 20, y: geo.hours.y - 9, w: 160, h: 6 }, { x: geo.hours.x + 260, y: geo.hours.y - 9, w: 160, h: 6 }];
         for (const p of strips) {
           const clip = { x: Math.round(p.x * dpr), y: Math.round(p.y * dpr), w: Math.round(p.w * dpr), h: Math.round(p.h * dpr) };
           const b64 = png.toString('base64');

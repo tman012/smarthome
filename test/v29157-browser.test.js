@@ -68,12 +68,12 @@ test('every Settings-selected room, including Mikey\'s Room with only a hidden s
     const photo = await page.$eval('.cp-room[data-room="mikeys_room"] .cp-room-img', (el) => el.style.backgroundImage || '');
     assert.match(photo, /kids-bedroom\.jpg/);
 
-    await page.click('.cp-room[data-room="kitchen"]');
+    await page.evaluate(() => { const b = document.querySelector('[data-detail-close]'); if (b) b.click(); }); await page.click('.cp-room[data-room="kitchen"]');
     await page.waitForSelector('.cp-root.detail .cp-room[data-room="kitchen"].sel');
     const compact = await gridKeys(page);
     for (const k of SELECTED) assert.ok(compact.includes(k), `${k} should stay in the compact column: ${compact}`);
 
-    await page.click('.cp-room[data-room="mikeys_room"]');
+    await page.evaluate(() => { const b = document.querySelector('[data-detail-close]'); if (b) b.click(); }); await page.click('.cp-room[data-room="mikeys_room"]');
     await page.waitForSelector('.cp-root.detail .cp-room[data-room="mikeys_room"].sel');
     await page.waitForSelector('.cp-detail [data-tog="switch.mikey_room"]');
     const title = await page.$eval('.cp-dfoot b', (el) => el.textContent);
@@ -95,7 +95,7 @@ test('a selected room with 0 light/switch/fan entities still appears in Lights a
     const keys = await gridKeys(page);
     assert.ok(keys.includes('empty_study'), `Empty Study is in the Lights grid: ${keys}`);
     assert.ok(keys.includes('mikeys_room'));
-    await page.click('.cp-room[data-room="empty_study"]');
+    await page.evaluate(() => { const b = document.querySelector('[data-detail-close]'); if (b) b.click(); }); await page.click('.cp-room[data-room="empty_study"]');
     await page.waitForSelector('.cp-root.detail .cp-room[data-room="empty_study"].sel');
     const empty = await page.$eval('.cp-empty-rows', (el) => el.textContent);
     assert.match(empty, /No lights/i);

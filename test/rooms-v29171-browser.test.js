@@ -4,6 +4,7 @@
 // Return to dock. Mock Home Assistant only.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const { OPEN_CARDS } = require('./cards-open');
 const fs = require('fs');
 
 let pw = null;
@@ -30,26 +31,26 @@ async function stack(vac) {
 }
 
 async function openRoom(s, key) {
-  const ctx = await browser.newContext(FIRE);
+  const ctx = await browser.newContext(FIRE); await ctx.addInitScript(OPEN_CARDS);
   const page = await ctx.newPage();
   page.setDefaultTimeout(6000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(s.url + '/');
   await page.waitForSelector(`.cp-room[data-room="${key}"]`);
-  await page.click(`.cp-room[data-room="${key}"]`);
+  await page.evaluate(() => { const b = document.querySelector('[data-detail-close]'); if (b) b.click(); }); await page.click(`.cp-room[data-room="${key}"]`);
   await page.waitForSelector('#cpRoot.detail .cp-rows .cp-row');
   return { ctx, page, errors };
 }
 
-test('Rooms: the sidebar says Rooms; an open room has no power or menu button, its name lower left, Main first, then the Roborock', { skip }, async () => {
+test('Rooms: the sidebar says Rooms; an open room has no power or menu button, its name bottom middle, Main first, then the Roborock', { skip }, async () => {
   const s = await stack();
   try {
     const { ctx, page, errors } = await openRoom(s, 'family_room');
     const v = await page.evaluate(() => {
       const r = (el) => el && el.getBoundingClientRect().toJSON();
       const hero = document.querySelector('.cp-dhero');
-      const name = document.querySelector('.cp-dfoot b');
+      const name = document.querySelector('.cp-dshow span');
       return {
         nav: [...document.querySelectorAll('.cp-nav button')].map((b) => b.textContent.trim()),
         pwr: document.querySelectorAll('.cp-pwr, .cp-dnav, [data-room-full]').length,
@@ -63,13 +64,13 @@ test('Rooms: the sidebar says Rooms; an open room has no power or menu button, i
     assert.ok(!v.nav.includes('Lights'));
     assert.equal(v.pwr, 0, 'no power button, no menu button');
     assert.equal(v.nameText, 'Family Room');
-    assert.ok(v.name.left - v.hero.left < v.hero.width * 0.15, 'name at the left');
-    assert.ok(v.name.top - v.hero.top > v.hero.height * 0.55, 'name in the lower part of the photo');
+    assert.ok(Math.abs((v.name.left + v.name.right) / 2 - (v.hero.left + v.hero.right) / 2) < 6 && v.name.top > v.hero.top + v.hero.height / 2, 'v2.9.245: the name at the bottom, in the middle');
     assert.equal(v.rows[0].name, 'Main');
     assert.deepEqual(v.main, { slider: true, tog: true });
     assert.equal(v.rows.filter((r) => r.id.startsWith('light.')).length, 0, 'no individual lights');
     const vac = v.rows.find((r) => r.id === 'vacuum.family_room_roborock_s8');
-    assert.deepEqual(vac, { id: 'vacuum.family_room_roborock_s8', name: 'Roborock S8', status: 'Docked · 100%' });
+    assert.deepEqual(vac, { id: 'vacuum.family_room_roborock_s8', name: 'Roborock S8', status: 'Docked' });
+    assert.equal(await page.textContent('.cp-vac-row .cp-vac-bat em'), '100%', 'v2.9.237: the battery is its own meter');
     assert.ok(!v.rows.some((r) => /dock/i.test(r.id)), 'not the dock');
     assert.equal(v.overflow, false);
     assert.deepEqual(errors, []);
@@ -84,7 +85,7 @@ test('Rooms: the Kitchen lists Main, its fan and the S6; Start calls vacuum.star
     const ids = await page.$$eval('.cp-rows .cp-row', (els) => els.map((e) => e.dataset.id || 'main'));
     assert.deepEqual(ids, ['main', 'fan.kitchen_table', 'vacuum.roborock_s6_pure']);
     const vac = '.cp-vac-row[data-id="vacuum.roborock_s6_pure"]';
-    assert.equal(await page.$eval(vac, (r) => r.querySelector('.cp-row-meta > span').textContent), 'Docked · 83%');
+    assert.equal(await page.$eval(vac, (r) => r.querySelector('.cp-row-meta > span').textContent + ' · ' + r.querySelector('.cp-vac-bat em').textContent), 'Docked · 83%');
     assert.equal(await page.locator(`${vac} [data-svc="vacuum.return_to_base"]`).isDisabled(), true, 'already docked');
     s.mock.calls.length = 0;
     await page.click(`${vac} [data-svc="vacuum.start"]`);
@@ -92,7 +93,7 @@ test('Rooms: the Kitchen lists Main, its fan and the S6; Start calls vacuum.star
     assert.deepEqual(s.mock.calls.map((c) => [c.domain, c.service, [].concat(c.data.entity_id)[0]]), [['vacuum', 'start', 'vacuum.roborock_s6_pure']]);
     s.mock.setState('vacuum.roborock_s6_pure', { state: 'cleaning' });
     await page.waitForSelector(`${vac} [data-svc="vacuum.pause"]`);
-    assert.match(await page.$eval(vac, (r) => r.querySelector('.cp-row-meta > span').textContent), /^Cleaning · \d+%$/);
+    assert.match(await page.$eval(vac, (r) => r.querySelector('.cp-row-meta > span').textContent + ' · ' + r.querySelector('.cp-vac-bat em').textContent), /^Cleaning · \d+%$/);
     s.mock.calls.length = 0;
     await page.click(`${vac} [data-svc="vacuum.return_to_base"]`);
     for (let i = 0; i < 30 && !s.mock.calls.length; i++) await sleep(100);
@@ -113,7 +114,7 @@ test('Rooms: a vacuum in error shows Error and can still be sent home', { skip }
     const { ctx, page, errors } = await openRoom(s, 'family_room');
     const row = '.cp-vac-row[data-id="vacuum.family_room_roborock_s8"]';
     assert.equal(await page.$eval(row, (r) => r.classList.contains('err')), true);
-    assert.equal(await page.$eval(row, (r) => r.querySelector('.cp-row-meta > span').textContent), 'Error · 100%');
+    assert.equal(await page.$eval(row, (r) => r.querySelector('.cp-row-meta > span').textContent + ' · ' + r.querySelector('.cp-vac-bat em').textContent), 'Error · 100%');
     assert.equal(await page.locator(`${row} [data-svc="vacuum.return_to_base"]`).isDisabled(), false);
     assert.deepEqual(errors, []);
     await ctx.close();

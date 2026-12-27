@@ -1,18 +1,20 @@
 'use strict';
-// Caches the app shell only. API, SSE, camera and media responses are never touched.
-const VERSION = 'smarthome-shell-v250';
+// Caches the app shell, and (v2.9.246) the room photos and room asset pictures, whose URLs carry their version (?v=) so a copy never goes
+// stale: those are answered from the cache first, so opening a room is instant. Other API, SSE, camera and media responses are never touched.
+const VERSION = 'smarthome-shell-v338';
 const SHELL = [
-  '/', '/index.html', '/manifest.webmanifest', '/css/app-bg.css', '/css/app.css',
+  '/', '/index.html', '/mobile', '/manifest.webmanifest', '/manifest-mobile.webmanifest', '/css/app-bg.css', '/css/app.css', '/css/mobile.css',
+  '/js/mobile/app.js', '/js/mobile/icons.js', '/js/mobile/home.js', '/js/mobile/smarthome.js', '/js/mobile/media.js', '/js/mobile/luma-sheet.js', '/js/mobile/voice.js', '/js/mobile/daily.js',
   '/js/app.js', '/js/idle.js',
   '/js/idle-cards.js', '/js/store.js', '/js/actions.js', '/js/layout.js', '/js/wx.js', '/js/forecast.js', '/js/avail.js', '/js/games.js', '/js/header.js', '/js/cameras.js', '/js/camstream.js', '/js/sidebar.js', '/js/sheet.js', '/js/sheets.js', '/js/nest.js', '/js/dial.js', '/js/controls.js', '/js/levels.js', '/js/rooms.js', '/js/alllights-model.js', '/js/alllights.js',
-  '/js/lightshub.js', '/js/tvs.js', '/js/tvremote.js', '/js/roomtv.js', '/js/roomstyle.js', '/js/home.js', '/js/paddle.js', '/js/mode.js', '/js/summary.js', '/js/lists.js', '/js/security.js', '/js/audio.js', '/js/music-landing.js', '/js/music-rooms.js', '/js/art.js', '/js/playing.js', '/js/nowplaying.js',
-  '/js/notifications.js', '/js/moviepl.js', '/js/nowkit.js', '/js/aumenu.js', '/js/library.js', '/js/playto.js', '/js/volstep.js', '/js/aicons.js', '/js/livetv.js', '/js/roompick.js', '/js/printer.js', '/js/weather-screen.js', '/js/weather-model.js', '/js/sky.js', '/js/weather-backgrounds.js', '/js/vendor/hls.min.js', '/js/media.js', '/js/video.js', '/js/camstill.js', '/js/sports.js',
+  '/js/lightshub.js', '/js/tvs.js', '/js/tvremote.js', '/js/roomtv.js', '/js/roomstyle.js', '/js/home.js', '/js/paddle.js', '/js/mode.js', '/js/summary.js', '/js/lists.js', '/js/security.js', '/js/music.js', '/js/art.js', '/js/playing.js', '/js/nowplaying.js',
+  '/js/notifications.js', '/js/moviepl.js', '/js/nowkit.js', '/js/playto.js', '/js/volstep.js', '/js/aicons.js', '/js/livetv.js', '/js/roompick.js', '/js/printer.js', '/js/weather-screen.js', '/js/weather-model.js', '/js/sky.js', '/js/weather-backgrounds.js', '/js/vendor/hls.min.js', '/js/media.js', '/js/video.js', '/js/camstill.js', '/js/sports.js',
   '/js/icons.js', '/js/util.js', '/js/press.js', '/js/lazy.js', '/js/standalone.js', '/js/xmas.js', '/js/xmas-model.js', '/js/wallpaper.js', '/js/app-background.js', '/js/app-logos.js', '/js/theme.js',
   '/icons/icon.svg', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png',
   '/fonts/MSR.woff2', '/fonts/AmazonEmber-Light.woff2', '/fonts/AmazonEmber-Regular.woff2', '/fonts/AmazonEmber-Medium.woff2', '/fonts/AmazonEmber-SemiBold.woff2', '/fonts/AmazonEmber-Bold.woff2', '/fonts/AmazonEmber-Italic.woff2', '/fonts/AmazonEmber-SemiBoldItalic.woff2', '/fonts/AmazonEmber-BoldItalic.woff2', '/fonts/AmazonEmberDisplay-Light.woff2', '/fonts/Cinzel-Regular.woff2',
-  '/css/control-panel.css', '/css/music-landing.css', '/css/idle-stack.css', '/css/movies.css', '/js/movies.js', '/js/movies-send.js', '/js/movies-rail.js', '/css/movies-details-ref.css', '/js/movies-details-ref.js', '/css/movies-trailer.css', '/js/movies-trailer.js',
-  '/js/control-panel.js', '/js/room-rows.js', '/js/room-media.js', '/js/panel-prefs.js', '/js/fully-hooks.js', '/js/room-photos.js',
-  '/img/wallpaper-blur.jpg',
+  '/css/control-panel.css', '/css/music.css', '/css/idle-stack.css', '/css/movies.css', '/js/movies.js', '/js/movies-send.js', '/js/media-landing.js', '/css/media-landing.css', '/js/sports.js', '/js/sports-data.js', '/js/sports-player.js', '/css/sports.css', '/css/movies-details-ref.css', '/js/movies-details-ref.js', '/css/movies-trailer.css', '/js/movies-trailer.js', '/js/movies-sources.js', '/css/media-hub.css', '/js/mediahub.js', '/css/xmas-wheel.css', '/js/xmas-wheel.js', '/css/calendar.css', '/js/calendar.js', '/js/tvshows.js', '/js/luma-pages.js',
+  '/js/control-panel.js', '/js/room-rows.js', '/js/room-media.js', '/js/panel-prefs.js', '/js/fully-hooks.js', '/js/room-photos.js', '/css/assist.css', '/js/assist.js', '/js/assist-orb.js', '/js/assist-worklet.js',
+  '/img/luma_text.webp', '/img/wallpaper-blur.jpg',
   '/img/weather/current-sky-bg.jpg',
   '/img/weather/clear-day.png', '/img/weather/clear-night.png',
   '/img/weather/cloudy.png', '/img/weather/cloudy-night.png',
@@ -29,10 +31,24 @@ const SHELL = [
 ];
 // v2.9.11: the page loads its CSS and modules from /v/<build>/ (the build comes in on the registration URL, ?b=).
 const BUILD = (() => { try { return new URL(self.location.href).searchParams.get('b') || ''; } catch { return ''; } })();
-const VER = (u) => BUILD && /^\/(css\/(app-bg|app|control-panel|idle-stack)\.css|js\/(?!vendor\/|standalone\.js)[^/]+\.js)$/.test(u) ? `/v/${BUILD}${u}` : u;
+const VER = (u) => BUILD && /^\/(css\/[a-z0-9-]+\.css|js\/(?!vendor\/|standalone\.js)(?:mobile\/)?[^/]+\.js)$/.test(u) ? `/v/${BUILD}${u}` : u;
 for (let i = 0; i < SHELL.length; i++) SHELL[i] = VER(SHELL[i]);
 const isShell = (url) => SHELL.includes(url.pathname);
-const isIndex = (pathname) => pathname === '/' || pathname === '/index.html';
+const isIndex = (pathname) => pathname === '/' || pathname === '/index.html' || pathname === '/mobile' || pathname === '/mobile.html';
+const ART = 'smarthome-art-v1'; // kept across app versions
+const isArt = (url) => /^\/api\/(room-assets\/[a-z0-9]{6,24}-(on|off)|room-images\/[a-z0-9_]{1,60}\.jpg)$/.test(url.pathname) && url.searchParams.has('v');
+async function artFirst(req) {
+  const cache = await caches.open(ART);
+  const hit = await cache.match(req);
+  if (hit) return hit;
+  const res = await fetch(req);
+  if (res.ok && res.status === 200) {
+    cache.put(req, res.clone()).then(async () => { // keep it to the newest 200 or so
+      const keys = await cache.keys(); for (const k of keys.slice(0, Math.max(0, keys.length - 200))) await cache.delete(k);
+    }).catch(() => {});
+  }
+  return res;
+}
 
 // The server writes the current day or night mode into the page it serves. The cached copy must not keep it.
 async function forCache(res, pathname) {
@@ -56,7 +72,7 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k !== VERSION) await caches.delete(k);
+    for (const k of await caches.keys()) if (k !== VERSION && k !== ART) await caches.delete(k);
     await self.clients.claim();
   })());
 });
@@ -66,9 +82,11 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  if (isArt(url)) { event.respondWith(artFirst(req).catch(() => fetch(req))); return; }
   if (url.pathname.startsWith('/api/')) return;
-  // Game Day (Sports) runs in a frame from /gd/ and keeps its own caching. Never intercept it.
+  // Game Day (Sports) and TV Guide (Live TV) run in same-origin frames (/gd/, /tvg/) and keep their own caching. Never intercept them.
   if (url.pathname === '/gd' || url.pathname.startsWith('/gd/')) return;
+  if (url.pathname === '/tvg' || url.pathname.startsWith('/tvg/')) return;
   // /settings is a desktop page, not the kiosk shell. Never intercept it (and never fall back to cached Home).
   if (url.pathname === '/settings' || url.pathname === '/settings.html') return;
   const nav = req.mode === 'navigate';
@@ -79,7 +97,8 @@ self.addEventListener('fetch', (event) => {
       if (res.ok && !res.redirected && isShell(url)) { const copy = res.clone(); forCache(copy, url.pathname).then((c) => caches.open(VERSION).then((cache) => cache.put(url.pathname, c))).catch(() => {}); }
       return res;
     } catch (e) {
-      const hit = await caches.match(nav ? '/' : url.pathname);
+      const fallback = nav ? (url.pathname.startsWith('/mobile') ? '/mobile' : '/') : url.pathname;
+      const hit = await caches.match(fallback);
       if (hit) return hit;
       throw e;
     }

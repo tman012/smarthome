@@ -201,15 +201,97 @@ export function buildWeather({ entity, sun, climate, forecast, now = Date.now() 
   det('sunset', tile.sunset ? tile.sunset.value : '');
   det('indoor', tile.indoor ? tile.indoor.value : '');
   const slots = [3, 6, 9, 12, 15].map((i) => hourly[i]).filter(Boolean);
+  // v2.9.229 layout: Now and then every two hours, eight in all (about the next 16 hours)
+  const strip = [0, 2, 4, 6, 8, 10, 12, 14].map((i) => hourly[i]).filter(Boolean);
+  // Clean 6-point timeline: Now + every 3 hours across the next 15 hours (full commute + day/evening).
+  const timeline = hourly.length >= 16 ? [0, 3, 6, 9, 12, 15].map((i) => hourly[i]).filter(Boolean)
+    : hourly.length >= 6 ? [0, 2, 4, 6, 8, 10].map((i) => hourly[i]).filter(Boolean)
+      : hourly.slice(0, 6);
   const localHour = new Date(now).getHours();
   const eyebrow = localHour >= 18 || localHour < 5 ? 'Tonight' : 'Today';
+
+  // Out-the-door briefing: one calm, factual takeaway from the live state and next 12 hours.
+  const WET_COND = new Set(['rainy', 'pouring', 'lightning', 'lightning-rainy', 'snowy', 'snowy-rainy', 'hail']);
+  const wetKind = (c) => {
+    if (c === 'lightning' || c === 'lightning-rainy') return 'Storms';
+    if (c === 'snowy') return 'Snow';
+    if (c === 'snowy-rainy' || c === 'hail') return 'Wintry mix';
+    if (c === 'pouring') return 'Heavy rain';
+    return 'Rain';
+  };
+  const next12Rows = hourlyAll.filter((r) => r.t > now - HOUR).slice(0, 13);
+  const isRowWet = (r, idx) => {
+    const c = (idx === 0 && cond) || (r && r.condition) || '';
+    if (WET_COND.has(c)) return true;
+    const p = num(r && r.precipitation_probability);
+    if (p != null && p >= 35) return true;
+    const amt = num(r && r.precipitation);
+    if (amt != null && amt >= (precipUnit === 'mm' ? 0.3 : 0.015)) return true;
+    return false;
+  };
+  let briefing = null;
+  if (!bad && next12Rows.length) {
+    const wetIdx = next12Rows.findIndex((r, i) => isRowWet(r, i));
+    if (wetIdx === 0) {
+      const k = wetKind(cond || next12Rows[0].condition);
+      const dryIdx = next12Rows.findIndex((r, i) => i > 0 && !isRowWet(r, i));
+      const text = dryIdx > 0 ? `${k} clearing around ${hour12(next12Rows[dryIdx].t)}` : `${k} continuing through the ${night ? 'night' : 'day'}`;
+      briefing = { text, tone: 'wet' };
+    } else if (wetIdx > 0) {
+      const k = wetKind(next12Rows[wetIdx].condition);
+      briefing = { text: `${k} expected around ${hour12(next12Rows[wetIdx].t)}`, tone: 'wet' };
+    } else if (wind != null && wind >= 15) {
+      briefing = { text: `Dry ${night ? 'tonight' : 'today'} · Breezy ${Math.round(wind)} ${windUnit}`, tone: 'wind' };
+    } else if (!night && uv != null && uv >= 6) {
+      briefing = { text: `Dry today · UV ${Math.round(uv)} (${uvLabel(uv)})`, tone: 'warm' };
+    } else if (next12Rows.length >= 3) {
+      if (!night && range && range.hi != null && temp != null && range.hi - temp >= 6) {
+        briefing = { text: `Dry today · Warming to ${range.hi}°`, tone: 'calm' };
+      } else if (night && range && range.lo != null && temp != null && temp - range.lo >= 5) {
+        briefing = { text: `Dry overnight · Low near ${range.lo}°`, tone: 'calm' };
+      } else {
+        briefing = { text: night ? 'Dry and calm overnight' : 'Dry through the day', tone: 'calm' };
+      }
+    }
+  }
+
+  // Up to 4 quiet essentials for the inline strip (no 6-tile wall): Wind, Rain or UV, Humidity, and the next sun event.
+  const rainZero = !rain || /^0(\.0+)?( ?(in|mm|%))?$/.test(rain.trim());
+  const nextSunKey = rise != null && set != null ? (rise < set ? 'sunrise' : 'sunset') : (rise != null ? 'sunrise' : set != null ? 'sunset' : null);
+  const metricOrder = [];
+  metricOrder.push('wind');
+  if (!rainZero) metricOrder.push('rain');
+  else if (!night && uv != null) metricOrder.push('uv');
+  if (!rainZero && !night && uv != null && uv >= 3) metricOrder.push('uv');
+  metricOrder.push('humidity');
+  if (nextSunKey) metricOrder.push(nextSunKey);
+  metricOrder.push('indoor', 'dew', 'pressure');
+  const seenMetric = new Set();
+  const metrics = [];
+  for (const k of metricOrder) {
+    if (seenMetric.has(k) || !tile[k]) continue;
+    if (k === 'rain' && rainZero) continue;
+    if (k === 'uv' && night) continue;
+    seenMetric.add(k);
+    const t = tile[k];
+    const label = k === 'indoor' ? 'Inside' : k === 'rain' ? (chances.length ? 'Rain' : 'Rain 24h') : k === 'uv' ? 'UV' : t.label;
+    let value = t.value;
+    let sub = k === 'indoor' ? '' : t.sub;
+    // Split trailing units (AM/PM, in, mm) into sub so every metric shares the same bold-number + quiet-unit rhythm.
+    if (!sub && (k === 'sunrise' || k === 'sunset' || k === 'rain')) {
+      const m = String(value).match(/^(.+?)\s+(AM|PM|in|mm)$/);
+      if (m) { value = m[1]; sub = m[2]; }
+    }
+    metrics.push({ key: k, label, value, sub });
+    if (metrics.length >= 4) break;
+  }
 
   // The sky behind the screen follows the condition and day or night: 'clear-night' is always night; otherwise the sun decides.
   const skyNight = night || cond === 'clear-night';
   const sky = skyNight ? 'night' : 'day';
   const skyId = skyKey(cond, skyNight);
   return {
-    details, slots, days: week.slice(0, 5), eyebrow, sky, skyKey: skyId,
+    details, slots, strip, timeline, metrics, briefing, days: week.slice(0, 5), eyebrow, sky, skyKey: skyId,
     ok: !bad && (temp != null || !!cond),
     night, unit, temp, condition: cond, label: conditionLabel(cond, night), feels, range, tiles, hourly, week, scaleMin, scaleMax,
   };

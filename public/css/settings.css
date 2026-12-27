@@ -344,3 +344,169 @@ button.row.act:disabled { opacity: 0.5; cursor: default; }
 .wb-thumb { width: 160px; height: 100px; }
 .wb-tag { position: absolute; left: 8px; top: 8px; padding: 3px 9px; border-radius: 8px; font-size: 12px; font-weight: 600; letter-spacing: 0.02em; color: #fff; background: rgba(10, 22, 42, 0.62); }
 .wb-under { height: 34px; display: flex; align-items: center; }
+
+/* v2.9.226: on the wall tablet (533 px tall) every Settings entry fits without scrolling; the lower ones (Media, Favorites, Buttons,
+   TVs) used to sit out of sight under the edge with nothing to say they were there. */
+@media (max-height: 600px) and (min-width: 700px) {
+  .nav { padding: 14px 16px 14px; }
+  .nav .brand { padding: 0 12px 12px; }
+  .nav nav { gap: 0; }
+  .nav a[data-nav] { padding: 4px 12px; font-size: 15px; line-height: 1.25; }
+}
+
+/* v2.9.232: Place lights. The room photo shown whole with a marker per placed light; chips pick which light the next tap places. */
+.photo-row .lab .sub { display: block; }
+.pill.on { background: var(--accent); color: #0b1424; border-color: var(--accent); }
+.spot-ed { padding: 4px 0 18px; border-bottom: 1px solid var(--line); }
+.spot-help { margin: 0 0 10px; font-size: 14px; color: var(--muted, rgba(214, 226, 244, 0.7)); }
+.spot-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.spot-chip { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 99px; background: var(--surface2); overflow: hidden; }
+.spot-chip button { border: 0; background: none; color: inherit; font: inherit; font-size: 14px; padding: 7px 12px; cursor: pointer; }
+.spot-chip .spot-x { padding: 7px 10px 7px 4px; opacity: 0.7; font-size: 16px; line-height: 1; }
+.spot-chip.done { border-color: rgba(247, 201, 72, 0.5); }
+.spot-chip.sel { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+.spot-pic { position: relative; border-radius: 12px; overflow: hidden; cursor: crosshair; user-select: none; -webkit-user-select: none; line-height: 0; }
+.spot-pic img { display: block; width: 100%; height: auto; }
+.spot-mk { position: absolute; transform: translate(-50%, -50%); pointer-events: none; line-height: 1; }
+.spot-mk i { display: block; width: 26px; height: 26px; border-radius: 50%; background: rgba(247, 201, 72, 0.9); border: 3px solid #fff; box-shadow: 0 0 0 4px rgba(247, 201, 72, 0.35), 0 2px 8px rgba(0, 0, 0, 0.5); }
+.spot-mk.sel i { background: var(--accent); box-shadow: 0 0 0 5px rgba(120, 170, 255, 0.45), 0 2px 8px rgba(0, 0, 0, 0.5); }
+.spot-mk em { position: absolute; left: 50%; top: 32px; transform: translateX(-50%); white-space: nowrap; font-style: normal; font-size: 12px; font-weight: 600; padding: 3px 7px; border-radius: 6px; background: rgba(8, 16, 30, 0.78); color: #fff; }
+/* v2.9.233: the lights-off photo row (indented under its room) and the glow size */
+.off-row { padding-left: 28px; }
+.off-row .rp-thumb { width: 96px; height: 60px; }
+.spot-size { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; font-size: 14px; }
+.spot-size span { flex: none; }
+.spot-size input { flex: 1; max-width: 320px; }
+.spot-ring { position: absolute; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; border: 2px dashed rgba(247, 201, 72, 0.55); background: radial-gradient(circle, rgba(247, 201, 72, 0.16), rgba(247, 201, 72, 0) 70%); pointer-events: none; }
+.spot-ring.sel { border-color: rgba(120, 170, 255, 0.85); }
+/* v2.9.238: the TV screen in Place lights & TV */
+.spot-tv { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.spot-tv .tv-q { fill: rgba(120, 170, 255, 0.22); stroke: rgba(120, 170, 255, 0.9); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.spot-tv .tv-q.sel { fill: rgba(120, 170, 255, 0.32); stroke: #fff; }
+.spot-tv .tv-d { fill: none; stroke: #fff; stroke-width: 2; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
+.spot-c { position: absolute; transform: translate(-50%, -50%); width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700; line-height: 1; color: #0b1730; background: #fff; box-shadow: 0 0 0 4px rgba(120, 170, 255, 0.5); pointer-events: none; }
+/* v2.9.239: the picked light's markers take a place away when tapped */
+button.spot-mk { pointer-events: auto; padding: 0; border: 0; background: none; cursor: pointer; }
+button.spot-mk i { width: 22px; height: 22px; }
+button.spot-mk:hover i, button.spot-mk:active i { background: #e5484d; }
+/* v2.9.244: a device's drawn area */
+.spot-area { position: absolute; box-sizing: border-box; border: 2px dashed rgba(143, 211, 255, 0.55); border-radius: 10px; background: rgba(143, 211, 255, 0.08); pointer-events: none; }
+.spot-area.sel { border-color: #8FD3FF; background: rgba(143, 211, 255, 0.16); }
+.spot-pic.draw { touch-action: none; }
+/* v2.9.245: room assets */
+.as-block { padding-left: 18px; }
+.as-row { gap: 10px; align-items: center; }
+.as-row.off { opacity: 0.6; }
+.as-pic { position: relative; flex: 0 0 auto; width: 58px; height: 58px; border-radius: 10px; border: 1px dashed rgba(255, 255, 255, 0.3); background: repeating-conic-gradient(rgba(255, 255, 255, 0.06) 0 25%, transparent 0 50%) 0 0 / 12px 12px; color: rgba(255, 255, 255, 0.7); display: grid; place-items: center; cursor: pointer; padding: 0; }
+.as-pic.has { border-style: solid; }
+.as-pic img { width: 100%; height: 100%; object-fit: contain; }
+.as-pic svg { width: 20px; height: 20px; }
+.as-pic em { position: absolute; left: 3px; bottom: 2px; font-style: normal; font-size: 10px; font-weight: 700; padding: 1px 4px; border-radius: 4px; background: rgba(0, 0, 0, 0.6); color: #fff; }
+.as-lab { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.as-name { max-width: 260px; }
+.as-ent { align-self: flex-start; text-align: left; background: none; border: 0; padding: 0; color: #8FD3FF; font: inherit; font-size: 14px; cursor: pointer; }
+.as-ent .sub { display: block; color: rgba(255, 255, 255, 0.5); font-size: 12px; }
+.as-ent.none { color: #F0B35A; }
+.as-show { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.spot-art { position: absolute; pointer-events: none; box-sizing: border-box; }
+.spot-art img { width: 100%; height: 100%; object-fit: contain; }
+.spot-art.sel { outline: 2px dashed #8FD3FF; outline-offset: 2px; }
+.spot-art.hid { opacity: 0.4; }
+/* v2.9.245: the entity link is a clear button; the name a visible field */
+.as-name { padding: 6px 10px; border: 1px solid rgba(255, 255, 255, 0.22) !important; border-radius: 8px; background: rgba(255, 255, 255, 0.06) !important; font-size: 15px; }
+.as-ent { display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px; border: 1px solid rgba(143, 211, 255, 0.45); background: rgba(143, 211, 255, 0.12); color: #CFEBFF; font-size: 14px; font-weight: 600; line-height: 1.2; }
+.as-ent svg { width: 16px; height: 16px; flex: none; }
+.as-ent.none { color: #FFD9A0; border-color: rgba(240, 179, 90, 0.6); background: rgba(240, 179, 90, 0.14); }
+.as-ent .sub { display: block; font-weight: 400; color: rgba(255, 255, 255, 0.55); font-size: 11px; }
+.as-ent-c { margin-left: 4px; padding-left: 10px; border-left: 1px solid rgba(255, 255, 255, 0.2); color: #8FD3FF; font-size: 13px; }
+/* v2.9.245: the picked asset: drag it, or a corner handle */
+.spot-art.sel { pointer-events: auto; cursor: move; touch-action: none; outline: 2px solid #8FD3FF; outline-offset: 0; }
+.art-h { position: absolute; width: 26px; height: 26px; margin: -13px; border-radius: 50%; background: #8FD3FF; border: 3px solid #0B1A2E; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); touch-action: none; }
+.art-h::after { content: ''; position: absolute; inset: -12px; } /* a finger-sized grab area */
+.art-h.tl { left: 0; top: 0; cursor: nwse-resize; } .art-h.br { left: 100%; top: 100%; cursor: nwse-resize; }
+.art-h.tr { left: 100%; top: 0; cursor: nesw-resize; } .art-h.bl { left: 0; top: 100%; cursor: nesw-resize; }
+/* v2.9.245: the rotate handle: a round knob on a stem above the picture */
+.art-rot { position: absolute; left: 50%; top: -44px; width: 24px; height: 24px; margin-left: -12px; border-radius: 50%; background: #fff; border: 3px solid #8FD3FF; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); cursor: grab; touch-action: none; }
+.art-rot::before { content: ''; position: absolute; left: 50%; top: 100%; width: 2px; height: 20px; margin-left: -1px; background: #8FD3FF; }
+.art-rot::after { content: ''; position: absolute; inset: -12px; }
+.spot-pic:has(.spot-art.sel) { overflow: visible; }
+/* v2.9.245: the TV caption's stand-in in the editor (the text follows the box's height) */
+.spot-art.cap { container-type: size; }
+.spot-art.cap .capi { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 22cqh; padding: 0 40cqh 0 20cqh; border-radius: 999px; background: rgba(10, 16, 28, 0.6); border: 1px solid rgba(255, 255, 255, 0.18); color: #fff; font-size: 46cqh; line-height: 1.2; white-space: nowrap; overflow: hidden; box-sizing: border-box; }
+.spot-art.cap .capi i { flex: none; width: 64cqh; height: 64cqh; border-radius: 16cqh; background: #E5A00D; }
+.spot-art.cap .capi em { font-style: normal; color: rgba(255, 255, 255, 0.7); }
+.spot-art.cap .capi s { text-decoration: none; color: rgba(255, 255, 255, 0.45); }
+.spot-art.cap .capi b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+.spot-art.sel { z-index: 20; }
+.spot-art.cap .capi b { text-overflow: clip; }
+/* v2.9.245: a placed device's "Show name & status" switch */
+.spot-toggle { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; margin: 6px 0 10px; font-size: 15px; }
+.spot-toggle input { width: 20px; height: 20px; }
+.spot-toggle em { flex-basis: 100%; font-style: normal; font-size: 13px; color: rgba(255, 255, 255, 0.55); padding-left: 30px; }
+.spot-toggle em:empty { display: none; }
+/* v2.9.245: an asset that turns on with another one */
+.as-follow { display: flex; align-items: center; gap: 8px; font-size: 13px; color: rgba(255, 255, 255, 0.6); }
+.as-follow select { padding: 5px 10px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.22); background: rgba(255, 255, 255, 0.06); color: #fff; font: inherit; font-size: 14px; max-width: 220px; }
+.as-follow option { background: #14223A; }
+/* v2.9.245: the asset row at tablet width: pictures | name, device, "turns on with" | Show, Move, remove (nothing overlaps) */
+.as-row { flex-wrap: nowrap; }
+.as-lab { flex: 1 1 auto; min-width: 0; }
+.as-ent { max-width: 100%; min-width: 0; overflow: hidden; }
+.as-ent .as-ent-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.as-ent .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.as-follow { flex-wrap: nowrap; white-space: nowrap; max-width: 100%; }
+.as-follow span { flex: none; }
+.as-follow select { flex: 0 1 auto; min-width: 0; width: auto; height: auto; min-height: 0; padding: 5px 28px 5px 10px; font-size: 14px; }
+.as-show, .as-row > .pill, .as-row > .icon-btn { flex: none; }
+/* v2.9.245: the asset row in two lines: pictures, name, Show, Move, remove; then its device and "Turns on with" across the row */
+.as-row { flex-wrap: wrap; row-gap: 8px; }
+.as-links { flex: 1 0 100%; display: flex; align-items: center; flex-wrap: wrap; gap: 10px 18px; padding-left: 136px; box-sizing: border-box; }
+.as-links .as-ent { max-width: 340px; }
+.as-follow select { min-width: 160px; }
+/* v2.9.246: the Christmas Movie Wheel's movies */
+.xw-pickgrid { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 30px 14px; }
+.xw-chip { display: inline-flex; align-items: baseline; gap: 6px; padding: 7px 13px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.04); color: rgba(255, 255, 255, 0.6); font: inherit; font-size: 14px; cursor: pointer; }
+.xw-chip i { font-style: normal; font-size: 12px; opacity: 0.6; }
+.xw-chip.on { border-color: rgba(246, 210, 122, 0.8); background: rgba(184, 30, 43, 0.35); color: #FFF6E4; }
+
+/* v2.9.247: Settings > Calendar (public/js/settings-calendar.js) */
+.cal-steps { padding: 14px 20px 6px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.cal-steps p { margin: 0 0 8px; }
+.cal-steps ol { margin: 0; padding-left: 20px; }
+.cal-steps li { margin: 0 0 8px; }
+.cal-steps b { color: var(--text); font-weight: 600; }
+.cal-uri { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.cal-uri code { flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 8px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.28); color: var(--text); font-size: 13px; }
+.cal-mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
+.row .txt.cal-key { flex: 2; min-width: 0; border-color: var(--line); background: var(--surface2); }
+.pill.cal-primary { background: var(--accent); color: #0B1829; }
+.pill.cal-primary:hover { background: #a9d3f5; }
+.pill.sm { padding: 5px 12px; font-size: 13px; }
+.cal-msg { margin: 0 0 14px; padding: 10px 16px; border-radius: 12px; background: rgba(154, 212, 173, 0.16); color: var(--ok); font-weight: 600; }
+.cal-msg.err { background: rgba(240, 122, 140, 0.16); color: #F5A3AF; }
+.cal-warn { color: #F5A3AF; font-weight: 600; }
+.cal-dot { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.85); background: var(--c); cursor: pointer; padding: 0; }
+.cal-dot.sm { width: 18px; height: 18px; border-width: 1.5px; margin: 0 4px 0 22px; }
+.cal-acct .lab .txt.name { padding-left: 6px; font-weight: 600; }
+.cal-crow { padding-left: 20px; }
+.cal-swrow { justify-content: flex-start; }
+.cal-sw { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-left: 36px; }
+.cal-swb { width: 30px; height: 30px; border-radius: 50%; border: 0; background: var(--c); cursor: pointer; box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.2); }
+.cal-swb.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px #fff; }
+
+/* v2.9.251: Rooms and Room Photos start collapsed; the arrow (or the summary under a room's name) opens one */
+.exp { flex: none; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--surface2); color: var(--text); cursor: pointer; }
+.exp svg { width: 20px; height: 20px; transition: transform 0.18s ease; }
+.exp.open svg { transform: rotate(90deg); }
+.exp:hover { background: rgba(255, 255, 255, 0.12); }
+.exp:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.room-lab { display: flex; flex-direction: column; min-width: 0; }
+.room-lab .txt.name { width: 100%; box-sizing: border-box; }
+.room-sum { padding-left: 11px; cursor: pointer; }
+.room-card.shut .rcfg { display: none; }
+.rp-lab { cursor: pointer; }
+.photo-row.shut .rp-thumb { width: 96px; height: 60px; }
+/* an open room's rows (its lights-off photo, pictures and the placing editor) read as one group */
+.photo-row.open, .photo-row.open ~ .off-row { background: rgba(142, 196, 240, 0.05); }
+.card > .hint { margin: -6px 20px 10px; font-size: 14px; color: var(--muted); } /* v2.9.258: a line under a card title */
+.card > .hint + .row { border-top: 0; }

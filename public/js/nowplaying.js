@@ -194,6 +194,13 @@ export function initNowPlaying() {
   }
 
   function showOverlay(on, immediate = false) {
+    // v2.9.226: music full screen is the Music page (sidebar kept) on its Now Playing view; the old overlay never opens.
+    if (on) {
+      if (overlayOn) return;
+      overlayOn = true;
+      load('musicland').then((m) => { if (!(m.musicPageOpen && m.musicPageOpen())) m.openMusic({ now: true }); }).catch((err) => console.error(err));
+      return;
+    }
     if (on === overlayOn) {
       if (!on && immediate) { clearTimeout(outTimer); npo.hidden = true; }
       return;
@@ -365,6 +372,7 @@ export function initNowPlaying() {
   });
 
   document.addEventListener('sh:sheet-closed', () => { if (pending && dev && dev.state === 'playing' && !sheetOpen()) { requestAnimationFrame(() => { if (pending && tryShow()) pending = false; }); } });
+  document.addEventListener('sh:music-closed', () => { overlayOn = false; pending = false; });
   document.addEventListener('sh:idle-home', () => { pending = false; if (picker) picker.close(); showOverlay(false, true); });
 
   api = {

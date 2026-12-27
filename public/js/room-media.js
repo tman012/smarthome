@@ -25,7 +25,7 @@ export function roomMediaIds(key, saved) {
 const APPS = {
   'com.edde746.plezy': 'Plezy', 'com.plexapp.android': 'Plex', plex: 'Plex', 'com.google.android.youtube.tv': 'YouTube', 'com.google.android.youtube': 'YouTube', youtube: 'YouTube',
   'com.netflix.ninja': 'Netflix', 'com.amazon.amazonvideo.livingroom': 'Prime Video', 'com.disney.disneyplus': 'Disney+', 'com.hulu.livingroomplus': 'Hulu',
-  'org.videolan.vlc': 'VLC', 'com.tiviglass.iptv': 'Live TV', 'ar.tvplayer.tv': 'Live TV', tiviglass: 'Live TV', tivimate: 'Live TV',
+  'org.videolan.vlc': 'VLC', 'com.nostalgiatv': 'NostalgiaTV', nostalgiatv: 'NostalgiaTV', 'com.tiviglass.iptv': 'Live TV', 'ar.tvplayer.tv': 'Live TV', tiviglass: 'Live TV', tivimate: 'Live TV',
 };
 const LIVE_APPS = new Set(['Live TV']);
 const text = (v, n = 120) => (typeof v === 'string' ? v.replace(/[\p{C}<>]/gu, '').replace(/\s+/g, ' ').trim().slice(0, n) : '');
@@ -37,7 +37,7 @@ const appOf = (a) => {
   if (/^tivi[ -]?(glass|mate)$/i.test(raw)) return 'Live TV';
   return /^[a-z0-9_]+(\.[a-z0-9_]+)+$/i.test(raw) ? '' : raw;
 };
-const safeArt = (p) => (typeof p === 'string' && /^\/api\/(media\/media_player\.[a-z0-9_]{1,80}|luma\/img\/plex)(\?[A-Za-z0-9%._~=&+-]{0,400})?$/.test(p) ? p : '');
+const safeArt = (p) => (typeof p === 'string' && /^\/api\/(media\/media_player\.[a-z0-9_]{1,80}|luma\/img\/plex|ytthumb)(\?[A-Za-z0-9%._~=&+-]{0,400})?$/.test(p) ? p : '');
 
 const VIDEO_TYPES = /^(movie|tvshow|tv_show|episode|video|channel|music_video)$/i;
 const MUSIC_TYPES = /^(music|podcast|audiobook|audio)$/i;
@@ -152,7 +152,7 @@ const plexFor = (roomKey, roomName, movie, episodes) => {
   const eps = (Array.isArray(episodes) ? episodes : []).filter(live);
   const ep = eps.find((x) => x.state === 'playing') || eps[0];
   if (ep) return { kind: 'episode', app: plexApp(ep.app), state: ep.state === 'playing' ? 'playing' : 'paused', show: text(ep.show, 120), season: Number.isFinite(ep.season) ? ep.season : null, episode: Number.isFinite(ep.episode) ? ep.episode : null, title: text(ep.title, 160), art: safeArt(ep.art) };
-  if (live(movie)) return { kind: 'movie', app: plexApp(movie.app), state: movie.state === 'playing' ? 'playing' : 'paused', title: text(movie.title, 200), year: Number.isFinite(movie.year) && movie.year > 1800 ? movie.year : null, art: safeArt(movie.poster) || (typeof movie.backdrop === 'string' && movie.backdrop.startsWith('/api/luma/img/plex?') ? safeArt(movie.backdrop) : '') };
+  if (live(movie)) return { kind: 'movie', app: plexApp(movie.app), state: movie.state === 'playing' ? 'playing' : 'paused', wide: typeof movie.backdrop === 'string' && movie.backdrop.startsWith('/api/luma/img/plex?') ? safeArt(movie.backdrop) : '', title: text(movie.title, 200), year: Number.isFinite(movie.year) && movie.year > 1800 ? movie.year : null, art: safeArt(movie.poster) || (typeof movie.backdrop === 'string' && movie.backdrop.startsWith('/api/luma/img/plex?') ? safeArt(movie.backdrop) : '') };
   return null;
 };
 // v2.9.208: the Home tile's line text after the app: a show reads "Show · S2E5 · Episode name", a movie its title.
@@ -215,7 +215,11 @@ export function nowPlayingFor({ ids, entities, roomKey = '', roomName = '', movi
   found.push(...foundLive);
   if (!found.length) return null;
   const rank = (c) => (c.state === 'playing' ? 0 : 2) + (c.kind === 'video' ? 0 : 1);
-  found.sort((x, y) => rank(x) - rank(y));
+  // v2.9.266: one TV is often several Home Assistant entries (ADB, Android TV Remote, Cast) that disagree on the app: ADB can still name
+  // TiviGlass while the Cast entry plays a YouTube video with its title. Among video players in the same state, the one reporting a real
+  // title is the main one (its app is what plays), as the TV page does.
+  const titled = (c) => (c.kind === 'video' && c.title && !isFileTitle(c.title) && !PLACEHOLDER.test(c.title) ? 0 : 1);
+  found.sort((x, y) => rank(x) - rank(y) || titled(x) - titled(y));
   const describe = (c) => {
     let title = c.title;
     let art = c.a.scr ? '' : safeArt(c.a.art);
@@ -248,8 +252,14 @@ export function nowPlayingFor({ ids, entities, roomKey = '', roomName = '', movi
       // The Home tile's text after the app: a Plex show reads "Show \u00b7 S2E5 \u00b7 Episode name"; a YouTube video "Channel \u00b7 Title".
       let lineTitle = '';
       if (plexNow && plexNow.kind === 'episode' && plexNow.show) lineTitle = epLineTitle(plexNow);
+      else if (plexNow && plexNow.kind === 'movie' && plexNow.year && title) lineTitle = `${title} (${plexNow.year})`; // v2.9.231: "Plezy · Clayface (2026)"
       else if (!plexNow && /^youtube( tv)?$/i.test(c.app || '') && title) { const ch = channelOf(c, found, title); if (ch) lineTitle = `${ch} \u00b7 ${title}`; }
-      return { id: c.id, kind: 'video', state: c.state, title, sub, line, art, app: c.app, appLabel, appKey: appKeyFor(appLabel, c.a && c.a.app_id), device, ...(lineTitle ? { lineTitle } : {}) };
+      // v2.9.242: YouTube on the SHIELD gives no picture: the video's thumbnail, looked up by its title and channel (lib/app.js /api/ytthumb)
+      if (!art && !plexNow && /^youtube( tv)?$/i.test(c.app || '') && title && title !== c.app) {
+        const q = encodeURIComponent(`${title} ${channelOf(c, found, title)}`.trim().slice(0, 100)).replace(/[!'()*]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`);
+        art = safeArt(`/api/ytthumb?q=${q}`);
+      }
+      return { id: c.id, kind: 'video', state: c.state, title, sub, line, art, ...(plexNow && plexNow.wide ? { wide: plexNow.wide } : {}), app: c.app, appLabel, appKey: appKeyFor(appLabel, c.a && c.a.app_id), device, ...(lineTitle ? { lineTitle } : {}) };
     }
     const musicSub = first(c.a.media_artist) || (c.app && c.app !== title ? c.app : '');
     return { id: c.id, kind: 'music', state: c.state, title: title || c.app || 'Playing', sub: musicSub, line: musicSub, art, app: c.app, appLabel: c.app, appKey: appKeyFor(c.app, c.a && c.a.app_id), device: '' };

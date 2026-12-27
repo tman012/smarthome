@@ -151,7 +151,7 @@ test('a movie reads as its title and year; idle shows nothing', { skip }, async 
   try {
     const { ctx, page, errors } = await page0(s);
     await page.waitForSelector(`${TILE}.np`, { timeout: 12000 });
-    assert.equal(await page.evaluate((sel) => document.querySelector(`${sel} .tile-strip .pl-run`).childNodes[0].textContent, TILE), 'Rob Lowe: The Outsider');
+    assert.equal(await page.evaluate((sel) => document.querySelector(`${sel} .tile-strip .pl-run`).childNodes[0].textContent, TILE).then((t) => /^Rob Lowe: The Outsider( \(\d{4}\))?$/.test(t)), true, 'v2.9.231: the title, with its year when Plex has one');
     assert.equal(await page.locator(`${TILE} .tile-strip .pl-eq`).count(), 1, 'v2.9.195: equalizer instead of the "Playing · device" line');
     await shot(page, 'grid-movie-v29178.png');
     s.plex.set([]);

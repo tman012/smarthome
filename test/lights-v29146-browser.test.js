@@ -5,6 +5,7 @@
 // finger target, and fans sit in the room card with an on/off pill and a speed slider (fan.turn_on/off, fan.set_percentage).
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const { OPEN_CARDS } = require('./cards-open');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -34,7 +35,7 @@ async function stack() {
   return { mock, app, url: `http://127.0.0.1:${port}`, close: async () => { await app.close(); await mock.close(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
 }
 async function open(s) {
-  const ctx = await browser.newContext(FIRE);
+  const ctx = await browser.newContext(FIRE); await ctx.addInitScript(OPEN_CARDS);
   const page = await ctx.newPage();
   page.setDefaultTimeout(8000);
   const errors = [];
@@ -84,26 +85,24 @@ test('the Lights grid keeps its scroll through Home Assistant updates: scrolled 
   } finally { await s.close(); }
 });
 
-test('Kitchen open: every selected room, Foyer included, is in the compact column, and its scroll survives updates', { skip }, async () => {
+test('Kitchen open: full screen, the room list hidden behind it; Back brings every room back, Foyer included', { skip }, async () => {
   const s = await stack();
   try {
     const { ctx, page, errors } = await open(s);
     const all = await page.$$eval('.cp-room', (els) => els.map((e) => e.dataset.room));
-    await page.click('.cp-room[data-room="kitchen"]');
+    await page.evaluate(() => { const b = document.querySelector('[data-detail-close]'); if (b) b.click(); }); await page.click('.cp-room[data-room="kitchen"]');
     await page.waitForFunction(() => document.querySelector('.cp-root.detail .cp-detail .cp-dhero'));
     await sleep(500);
-    const compact = await page.$$eval('.cp-room', (els) => els.map((e) => e.dataset.room));
-    assert.deepEqual(compact, all, 'the compact column lists the same rooms as the full grid');
-    const f = await inView(page, '.cp-room[data-room="foyer"]');
-    assert.equal(f.full, true, 'Foyer is on screen next to the open Kitchen card');
-    const detail = await page.$eval('.cp-detail', (d) => d.getBoundingClientRect().toJSON());
-    const foyer = await page.$eval('.cp-room[data-room="foyer"]', (d) => d.getBoundingClientRect().toJSON());
-    assert.ok(foyer.right <= detail.left, 'Foyer is not under the detail card');
-    assert.ok(foyer.bottom <= 533, 'Foyer is above the bottom edge');
+    // v2.9.237: the open room fills the screen; the room list waits behind it (hidden) and is all there again after Back, Foyer included
+    assert.equal(await page.$eval('.cp-col', (e) => getComputedStyle(e).opacity), '0', 'the list is hidden while the Kitchen is open');
     await churn(s);
+    await page.click('[data-detail-close]');
+    await page.waitForFunction(() => !document.querySelector('.cp-root.detail'));
+    assert.deepEqual(await page.$$eval('.cp-room', (els) => els.map((e) => e.dataset.room)), all, 'the same rooms after Back');
+    await page.locator('.cp-room[data-room="foyer"]').scrollIntoViewIfNeeded();
     assert.equal((await inView(page, '.cp-room[data-room="foyer"]')).full, true);
-    await page.click('.cp-room[data-room="foyer"]');
-    await page.waitForFunction(() => document.querySelector('.cp-dfoot b') && document.querySelector('.cp-dfoot b').textContent === 'Foyer');
+    await page.evaluate(() => { const b = document.querySelector('[data-detail-close]'); if (b) b.click(); }); await page.click('.cp-room[data-room="foyer"]');
+    await page.waitForFunction(() => document.querySelector('.cp-dshow span') && document.querySelector('.cp-dshow span').textContent === 'Foyer');
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await s.close(); }
@@ -114,14 +113,14 @@ test('fans: the Kitchen card lists its ceiling fan with an icon, toggle and spee
   try {
     const { ctx, page, errors } = await open(s);
     s.mock.setState('fan.kitchen_table', { state: 'off' });
-    await page.click('.cp-room[data-room="kitchen"]');
+    await page.evaluate(() => { const b = document.querySelector('[data-detail-close]'); if (b) b.click(); }); await page.click('.cp-room[data-room="kitchen"]');
     await page.waitForSelector('.cp-row[data-id="fan.kitchen_table"]');
     const row = await page.$eval('.cp-row[data-id="fan.kitchen_table"]', (r) => ({
       kind: r.dataset.kind, ico: !!r.querySelector('.cp-row-ico'), slider: !!r.querySelector('[data-fan-slider]'), tog: !!r.querySelector('[data-tog]'),
       name: r.querySelector('.cp-row-name').textContent, status: r.querySelector('.cp-val').textContent,
       last: r === r.parentElement.lastElementChild,
     }));
-    assert.deepEqual({ ...row, name: !!row.name }, { kind: 'fan', ico: false, slider: true, tog: true, name: true, status: 'Off', last: true });
+    assert.deepEqual({ ...row, name: !!row.name }, { kind: 'fan', ico: true, slider: true, tog: true, name: true, status: 'Off', last: true });
     s.mock.calls.length = 0;
     await page.click('.cp-row[data-id="fan.kitchen_table"] [data-tog]');
     await page.waitForFunction(() => document.querySelector('.cp-row[data-id="fan.kitchen_table"].on'));

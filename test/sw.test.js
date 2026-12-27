@@ -73,7 +73,7 @@ test('every module the app imports is in the precache list', () => {
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
   for (const f of walk(path.join(dir, 'js'))) {
     const rel = '/' + path.relative(dir, f).split(path.sep).join('/');
-    if (rel === '/js/pin.js' || rel === '/js/settings.js') continue;
+    if (rel === '/js/pin.js' || rel === '/js/settings.js' || rel === '/js/settings-calendar.js') continue; // the Settings page's own
     assert.ok(listed.includes(rel), `${rel} missing from SHELL`);
   }
   for (const rel of listed) assert.ok(fs.existsSync(path.join(dir, rel === '/' ? 'index.html' : rel)), `${rel} does not exist`);

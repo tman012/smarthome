@@ -89,7 +89,7 @@ async function stack() {
   return { posts, mock, app, port, url: `http://127.0.0.1:${port}`, async close() { await app.close(); await mock.close(); } };
 }
 
-test('Media hub: Favorites and genre pills sit under the cards, Favorites opens the saved shows, and Party Mode posts the play request without calling a real TV', { skip }, async () => {
+test('Media hub: Favorites and genre pills sit in Browse under the tiles, Favorites opens the saved shows, and Party Mode posts the play request without calling a real TV', { skip }, async () => {
   const s = await stack();
   try {
     const ctx = await browser.newContext(FIRE);
@@ -99,26 +99,27 @@ test('Media hub: Favorites and genre pills sit under the cards, Favorites opens 
     page.on('pageerror', (e) => errors.push(String(e)));
     await page.goto(`${s.url}/`);
     await page.click('.cp-nav [data-tab="media"]');
-    await page.waitForSelector('.cp-genres [data-fav-pill]');
-    await page.waitForSelector('.cp-genres .hub-pill[data-genre="Comedy"]');
-    const pills = await page.$$eval('.cp-genres .hub-pill', (els) => els.map((e) => ({
+    await page.waitForSelector('.mh-genres [data-fav-pill]');
+    await page.waitForSelector('.mh-genres .hub-pill[data-genre="Comedy"]');
+    const pills = await page.$$eval('.mh-genres .hub-pill', (els) => els.map((e) => ({
       text: e.textContent, fav: e.hasAttribute('data-fav-pill'), genre: e.dataset.genre || '', style: getComputedStyle(e).fontStyle,
     })));
     assert.deepEqual(pills.map((p) => p.text), ['Favorites', 'Sci-Fi', 'Drama', 'Kids', 'Comedy', 'Documentaries']);
     assert.equal(pills[0].fav, true);
-    assert.ok(pills.every((p) => p.style === 'italic'), 'the pills are italic like Video Home');
+    assert.ok(pills.every((p) => p.style === 'normal'), 'v2.9.223: clean upright glass pills');
     const fit = await page.evaluate(() => {
       const vh = innerHeight;
-      const cards = [...document.querySelectorAll('.cp-mcard')].map((el) => el.getBoundingClientRect().bottom);
-      const row = document.querySelector('.cp-genres').getBoundingClientRect();
-      return { cardsOn: cards.every((b) => b <= vh), pillsOn: row.bottom <= vh && row.top >= 0, below: row.top >= Math.max(...cards) - 1 };
+      const cards = [...document.querySelectorAll('.mh-tile')].map((el) => el.getBoundingClientRect().bottom);
+      document.querySelector('.mh-genres').scrollIntoView({ block: 'end' });
+      const row = document.querySelector('.mh-genres').getBoundingClientRect();
+      return { cardsOn: cards.every((b) => b <= vh), pillsOn: row.bottom <= vh + 1 && row.top >= 0, browse: !!document.querySelector('.mh-browse [data-hub-genres]') };
     });
-    assert.equal(fit.cardsOn, true, 'the five cards still fit on screen');
-    assert.equal(fit.pillsOn, true, 'the pill row is on screen');
-    assert.equal(fit.below, true, 'the pills sit under the cards');
+    assert.equal(fit.cardsOn, true, 'the five tiles fit on the first screen');
+    assert.equal(fit.pillsOn, true, 'the pill row scrolls fully into view');
+    assert.equal(fit.browse, true, 'the pills are the Browse section');
     if (SHOT) { await sleep(300); await page.screenshot({ path: path.join(SHOT, 'media-genres-favs-v29188.png') }); }
 
-    await page.click('.cp-genres [data-fav-pill]');
+    await page.click('.mh-genres [data-fav-pill]');
     await page.waitForSelector('.sheet.media [data-fav-grid] .md-pc');
     assert.equal(await page.$eval('.sheet.media .md-libh h3', (e) => e.textContent), 'Favorites');
     assert.deepEqual(await page.$$eval('.sheet.media [data-fav-grid] .md-pt', (els) => els.map((e) => e.textContent)), ["Blue's Clues & You!", 'Bluey']);
@@ -135,8 +136,8 @@ test('Media hub: Favorites and genre pills sit under the cards, Favorites opens 
     ]);
 
     await page.click('.sheet.media [data-hub-back]');
-    await page.waitForSelector('.cp-genres [data-fav-pill]');
-    await page.click('.cp-genres .hub-pill[data-genre="Comedy"]');
+    await page.waitForSelector('.mh-genres [data-fav-pill]');
+    await page.click('.mh-genres .hub-pill[data-genre="Comedy"]');
     await page.waitForFunction(() => (document.querySelector('.sheet.media .md-libh h3') || {}).textContent === 'Comedy');
     assert.deepEqual(errors, []);
     await ctx.close();

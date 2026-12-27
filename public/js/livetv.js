@@ -5,7 +5,9 @@
 // every read is retried, and the long channel list paints in steps so the first screen is up at once.
 import { esc, ms } from './util.js';
 import { openSheet, svg, backRow, bindBack, setBackLabel } from './sheet.js';
-import { roomPickHtml } from './roompick.js';
+import { whereHtml, paintRoomIn } from './movies.js';
+import { sendToRoom as sendWith } from './movies-send.js';
+import { roomPhotoUrl, setRoomImages } from './room-photos.js';
 
 const API = '/api/tv';
 const MIN = 60e3;
@@ -67,6 +69,7 @@ function loadHls() {
 }
 
 let roomsP = null; let roomsAt = 0;
+const slug = (s) => String(s || '').toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
 const getRooms = () => { if (Date.now() - roomsAt > 120e3) roomsP = null; return (roomsP = roomsP || (roomsAt = Date.now(), api('/rooms').then((d) => d.rooms || []).catch(() => { roomsP = null; return []; }))); };
 
 export function openLiveTv() {
@@ -93,11 +96,13 @@ export function openLiveTv() {
   const el = sheet.el;
   const goBack = () => {
     if (player && !player.hidden) { stopVideo(true); return; }
+    if (whereEl()) { if (!S.sending) closeWhere(); return; }
     if (detail && !detail.hidden) { closeDetail(); return; }
     sheet.close();
   };
   bindBack(sheet, goBack);
   sheet.onEscape = () => {
+    if (whereEl()) { if (!S.sending) closeWhere(); return true; }
     if (el.querySelector('.tv-lay')) { closeLayer(); return true; }
     if (player && !player.hidden) { stopVideo(true); return true; }
     if (detail && !detail.hidden) { closeDetail(); return true; }
@@ -108,7 +113,7 @@ export function openLiveTv() {
   const video = player.querySelector('video'); const input = $('input[type="search"]'); const clearBtn = $('[data-clear]');
 
   function onClose() {
-    S.closed = true; stopVideo(true); stopPrewarm(); clearInterval(S.tick); clearTimeout(S.toastT); clearTimeout(S.searchT); unfit();
+    S.closed = true; closeWhere(); stopVideo(true); stopPrewarm(); clearInterval(S.tick); clearTimeout(S.toastT); clearTimeout(S.searchT); unfit();
   }
 
   // a logo or picture that fails to load leaves the initials or the tint behind it
@@ -405,12 +410,52 @@ export function openLiveTv() {
     if (!id) return;
     const rooms = await getRooms();
     if (S.closed) return;
-    if (!rooms.length) { toast('No TV rooms found', 'err'); return; }
-    if (rooms.length === 1) return sendToRoom(rooms[0], id);
-    const last = rooms.find((r) => r.id === lsGet(LS.room, '')); const list = last ? [last, ...rooms.filter((r) => r !== last)] : rooms;
+    // v2.9.229: the same Where do you want to watch? picker as Movies and Sports (room photos, custom uploads included).
+    // v2.9.267: This Device first (plays here, like Watch), so the picker always opens, even with one room or none.
+    const imgs = await fetch('/api/room-images', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (S.closed) return;
+    if (imgs && imgs.images) setRoomImages(imgs.images);
     const ch = S.chans.get(id) || {};
-    const logo = ch.logo && u(ch.logo) ? `<img src="${esc(u(ch.logo))}" alt="" decoding="async">` : '';
-    layer(roomPickHtml({ key: id, action: 'Watch on TV', title: cname(ch.name || ''), poster: logo, wide: true, rooms: list, extra: () => ` data-c="${esc(id)}"` }));
+    const cards = rooms.map((r) => ({ id: r.id, name: r.name, photo: roomPhotoUrl({ key: slug(r.name), name: r.name }), line: 'Live TV' })); // v2.9.254: never the player app's name (TiviGlass, TiviMate)
+    const last = lsGet(LS.room, '');
+    closeLayer(); closeWhere();
+    S.whereId = id;
+    // on the page itself (like Movies and Sports) so it covers the sidebar too; its taps are its own
+    document.body.insertAdjacentHTML('beforeend', whereHtml({ title: cname(ch.name || '') || 'Live TV' }, cards, cards.some((c) => c.id === last) ? last : '', '', { tablet: true, tabletLabel: 'This Device', suffix: ch.num != null ? ` · Ch ${ch.num}` : '' }));
+    const m = document.body.lastElementChild;
+    m.classList.add('ltv-where');
+    m.addEventListener('click', (e) => {
+      if (S.sending) return;
+      if (e.target === m || e.target.closest('[data-close]')) { closeWhere(); return; }
+      if (e.target.closest('[data-tablet]')) { closeWhere(); if (S.playing && S.playing.id === id && !player.hidden) return; closeDetail(); play(id); return; }
+      const rb = e.target.closest('[data-room]');
+      if (rb) sendFromWhere(rb.dataset.room);
+    });
+  }
+  const whereEl = () => document.querySelector('body > .ltv-where');
+  function closeWhere() { const m = whereEl(); if (m) m.remove(); }
+  async function sendFromWhere(roomId) {
+    const id = S.whereId;
+    const room = (await getRooms()).find((r) => r.id === roomId);
+    if (!room || S.closed) return closeWhere();
+    const ch = S.chans.get(id) || {};
+    if (room.maxDigits && ch.num != null && String(ch.num).length > room.maxDigits) { closeWhere(); return manualTune(room, id, ch.num, room.maxDigits); }
+    S.sending = true;
+    let res = null;
+    const ok = await sendWith({
+      room,
+      onState: ({ state, text }) => { const m = whereEl(); if (m) paintRoomIn(m, room.id, state, text); },
+      post: async () => {
+        const r = await fetch(`${API}/rooms/${encodeURIComponent(room.id)}/watch`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ channelId: id }) });
+        res = await r.json().catch(() => ({}));
+        return res;
+      },
+    });
+    S.sending = false;
+    if (S.closed) return undefined;
+    if (ok) { lsSet(LS.room, room.id); setTimeout(() => { if (!S.sending) closeWhere(); }, 1800); }
+    else if (res && res.maxDigits && res.sent) { closeWhere(); manualTune(room, id, res.sent, res.maxDigits); }
+    return undefined;
   }
   async function sendToRoom(room, id) {
     closeLayer();

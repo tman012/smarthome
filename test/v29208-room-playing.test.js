@@ -26,6 +26,12 @@ test('YouTube: the channel comes first, then the title (the Cast entry\u2019s ar
   assert.equal(r.lineTitle, 'Asmongold TV \u00b7 Everyone should know about this..');
 });
 
+test('v2.9.242 YouTube has no picture from Home Assistant: the video\u2019s thumbnail is looked up by title and channel', async () => {
+  const { nowPlayingFor } = await load();
+  const r = nowPlayingFor({ ids: FAMILY, entities: family(), roomKey: 'family_room', roomName: 'Family Room' });
+  assert.match(r.art, /^\/api\/ytthumb\?q=Everyone%20should%20know%20about%20this\.\.%20Asmongold%20TV$/);
+});
+
 test('YouTube with no channel keeps just the title; a channel equal to the title is not repeated', async () => {
   const { nowPlayingFor } = await load();
   const a = nowPlayingFor({ ids: FAMILY, entities: family({ media_artist: '' }), roomKey: 'family_room', roomName: 'Family Room' });
@@ -48,11 +54,12 @@ test('the Plex session\u2019s player decides Plezy or Plex, even with no Home As
   assert.equal((await run({ entities: {}, episodes: [ep({ app: '' })] })).appLabel, 'Plex', 'nothing else known: Plex');
 });
 
-test('a Plezy movie keeps showing its title only', async () => {
+test('v2.9.231: a Plezy movie reads "Title (year)" on the playing line; the title itself stays plain', async () => {
   const r = await run({ entities: living(), movie: { title: 'Her', year: 2013, state: 'playing', room: 'Living Room', app: 'Plezy' } });
   assert.equal(r.appLabel, 'Plezy');
   assert.equal(r.title, 'Her');
-  assert.equal(r.lineTitle, undefined);
+  assert.equal(r.lineTitle, 'Her (2013)');
+  assert.equal((await run({ entities: living(), movie: { title: 'Her', state: 'playing', room: 'Living Room', app: 'Plezy' } })).lineTitle, undefined, 'no year: the title alone');
 });
 
 test('an episode with no numbers reads "Show \u00b7 Episode name"', async () => {

@@ -277,6 +277,8 @@ html.cp-open .npo, html.cp-open #mpo, html.cp-open .glo { z-index: 41; }
   cursor: pointer;
   filter: drop-shadow(0 1px 6px rgba(0, 0, 0, 0.65));
 }
+/* v2.9.221: keyboard up (html.kb, see standalone.js): the sidebar keeps the full height, so Leave stays at the bottom, under the keyboard. */
+html.kb .cp-side { bottom: auto; height: var(--app-h); }
 .cp-leave {
   width: calc(80 * var(--u));
   height: calc(80 * var(--u));
@@ -504,7 +506,8 @@ html.cp-open .npo, html.cp-open #mpo, html.cp-open .glo { z-index: 41; }
   height: 100%;
   width: calc(var(--thumb) * 0.5 + var(--pct) * (100% - var(--thumb)) / 100);
   border-radius: inherit;
-  background: linear-gradient(90deg, #325691 0%, #D9B97E 55%, #FFF2CC 100%);
+  /* v2.9.231: warm from the first percent (the old start was navy, so a low setting read blue) */
+  background: linear-gradient(90deg, #B98C46 0%, #D9B97E 55%, #FFF2CC 100%);
 }
 .cp-fill.rgb { background: linear-gradient(90deg, #6C5CE7 0%, #B39DFF 65%, #EFE9FF 100%); }
 .cp-thumb {
@@ -809,8 +812,8 @@ html.cp-open .scrim.page > .sheet { overflow-clip-margin: 18vw; }
    and the Fire WebView panned the sidebar off-screen. Recompute --u from the
    pane and vertically center the 1280×800 design in the leftover height. */
 html.cp-open .sheet.hub.printer {
-  --u: min(calc((100vw - var(--cp-side)) / 1280), calc(100vh / 800));
-  --p3-shift-y: calc((100vh - (800 * var(--u))) / 2);
+  --u: min(calc((100vw - var(--cp-side)) / 1280), calc(var(--app-h, 100vh) / 800));
+  --p3-shift-y: calc((var(--app-h, 100vh) - (800 * var(--u))) / 2);
   overflow: hidden;
   box-sizing: border-box;
 }
@@ -1101,7 +1104,7 @@ html.cp-open .sheet.audio .mn-ctl .nb.lead { width: 64px; }
    a frosted-glass card of five days on the right and a full-width frosted-glass card of up to eight 3-hour slots at the bottom.
    Laid out on a pane-relative unit (never the full viewport) so nothing runs past the right edge; overflow is clipped. */
 html.cp-open .sheet.hub.weather {
-  --u: min(calc((100vw - var(--cp-side)) / 1000), calc(100vh / 800));
+  --u: min(calc((100vw - var(--cp-side)) / 1000), calc(var(--app-h, 100vh) / 800));
   overflow: hidden; overflow: clip;
   box-sizing: border-box;
   font-family: 'Amazon Ember', sans-serif;
@@ -1121,99 +1124,196 @@ html.cp-open .sheet.hub.weather {
 .sky-l.in { opacity: 1; }
 .sheet.hub.weather .wx-sky::after {
   content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(180deg, rgba(6, 10, 22, 0.14), rgba(6, 10, 22, 0.02) 42%, rgba(6, 10, 22, 0.24));
+  background:
+    radial-gradient(ellipse 68% 72% at 24% 38%, rgba(6, 12, 26, 0.22), transparent 72%),
+    linear-gradient(180deg, rgba(6, 10, 22, 0.16), rgba(6, 10, 22, 0.04) 44%, rgba(6, 10, 22, 0.26));
 }
-.sheet.hub.weather .wx-sky[data-sky$="-day"]::after { background: linear-gradient(180deg, rgba(8, 18, 42, 0.50), rgba(8, 18, 42, 0.34) 42%, rgba(8, 18, 42, 0.54)); }
-/* v2.9.191: the new sunny clear-day sky (vivid azure with golden rays from the upper left, like Taylor's reference) gets only a very light
-   scrim, deepening slightly toward the bottom corners; text contrast is checked at the text in test/v29190-browser.test.js. */
-.sheet.hub.weather .wx-sky[data-sky="clear-day"]::after { background: linear-gradient(180deg, rgba(4, 20, 60, 0.06), rgba(4, 20, 60, 0.02) 45%, rgba(4, 20, 60, 0.16)); }/* v2.9.216: a picture chosen in Settings > Weather Backgrounds gets one even, gentle darkening (a touch more toward the top and bottom) so the
-   glass cards and white text stay readable over any photo. */
-.sheet.hub.weather .wx-sky[data-sky-custom="1"][data-sky]::after { background: linear-gradient(180deg, rgba(6, 12, 28, 0.30), rgba(6, 12, 28, 0.16) 42%, rgba(6, 12, 28, 0.38)); }
-.sheet.hub.weather button.hub-back { top: calc(36 * var(--u)); left: calc(36 * var(--u)); gap: calc(18 * var(--u)); }
+.sheet.hub.weather .wx-sky[data-sky$="-day"]::after {
+  background:
+    radial-gradient(ellipse 68% 72% at 24% 38%, rgba(8, 18, 42, 0.34), transparent 72%),
+    linear-gradient(180deg, rgba(8, 18, 42, 0.42), rgba(8, 18, 42, 0.26) 44%, rgba(8, 18, 42, 0.48));
+}
+/* v2.9.191: the sunny clear-day sky keeps its vivid azure glow with a soft, calm scrim so open white text stays effortless to read. */
+.sheet.hub.weather .wx-sky[data-sky="clear-day"]::after {
+  background:
+    radial-gradient(ellipse 64% 64% at 24% 40%, rgba(4, 22, 62, 0.18), transparent 74%),
+    linear-gradient(180deg, rgba(4, 20, 60, 0.10), rgba(4, 20, 60, 0.06) 45%, rgba(4, 20, 60, 0.22));
+}
+/* v2.9.216: a picture chosen in Settings > Weather Backgrounds gets one even, gentle darkening so glass and white text stay readable over any photo. */
+.sheet.hub.weather .wx-sky[data-sky-custom="1"][data-sky]::after {
+  background: linear-gradient(180deg, rgba(6, 12, 28, 0.32), rgba(6, 12, 28, 0.18) 42%, rgba(6, 12, 28, 0.40));
+}
+.sheet.hub.weather button.hub-back { top: calc(32 * var(--u)); left: calc(40 * var(--u)); }
 
 .sheet.hub.weather .wx-loc {
   position: absolute; z-index: 4;
-  top: calc(36 * var(--u)); right: calc(40 * var(--u));
+  top: calc(36 * var(--u)); right: calc(42 * var(--u));
   height: calc(44 * var(--u)); max-width: calc(420 * var(--u));
-  display: flex; align-items: center; justify-content: flex-end; gap: calc(10 * var(--u));
-  font-size: calc(24 * var(--u)); font-weight: 500; letter-spacing: 0.02em; line-height: 1.1;
-  color: rgba(255, 255, 255, 0.82); white-space: nowrap;
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
+  display: flex; align-items: center; justify-content: flex-end; gap: calc(8 * var(--u));
+  font-size: calc(21 * var(--u)); font-weight: 500; letter-spacing: 0.015em; line-height: 1.1;
+  color: rgba(255, 255, 255, 0.80); white-space: nowrap;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.42);
   pointer-events: none;
 }
 .sheet.hub.weather .wx-loc[hidden] { display: none; }
-.sheet.hub.weather .wx-pin { width: calc(28 * var(--u)); height: calc(28 * var(--u)); flex: none; margin-right: calc(2 * var(--u)); opacity: 0.9; }
+.sheet.hub.weather .wx-pin { width: calc(21 * var(--u)); height: calc(21 * var(--u)); flex: none; opacity: 0.82; }
 .sheet.hub.weather .wx-loc span { overflow: hidden; text-overflow: ellipsis; }
 
+/* v2.9.267: minimal morning-brief layout — open hero + quiet 4-item metrics + hourly curve on the left,
+   serene vertical week forecast card on the right. Only two smoked-glass surfaces, zero vertical gridlines. */
 .sheet.hub.weather .wx-page {
   position: absolute; inset: 0; z-index: 2;
-  padding: calc(124 * var(--u)) calc(36 * var(--u)) calc(30 * var(--u)) calc(36 * var(--u));
+  padding: calc(108 * var(--u)) calc(42 * var(--u)) calc(34 * var(--u));
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.04fr);
-  grid-template-rows: minmax(0, 1fr) auto;
-  column-gap: calc(22 * var(--u)); row-gap: calc(26 * var(--u));
+  grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr);
+  column-gap: calc(32 * var(--u));
+  align-items: stretch;
   text-align: left;
   overflow: hidden; overflow: clip;
 }
-.sheet.hub.weather .wx-page.no-hourly .wx-hero { grid-column: 1 / -1; }
-.sheet.hub.weather .wx-page.no-week { grid-template-rows: minmax(0, 1fr); }
+.sheet.hub.weather .wx-page.no-week { grid-template-columns: minmax(0, 1fr); }
+.sheet.hub.weather .wx-page.wx-is-empty { grid-template-columns: minmax(0, 1fr); place-items: center; }
 
 .sheet.hub.weather .wx-glass {
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.06));
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: calc(30 * var(--u));
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.2);
-  -webkit-backdrop-filter: blur(18px) saturate(1.25);
-  backdrop-filter: blur(18px) saturate(1.25);
+  background: rgba(10, 18, 34, 0.32);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: calc(24 * var(--u));
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  -webkit-backdrop-filter: blur(22px) saturate(1.22);
+  backdrop-filter: blur(22px) saturate(1.22);
+}
+.sheet.hub.weather .wx-page[data-night="0"] .wx-glass {
+  background: rgba(8, 22, 46, 0.26);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+.sheet.hub.weather .wi { width: 100%; height: 100%; object-fit: contain; display: block; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.26)); }
+.sheet.hub.weather .wx-sec-h {
+  font-size: calc(13 * var(--u)); font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.54); line-height: 1; flex: none;
 }
 
-.sheet.hub.weather .wx-hero { grid-column: 1; grid-row: 1; align-self: center; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; margin-left: calc(-14 * var(--u)); }
-.sheet.hub.weather .wx-hero-block { display: flex; flex-direction: column; align-items: stretch; gap: calc(14 * var(--u)); width: max-content; max-width: 100%; }
-.sheet.hub.weather .wx-hero-row { display: flex; align-items: center; gap: calc(6 * var(--u)); min-width: 0; }
-.sheet.hub.weather .wx-hero.wx-empty { grid-column: 1 / -1; justify-content: center; font-size: calc(30 * var(--u)); font-weight: 300; color: rgba(255, 255, 255, 0.75); margin-left: 0; }
-.sheet.hub.weather .wx-hero-art { flex: none; width: calc(214 * var(--u)); height: calc(214 * var(--u)); }
-.sheet.hub.weather .wx-hero-art .wi { filter: drop-shadow(0 10px 28px rgba(0, 0, 0, 0.4)); }
-.sheet.hub.weather .wx-hero-tx { min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+/* left column: today (hero + essentials + hourly) */
+.sheet.hub.weather .wx-main {
+  display: flex; flex-direction: column; justify-content: space-between;
+  min-width: 0; min-height: 0; gap: calc(18 * var(--u));
+}
+
+/* open hero floating on the sky */
+.sheet.hub.weather .wx-hero {
+  flex: 1 1 auto; min-width: 0; min-height: 0;
+  display: flex; flex-direction: column; justify-content: center;
+  padding-top: calc(2 * var(--u));
+}
+.sheet.hub.weather .wx-hero.wx-empty {
+  grid-column: 1 / -1; align-items: center; justify-content: center;
+  font-size: calc(30 * var(--u)); font-weight: 300; color: rgba(255, 255, 255, 0.78);
+}
+.sheet.hub.weather .wx-hero-top { display: flex; align-items: center; gap: calc(16 * var(--u)); min-width: 0; }
 .sheet.hub.weather .wx-temp {
-  position: relative; align-self: flex-start;
   font-family: 'Amazon Ember Display', 'Amazon Ember', sans-serif;
-  font-weight: 200; font-size: calc(176 * var(--u)); line-height: 0.9; letter-spacing: -0.04em;
-  color: #fff; text-shadow: 0 6px 36px rgba(0, 0, 0, 0.32); white-space: nowrap;
+  font-weight: 300; font-size: calc(158 * var(--u)); line-height: 0.86; letter-spacing: -0.045em;
+  color: #fff; text-shadow: 0 8px 34px rgba(0, 0, 0, 0.28); white-space: nowrap;
 }
-.sheet.hub.weather .wx-cond { margin-top: calc(4 * var(--u)); font-size: calc(31 * var(--u)); font-weight: 300; letter-spacing: 0.005em; color: rgba(255, 255, 255, 0.9); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 10px rgba(0, 0, 0, 0.35); }
-.sheet.hub.weather .wx-hl { margin-top: calc(8 * var(--u)); font-size: calc(28 * var(--u)); font-weight: 300; letter-spacing: 0.03em; color: rgba(255, 255, 255, 0.58); white-space: nowrap; }
-.sheet.hub.weather .wx-hl { color: rgba(214, 228, 255, 0.82); }
-.sheet.hub.weather .wx-hl b { font-weight: 600; color: #F7D64E; }
-.sheet.hub.weather .wx-hl span + span b { color: #9CC8FF; }
-.sheet.hub.weather .wx-hl span + span { margin-left: calc(20 * var(--u)); }
-.sheet.hub.weather .wx-sub { padding: 0; display: flex; flex-wrap: nowrap; justify-content: center; gap: calc(14 * var(--u)); font-size: calc(19 * var(--u)); font-weight: 400; letter-spacing: 0.02em; color: rgba(255, 255, 255, 0.5); white-space: nowrap; }
-.sheet.hub.weather .wx-sub span + span::before { content: ''; display: inline-block; width: calc(3 * var(--u)); height: calc(3 * var(--u)); border-radius: 50%; background: currentColor; vertical-align: middle; margin-right: calc(14 * var(--u)); opacity: 0.7; }
-
-.sheet.hub.weather .wx-week {
-  grid-column: 1 / -1; grid-row: 2; align-self: end; min-width: 0;
-  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: stretch;
-  padding: calc(24 * var(--u)) calc(6 * var(--u)) calc(22 * var(--u));
+.sheet.hub.weather .wx-temp .deg {
+  font-size: 0.76em; font-weight: 200; opacity: 0.88; vertical-align: top; line-height: 0.96; margin-left: -0.02em;
 }
-.sheet.hub.weather .wx-day { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(10 * var(--u)); min-width: 0; text-align: center; }
-.sheet.hub.weather .wx-day + .wx-day { border-left: 1px solid rgba(255, 255, 255, 0.16); }
-.sheet.hub.weather .wx-dn { font-size: calc(22 * var(--u)); font-weight: 500; letter-spacing: 0.07em; text-transform: uppercase; line-height: 1; color: rgba(255, 255, 255, 0.92); white-space: nowrap; }
-.sheet.hub.weather .wx-di { width: calc(72 * var(--u)); height: calc(72 * var(--u)); display: block; }
-.sheet.hub.weather .wx-dt { display: flex; align-items: baseline; justify-content: center; gap: calc(14 * var(--u)); }
-.sheet.hub.weather .wx-dh { font-size: calc(34 * var(--u)); font-weight: 500; letter-spacing: -0.01em; line-height: 1; font-feature-settings: 'tnum'; color: #F7D64E; }
-.sheet.hub.weather .wx-dl { font-size: calc(34 * var(--u)); font-weight: 400; line-height: 1; font-feature-settings: 'tnum'; color: #9CC8FF; }
-.sheet.hub.weather .wi { width: 100%; height: 100%; object-fit: contain; display: block; filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.3)); }
+.sheet.hub.weather .wx-hero-art { flex: none; width: calc(112 * var(--u)); height: calc(112 * var(--u)); margin-top: calc(-4 * var(--u)); }
+.sheet.hub.weather .wx-hero-art .wi { filter: drop-shadow(0 10px 26px rgba(0, 0, 0, 0.34)); }
+.sheet.hub.weather .wx-hero-tx { margin-top: calc(14 * var(--u)); display: flex; flex-direction: column; gap: calc(6 * var(--u)); min-width: 0; }
+.sheet.hub.weather .wx-cond {
+  font-size: calc(30 * var(--u)); font-weight: 500; letter-spacing: -0.01em; line-height: 1.1;
+  color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.30);
+}
+.sheet.hub.weather .wx-sub2 {
+  display: flex; flex-wrap: wrap; align-items: center; gap: calc(6 * var(--u)) calc(12 * var(--u));
+  font-size: calc(20 * var(--u)); font-weight: 400; color: rgba(255, 255, 255, 0.78);
+  white-space: nowrap; text-shadow: 0 1px 10px rgba(0, 0, 0, 0.32);
+}
+.sheet.hub.weather .wx-hl { display: inline-flex; align-items: baseline; gap: calc(14 * var(--u)); font-feature-settings: 'tnum'; }
+.sheet.hub.weather .wx-hl b { font-weight: 600; color: #fff; }
+.sheet.hub.weather .wx-sep { width: calc(4 * var(--u)); height: calc(4 * var(--u)); border-radius: 50%; background: rgba(255, 255, 255, 0.42); flex: none; }
+.sheet.hub.weather .wx-brief {
+  display: inline-flex; align-items: center; gap: calc(9 * var(--u)); margin-top: calc(5 * var(--u));
+  font-size: calc(19 * var(--u)); font-weight: 400; line-height: 1.25;
+  color: rgba(255, 255, 255, 0.92); text-shadow: 0 1px 10px rgba(0, 0, 0, 0.34);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+}
+.sheet.hub.weather .wx-dot { width: calc(8 * var(--u)); height: calc(8 * var(--u)); border-radius: 50%; flex: none; background: rgba(255, 255, 255, 0.72); }
+.sheet.hub.weather .wx-brief[data-tone="wet"] .wx-dot { background: #7CC8FF; box-shadow: 0 0 calc(10 * var(--u)) rgba(124, 200, 255, 0.65); }
+.sheet.hub.weather .wx-brief[data-tone="warm"] .wx-dot { background: #F6CF65; box-shadow: 0 0 calc(10 * var(--u)) rgba(246, 207, 101, 0.55); }
+.sheet.hub.weather .wx-brief[data-tone="wind"] .wx-dot { background: #B8D8F8; }
 
+/* quiet 4-metric inline strip (zero boxes) */
+.sheet.hub.weather .wx-metrics {
+  flex: none; min-width: 0;
+  display: grid; grid-template-columns: repeat(var(--m, 4), minmax(0, 1fr)); column-gap: calc(16 * var(--u));
+  padding-top: calc(15 * var(--u));
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+.sheet.hub.weather .wx-metric { display: flex; flex-direction: column; gap: calc(5 * var(--u)); min-width: 0; }
+.sheet.hub.weather .wx-ml {
+  font-size: calc(13 * var(--u)); font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.56); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sheet.hub.weather .wx-mv {
+  display: flex; align-items: baseline; gap: calc(5 * var(--u));
+  font-size: calc(23 * var(--u)); font-weight: 500; line-height: 1.05; color: #fff;
+  white-space: nowrap; font-feature-settings: 'tnum';
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.28);
+}
+.sheet.hub.weather .wx-mv small { font-size: calc(14 * var(--u)); font-weight: 400; color: rgba(255, 255, 255, 0.70); }
+
+/* hourly card (bottom-left) */
 .sheet.hub.weather .wx-hours {
-  grid-column: 2; grid-row: 1; align-self: start; min-width: 0;
-  display: grid; grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr)); align-items: stretch;
-  padding: calc(24 * var(--u)) calc(4 * var(--u)) calc(24 * var(--u));
+  flex: none; min-width: 0;
+  display: flex; flex-direction: column;
+  padding: calc(16 * var(--u)) calc(18 * var(--u)) calc(12 * var(--u));
 }
-.sheet.hub.weather .wx-hr { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(12 * var(--u)); text-align: center; min-width: 0; }
-.sheet.hub.weather .wx-hr + .wx-hr { border-left: 1px solid rgba(255, 255, 255, 0.14); }
-.sheet.hub.weather .wx-hr .when { font-size: calc(21 * var(--u)); font-weight: 400; letter-spacing: 0.02em; line-height: 1; color: rgba(255, 255, 255, 0.78); white-space: nowrap; }
-.sheet.hub.weather .wx-hr.now .when { color: #fff; font-weight: 600; }
-.sheet.hub.weather .wx-hr .wi { width: calc(64 * var(--u)); height: calc(64 * var(--u)); flex: none; }
-.sheet.hub.weather .wx-hr b { font-size: calc(33 * var(--u)); font-weight: 500; letter-spacing: -0.01em; line-height: 1; font-feature-settings: 'tnum'; color: #fff; }
+.sheet.hub.weather .wx-hours .wx-sec-h { margin-bottom: calc(12 * var(--u)); padding-left: calc(4 * var(--u)); }
+.sheet.hub.weather .wx-hr-grid {
+  display: grid; grid-template-columns: repeat(var(--n, 6), minmax(0, 1fr)); align-items: center;
+}
+.sheet.hub.weather .wx-hr {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: calc(7 * var(--u)); text-align: center; min-width: 0;
+}
+.sheet.hub.weather .wx-hr .when { font-size: calc(16 * var(--u)); font-weight: 500; line-height: 1; color: rgba(255, 255, 255, 0.66); white-space: nowrap; }
+.sheet.hub.weather .wx-hr.now .when { color: #fff; font-weight: 700; }
+.sheet.hub.weather .wx-hi { width: calc(40 * var(--u)); height: calc(40 * var(--u)); display: block; flex: none; }
+.sheet.hub.weather .wx-hr b { font-size: calc(23 * var(--u)); font-weight: 500; line-height: 1; font-feature-settings: 'tnum'; color: #fff; }
+.sheet.hub.weather .wx-hw { font-size: calc(13 * var(--u)); font-weight: 600; line-height: 1; min-height: calc(13 * var(--u)); color: #8FD0FF; white-space: nowrap; }
+.sheet.hub.weather .wx-curve { width: 100%; aspect-ratio: 540 / 36; height: auto; display: block; margin-top: calc(6 * var(--u)); overflow: visible; }
+
+/* right column: vertical week forecast card */
+.sheet.hub.weather .wx-week {
+  min-width: 0; min-height: 0;
+  display: flex; flex-direction: column;
+  padding: calc(20 * var(--u)) calc(24 * var(--u)) calc(12 * var(--u));
+}
+.sheet.hub.weather .wx-week .wx-sec-h { margin-bottom: calc(10 * var(--u)); }
+.sheet.hub.weather .wx-week-list { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.sheet.hub.weather .wx-day {
+  flex: 1 1 0; min-height: 0;
+  display: grid;
+  grid-template-columns: calc(68 * var(--u)) calc(46 * var(--u)) calc(42 * var(--u)) minmax(0, 1fr) calc(42 * var(--u));
+  align-items: center; column-gap: calc(10 * var(--u));
+}
+.sheet.hub.weather .wx-day + .wx-day { border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.sheet.hub.weather .wx-dn { font-size: calc(20 * var(--u)); font-weight: 500; line-height: 1; color: rgba(255, 255, 255, 0.82); white-space: nowrap; }
+.sheet.hub.weather .wx-day.today .wx-dn { color: #fff; font-weight: 700; }
+.sheet.hub.weather .wx-di-col { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(2 * var(--u)); min-width: 0; }
+.sheet.hub.weather .wx-di { width: calc(36 * var(--u)); height: calc(36 * var(--u)); display: block; flex: none; }
+.sheet.hub.weather .wx-dw { font-size: calc(12 * var(--u)); font-weight: 600; line-height: 1; color: #8FD0FF; white-space: nowrap; }
+.sheet.hub.weather .wx-dl { font-size: calc(19 * var(--u)); font-weight: 400; line-height: 1; font-feature-settings: 'tnum'; color: rgba(255, 255, 255, 0.56); text-align: right; white-space: nowrap; }
+.sheet.hub.weather .wx-bar { position: relative; display: block; width: 100%; height: calc(6 * var(--u)); border-radius: calc(3 * var(--u)); background: rgba(255, 255, 255, 0.14); }
+.sheet.hub.weather .wx-bar i { position: absolute; top: 0; bottom: 0; min-width: calc(6 * var(--u)); border-radius: inherit; background: linear-gradient(90deg, #7AC2FF, #F4CE6A); }
+.sheet.hub.weather .wx-now-dot {
+  position: absolute; top: 50%; width: calc(9 * var(--u)); height: calc(9 * var(--u)); border-radius: 50%;
+  background: #fff; transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 calc(2 * var(--u)) rgba(10, 18, 34, 0.58);
+}
+.sheet.hub.weather .wx-dh { font-size: calc(20 * var(--u)); font-weight: 600; line-height: 1; font-feature-settings: 'tnum'; color: #fff; text-align: right; white-space: nowrap; }
 
 
 /* v2.9.169 / v2.9.170 / v2.9.176: light glass sidebar. It is a body-level layer (z 40) above every page; each page's own backdrop is laid
@@ -1750,7 +1850,9 @@ html.cp-home .cp-root { background: var(--app-bg); background-color: var(--app-b
 }
 .cp-side.home .cp-nav button svg { width: calc(26 * var(--u)); height: calc(26 * var(--u)); color: rgba(255, 255, 255, 0.88); }
 .cp-side.home .cp-nav button.on {
-  color: #fff; background: rgba(var(--cp-sel-rgb), 0.42); border-color: rgba(var(--cp-sel-rgb), 0.62); box-shadow: none;
+  /* v2.9.259: the Home screen's selected item follows Settings > Theme too (fill, outline, glow), like every other screen */
+  color: #fff; background: linear-gradient(160deg, rgba(var(--cp-sel-rgb), var(--cp-sel-fill)), rgba(var(--cp-sel-rgb), var(--cp-sel-fill-lo)));
+  border: 1.5px solid rgba(var(--cp-sel-rgb), var(--cp-sel-line)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 0 16px rgba(var(--cp-sel-rgb), var(--cp-sel-glow));
 }
 .cp-side.home .cp-nav button.on svg { color: #fff; }
 .cp-side.home .cp-leave { color: rgba(255, 255, 255, 0.92); }
@@ -1964,3 +2066,484 @@ html.cp-home .cp-root:not(.detail):has(.cp-grid) .cp-col {
 }
 html.cp-home .cp-root:not(.detail):has(.cp-grid) .cp-col { padding-top: calc(28 * var(--u)); padding-bottom: calc(4 * var(--u)); }
 html.cp-home .cp-root:not(.detail) .cp-grid { --cp-lights-h: calc(240 * var(--u)); column-gap: calc(12 * var(--u)); row-gap: calc(12 * var(--u)); max-height: calc(3 * var(--cp-lights-h) + 2 * (12 * var(--u))); }
+
+/* v2.9.231: the open room's playing line sits under the room name, the same line as its Rooms tile (no poster bar). */
+.cp-dfoot .cp-dplay { min-width: 0; }
+.cp-dfoot .tile-strip.pl,
+.cp-dfoot .tile-strip.pl:active {
+  position: static; display: flex; align-items: center; gap: calc(10 * var(--u)); height: calc(28 * var(--u));
+  padding: 0; margin: 0; background: none; border: 0; box-shadow: none; border-radius: 0; cursor: pointer;
+  -webkit-backdrop-filter: none; backdrop-filter: none; -webkit-tap-highlight-color: transparent;
+}
+.cp-dfoot .tile-strip.pl .pl-logo {
+  flex: none; width: calc(26 * var(--u)); height: calc(26 * var(--u)); border-radius: calc(7 * var(--u)); overflow: hidden;
+  display: grid; place-items: center; background: rgba(255, 255, 255, 0.10);
+}
+.cp-dfoot .tile-strip.pl .pl-logo img, .cp-dfoot .tile-strip.pl .pl-logo svg { width: 100%; height: 100%; display: block; object-fit: contain; }
+.cp-dfoot .tile-strip.pl .pl-text {
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: calc(7 * var(--u));
+  font-size: calc(17 * var(--u)); line-height: 1.2; white-space: nowrap; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+}
+.cp-dfoot .tile-strip.pl .pl-app { flex: none; color: rgba(255, 255, 255, 0.62); }
+.cp-dfoot .tile-strip.pl .pl-sep { flex: none; color: rgba(255, 255, 255, 0.55); }
+.cp-dfoot .tile-strip.pl .pl-title { flex: 0 1 auto; min-width: 0; overflow: hidden; font-weight: 500; color: rgba(255, 255, 255, 0.96); }
+.cp-dfoot .tile-strip.pl .pl-run { display: inline-block; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.cp-dfoot .tile-strip.pl .pl-title.scroll .pl-run { max-width: none; overflow: visible; text-overflow: clip; animation: pl-marquee var(--pl-dur, 14s) linear infinite; }
+.cp-dfoot .tile-strip.pl .pl-gap { display: inline-block; width: calc(48 * var(--u)); }
+.cp-dfoot .tile-strip.pl .pl-eq { flex: none; display: flex; align-items: flex-end; gap: calc(3 * var(--u)); height: calc(20 * var(--u)); margin-left: auto; padding-left: calc(8 * var(--u)); }
+.cp-dfoot .tile-strip.pl .pl-eq i { display: block; width: calc(3.5 * var(--u)); height: 40%; border-radius: calc(2 * var(--u)); background: #5fe08a; animation: pl-eq 1s ease-in-out infinite; }
+.cp-dfoot .tile-strip.pl .pl-eq i:nth-child(2) { animation-delay: -0.35s; }
+.cp-dfoot .tile-strip.pl .pl-eq i:nth-child(3) { animation-delay: -0.6s; }
+.cp-dfoot .tile-strip.pl .pl-eq i:nth-child(4) { animation-delay: -0.15s; }
+@media (prefers-reduced-motion: reduce) { .cp-dfoot .tile-strip.pl .pl-title.scroll .pl-run, .cp-dfoot .tile-strip.pl .pl-eq i { animation: none; } }
+
+/* v2.9.231: the floor temperature is a button that opens Climate */
+.cp-dtemp .t { pointer-events: auto; cursor: pointer; border: 0; background: none; color: inherit; padding: 0; font-family: 'Amazon Ember Display', 'Amazon Ember', sans-serif; text-shadow: inherit; -webkit-tap-highlight-color: transparent; transition: opacity .15s ease; }
+.cp-dtemp .t:active { opacity: 0.7; }
+
+/* v2.9.231: "N lights" under Main opens out each light of the room, indented under it */
+.cp-lights-more {
+  display: inline-flex; align-items: center; gap: calc(4 * var(--u)); margin-top: calc(4 * var(--u)); padding: calc(4 * var(--u)) calc(10 * var(--u)) calc(4 * var(--u)) calc(10 * var(--u));
+  border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 99px; background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.78); font: inherit; font-size: calc(13 * var(--u)); font-weight: 500; cursor: pointer; white-space: nowrap; -webkit-tap-highlight-color: transparent;
+}
+.cp-lights-more svg { width: calc(16 * var(--u)); height: calc(16 * var(--u)); transition: transform .2s ease; }
+.cp-lights-more.open svg { transform: rotate(180deg); }
+.cp-lights-more:active { background: rgba(255, 255, 255, 0.14); }
+.cp-main-row.has-more .cp-row-meta { display: flex; flex-direction: column; align-items: flex-start; }
+.cp-sub-lights { margin: 0 0 calc(4 * var(--u)) calc(16 * var(--u)); padding-left: calc(12 * var(--u)); border-left: 2px solid rgba(255, 255, 255, 0.10); }
+.cp-sub-lights .cp-row .cp-row-meta b { font-size: calc(16 * var(--u)); font-weight: 500; color: rgba(255, 255, 255, 0.86); }
+
+/* v2.9.232: lights on the room photo. A small glass ring where the lamp is; it glows warm while the light is on. Tap toggles it. */
+.cp-spots { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.cp-spot {
+  position: absolute; left: -100px; top: -100px; transform: translate(-50%, -50%);
+  width: calc(48 * var(--u)); height: calc(48 * var(--u)); padding: 0; border: 0; background: none; border-radius: 50%;
+  display: grid; place-items: center; pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.cp-spot i {
+  display: block; width: calc(26 * var(--u)); height: calc(26 * var(--u)); border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.85); background: rgba(10, 18, 32, 0.45);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5); transition: background-color .2s ease, box-shadow .2s ease, transform .12s ease;
+}
+.cp-spot.on i { background: #F7C948; border-color: #FFF3C4; box-shadow: 0 0 0 calc(5 * var(--u)) rgba(247, 201, 72, 0.28), 0 0 calc(22 * var(--u)) rgba(247, 201, 72, 0.75); }
+.cp-spot:active i { transform: scale(0.88); }
+.cp-spot em {
+  position: absolute; left: 50%; top: calc(100% - 4 * var(--u)); transform: translateX(-50%); white-space: nowrap; font-style: normal;
+  font-size: calc(12 * var(--u)); font-weight: 600; padding: calc(2 * var(--u)) calc(7 * var(--u)); border-radius: calc(6 * var(--u));
+  background: rgba(8, 16, 30, 0.72); color: #fff; opacity: 0; transition: opacity .2s ease; pointer-events: none;
+}
+.cp-spot:active em, .cp-spot:focus-visible em { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .cp-spot i { transition: none; } }
+
+/* v2.9.233: the lit photo. The hero shows the room's lights-off photo; the lit photo comes back over it, a little everywhere with each light
+   that is on (.cp-amb) and fully in a soft circle around each light that is on (.cp-glow). The markers are gone: the lamp is the button. */
+.cp-dhero.lit-photo::after { z-index: 2; }
+.cp-spots.ghost { z-index: auto; }
+.cp-spots.ghost .cp-spot { z-index: 5; border-radius: 50%; }
+.cp-spots.ghost .cp-spot i { opacity: 0; }
+.cp-spots.ghost .cp-spot:active { background: radial-gradient(circle, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 70%); }
+.cp-amb, .cp-glow {
+  position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background-position: center; background-size: cover; background-repeat: no-repeat;
+}
+.cp-amb { opacity: var(--amb, 0); transition: opacity .6s ease; }
+.cp-glow {
+  opacity: 0; transition: opacity .5s ease;
+  -webkit-mask-image: radial-gradient(circle var(--gr, 80px) at var(--gx, -999px) var(--gy, -999px), #000 0%, #000 35%, rgba(0, 0, 0, 0.55) 65%, transparent 100%);
+  mask-image: radial-gradient(circle var(--gr, 80px) at var(--gx, -999px) var(--gy, -999px), #000 0%, #000 35%, rgba(0, 0, 0, 0.55) 65%, transparent 100%);
+}
+.cp-glow.on { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .cp-amb, .cp-glow { transition: none; } }
+.cp-dhero.lit-photo .cp-dfoot { z-index: 3; }
+/* v2.9.235: a glow is as strong as its light is bright (--gl, 0.24 at 1% up to 1 at 100%) */
+.cp-glow.on { opacity: var(--gl, 1); }
+
+/* v2.9.236: the floor temperature, small, to the right of the room name and a little above its middle; a tap opens Climate */
+.cp-dname { display: flex; align-items: flex-start; gap: calc(10 * var(--u)); min-width: 0; }
+.cp-dname b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-dtemp-sm {
+  flex: none; margin-top: calc(-4 * var(--u)); padding: calc(2 * var(--u)) calc(4 * var(--u)); border: 0; background: none; color: rgba(255, 255, 255, 0.92);
+  font: inherit; font-family: 'Amazon Ember Display', 'Amazon Ember', sans-serif; font-size: calc(20 * var(--u)); font-weight: 400; line-height: 1;
+  font-feature-settings: 'tnum'; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.6); cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.cp-dtemp-sm:active { opacity: 0.7; }
+
+
+/* ---------------------------------------------------------------------------------------------
+   v2.9.237: the open room fills the screen beside the sidebar. The photo (its lamps are buttons) is the whole background; a top bar
+   (Back, the room's name, the temperature pill), a Now Playing card top right, and the room's controls as glass cards along the bottom.
+   --------------------------------------------------------------------------------------------- */
+.cp-root.detail .cp-col { opacity: 0; pointer-events: none; transition: opacity 0.22s ease; }
+.cp-detail {
+  top: calc(16 * var(--u)); right: calc(16 * var(--u)); bottom: calc(16 * var(--u)); left: calc(16 * var(--u)); width: auto;
+  border-radius: calc(26 * var(--u)); transform: scale(0.97); transform-origin: 50% 50%;
+  transition: transform 0.36s cubic-bezier(.22,.8,.3,1), opacity 0.26s ease;
+}
+.cp-root.detail .cp-detail { transform: none; }
+.cp-dhero { position: absolute; inset: 0; flex: none; min-height: 0; }
+.cp-dhero::after { background: linear-gradient(180deg, rgba(8, 18, 34, 0.62) 0%, rgba(8, 18, 34, 0) 20%, rgba(8, 18, 34, 0) 58%, rgba(8, 18, 34, 0.78) 100%); }
+
+/* top bar */
+.cp-dtop {
+  top: 0; left: 0; right: auto; bottom: auto; z-index: 4; flex-direction: row; align-items: center;
+  gap: calc(14 * var(--u)); padding: calc(20 * var(--u)) calc(22 * var(--u)); max-width: 56%;
+}
+.cp-dback {
+  flex: none; width: calc(52 * var(--u)); height: calc(52 * var(--u)); border-radius: 50%; display: grid; place-items: center; padding: 0;
+  color: #fff; background: rgba(14, 28, 50, 0.5); border: 1px solid rgba(255, 255, 255, 0.2); cursor: pointer; -webkit-tap-highlight-color: transparent;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+.cp-dback svg { width: calc(24 * var(--u)); height: calc(24 * var(--u)); }
+.cp-dback:active { transform: scale(0.94); }
+.cp-dtop .cp-dname { align-items: center; gap: calc(14 * var(--u)); }
+.cp-dtop .cp-dname b { font-size: calc(34 * var(--u)); text-shadow: 0 2px 14px rgba(0, 0, 0, 0.55); }
+.cp-dtemp-sm {
+  display: inline-flex; align-items: center; gap: calc(6 * var(--u)); margin-top: 0;
+  padding: calc(7 * var(--u)) calc(14 * var(--u)) calc(7 * var(--u)) calc(10 * var(--u)); border-radius: 999px;
+  font-size: calc(20 * var(--u)); font-weight: 500; text-shadow: none;
+  background: rgba(14, 28, 50, 0.5); border: 1px solid rgba(255, 255, 255, 0.2); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+.cp-dtemp-sm svg { width: calc(20 * var(--u)); height: calc(20 * var(--u)); color: #F4C978; }
+
+/* Now Playing card */
+.cp-npc { position: absolute; top: calc(18 * var(--u)); right: calc(18 * var(--u)); z-index: 4; width: min(calc(400 * var(--u)), 40%); }
+.cp-npc-in {
+  display: flex; align-items: center; gap: calc(14 * var(--u)); padding: calc(12 * var(--u)); border-radius: calc(20 * var(--u)); cursor: pointer;
+  background: rgba(14, 28, 50, 0.62); border: 1px solid rgba(255, 255, 255, 0.16); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); -webkit-tap-highlight-color: transparent;
+}
+.cp-npc-in:active { transform: scale(0.98); }
+.cp-npc-art { flex: none; width: calc(72 * var(--u)); height: calc(104 * var(--u)); border-radius: calc(10 * var(--u)); object-fit: cover; background: rgba(255, 255, 255, 0.08); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4); }
+.cp-npc-art.ph { display: grid; place-items: center; color: rgba(255, 255, 255, 0.7); }
+.cp-npc-art.ph svg { width: 40%; height: 40%; }
+.cp-npc-meta { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: calc(5 * var(--u)); }
+.cp-npc-app { display: flex; align-items: center; gap: calc(8 * var(--u)); font-size: calc(15 * var(--u)); color: rgba(255, 255, 255, 0.72); min-width: 0; }
+.cp-npc-app > span:not(.pl-logo):not(.pl-eq) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-npc-app .pl-logo { flex: none; width: calc(22 * var(--u)); height: calc(22 * var(--u)); border-radius: calc(5 * var(--u)); overflow: hidden; }
+.cp-npc-app .pl-logo img, .cp-npc-app .pl-logo svg { width: 100%; height: 100%; display: block; object-fit: contain; }
+.cp-npc-app .pl-eq { flex: none; display: flex; align-items: flex-end; gap: calc(3 * var(--u)); height: calc(16 * var(--u)); margin-left: auto; }
+.cp-npc-app .pl-eq i { display: block; width: calc(3.5 * var(--u)); height: 40%; border-radius: calc(2 * var(--u)); background: #5fe08a; animation: pl-eq 1s ease-in-out infinite; }
+.cp-npc-app .pl-eq i:nth-child(2) { animation-delay: -0.35s; }
+.cp-npc-app .pl-eq i:nth-child(3) { animation-delay: -0.6s; }
+.cp-npc-app .pl-eq i:nth-child(4) { animation-delay: -0.15s; }
+.cp-npc-title { font-size: calc(22 * var(--u)); font-weight: 700; line-height: 1.15; color: #fff; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cp-npc-sub { font-size: calc(15 * var(--u)); color: rgba(255, 255, 255, 0.62); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-npc.paused .cp-npc-title { color: rgba(255, 255, 255, 0.8); }
+@media (prefers-reduced-motion: reduce) { .cp-npc-app .pl-eq i { animation: none; height: 60%; } }
+
+/* the control cards */
+.cp-dcards { position: absolute; left: calc(18 * var(--u)); right: calc(18 * var(--u)); bottom: calc(18 * var(--u)); z-index: 4; }
+.cp-dcards .cp-rows { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: stretch; gap: calc(14 * var(--u)); overflow: visible; padding: 0; flex: none; }
+.cp-dcards .cp-rows > * { min-width: 0; }
+.cp-dcards .cp-mainwrap { position: relative; display: flex; }
+.cp-dcards .cp-mainwrap > .cp-row { flex: 1; min-width: 0; }
+.cp-dcards .cp-rows > .cp-row,
+.cp-dcards .cp-mainwrap > .cp-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "meta tog" "ctrl ctrl"; grid-template-rows: auto 1fr;
+  align-items: center; column-gap: calc(10 * var(--u)); row-gap: calc(12 * var(--u)); min-height: calc(150 * var(--u)); box-sizing: border-box;
+  padding: calc(16 * var(--u)) calc(18 * var(--u)); border-radius: calc(22 * var(--u)); border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(14, 28, 50, 0.62); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2);
+}
+.cp-dcards .cp-rows > .cp-row > .cp-row-ctrl,
+.cp-dcards .cp-mainwrap > .cp-row > .cp-row-ctrl,
+.cp-dcards .cp-rows > .cp-row > .cp-row-ctrl > .cp-row-dim,
+.cp-dcards .cp-mainwrap > .cp-row > .cp-row-ctrl > .cp-row-dim { display: contents; }
+.cp-dcards .cp-rows > .cp-row > .cp-row-meta,
+.cp-dcards .cp-mainwrap > .cp-row > .cp-row-meta {
+  grid-area: meta; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: calc(12 * var(--u)); row-gap: calc(3 * var(--u));
+  align-items: center; width: auto; min-width: 0;
+}
+.cp-dcards .cp-rows > .cp-row > .cp-row-meta > *:not(.cp-row-ico),
+.cp-dcards .cp-mainwrap > .cp-row > .cp-row-meta > *:not(.cp-row-ico) { grid-column: 2; justify-self: start; max-width: 100%; }
+.cp-dcards .cp-rows > .cp-row > .cp-row-meta > b,
+.cp-dcards .cp-mainwrap > .cp-row > .cp-row-meta > b { font-size: calc(20 * var(--u)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-dcards .cp-rows > .cp-row > .cp-row-meta > span,
+.cp-dcards .cp-mainwrap > .cp-row > .cp-row-meta > span { font-size: calc(15 * var(--u)); color: rgba(255, 255, 255, 0.66); }
+.cp-row-ico {
+  grid-row: 1 / span 2; grid-column: 1; width: calc(44 * var(--u)); height: calc(44 * var(--u)); border-radius: 50%; display: grid; place-items: center;
+  background: rgba(255, 255, 255, 0.09); color: rgba(255, 255, 255, 0.8); transition: background 0.3s ease, color 0.3s ease;
+}
+.cp-row-ico svg { width: calc(24 * var(--u)); height: calc(24 * var(--u)); }
+.cp-row.on .cp-row-ico { background: rgba(233, 184, 96, 0.22); color: #F4C978; }
+.cp-vac-row.busy .cp-row-ico { background: rgba(95, 224, 138, 0.2); color: #7EE6A1; }
+.cp-vac-row.err .cp-row-ico { background: rgba(240, 122, 106, 0.22); color: #F49A8C; }
+.cp-fan-row.on .cp-row-ico svg { animation: cp-ico-spin 2.2s linear infinite; }
+@keyframes cp-ico-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .cp-fan-row.on .cp-row-ico svg { animation: none; } }
+.cp-dcards .cp-rows > .cp-row > .cp-row-ctrl > *,
+.cp-dcards .cp-mainwrap > .cp-row > .cp-row-ctrl > *,
+.cp-dcards .cp-rows > .cp-row > .cp-row-ctrl > .cp-row-dim > *,
+.cp-dcards .cp-mainwrap > .cp-row > .cp-row-ctrl > .cp-row-dim > * { grid-area: tog; justify-self: end; }
+.cp-dcards .cp-rows > .cp-row > .cp-row-ctrl > .cp-row-dim > .cp-sl-col,
+.cp-dcards .cp-mainwrap > .cp-row > .cp-row-ctrl > .cp-row-dim > .cp-sl-col,
+.cp-dcards .cp-rows > .cp-row > .cp-row-ctrl > .cp-acts,
+.cp-dcards .cp-mainwrap > .cp-row > .cp-row-ctrl > .cp-acts { grid-area: ctrl; justify-self: stretch; align-self: end; }
+.cp-dcards .cp-acts { display: flex; align-items: center; gap: calc(10 * var(--u)); }
+.cp-vac-bat { margin-left: auto; display: inline-flex; align-items: center; gap: calc(8 * var(--u)); font-size: calc(15 * var(--u)); color: rgba(255, 255, 255, 0.78); font-feature-settings: 'tnum'; }
+.cp-vac-bat em { font-style: normal; }
+.cp-vac-bat i {
+  position: relative; display: block; width: calc(30 * var(--u)); height: calc(15 * var(--u)); box-sizing: border-box; padding: 2px;
+  border: 1.6px solid rgba(255, 255, 255, 0.7); border-radius: calc(4 * var(--u));
+  background: linear-gradient(90deg, #7EE6A1 calc(var(--b) * 1%), transparent 0) content-box;
+}
+.cp-vac-bat.low i { background: linear-gradient(90deg, #F07A6A calc(var(--b) * 1%), transparent 0) content-box; }
+.cp-vac-bat i::after { content: ''; position: absolute; right: calc(-4.5 * var(--u)); top: 50%; width: calc(3 * var(--u)); height: calc(6 * var(--u)); transform: translateY(-50%); border-radius: 0 2px 2px 0; background: rgba(255, 255, 255, 0.7); }
+
+/* the light list opens above the Main card */
+.cp-dcards .cp-sub-lights {
+  position: absolute; left: 0; bottom: calc(100% + 12 * var(--u)); width: max(100%, calc(480 * var(--u))); max-height: calc(440 * var(--u)); overflow: auto;
+  box-sizing: border-box; padding: calc(4 * var(--u)) calc(18 * var(--u)); border-radius: calc(22 * var(--u)); z-index: 5;
+  background: rgba(14, 28, 50, 0.88); border: 1px solid rgba(255, 255, 255, 0.16); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); scrollbar-width: none;
+}
+.cp-dcards .cp-sub-lights .cp-row { min-height: calc(76 * var(--u)); }
+.cp-dcards .cp-sub-lights .cp-row:last-child { border-bottom: 0; }
+.cp-dcards .cp-empty-rows { padding: calc(18 * var(--u)) calc(22 * var(--u)); border-radius: calc(22 * var(--u)); background: rgba(14, 28, 50, 0.62); color: rgba(255, 255, 255, 0.75); }
+
+/* v2.9.238: what is playing, on the TV in the photo. A 16:9 box bent onto the TV's four corners (transform set in placeSpots). */
+.cp-tvscr {
+  position: absolute; left: 0; top: 0; transform-origin: 0 0; z-index: 6; pointer-events: auto; cursor: pointer; overflow: hidden;
+  background: #05070b; opacity: 0; transition: opacity 0.6s ease; -webkit-tap-highlight-color: transparent;
+  box-shadow: 0 0 40px rgba(130, 170, 255, 0.28);
+}
+.cp-tvscr.placed { opacity: 1; }
+.cp-tvscr img { display: block; width: 100%; height: 100%; object-fit: cover; filter: saturate(1.08) brightness(0.96); }
+.cp-tvscr b { display: grid; place-items: center; width: 100%; height: 100%; padding: 0 24px; box-sizing: border-box; text-align: center; font-size: 34px; font-weight: 700; color: #fff; background: linear-gradient(135deg, #1b2a44, #0b1220); }
+.cp-tvscr::after { content: ''; position: absolute; inset: 0; background: linear-gradient(125deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0) 38%), linear-gradient(0deg, rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0) 40%); pointer-events: none; }
+.cp-tvscr-pause { position: absolute; inset: 0; display: none; place-items: center; color: rgba(255, 255, 255, 0.9); background: rgba(0, 0, 0, 0.35); z-index: 1; }
+.cp-tvscr-pause svg { width: 70px; height: 70px; filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.6)); }
+.cp-tvscr.paused .cp-tvscr-pause { display: grid; }
+.cp-tvscr.paused img { filter: brightness(0.7) saturate(0.9); }
+.cp-tvscr:active { filter: brightness(1.15); }
+
+/* v2.9.240: a light's own glow reaches down onto what is under it (the counter, the floor, the couch), not just a halo round the bulb:
+   the circle at the light plus a tall soft pool below it. The room light (.cp-amb) is set in paintAmb. */
+.cp-glow {
+  -webkit-mask-image:
+    radial-gradient(circle var(--gr, 80px) at var(--gx, -999px) var(--gy, -999px), #000 0%, #000 35%, rgba(0, 0, 0, 0.55) 65%, transparent 100%),
+    radial-gradient(ellipse calc(var(--gr, 80px) * 1.7) calc(var(--gr, 80px) * 3) at var(--gx, -999px) calc(var(--gy, -999px) + var(--gr, 80px) * 1.8), rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.5) 50%, transparent 100%);
+  mask-image:
+    radial-gradient(circle var(--gr, 80px) at var(--gx, -999px) var(--gy, -999px), #000 0%, #000 35%, rgba(0, 0, 0, 0.55) 65%, transparent 100%),
+    radial-gradient(ellipse calc(var(--gr, 80px) * 1.7) calc(var(--gr, 80px) * 3) at var(--gx, -999px) calc(var(--gy, -999px) + var(--gr, 80px) * 1.8), rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.5) 50%, transparent 100%);
+}
+.cp-amb { z-index: 1; }
+.cp-tvoff { position: absolute; inset: 0; z-index: 1; pointer-events: none; background: center / cover no-repeat; }
+
+/* v2.9.241: the title on the TV in the photo (in place of the Now Playing card); sized for the 480 x 270 screen box */
+.cp-tvscr-cap {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 14px; padding: 46px 22px 18px;
+  background: linear-gradient(0deg, rgba(0, 0, 0, 0.82), rgba(0, 0, 0, 0.5) 55%, rgba(0, 0, 0, 0)); color: #fff; line-height: 1.1;
+}
+.cp-tvscr-cap .pl-logo { flex: none; width: 40px; height: 40px; border-radius: 9px; overflow: hidden; }
+.cp-tvscr-cap .pl-logo img, .cp-tvscr-cap .pl-logo svg { width: 100%; height: 100%; display: block; object-fit: contain; }
+.cp-tvscr-cap > span:last-child { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.cp-tvscr-cap em { font-style: normal; font-size: 20px; color: rgba(255, 255, 255, 0.75); }
+.cp-tvscr-cap b { font-size: 32px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6); }
+.cp-tvscr:not(.placed) { transition: opacity 0.6s ease; }
+.cp-tvscr-cap { padding: 60px 24px 20px; gap: 16px; }
+.cp-tvscr-cap .pl-logo { width: 52px; height: 52px; border-radius: 11px; }
+.cp-tvscr-cap em { font-size: 24px; }
+.cp-tvscr-cap b { font-size: 42px; background: none; padding: 0; }
+
+/* v2.9.242: the title on the TV, quieter: one clean line low on the screen ([logo] App · Title), regular weight, a soft band behind it */
+.cp-tvscr-cap {
+  padding: 34px 20px 16px; gap: 12px; font-family: 'Amazon Ember', -apple-system, 'Segoe UI', Roboto, sans-serif;
+  background: linear-gradient(0deg, rgba(0, 0, 0, 0.62), rgba(0, 0, 0, 0));
+}
+.cp-tvscr-cap .pl-logo { width: 30px; height: 30px; border-radius: 7px; }
+.cp-tvscr-cap > span:last-child { flex-direction: row; align-items: baseline; gap: 8px; min-width: 0; }
+.cp-tvscr-cap em { flex: none; font-size: 20px; font-weight: 400; color: rgba(255, 255, 255, 0.7); }
+.cp-tvscr-cap em::after { content: '\00b7'; margin-left: 8px; color: rgba(255, 255, 255, 0.5); }
+.cp-tvscr-cap b { font-size: 22px; font-weight: 500; letter-spacing: 0.01em; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); min-width: 0; }
+
+/* v2.9.242: the title on the TV is a small pill in the screen's top left corner (broadcast graphics and subtitles live at the bottom) */
+.cp-tvscr-cap {
+  left: 14px; top: 14px; right: auto; bottom: auto; max-width: calc(100% - 28px); box-sizing: border-box;
+  padding: 6px 14px 6px 6px; gap: 9px; border-radius: 999px; background: rgba(8, 12, 20, 0.62);
+}
+.cp-tvscr-cap .pl-logo { width: 24px; height: 24px; border-radius: 6px; }
+.cp-tvscr-cap em { font-size: 16px; }
+.cp-tvscr-cap b { font-size: 17px; font-weight: 500; text-shadow: none; }
+.cp-tvscr-cap.solo em::after { content: none; }
+.cp-tvscr-cap.solo { padding-right: 12px; }
+
+/* v2.9.243: what plays, one clean centered row under the TV in the photo (no longer on the screen) */
+.cp-tvscr-cap { display: none; }
+.cp-tvcap {
+  position: absolute; z-index: 6; transform: translateX(-50%); display: inline-flex; align-items: center; gap: calc(8 * var(--u));
+  max-width: 46%; padding: calc(5 * var(--u)) calc(12 * var(--u)) calc(5 * var(--u)) calc(6 * var(--u)); border-radius: 999px;
+  background: rgba(10, 16, 28, 0.55); border: 1px solid rgba(255, 255, 255, 0.12); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+  color: #fff; font-size: calc(15 * var(--u)); line-height: 1.2; white-space: nowrap; pointer-events: auto; cursor: pointer;
+  opacity: 0; transition: opacity 0.4s ease; -webkit-tap-highlight-color: transparent;
+}
+.cp-tvcap.placed { opacity: 1; }
+.cp-tvcap .pl-logo { flex: none; width: calc(20 * var(--u)); height: calc(20 * var(--u)); border-radius: calc(5 * var(--u)); overflow: hidden; }
+.cp-tvcap .pl-logo img, .cp-tvcap .pl-logo svg { width: 100%; height: 100%; display: block; object-fit: contain; }
+.cp-tvcap em { flex: none; font-style: normal; font-weight: 400; color: rgba(255, 255, 255, 0.68); }
+.cp-tvcap .sep { flex: none; font-style: normal; color: rgba(255, 255, 255, 0.45); }
+.cp-tvcap b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.cp-tvcap.paused b::after { content: ' \00b7 Paused'; font-weight: 400; color: rgba(255, 255, 255, 0.6); }
+/* v2.9.243: a card's name may take two lines (four cards side by side left "Table ..." and "Ceilin...") */
+.cp-dcards .cp-rows > .cp-row > .cp-row-meta > b, .cp-dcards .cp-mainwrap > .cp-row > .cp-row-meta > b {
+  white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.12; font-size: calc(17 * var(--u)); word-break: break-word;
+}
+
+/* ---------- v2.9.244 ---------- */
+/* the temperature: the number alone in the top left corner of the room */
+.cp-dtemp-sm.cp-dtemp-tr {
+  position: absolute; z-index: 4; top: calc(22 * var(--u)); left: calc(26 * var(--u)); right: auto; margin: 0; padding: calc(4 * var(--u)) calc(6 * var(--u));
+  background: none; border: 0; border-radius: 0; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none;
+  font-size: calc(30 * var(--u)); font-weight: 400; color: #fff; text-shadow: 0 2px 14px rgba(0, 0, 0, 0.6); cursor: pointer;
+}
+.cp-detail:has(.cp-voice:not([hidden])) .cp-npc { top: calc(98 * var(--u)); }
+
+/* the controls hide by themselves; the Controls button brings them back */
+.cp-dcards { transition: opacity 0.35s ease, transform 0.35s ease; }
+.cp-root.cards-off .cp-dcards { opacity: 0; transform: translateY(calc(24 * var(--u))); pointer-events: none; }
+.cp-dshow {
+  position: absolute; z-index: 5; left: 50%; bottom: calc(18 * var(--u)); transform: translate(-50%, calc(10 * var(--u))); display: inline-flex; align-items: center; gap: calc(6 * var(--u));
+  padding: calc(9 * var(--u)) calc(20 * var(--u)) calc(9 * var(--u)) calc(14 * var(--u)); border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(14, 28, 50, 0.55); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: #fff; font: inherit; font-size: calc(17 * var(--u)); font-weight: 500;
+  opacity: 0; pointer-events: none; transition: opacity 0.35s ease, transform 0.35s ease; -webkit-tap-highlight-color: transparent;
+}
+.cp-dshow svg { width: calc(20 * var(--u)); height: calc(20 * var(--u)); }
+.cp-root.cards-off .cp-dshow { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
+.cp-dshow:active { transform: translate(-50%, 0) scale(0.95); }
+.cp-spot, .cp-dev { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+
+/* a long press on a lamp: its dimmer */
+.cp-lpop {
+  position: absolute; z-index: 60; box-sizing: border-box; padding: calc(16 * var(--u)) calc(20 * var(--u)) calc(10 * var(--u)); border-radius: calc(22 * var(--u));
+  background: rgba(14, 26, 46, 0.86); border: 1px solid rgba(255, 255, 255, 0.18); box-shadow: 0 calc(14 * var(--u)) calc(40 * var(--u)) rgba(0, 0, 0, 0.5);
+  -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); color: #fff; animation: cp-lpop-in 0.18s ease-out;
+}
+@keyframes cp-lpop-in { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
+.cp-lpop-h { display: flex; align-items: baseline; justify-content: space-between; gap: calc(12 * var(--u)); }
+.cp-lpop-h b { font-size: calc(19 * var(--u)); font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-lpop-h span { font-size: calc(17 * var(--u)); color: rgba(255, 255, 255, 0.75); font-variant-numeric: tabular-nums; }
+.cp-lpop .cp-slider { touch-action: none; }
+
+/* a device placed on the photo: a small status chip that is its main button */
+.cp-dev {
+  position: absolute; z-index: 5; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: calc(7 * var(--u));
+  padding: calc(5 * var(--u)) calc(11 * var(--u)) calc(5 * var(--u)) calc(7 * var(--u)); border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(10, 18, 32, 0.6); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: #fff; font: inherit; cursor: pointer;
+  opacity: 0; transition: opacity 0.3s ease, background 0.2s ease; -webkit-tap-highlight-color: transparent;
+}
+.cp-dev.placed { opacity: 1; }
+.cp-dev[disabled] { opacity: 0.7; cursor: default; }
+.cp-dev:active { background: rgba(40, 60, 90, 0.75); }
+.cp-dev > svg { flex: none; width: calc(20 * var(--u)); height: calc(20 * var(--u)); }
+.cp-dev.on > svg { color: #8FD3FF; }
+.cp-dev.err > svg { color: #F08A7A; }
+.cp-dev-t { display: inline-flex; align-items: center; gap: calc(7 * var(--u)); font-size: calc(13 * var(--u)); line-height: 1.1; white-space: nowrap; }
+.cp-dev-t b { font-weight: 500; }
+.cp-dev-t em { font-style: normal; color: rgba(255, 255, 255, 0.7); }
+.cp-dev-bat { display: inline-flex; align-items: center; gap: calc(4 * var(--u)); color: rgba(255, 255, 255, 0.78); font-variant-numeric: tabular-nums; }
+.cp-dev-bat i { position: relative; width: calc(18 * var(--u)); height: calc(9 * var(--u)); border: 1.5px solid currentColor; border-radius: calc(2 * var(--u)); box-sizing: border-box; }
+.cp-dev-bat i::before { content: ''; position: absolute; left: 1px; top: 1px; bottom: 1px; width: calc((100% - 2px) * var(--b) / 100); border-radius: 1px; background: #6FD69A; }
+.cp-dev-bat i::after { content: ''; position: absolute; right: calc(-4 * var(--u)); top: 50%; width: calc(2 * var(--u)); height: calc(4 * var(--u)); transform: translateY(-50%); background: currentColor; border-radius: 0 1px 1px 0; }
+.cp-dev-bat.low i::before { background: #F08A7A; }
+.cp-dev { pointer-events: auto; }
+/* v2.9.244: the vacuum chip is text only, a little smaller: "Docked  83%" */
+.cp-dev.vac { padding: calc(4 * var(--u)) calc(10 * var(--u)); }
+.cp-dev.vac .cp-dev-t { font-size: calc(11.5 * var(--u)); gap: calc(6 * var(--u)); }
+.cp-dev.vac .cp-dev-bat { color: rgba(255, 255, 255, 0.72); }
+.cp-dev.vac .cp-dev-bat.low { color: #F08A7A; }
+.cp-dev.vac.on .cp-dev-t b { color: #8FD3FF; }
+/* v2.9.244: a device's drawn area: all of it is the device's button (invisible; a soft flash when pressed) */
+.cp-devhit { position: absolute; z-index: 4; padding: 0; border: 0; border-radius: calc(12 * var(--u)); background: transparent; pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+.cp-devhit:active { background: rgba(255, 255, 255, 0.12); }
+.cp-devhit[disabled] { cursor: default; }
+/* v2.9.245: room assets: the picture fills its box (keeping its shape); the on version fades in over the off one */
+.cp-asset { position: absolute; z-index: 3; padding: 0; border: 0; background: transparent; pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; user-select: none; }
+span.cp-asset { pointer-events: none; }
+.cp-asset img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; transition: opacity 0.45s ease; }
+.cp-asset img.on { opacity: 0; }
+.cp-asset.on img.on { opacity: 1; }
+.cp-asset.on img.off { opacity: 0; }
+.cp-asset:active img { filter: brightness(1.15); }
+.cp-spots.ghost .cp-asset { z-index: 4; }
+/* v2.9.245: the caption placed in Settings: it fills its box, the text sized from the box's height (--ch) */
+.cp-tvcap.boxed { transform: none; max-width: none; box-sizing: border-box; justify-content: center; overflow: hidden; --ch: 30px;
+  font-size: calc(var(--ch) * 0.46); gap: calc(var(--ch) * 0.22); padding: 0 calc(var(--ch) * 0.4) 0 calc(var(--ch) * 0.2); }
+.cp-tvcap.boxed .pl-logo { width: calc(var(--ch) * 0.64); height: calc(var(--ch) * 0.64); border-radius: calc(var(--ch) * 0.16); }
+/* v2.9.245: the placed caption: the title takes the room left and scrolls when it is longer (no "…") */
+.cp-tvcap.boxed b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: clip; white-space: nowrap; }
+.cp-tvcap.boxed b .mq { display: inline-block; white-space: nowrap; }
+.cp-tvcap.boxed.scroll { justify-content: flex-start; }
+.cp-tvcap.boxed.scroll b { flex: 1 1 auto; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 6px, #000 calc(100% - 10px), transparent); mask-image: linear-gradient(90deg, transparent 0, #000 6px, #000 calc(100% - 10px), transparent); }
+.cp-tvcap.boxed.scroll b .mq { padding: 0 6px; will-change: transform; } /* moved by capScroll (a Web Animation) */
+@keyframes cp-capmq { 0%, 18% { transform: translateX(0); } 50%, 68% { transform: translateX(calc(var(--mqx, 0px) - 12px)); } 100% { transform: translateX(0); } }
+.cp-tvcap.boxed.paused b::after { content: none; }
+/* v2.9.245: a receiver asset's controls */
+.cp-avr { overflow-y: auto; overscroll-behavior: contain; padding: calc(18 * var(--u)) calc(22 * var(--u)) calc(20 * var(--u)); }
+.cp-avr-h { display: flex; align-items: center; justify-content: space-between; gap: calc(16 * var(--u)); }
+.cp-avr-h span { display: flex; flex-direction: column; min-width: 0; }
+.cp-avr-h b { font-size: calc(21 * var(--u)); font-weight: 700; }
+.cp-avr-h em { font-style: normal; font-size: calc(15 * var(--u)); color: rgba(255, 255, 255, 0.65); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cp-avr-pwr { flex: none; width: calc(56 * var(--u)); height: calc(56 * var(--u)); border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.8); display: grid; place-items: center; cursor: pointer; }
+.cp-avr-pwr svg { width: calc(26 * var(--u)); height: calc(26 * var(--u)); }
+.cp-avr-pwr.on { background: #E8B85A; border-color: #E8B85A; color: #1A1206; }
+.cp-avr-vol { display: flex; align-items: center; gap: calc(14 * var(--u)); margin-top: calc(18 * var(--u)); }
+.cp-avr-vol .cp-slider { flex: 1; }
+.cp-avr-v { flex: none; min-width: calc(64 * var(--u)); text-align: right; font-size: calc(16 * var(--u)); font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, 0.85); }
+.cp-avr-mute { flex: none; padding: calc(8 * var(--u)) calc(14 * var(--u)); border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.06); color: #fff; font-size: calc(14 * var(--u)); cursor: pointer; }
+.cp-avr-mute.on { background: rgba(240, 138, 122, 0.25); border-color: rgba(240, 138, 122, 0.6); }
+.cp-avr-sec { margin-top: calc(18 * var(--u)); }
+.cp-avr-sec h4 { margin: 0 0 calc(8 * var(--u)); font-size: calc(13 * var(--u)); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(255, 255, 255, 0.55); }
+.cp-avr-chips { display: flex; flex-wrap: wrap; gap: calc(8 * var(--u)); }
+.cp-avr-chip { padding: calc(9 * var(--u)) calc(15 * var(--u)); border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.14); background: rgba(255, 255, 255, 0.06); color: #fff; font-size: calc(15 * var(--u)); cursor: pointer; }
+.cp-avr-chip.on { background: #fff; color: #0B1A2E; border-color: #fff; font-weight: 600; }
+/* v2.9.245: the receiver's Input and Sound mode dropdowns, side by side */
+.cp-avr-sels { display: grid; grid-template-columns: 1fr 1fr; gap: calc(14 * var(--u)); margin-top: calc(20 * var(--u)); }
+.cp-avr-sel { position: relative; display: flex; flex-direction: column; gap: calc(6 * var(--u)); min-width: 0; }
+.cp-avr-sel span { font-size: calc(13 * var(--u)); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(255, 255, 255, 0.55); }
+.cp-avr-sel select { -webkit-appearance: none; appearance: none; width: 100%; height: calc(52 * var(--u)); padding: 0 calc(44 * var(--u)) 0 calc(16 * var(--u)); border-radius: calc(14 * var(--u)); border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.08); color: #fff; font: inherit; font-size: calc(17 * var(--u)); font-weight: 600; cursor: pointer; text-overflow: ellipsis; }
+.cp-avr-sel select:focus { outline: none; border-color: #E8B85A; }
+.cp-avr-sel option { background: #14223A; color: #fff; font-weight: 400; }
+.cp-avr-sel i { position: absolute; right: calc(14 * var(--u)); bottom: calc(14 * var(--u)); width: calc(22 * var(--u)); height: calc(22 * var(--u)); pointer-events: none; color: rgba(255, 255, 255, 0.7); }
+.cp-avr-sel i svg { width: 100%; height: 100%; }
+/* v2.9.245: a device with its name and status hidden: a small round icon (or, with a box, nothing visible) */
+.cp-dev.bare { width: calc(40 * var(--u)); height: calc(40 * var(--u)); padding: 0; justify-content: center; border-radius: 50%; }
+.cp-dev.bare svg { width: calc(22 * var(--u)); height: calc(22 * var(--u)); }
+.cp-dev.bare.vac::after { content: ''; width: calc(10 * var(--u)); height: calc(10 * var(--u)); border-radius: 50%; background: rgba(255, 255, 255, 0.7); }
+.cp-dev.bare.on { background: rgba(232, 184, 90, 0.85); color: #1A1206; }
+.cp-devhit.solo { -webkit-touch-callout: none; user-select: none; }
+/* v2.9.245: hidden means hidden: no icon either, just an invisible finger-sized tap spot where it was placed (a soft flash when pressed) */
+.cp-dev.bare, .cp-dev.bare.on { width: calc(64 * var(--u)); height: calc(64 * var(--u)); background: transparent; border-color: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; color: transparent; }
+.cp-dev.bare svg, .cp-dev.bare.vac::after { display: none; }
+.cp-dev.bare:active { background: rgba(255, 255, 255, 0.14); }
+/* v2.9.245: the room's name sits a little off the bottom; a tap shows the controls (it rises above them) and a second tap hides them */
+.cp-dshow, .cp-root.cards-off .cp-dshow { opacity: 1; pointer-events: auto; left: 50%; bottom: calc(30 * var(--u)); transform: translate(-50%, 0); gap: 0;
+  padding: calc(10 * var(--u)) calc(26 * var(--u)); font-size: calc(22 * var(--u)); font-weight: 700; letter-spacing: 0.01em; transition: bottom 0.35s ease, background 0.2s ease; }
+.cp-root:not(.cards-off) .cp-dshow { bottom: calc(var(--cards-h, calc(170 * var(--u))) + 30 * var(--u)); background: rgba(14, 28, 50, 0.72); }
+.cp-dshow:active, .cp-root.cards-off .cp-dshow:active { transform: translate(-50%, 0) scale(0.96); }
+.cp-dshow span { max-width: calc(420 * var(--u)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* v2.9.245: the room's name a good size */
+.cp-dshow, .cp-root.cards-off .cp-dshow { font-size: calc(30 * var(--u)); padding: calc(10 * var(--u)) calc(32 * var(--u)); }
+/* v2.9.245: the ticker: the title and its copy in one row */
+.cp-tvcap.boxed b .mq { padding: 0; }
+.cp-tvcap.boxed b .mq1, .cp-tvcap.boxed b .mq2 { display: inline-block; white-space: nowrap; }
+.cp-tvcap.boxed.scroll b .mq { padding-left: 6px; }
+/* v2.9.245: the room light: the lights-off photo brightened (so a lamp that is off is never lit by it) */
+.cp-amb.off-fill { filter: sepia(0.35) brightness(1.65) saturate(1.15); }
+/* v2.9.246: a room's assets fade in together once their pictures are decoded (never one by one) */
+.cp-spots .cp-asset { transition: opacity .45s ease; }
+.cp-spots:not(.art-in) .cp-asset { opacity: 0; }
+
+/* v2.9.247: More has seven cards: the first four two across, then Weather, Calendar and Settings three across. */
+.cp-morehub { grid-template-columns: repeat(10, minmax(0, 1fr)); } /* v2.9.261: photo cards two across, the five small cards in one row */
+.cp-morehub .cp-mcard { grid-column: span 5; }
+.cp-morehub .cp-mcard-weather, .cp-morehub .cp-mcard-calendar, .cp-morehub .cp-mcard-settings { grid-column: span 2; height: calc(196 * var(--u)); }
+.cp-morehub .cp-mcard-settings .cp-mcard-lbl b { text-align: center; line-height: 1.15; white-space: normal; max-width: 92%; }
+
+/* v2.9.265: the room's temperature in the top right corner of each Rooms card, a size under the name */
+.cp-room-t {
+  position: absolute; top: calc(18 * var(--u)); right: calc(22 * var(--u)); z-index: 2; pointer-events: none;
+  font-size: calc(24 * var(--u)); font-weight: 600; line-height: 1; letter-spacing: -0.01em; color: #fff;
+  font-variant-numeric: tabular-nums; white-space: nowrap; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6), 0 0 12px rgba(0, 0, 0, 0.35);
+}
+.cp-root.detail .cp-room-t { display: none; }

@@ -75,6 +75,14 @@ async function main() {
     if (['connected', 'noscope'].includes(process.env.HA_MOCK_SPOTIFY_WEB)) fs.writeFileSync(tokenFile, JSON.stringify({ refresh_token: mockSpotify.issueRefresh() }), { mode: 0o600 });
     spotifyWeb = { clientId: mockSpotify.clientId, redirectUri: `http://127.0.0.1:${PORT}/api/spotify/callback`, market: 'US', tokenFile, accountsUrl: mockSpotify.accountsUrl, apiUrl: mockSpotify.apiUrl };
   } else if (mock) spotifyWeb = { ...spotifyWeb, clientId: '' };
+  // v2.9.247: HA_MOCK_GOOGLE=1 points the Calendar at a local stand-in for Google (lib/mock-google.js): sign-in answers as Alex, then Sam.
+  // HA_MOCK_GOOGLE=connected starts with the client set up and both of them signed in.
+  let calendarMock = null;
+  if (mock && process.env.HA_MOCK_GOOGLE) {
+    const { startMockGoogle } = require('./lib/mock-google');
+    const g = await startMockGoogle();
+    calendarMock = { g, opts: { authUrl: g.authUrl, tokenUrl: g.tokenUrl, revokeUrl: g.revokeUrl, apiUrl: g.apiUrl } };
+  }
   // Harmony is optional and both values are needed; with either unset the receiver is driven directly.
   const harmonyEntity = (process.env.HARMONY_REMOTE_ENTITY || '').trim();
   const harmonyActivity = (process.env.HARMONY_AUDIO_ACTIVITY || '').trim();
@@ -83,6 +91,8 @@ async function main() {
   const dataDir = process.env.DATA_DIR || (mock ? fs.mkdtempSync(path.join(os.tmpdir(), 'smarthome-mock-')) : path.join(process.cwd(), 'data'));
   const app = createApp({
     haUrl, haToken, mock, hosts: HOSTS, pin: process.env.REMOTE_PIN, secret: process.env.REMOTE_SECRET, spotifyWeb,
+    calendarRedirect: calendarMock ? `http://127.0.0.1:${PORT}/api/calendar/callback` : (process.env.CALENDAR_REDIRECT_URI || `https://${HOSTS[0]}/api/calendar/callback`),
+    ...(calendarMock ? { calendarOptions: calendarMock.opts } : {}),
     lightsGroup: (process.env.LIGHTS_GROUP_ENTITY || '').trim(),
     homeRoom: process.env.HOME_ROOM || '',
     dataDir,
@@ -91,6 +101,17 @@ async function main() {
   app.start();
   await app.listen(PORT, '0.0.0.0');
   console.log(`[smarthome] listening on :${PORT}`);
+  if (calendarMock && process.env.HA_MOCK_GOOGLE === 'connected') {
+    // set the client up and sign Alex and Sam in, through the same routes Settings uses
+    const base = `http://127.0.0.1:${PORT}`; const J = { 'Content-Type': 'application/json' };
+    await fetch(`${base}/api/calendar/client`, { method: 'PUT', headers: J, body: JSON.stringify({ clientId: calendarMock.g.clientId, clientSecret: calendarMock.g.clientSecret }) });
+    for (let i = 0; i < 2; i++) {
+      const { url } = await (await fetch(`${base}/api/calendar/connect`, { method: 'POST', headers: J, body: '{}' })).json();
+      const back = (await fetch(url, { redirect: 'manual' })).headers.get('location');
+      await fetch(back, { redirect: 'manual' });
+    }
+    console.log('[smarthome] HA_MOCK_GOOGLE=connected: two calendar accounts signed in');
+  }
   const stop = () => { app.close().finally(() => { if (mockHa) mockHa.close(); if (mockSpotify) mockSpotify.close(); process.exit(0); }); setTimeout(() => process.exit(0), 3000).unref(); };
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);

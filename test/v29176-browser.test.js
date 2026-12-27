@@ -3,6 +3,7 @@
 // with the Live TV label, every slider row has the same track, and the Weather screen has the hourly card top right and the days along the bottom.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const { OPEN_CARDS } = require('./cards-open');
 const fs = require('fs');
 let pw = null;
 try { pw = require('playwright-core'); } catch { /* not installed */ }
@@ -15,7 +16,7 @@ before(async () => { if (skip) return; browser = await pw.chromium.launch({ exec
 after(async () => { if (s) await s.close(); if (browser) await browser.close(); });
 
 async function open(url = '/') {
-  const ctx = await browser.newContext(L.FIRE); const page = await ctx.newPage(); page.setDefaultTimeout(8000);
+  const ctx = await browser.newContext(L.FIRE); await ctx.addInitScript(OPEN_CARDS); const page = await ctx.newPage(); page.setDefaultTimeout(8000);
   await page.goto(s.url + url); await page.waitForSelector('.cp-room'); await L.sleep(900);
   return { ctx, page };
 }
@@ -41,11 +42,12 @@ test('Rooms grid: every tile name sits at the same raised position with or witho
 test('TV remote in Live TV: the screen capture is in the frame, labeled Live TV, from the idle ADB entity', { skip, timeout: 60000 }, async () => {
   L.quiet(s); L.liveTv(s, 'idle');
   const { ctx, page } = await open();
-  await page.click('.cp-room[data-room="family_room"]'); await page.waitForSelector('.cp-dhero');
-  await page.waitForSelector('.np-strip[data-np-kind="video"]');
-  const strip = await page.$eval('.np-strip[data-np-kind="video"]', (e) => e.innerText.replace(/\s+/g, ' ').trim());
-  assert.match(strip, /^Live TV/); assert.ok(!/tivi/i.test(strip), strip);
-  await page.click('.np-strip[data-np-kind="video"] .meta');
+  await page.evaluate(() => { const b = document.querySelector('[data-detail-close]'); if (b) b.click(); }); await page.click('.cp-room[data-room="family_room"]'); await page.waitForSelector('.cp-dhero');
+  // v2.9.231: the open room's playing line (same style as the tile) under the room name
+  await page.waitForSelector('.cp-dplay [data-np-kind="video"]');
+  const strip = await page.$eval('.cp-dplay [data-np-kind="video"]', (e) => e.innerText.replace(/\s+/g, ' ').trim());
+  assert.match(strip, /Live TV/); assert.ok(!/tivi/i.test(strip), strip);
+  await page.click('.cp-dplay [data-np-kind="video"] .cp-npc-title'); // v2.9.237: the Now Playing card
   await page.waitForSelector('.tvr-dpad');
   await page.waitForFunction(() => { const i = document.querySelector('.tvc-screen img'); return !!i && i.complete && i.naturalWidth > 0; });
   const v = await page.evaluate(() => ({ title: document.querySelector('.tvr-np h1').textContent, noart: document.querySelector('.tvc-screen').classList.contains('noart'), src: document.querySelector('.tvc-screen img').getAttribute('src'), text: document.querySelector('.sheet.tvr').innerText }));
@@ -54,7 +56,7 @@ test('TV remote in Live TV: the screen capture is in the frame, labeled Live TV,
   await ctx.close();
 });
 
-test('every slider row in an open room has the same track width and position, value centered beneath, no icons', { skip, timeout: 60000 }, async () => {
+test('v2.9.237: every slider card in an open room has the same track width and height, value centered beneath, the switch top right, an icon', { skip, timeout: 60000 }, async () => {
   L.quiet(s);
   const { ctx, page } = await open();
   let cur = null;
@@ -69,22 +71,22 @@ test('every slider row in an open room has the same track width and position, va
   await t.page.click('.cp-room[data-room="family_room"]'); await t.page.waitForSelector('.cp-fan-row .cp-slider');
   const k = await t.page.evaluate(() => {
     const r = (e) => e.getBoundingClientRect();
-    return [...document.querySelectorAll('.cp-rows .cp-row')].filter((row) => row.querySelector('.cp-slider')).map((row) => {
-      const tr = r(row.querySelector('.cp-track')); const v = r(row.querySelector('.cp-val')); const tg = r(row.querySelector('.cp-tog'));
-      return { id: row.dataset.main ? 'main' : row.dataset.id, left: tr.left, width: tr.width, vx: v.left + v.width / 2, below: v.top >= tr.bottom - 8, tog: tg.left, icons: row.querySelectorAll('.cp-row-ico, .cp-row-meta svg').length };
+    return [...document.querySelectorAll('.cp-dcards .cp-rows > .cp-row, .cp-dcards .cp-mainwrap > .cp-row')].filter((row) => row.querySelector('.cp-slider')).map((row) => {
+      const tr = r(row.querySelector('.cp-track')); const v = r(row.querySelector('.cp-val')); const tg = r(row.querySelector('.cp-tog')); const c = r(row);
+      return { id: row.dataset.main ? 'main' : row.dataset.id, left: tr.left, top: tr.top, width: tr.width, vx: v.left + v.width / 2, below: v.top >= tr.bottom - 8, togTopRight: tg.bottom <= tr.top && c.right - tg.right < 40, icons: row.querySelectorAll('.cp-row-ico').length };
     });
   });
   assert.ok(k.length >= 3, JSON.stringify(k));
   for (const x of k) {
-    assert.ok(Math.abs(x.left - k[0].left) < 0.5 && Math.abs(x.width - k[0].width) < 0.5, `track ${x.id}: ${x.left}/${x.width} vs ${k[0].left}/${k[0].width}`);
+    assert.ok(Math.abs(x.top - k[0].top) < 0.5 && Math.abs(x.width - k[0].width) < 0.5, `track ${x.id}: ${x.top}/${x.width} vs ${k[0].top}/${k[0].width}`);
     assert.ok(Math.abs(x.vx - (x.left + x.width / 2)) < 1.5 && x.below, `${x.id} value centered under the track`);
-    assert.ok(Math.abs(x.tog - k[0].tog) < 0.5, `${x.id} toggle column`);
-    assert.equal(x.icons, 0);
+    assert.ok(x.togTopRight, `${x.id} switch top right`);
+    assert.equal(x.icons, 1);
   }
   await t.ctx.close();
 });
 
-test('Weather: hourly card top right (5 slots), days along the bottom (5, high yellow, low blue), location top right', { skip, timeout: 60000 }, async () => {
+test('Weather (v2.9.267): open hero + quiet metrics + 6-point hourly on left, vertical week card on right, location top right', { skip, timeout: 60000 }, async () => {
   L.quiet(s);
   const { ctx, page } = await open();
   await page.route('**/api/weather**', async (route) => { const r = await route.fetch(); let j = {}; try { j = await r.json(); } catch { /* none */ } j.location = 'Manchester, MD'; await route.fulfill({ response: r, json: j }); });
@@ -92,17 +94,13 @@ test('Weather: hourly card top right (5 slots), days along the bottom (5, high y
   await page.waitForSelector('[data-wx-loc]:not([hidden])');
   const v = await page.evaluate(() => {
     const r = (q) => document.querySelector(q).getBoundingClientRect();
-    const col = (q) => getComputedStyle(document.querySelector(q)).color;
-    const sheet = r('.sheet.hub.weather'); const hours = r('.wx-hours'); const week = r('.wx-week'); const hero = r('.wx-hero'); const loc = r('.wx-loc');
-    return { sheet: { l: sheet.left, r: sheet.right }, hours, week, hero, loc, nh: document.querySelectorAll('[data-wx-hour]').length, nd: document.querySelectorAll('[data-wx-day]').length, hi: col('.wx-dh'), lo: col('.wx-dl'), hlh: col('.wx-hl b'), hll: col('.wx-hl span + span b'), sub: document.querySelectorAll('[data-wx-sub]').length };
+    const sheet = r('.sheet.hub.weather'); const hours = r('.wx-hours'); const week = r('.wx-week'); const hero = r('.wx-hero'); const loc = r('.wx-loc'); const metrics = r('.wx-metrics');
+    return { sheet: { l: sheet.left, r: sheet.right }, hours, week, hero, loc, metrics, nh: document.querySelectorAll('[data-wx-hour]').length, nd: document.querySelectorAll('[data-wx-day]').length, nm: document.querySelectorAll('[data-wx-metric]').length };
   });
-  assert.equal(v.nh, 5); assert.equal(v.nd, 5); assert.equal(v.sub, 0);
-  assert.ok(v.hours.left > v.hero.left + v.hero.width * 0.5 && v.hours.bottom < v.week.top, 'hourly card is right of the hero and above the days');
-  assert.ok(Math.abs(v.hours.right - v.week.right) < 1, 'hourly card ends where the days card ends');
-  assert.ok(v.week.width > v.hours.width * 1.6, 'days card runs the full width');
+  assert.equal(v.nh, 6); assert.ok(v.nd >= 5 && v.nd <= 7); assert.ok(v.nm >= 1 && v.nm <= 4);
+  assert.ok(v.hero.bottom <= v.metrics.top + 2 && v.metrics.bottom <= v.hours.top && v.hours.right <= v.week.left, 'hero, metrics and hourly stack on the left; week sits on the right');
+  assert.ok(Math.abs(v.hours.bottom - v.week.bottom) < 2, 'hourly and week cards align along the bottom');
   assert.ok(v.loc.right > v.sheet.r - 70 && v.loc.top < 70, 'location top right');
-  assert.equal(v.hi, 'rgb(247, 214, 78)'); assert.equal(v.hlh, 'rgb(247, 214, 78)');
-  assert.equal(v.lo, 'rgb(156, 200, 255)'); assert.equal(v.hll, 'rgb(156, 200, 255)');
   await ctx.close();
 });
 
@@ -111,12 +109,43 @@ test('Music: no bottom bar and no Not Playing when nothing plays; the library fi
   const { ctx, page } = await open();
   await L.PANEL.find((x) => x.key === 'music').open(page, s);
   await L.sleep(700);
-  const idle = await page.evaluate(() => { const bar = document.querySelector('.au-np'); const sheet = document.querySelector('.sheet.audio').getBoundingClientRect(); const main = document.querySelector('.au-main').getBoundingClientRect(); return { display: getComputedStyle(bar).display, text: document.querySelector('.sheet.audio').innerText, mainBottom: main.bottom, sheetBottom: sheet.bottom }; });
-  assert.equal(idle.display, 'none'); assert.ok(!/not playing/i.test(idle.text));
+  const idle = await page.evaluate(() => { const bar = document.querySelector('.mu-bar'); const sheet = document.querySelector('.sheet.mu').getBoundingClientRect(); const main = document.querySelector('.mu-v-home').getBoundingClientRect(); return { display: getComputedStyle(bar).display, text: document.querySelector('.sheet.mu').innerText, mainBottom: main.bottom, sheetBottom: sheet.bottom }; });
+  assert.equal(idle.display, 'none'); assert.ok(!/not playing/i.test(idle.text.replace(/Nothing playing/, '')));
   assert.ok(idle.sheetBottom - idle.mainBottom < 6, `content reaches the bottom (${idle.mainBottom} vs ${idle.sheetBottom})`);
   s.mock.setState('media_player.kitchen_kitchen_echo_show_10', { state: 'playing', attributes: { media_title: 'Blue', media_artist: 'Joni Mitchell', device_class: 'speaker' } });
-  await page.waitForFunction(() => { const b = document.querySelector('.au-np'); return b && getComputedStyle(b).display !== 'none'; }, null, { timeout: 8000 });
-  const on = await page.evaluate(() => ({ t: document.querySelector('.au-np .mn-t').textContent, h: document.querySelector('.au-np').getBoundingClientRect().height }));
+  await page.waitForFunction(() => { const b = document.querySelector('.mu-bar'); return b && getComputedStyle(b).display !== 'none'; }, null, { timeout: 8000 });
+  const on = await page.evaluate(() => ({ t: document.querySelector('.mu-bar [data-bar-title]').textContent, h: document.querySelector('.mu-bar').getBoundingClientRect().height }));
   assert.equal(on.t, 'Blue'); assert.ok(on.h > 40);
+  await ctx.close();
+});
+
+test('v2.9.231 open room: "N lights" under Main opens out every light; the Main slider stops at 1%; the temperature opens Climate', { skip, timeout: 60000 }, async () => {
+  L.quiet(s);
+  const { ctx, page } = await open();
+  await page.evaluate(() => { const b = document.querySelector('[data-detail-close]'); if (b) b.click(); }); await page.click('.cp-room[data-room="family_room"]'); await page.waitForSelector('.cp-main-row');
+  const more = page.locator('[data-lights-more]');
+  assert.equal(await more.count(), 1, 'Main with several lights offers the list');
+  assert.equal(await page.locator('.cp-sub-lights').count(), 0, 'closed at first: just Main');
+  await more.click(); await page.waitForSelector('.cp-sub-lights .cp-row [data-tog]');
+  const n = await page.locator('.cp-sub-lights .cp-row').count();
+  assert.ok(n >= 2, `one row per light (${n})`);
+  assert.equal(await page.locator('[data-lights-more]').getAttribute('aria-expanded'), 'true');
+  const sl = page.locator('[data-room-bri]');
+  if (await sl.count()) {
+    await page.locator('.cp-main-row [data-room-pwr]').click(); await L.sleep(400); // make sure Main is on
+    if (!(await page.locator('.cp-main-row.on').count())) { await page.locator('.cp-main-row [data-room-pwr]').click(); await L.sleep(400); }
+    const b = await sl.boundingBox();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down();
+    await page.mouse.move(b.x - 60, b.y + b.height / 2, { steps: 6 });
+    assert.equal((await page.locator('.cp-main-row .cp-val').textContent()).trim(), '1%', 'all the way left is 1%, not Off');
+    await page.mouse.up();
+  }
+  await page.locator('[data-lights-more]').click(); await L.sleep(300);
+  assert.equal(await page.locator('.cp-sub-lights').count(), 0, 'closes again');
+  if (await page.locator('[data-open-climate]').count()) {
+    await page.locator('[data-open-climate]').click();
+    await page.waitForSelector('.sheet.climate');
+    assert.equal((await page.locator('.cp-nav button.on').textContent()).trim(), 'Climate');
+  }
   await ctx.close();
 });

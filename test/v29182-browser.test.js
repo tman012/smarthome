@@ -165,8 +165,8 @@ test('the hourly card shows moon art after sunset: partly cloudy and rainy hours
       await openWeather(page);
       await page.waitForSelector('.sheet.weather .wx-hr');
       const hours = await page.evaluate(() => [...document.querySelectorAll('[data-wx-hour]')].map((h) => ({ when: h.querySelector('.when').textContent.trim(), src: new URL(h.querySelector('img.wi').src).pathname })));
-      assert.equal(hours.length, 5);
-      for (const h of hours) {
+      assert.equal(hours.length, 6);
+      for (const h of hours.filter((x) => x.when !== 'Now')) { // Now shows the live condition
         const m = h.when.match(/^(\d+) (AM|PM)$/); let hr = Number(m[1]) % 12; if (m[2] === 'PM') hr += 12;
         const night = hr >= 17 || hr <= 7; // sunAttrs: sunset 4:43 PM, sunrise 7:12 AM, on-the-hour rows
         const want = cond === 'partlycloudy' ? (night ? 'partly-cloudy-night.png' : 'partly-cloudy-day.png') : (night ? 'rainy-night.png' : 'rain.png');

@@ -4,6 +4,7 @@
 // shared backdrop behind the glass sidebar.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const { OPEN_CARDS } = require('./cards-open');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -27,7 +28,7 @@ async function stack() {
   return startStack({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'sh-172-')), pin: '', appOptions: { mock: true }, mockOptions: { fixtures: fixtures() } });
 }
 async function page0(s, url = '/') {
-  const ctx = await browser.newContext(FIRE);
+  const ctx = await browser.newContext(FIRE); await ctx.addInitScript(OPEN_CARDS);
   const page = await ctx.newPage();
   page.setDefaultTimeout(6000);
   const errors = [];
@@ -50,7 +51,7 @@ async function waitUntil(s, pred) {
   throw new Error('settings were not saved in time');
 }
 
-test('Room panel: floor temperature centered on the photo, name lower left, equal sliders with centered read-outs, no row icons', { skip }, async () => {
+test('Room panel: the name bottom middle, the temperature alone top right; the room\'s controls', { skip }, async () => {
   const s = await stack();
   try {
     // v2.9.175: nothing playing, so the photo is exactly as before (a playing room adds the Now Playing strip and lifts the temperature above it).
@@ -60,39 +61,38 @@ test('Room panel: floor temperature centered on the photo, name lower left, equa
     await waitUntil(s, (st) => st.rooms.v3 === true);
     await saveSettings(s, (st) => { st.rooms.config.family_room.floor = 'main'; st.rooms.config.kitchen.floor = 'basement'; });
     await sleep(400);
-    await page.click('.cp-room[data-room="family_room"]');
-    await page.waitForSelector('.cp-dtemp');
+    await page.evaluate(() => { const b = document.querySelector('[data-detail-close]'); if (b) b.click(); }); await page.click('.cp-room[data-room="family_room"]');
+    await page.waitForSelector('.cp-dtemp-sm');
     const v = await page.evaluate(() => {
       const r = (el) => el.getBoundingClientRect().toJSON();
-      return {
-        text: document.querySelector('.cp-dtemp').innerText.replace(/\s+/g, ' ').trim(),
-        hero: r(document.querySelector('.cp-dhero')), t: r(document.querySelector('.cp-dtemp .t')), fcount: document.querySelectorAll('.cp-dtemp .f').length, name: r(document.querySelector('.cp-dfoot b')),
-      };
+      return { text: document.querySelector('.cp-dtemp-sm').innerText.trim(), hero: r(document.querySelector('.cp-dhero')), t: r(document.querySelector('.cp-dtemp-sm')), name: r(document.querySelector('.cp-dshow span')), fs: parseFloat(getComputedStyle(document.querySelector('.cp-dtemp-sm')).fontSize), nfs: parseFloat(getComputedStyle(document.querySelector('.cp-dshow span')).fontSize) };
     });
-    assert.match(v.text, /^\d+°$/, 'v2.9.176: the number alone, no floor label');
-    assert.equal(v.fcount, 0);
-    const midX = v.hero.left + v.hero.width / 2; const midY = v.hero.top + v.hero.height / 2;
-    const tl = v.t.left; const tr = v.t.right;
-    assert.ok(Math.abs((tl + tr) / 2 - midX) < 14, `horizontal center ${(tl + tr) / 2} vs ${midX}`);
-    assert.ok(Math.abs((v.t.top + v.t.bottom) / 2 - midY) < 22, `vertical center ${(v.t.top + v.t.bottom) / 2} vs ${midY}`);
-    assert.ok(v.name.left - v.hero.left < v.hero.width * 0.15 && v.name.top - v.hero.top > v.hero.height * 0.55, 'room name stays lower left');
+    assert.match(v.text, /^\d+°$/, 'the number alone, no floor label');
+    // v2.9.236: small, to the right of the room name, its middle above the name's middle
+    // v2.9.244: the temperature sits alone in the top right corner (no icon, no pill), in line with the name
+    assert.ok(v.hero.right - v.t.right < v.hero.width * 0.06, `top right (${v.t.right} vs ${v.hero.right})`);
+
+    assert.equal(await page.locator('.cp-dtemp-sm svg').count(), 0, 'no thermometer icon');
+    // v2.9.245: the room's name is at the bottom, in the middle, a little off the edge (a tap shows the controls)
+    assert.ok(Math.abs((v.name.left + v.name.right) / 2 - (v.hero.left + v.hero.right) / 2) < 6 && v.name.top > v.hero.top + v.hero.height / 2 && v.hero.bottom - v.name.bottom > 10, `room name in the middle of the lower half (above the controls when they show): ${JSON.stringify([v.name, v.hero])}`)
 
     // The Kitchen is on the Basement, whose sensor reads unknown in the mock home: no temperature. Its rows: Main and the fan.
-    await page.click('.cp-room[data-room="kitchen"]');
-    await page.waitForFunction(() => document.querySelector('.cp-dfoot b') && document.querySelector('.cp-dfoot b').textContent === 'Kitchen');
+    await page.evaluate(() => { const b = document.querySelector('[data-detail-close]'); if (b) b.click(); }); await page.click('.cp-room[data-room="kitchen"]');
+    await page.waitForFunction(() => document.querySelector('.cp-dshow span') && document.querySelector('.cp-dshow span').textContent === 'Kitchen');
     await page.waitForSelector('.cp-fan-row .cp-slider');
-    assert.equal(await page.locator('.cp-dtemp').count(), 0, 'no reading, no temperature');
+    assert.equal(await page.locator('.cp-dtemp-sm').count(), 0, 'no reading, no temperature');
     const k = await page.evaluate(() => {
       const r = (el) => el.getBoundingClientRect().toJSON();
       const sl = [...document.querySelectorAll('.cp-rows .cp-slider')].map(r);
       const vals = [...document.querySelectorAll('.cp-sl-col')].map((c) => { const a = r(c.querySelector('.cp-val')); const b = r(c.querySelector('.cp-slider')); return { dx: Math.abs((a.left + a.width / 2) - (b.left + b.width / 2)), below: a.top >= b.bottom - 6, text: c.querySelector('.cp-val').textContent }; });
-      return { sl, vals, icons: document.querySelectorAll('.cp-rows .cp-row-ico').length, under: document.querySelectorAll('.cp-main-row .cp-row-meta span, .cp-fan-row .cp-row-meta span').length, ovf: document.documentElement.scrollWidth > 853 };
+      return { sl, vals, icons: document.querySelectorAll('.cp-rows .cp-row-ico').length, cards: document.querySelectorAll('.cp-dcards .cp-rows > .cp-row, .cp-dcards .cp-mainwrap > .cp-row').length, under: document.querySelectorAll('.cp-main-row .cp-row-meta span, .cp-fan-row .cp-row-meta span').length, ovf: document.documentElement.scrollWidth > 853 };
     });
     assert.ok(k.sl.length >= 2);
-    assert.ok(k.sl.every((x) => Math.abs(x.left - k.sl[0].left) < 0.6 && Math.abs(x.width - k.sl[0].width) < 0.6), `sliders line up: ${JSON.stringify(k.sl.map((x) => [x.left, x.width]))}`);
+    // v2.9.237: one card each along the bottom: the sliders are the same width and at the same height
+    assert.ok(k.sl.every((x) => Math.abs(x.top - k.sl[0].top) < 0.6 && Math.abs(x.width - k.sl[0].width) < 0.6), `sliders line up: ${JSON.stringify(k.sl.map((x) => [x.left, x.top, x.width]))}`);
     assert.ok(k.vals.every((x) => x.dx < 1.5 && x.below), JSON.stringify(k.vals));
     assert.ok(k.vals.every((x) => x.text === 'Off' || /%$/.test(x.text) || x.text === 'On'));
-    assert.equal(k.icons, 0, 'no row icons');
+    assert.equal(k.icons, k.cards, 'v2.9.237: every card has its icon');
     assert.equal(k.under, 0, 'no read-out under the names of slider rows');
     assert.equal(k.ovf, false);
     assert.deepEqual(errors, []);
@@ -303,8 +303,8 @@ test('An individual light added in Settings is its own slider row and is no long
       const sl = row.querySelector('[data-slider]'); const val = row.querySelector('.cp-val');
       return { a: r(sl), m: r(main), dx: Math.abs((r(val).left + r(val).width / 2) - (r(sl).left + r(sl).width / 2)), below: r(val).top >= r(sl).bottom - 6, tog: !!row.querySelector('[data-tog]'), ico: row.querySelectorAll('.cp-row-ico').length, meta: row.querySelectorAll('.cp-row-meta span').length, name: row.querySelector('.cp-row-meta b').textContent };
     });
-    assert.ok(Math.abs(v.a.left - v.m.left) < 0.6 && Math.abs(v.a.width - v.m.width) < 0.6, `same slider as Main: ${JSON.stringify([v.a.left, v.a.width, v.m.left, v.m.width])}`);
-    assert.ok(v.dx < 1.5 && v.below && v.tog && v.ico === 0 && v.meta === 0, JSON.stringify(v));
+    assert.ok(Math.abs(v.a.top - v.m.top) < 0.6 && Math.abs(v.a.width - v.m.width) < 0.6, `v2.9.237: same slider as Main (its own card beside it): ${JSON.stringify([v.a.left, v.a.width, v.m.left, v.m.width])}`);
+    assert.ok(v.dx < 1.5 && v.below && v.tog && v.ico === 1 && v.meta === 0, JSON.stringify(v));
     // Main turns off the other lights only; the lamp's own toggle turns off just the lamp.
     s.mock.calls.length = 0;
     await tab.page.click('.cp-main-row [data-room-pwr]');

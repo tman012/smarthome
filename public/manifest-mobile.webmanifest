@@ -1,0 +1,37 @@
+{
+  "name": "SmartHome",
+  "short_name": "SmartHome",
+  "description": "SmartHome mobile companion for lights, climate, cameras, media, and Jarvis voice",
+  "id": "/mobile",
+  "start_url": "/mobile",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#15102a",
+  "theme_color": "#15102a",
+  "shortcuts": [
+    {
+      "name": "Voice Assistant",
+      "short_name": "Jarvis",
+      "url": "/mobile#voice",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Smart Home",
+      "short_name": "Control",
+      "url": "/mobile#smarthome",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Media Hub",
+      "short_name": "Media",
+      "url": "/mobile#media",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

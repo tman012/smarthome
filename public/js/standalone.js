@@ -1,6 +1,23 @@
 (function () {
   var root = document.documentElement;
+  // v2.9.220: the on-screen keyboard. Fully Kiosk on the Fire shrinks the window while it is up; every size is scaled from the
+  // window height (--u), so the whole app shrank and jumped. While a text field has focus and only the height dropped, the app keeps
+  // its full height (--app-h) and the keyboard simply covers the bottom.
+  var lockH = 0, lockW = 0;
+  function editable(el) { return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable); }
+  function hold() {
+    var w = window.innerWidth, h = window.innerHeight;
+    var kb = lockH > 0 && Math.abs(w - lockW) < 2 && lockH - h > 80 && editable(document.activeElement);
+    if (!kb) { lockH = h; lockW = w; }
+    root.classList.toggle('kb', kb);
+    root.style.setProperty('--app-h', lockH + 'px');
+    return kb;
+  }
+  hold();
+  window.addEventListener('resize', hold);
+  document.addEventListener('focusout', function () { setTimeout(hold, 350); });
   function fit() {
+    if (hold()) return; // the keyboard is up: keep the full-height layout as it was
     var standalone = window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
     root.classList.toggle('standalone', !!standalone);
     if (!standalone) return;

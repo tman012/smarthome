@@ -1,0 +1,122 @@
+/* Home Assistant Assist voice button (top right of room) and centered 3D Jarvis orb / answer overlay.
+   Fire HD 10 safe: only transform and opacity animate, small shadows, no blur effects. */
+
+.cp-voice {
+  position: absolute;
+  z-index: 5;
+  top: calc(18 * var(--u));
+  right: calc(22 * var(--u));
+  width: calc(70 * var(--u));
+  height: calc(70 * var(--u));
+  padding: 0;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.92);
+  background: rgba(12, 20, 34, 0.48);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 140ms ease, opacity 180ms ease;
+}
+.cp-voice[hidden] { display: none; }
+.cp-voice svg { width: calc(34 * var(--u)); height: calc(34 * var(--u)); display: block; }
+.cp-voice:active, .cp-voice[data-pr] { transform: scale(0.92); }
+.cp-voice:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.85); outline-offset: 2px; }
+.cp-voice.armed {
+  border-color: #4BE39E;
+  color: #fff;
+}
+.cp-voice.active {
+  background: rgba(245, 158, 11, 0.34);
+  border-color: #FDE047;
+  color: #fff;
+  box-shadow: 0 0 calc(16 * var(--u)) rgba(245, 158, 11, 0.55);
+}
+.cp-voice.active.thinking {
+  background: rgba(34, 197, 94, 0.34);
+  border-color: #4ADE80;
+  box-shadow: 0 0 calc(16 * var(--u)) rgba(34, 197, 94, 0.55);
+}
+.cp-voice.err {
+  border-color: rgba(255, 118, 128, 0.72);
+}
+.cp-voice.err .cp-voice-dot { opacity: 1; background: #FF7680; }
+
+/* Full-screen centered overlay (covers the entire tablet including the side panel) */
+.va-ov {
+  position: fixed;
+  inset: 0;
+  z-index: 8800;
+  display: grid;
+  place-items: center;
+  padding: calc(44 * var(--u));
+  box-sizing: border-box;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 260ms ease;
+}
+.va-ov.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+/* Deep dramatic dim while the 3D orb is listening/thinking so the orb is the main focus */
+.va-ov.orb-mode {
+  background: radial-gradient(circle at 50% 50%, rgba(2, 6, 16, 0.78) 0%, rgba(2, 5, 12, 0.88) 70%, rgba(1, 3, 9, 0.92) 100%);
+}
+/* Softer dim while showing Jarvis's text answer for crisp legibility over the room photo */
+.va-ov.ans-mode {
+  background: radial-gradient(ellipse 75% 65% at 50% 50%, rgba(3, 7, 16, 0.68) 0%, rgba(3, 7, 16, 0.56) 75%, rgba(2, 5, 12, 0.52) 100%);
+}
+
+/* Centered 3D Jarvis Orb */
+.va-orbwrap {
+  position: relative;
+  width: calc(360 * var(--u));
+  height: calc(360 * var(--u));
+  padding: 0;
+  border: 0;
+  background: none;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 140ms ease;
+  animation: va-orb-pop 340ms cubic-bezier(0.2, 1.22, 0.35, 1) both;
+}
+.va-orb-cv {
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+.va-orbwrap:active, .va-orbwrap[data-pr] {
+  transform: scale(0.94);
+}
+@keyframes va-orb-pop {
+  from { transform: scale(0.55); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+/* Text-only centered answer on the room (never shows the user's question) */
+.va-answer {
+  max-width: min(calc(820 * var(--u)), 86%);
+  text-align: center;
+  font-family: inherit;
+  font-size: calc(36 * var(--u));
+  font-weight: 500;
+  line-height: 1.32;
+  letter-spacing: -0.01em;
+  color: #FFFFFF;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
+  cursor: pointer;
+  animation: va-ans-in 240ms ease-out;
+}
+.va-answer.err {
+  font-size: calc(25 * var(--u));
+  color: #FFB4BA;
+}
+@keyframes va-ans-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}

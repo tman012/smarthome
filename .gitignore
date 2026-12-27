@@ -6,3 +6,11 @@ data/
 *.log
 .DS_Store
 /shots/
+
+# Reference screenshots kept locally
+/kitchen-detail-tablet.jpg
+/lights-reference.png
+/lights-tablet-full.jpg
+/lights-tablet-v2.jpg
+/movies-tablet.jpg
+/rooms-tablet-photo.jpg

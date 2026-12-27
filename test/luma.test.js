@@ -27,9 +27,19 @@ const J = {
     { title: 'Other Film 2027 2160p UHD BluRay REMUX', size: '9000', seeders: '3', leechers: '0', indexer: 'T2', quality: '2160P Remux', protocol: 'torrent', download_url: '/api/trackers/release/def' },
   ], trackers: [] },
 };
-const WRITES = { 'POST /api/movies/watchlist': { success: true }, 'DELETE /api/movies/watchlist/88': { success: true }, 'POST /api/downloads/add': { success: true } };
+const WRITES = { 'POST /api/movies/watchlist': { success: true }, 'DELETE /api/movies/watchlist/88': { success: true }, 'POST /api/downloads/add': { success: true },
+  'POST /api/settings/tv/grab': { ok: true, series_id: 4 } };
+// v2.9.243: a show in Luma's TV (status, add) and its season Sources
+J['/api/settings/tv/shows/by-tmdb/500'] = { id: 4, tmdb_id: 500, monitor: 'future', monitored: true };
+J['/api/sources/all-results?title=Sev+S02&media_type=tv&tmdb_id=600'] = { releases: [
+  { title: 'Sev.S02.1080p.WEB-DL', size: 7000, seeders: 30, indexer: 'T1', quality: 'WEBDL-1080p', protocol: 'torrent', download_url: '/api/trackers/release/s2', info_hash: 'aa' },
+  { title: 'Sev.S02E03.1080p.WEB-DL', size: 900, seeders: 50, indexer: 'T1', quality: 'WEBDL-1080p', protocol: 'torrent', download_url: '/api/trackers/release/e3' }] };
+J['/api/sources/all-results?title=Sev&media_type=tv&tmdb_id=600'] = { releases: [
+  { title: 'Sev.S02.1080p.WEB-DL', size: 7000, seeders: 30, indexer: 'T1', quality: 'WEBDL-1080p', protocol: 'torrent', download_url: '/api/trackers/release/s2', info_hash: 'AA' },
+  { title: 'Sev.S01.2160p.WEB-DL', size: 9000, seeders: 9, indexer: 'T2', quality: 'WEBDL-2160p', protocol: 'torrent', download_url: '/api/trackers/release/s1' },
+  { title: 'Sev S01-S02 Complete 1080p BluRay', size: 20000, seeders: 4, indexer: 'T2', quality: 'Bluray-1080p', protocol: 'torrent', download_url: '/api/trackers/release/pk' }] };
 async function upstream() {
-  const seen = [];
+  const seen = []; let up77 = 0;
   const srv = http.createServer((req, res) => {
     let b = ''; req.on('data', (c) => { b += c; });
     req.on('end', () => {
@@ -37,8 +47,13 @@ async function upstream() {
       if (req.headers['x-api-key'] !== 'k3y') { res.writeHead(401); res.end('{}'); return; }
       if (req.url.startsWith('/api/img/')) { res.writeHead(200, { 'Content-Type': 'image/png' }); res.end(PNG); return; }
       if (req.url === '/api/settings/rooms') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(ROOMS)); return; }
-      if (req.url === '/api/player/play') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end('{"success":true}'); return; }
+      if (req.url === '/api/player/play') {
+        // rating key 77: the TV didn't start the first time (Luma's 409 "Plezy playback failed"), then it does
+        if (JSON.parse(b || '{}').rating_key === 77 && ++up77 === 1) { res.writeHead(409, { 'Content-Type': 'application/json' }); res.end('{"success":false,"message":"Plezy playback failed in Family Room"}'); return; }
+        res.writeHead(200, { 'Content-Type': 'application/json' }); res.end('{"success":true}'); return;
+      }
       if (req.method === 'POST' && req.url === '/api/plex/playqueue') { const q = JSON.parse(b || '{}'); res.writeHead(q.rating_key === 404 ? 404 : 200, { 'Content-Type': 'application/json' }); res.end(q.rating_key === 13 ? '{"success":false,"error":"x"}' : '{"success":true,"play_queue_id":4321,"shuffled":true}'); return; }
+      if (req.method === 'POST' && req.url === '/api/settings/tv/shows') { const q = JSON.parse(b || '{}'); res.writeHead(q.tmdb_id === 500 ? 409 : 201, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(q.tmdb_id === 500 ? { error: 'Already added', series_id: 4 } : { ok: true, series_id: 9 })); return; }
       const w = WRITES[`${req.method} ${req.url}`];
       if (w) { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(w)); return; }
       let j = req.method === 'GET' ? J[req.url] : null;
@@ -95,7 +110,7 @@ test('the expanded movie: art, logo, ratings, trailer, cast, versions; In Librar
     assert.equal(d.title, 'A Movie'); assert.equal(d.runtime, 112); assert.equal(d.inLibrary, true);
     assert.equal(d.trailer, 'trailer1234');
     assert.equal(d.logo, '/api/luma/img/tmdb?path=%2Flogo12345678.png&size=w500');
-    assert.deepEqual(d.ratings, { imdb: 7.1, rtc: { score: 91, fresh: true }, rta: { score: 80, upright: true } });
+    assert.deepEqual(d.ratings, { imdb: { score: 7.1 }, rtc: { score: 91, fresh: true }, rta: { score: 80, upright: true } });
     assert.deepEqual(d.cast.map((c) => [c.name, c.role]), [['Dee Rector', 'Director'], ['Jane Doe', 'Hero']]);
     assert.equal(d.cast[1].photo, '/api/luma/img/tmdb?path=%2Fjanedoe1234.jpg&size=w185');
     assert.deepEqual(d.libraries, [{ name: 'Movies', rk: '11' }, { name: '4K Movies', rk: '12' }]);
@@ -158,6 +173,11 @@ test('rooms come back without hosts, ports or passwords; Play names a configured
     assert.equal(plays(), before);
     const rs = await call(f.port, '/api/luma/resume/11');
     assert.deepEqual(rs.json, { resume: true, offset: 60000, at: '1:00' });
+    // a play the TV didn't start is a failure line, and tapping the room again sends it again (no backoff on Play)
+    const miss = await post({ rk: '77', room: 'fam' });
+    assert.deepEqual([miss.status, miss.json.ok, miss.json.error], [409, false, 'Plezy playback failed in Family Room']);
+    const again = await post({ rk: '77', room: 'fam' });
+    assert.deepEqual([again.status, again.json], [200, { ok: true, room: 'Family Room' }], 'the retry reaches Luma');
   } finally { await f.close(); await up.close(); }
 });
 
@@ -248,7 +268,7 @@ test('a stale home is served at once while a fresh one loads; a season answers f
 });
 
 test('with Plex-direct, a season is the library episodes first, then TMDb fills in missing and upcoming ones', async () => {
-  const seen = [];
+  const seen = []; let up77 = 0;
   const plex = {
     configured: true,
     async show() { return { rk: '30', tmdb: 5, title: 'S', seasons: [{ n: 1, rk: '301', count: 1 }] }; },
@@ -343,6 +363,8 @@ test('in the app: a cross-site watchlist remove or grab is refused, remote needs
     assert.equal((await call(s.port, '/api/luma/watchlist/88', { method: 'DELETE', headers: { ...lan, Origin: 'https://evil.example' } })).status, 403);
     assert.equal((await call(s.port, '/api/luma/grab', { method: 'POST', headers: { ...lan, Origin: 'https://evil.example', 'Content-Type': 'application/json' }, body: '{"sid":"0000000000000000","id":0}' })).status, 403);
     assert.equal((await call(s.port, '/api/luma/watchlist', { method: 'POST', headers: { ...lan, Origin: 'https://evil.example', 'Content-Type': 'application/json' }, body: '{"tmdb":88,"title":"x"}' })).status, 403);
+    assert.equal((await call(s.port, '/api/luma/tvadd', { method: 'POST', headers: { ...lan, Origin: 'https://evil.example', 'Content-Type': 'application/json' }, body: '{"tmdb":600}' })).status, 403);
+    assert.equal((await call(s.port, '/api/luma/tvadd', { method: 'POST', headers: { Host: REMOTE_HOST, 'CF-Connecting-IP': '203.0.113.9', 'Content-Type': 'application/json' }, body: '{"tmdb":600}' })).status, 401);
     assert.equal((await call(s.port, '/api/luma/watchlist/88', { method: 'DELETE', headers: { Host: REMOTE_HOST, 'CF-Connecting-IP': '203.0.113.9' } })).status, 401);
     assert.equal((await call(s.port, '/api/luma/sources?tmdb=88&title=x', { headers: { Host: REMOTE_HOST, 'CF-Connecting-IP': '203.0.113.9' } })).status, 401);
     assert.equal(up.seen.length, n);
@@ -590,5 +612,29 @@ test('library sort is passed to Luma; added uses added_date live and added_at on
     assert.equal((await call(f.port, '/api/luma/library?name=Movies&sort=nope')).status, 400);
     assert.equal((await call(f.port, '/api/luma/library?name=Movies&direction=sideways')).status, 400);
     assert.equal((await call(f.port, '/api/luma/library?name=Movies&letter=M&sort=added')).status, 400);
+  } finally { await f.close(); await up.close(); }
+});
+
+test('v2.9.243 a show not in the library: is it in Luma\'s TV, add it with what to monitor, a season\'s packs only, a grab through Luma\'s TV by id', async () => {
+  const up = await upstream(); const f = await front(mk(up.base));
+  const j = (p, m, b) => call(f.port, p, { method: m, headers: { 'Content-Type': 'application/json' }, body: b == null ? undefined : JSON.stringify(b) });
+  try {
+    assert.deepEqual((await call(f.port, '/api/luma/tvstatus/500')).json, { inLuma: true, monitor: 'future', monitored: true });
+    assert.deepEqual((await call(f.port, '/api/luma/tvstatus/600')).json, { inLuma: false });
+    assert.deepEqual((await call(f.port, '/api/luma/tvstatus/600')).json, { inLuma: false }, 'a 404 is an answer, asked again');
+    assert.deepEqual((await j('/api/luma/tvadd', 'POST', { tmdb: 600, monitor: 'first_season', path_id: 'x' })).json, { ok: true });
+    assert.deepEqual(JSON.parse(up.seen.filter((x) => x.url === '/api/settings/tv/shows').at(-1).body), { tmdb_id: 600, monitor: 'first_season' });
+    assert.deepEqual((await j('/api/luma/tvadd', 'POST', { tmdb: 500 })).json, { ok: true, already: true });
+    assert.deepEqual((await j('/api/luma/tvadd', 'POST', { tmdb: 601 })).json, { ok: true }, 'a 409 never backs the add off');
+    assert.equal((await j('/api/luma/tvadd', 'POST', { tmdb: 600, monitor: 'none' })).status, 400);
+    assert.equal((await j('/api/luma/tvadd', 'POST', { tmdb: 'x' })).status, 400);
+    const r = (await call(f.port, '/api/luma/sources?type=tv&tmdb=600&title=Sev&season=2')).json;
+    assert.deepEqual(r.releases.map((x) => x.title), ['Sev.S02.1080p.WEB-DL', 'Sev S01-S02 Complete 1080p BluRay'], 'season 2 packs, deduped; no single episodes, no other seasons');
+    assert.ok(!JSON.stringify(r).includes('/api/trackers/release'));
+    assert.deepEqual((await j('/api/luma/grab', 'POST', { sid: r.sid, id: 0, download_url: 'magnet:?x' })).json, { ok: true, already: false });
+    assert.deepEqual(JSON.parse(up.seen.filter((x) => x.url === '/api/settings/tv/grab').at(-1).body),
+      { tmdb_id: 600, season: 2, episode: null, download_url: '/api/trackers/release/s2', title: 'Sev.S02.1080p.WEB-DL', indexer: 'T1', quality: 'WEBDL-1080p', size: 7000 });
+    for (const q of ['type=tv&tmdb=600&title=Sev', 'type=tv&tmdb=600&title=Sev&season=0', 'type=tv&tmdb=x&title=Sev&season=2']) assert.equal((await call(f.port, `/api/luma/sources?${q}`)).status, 400, q);
+    assert.equal((await call(f.port, '/api/luma/tvstatus/abc')).status, 404);
   } finally { await f.close(); await up.close(); }
 });

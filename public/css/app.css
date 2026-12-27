@@ -24,7 +24,7 @@ em, i { font-style: normal; }
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-l: env(safe-area-inset-left, 0px);
   --pad: calc(28px * var(--k));
-  --u: min(0.078125vw, 0.125vh);
+  --u: min(0.078125vw, calc(var(--app-h, 100vh) / 800));
   --k: 1.35;
   --ease: cubic-bezier(0.22, 0.8, 0.24, 1);
   color-scheme: dark;
@@ -89,6 +89,8 @@ body[data-view="home"] .wps.on { opacity: 1; }
   scrollbar-width: none;
 }
 html.standalone .page { height: var(--full-h, 100%); }
+/* v2.9.220: keyboard up: the page keeps its full height under the keyboard instead of being squeezed (see standalone.js). */
+html.kb, html.kb body, html.kb .page { height: var(--app-h) !important; }
 .page::-webkit-scrollbar { display: none; }
 .strip .cm[data-pr] { opacity: 0.86; }
 [data-pr] { transition-duration: 0s !important; }

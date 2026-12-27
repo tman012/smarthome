@@ -4,6 +4,7 @@
 // Skipped without playwright-core or Chrome.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const { OPEN_CARDS } = require('./cards-open');
 const fs = require('fs');
 
 let pw = null;
@@ -40,7 +41,7 @@ async function stack() {
 }
 
 async function open(s, path = '/?room=kitchen') {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, timezoneId: 'America/New_York', locale: 'en-US' });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, timezoneId: 'America/New_York', locale: 'en-US' }); await ctx.addInitScript(OPEN_CARDS);
   const page = await ctx.newPage();
   const errors = [];
   const posts = [];

@@ -2,16 +2,17 @@
 // Rooms and cameras come from Home Assistant; Settings only arranges them. Auto-saves to the server.
 import { FLOORS } from './room-rows.js';
 import { roomMediaIds } from './room-media.js';
-import { overlayOn, setOverlay } from './panel-prefs.js';
+import { setOverlay, voiceEnabled, setVoiceEnabled, voiceAlwaysOn, setVoiceAlwaysOn, voicePauseIdle, setVoicePauseIdle } from './panel-prefs.js';
 import { customPhotoUrl, defaultPhotoUrl, setRoomImages } from './room-photos.js';
 import { logoHtml, setAppLogos } from './app-logos.js';
 import { applyAppBackground, loadAppBackground } from './app-background.js';
 import { applyWeatherBackgrounds, loadWeatherBackgrounds } from './weather-backgrounds.js';
 import { applyTheme, THEME_DEFAULTS, THEME_SWATCHES, themeFromSettings } from './theme.js';
+import { initCalendarSettings, renderCalendarSettings } from './settings-calendar.js';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
-const TITLES = { rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', wallpaper: 'Wallpaper', background: 'App Background', weatherbg: 'Weather Backgrounds', photos: 'Room Photos', logos: 'App Logos', theme: 'Theme', idle: 'Idle', weather: 'Weather', media: 'Media', favorites: 'Favorites', buttons: 'Buttons', tvs: 'TVs', leaving: 'Leaving', panel: 'This Panel' };
+const TITLES = { calendar: 'Calendar', rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', wallpaper: 'Wallpaper', background: 'App Background', weatherbg: 'Weather Backgrounds', photos: 'Room Photos', logos: 'App Logos', theme: 'Theme', idle: 'Idle', weather: 'Weather', media: 'Media', voice: 'Voice', favorites: 'Favorites', buttons: 'Buttons', tvs: 'TVs', leaving: 'Leaving', panel: 'This Panel' };
 const WHOLE_LABEL = 'Main';
 let spotify = { configured: false, connected: false, need: [] };
 const ROW_LABEL = { released: 'Recently Released', movies: 'Recently Added Movies', shows: 'Recently Added TV' };
@@ -83,7 +84,7 @@ function cfgOf(key) {
   if (!state.rooms.config[key]) {
     const r = roomOf(key);
     const c = (r && r.config) || { main: { label: '', lights: [] }, items: [] };
-    state.rooms.config[key] = { main: { label: c.main.label || '', lights: [...(c.main.lights || [])] }, items: (c.items || []).map((x) => ({ ...x })), ...(Array.isArray(c.media) ? { media: c.media.map((x) => ({ ...x })) } : {}), ...(c.floor ? { floor: c.floor } : {}) };
+    state.rooms.config[key] = { main: { label: c.main.label || '', lights: [...(c.main.lights || [])] }, items: (c.items || []).map((x) => ({ ...x })), ...(Array.isArray(c.media) ? { media: c.media.map((x) => ({ ...x })) } : {}), ...(c.floor ? { floor: c.floor } : {}), ...(c.temp ? { temp: c.temp } : {}), ...(Array.isArray(c.spots) ? { spots: c.spots.map((x) => ({ ...x })) } : {}), ...(Array.isArray(c.screen) ? { screen: c.screen.map((p) => [...p]) } : {}) };
   }
   state.rooms.v3 = true;
   const c = state.rooms.config[key];
@@ -102,20 +103,41 @@ function renderRoomCfg(r) {
   const mediaIds = roomMediaIds(r.key, c.media);
   const media = mediaIds.map((id, i) => `<div class="row ent${ent(id) ? '' : ' missing'}" data-media-item="${esc(id)}"><span class="lab">${esc(entName(id))}<span class="sub">${esc(entSub(id))}</span></span>${moves('media', `${r.key}:${id}`, i, mediaIds.length)}<button type="button" class="icon-btn rm" data-remove="${k}" data-list="media" data-eid="${esc(id)}" aria-label="Remove ${esc(entName(id))}">${RM}</button></div>`).join('');
   const floorOpts = [['', 'None'], ...FLOORS.map((f) => [f.key, f.label])].map(([v, l]) => `<option value="${v}"${(c.floor || '') === v ? ' selected' : ''}>${l}</option>`).join('');
+  // v2.9.264: the room's own temperature sensor; without one the room shows its floor's reading
+  const fl = FLOORS.find((f) => f.key === c.floor);
+  const fallback = fl ? `Using the ${fl.label} temperature` : 'No sensor, and no floor chosen';
+  const tempRow = c.temp
+    ? `<div class="row ent${ent(c.temp) ? '' : ' missing'}" data-temp-item="${esc(c.temp)}"><span class="lab">${esc(entName(c.temp))}<span class="sub">${esc(entSub(c.temp))}</span></span><button type="button" class="icon-btn rm" data-remove="${k}" data-list="temp" data-eid="${esc(c.temp)}" aria-label="Remove ${esc(entName(c.temp))}">${RM}</button></div>`
+    : `<div class="row"><span class="lab"><span class="sub">${esc(fallback)}</span></span></div>`;
   return `<div class="rcfg">
     <div class="grp floor-grp"><div class="row grp-head"><span class="glabel-static">Floor</span><select class="floor-sel" data-room-floor="${k}" aria-label="${esc(r.name)} floor">${floorOpts}</select></div></div>
+    <div class="grp temp-grp"><div class="row grp-head"><span class="glabel-static">Temperature</span><button type="button" class="pill add" data-pick-open="${k}" data-list="temp">${PLUS}<span>${c.temp ? 'Change' : 'Add sensor'}</span></button></div>${tempRow}</div>
     <div class="grp main-grp"><div class="row grp-head"><input class="txt glabel" type="text" maxlength="40" value="${esc(c.main.label || '')}" placeholder="${WHOLE_LABEL}" data-main-label="${k}" aria-label="${esc(r.name)} ${WHOLE_LABEL} name"><button type="button" class="pill add" data-pick-open="${k}" data-list="main">${PLUS}<span>Add light</span></button></div>${lights}</div>
     <div class="grp media-grp"><div class="row grp-head"><span class="glabel-static">Now Playing</span><button type="button" class="pill add" data-pick-open="${k}" data-list="media">${PLUS}<span>Add</span></button></div>${media}</div>
     <div class="grp items-grp"><div class="row grp-head"><span class="glabel-static">Devices</span><button type="button" class="pill add" data-pick-open="${k}" data-list="items">${PLUS}<span>Add</span></button></div>${items}</div>
   </div>`;
 }
 
+// v2.9.251: Rooms and Room Photos list each room collapsed (its name and a one-line summary); the arrow opens it. Every visit to Settings starts
+// with all of them collapsed; a room stays open while it is being edited.
+const openRooms = new Set(); // Rooms
+const openPhotos = new Set(); // Room Photos
+const CHEV = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const expBtn = (attr, key, open, name) => `<button type="button" class="exp${open ? ' open' : ''}" ${attr}="${esc(key)}" aria-expanded="${open}" aria-label="${open ? 'Collapse' : 'Expand'} ${esc(name)}">${CHEV}</button>`;
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+function roomSummary(r) {
+  const c = viewCfg(r);
+  const nl = (c.main.lights || []).length; const ni = (c.items || []).length;
+  const fl = FLOORS.find((f) => f.key === c.floor);
+  return [fl ? fl.label : '', c.temp ? 'own temp sensor' : '', plural(nl, 'light'), ni ? plural(ni, 'device') : ''].filter(Boolean).join(' · ');
+}
 function renderRooms() {
   const rooms = catalog.rooms || [];
   if (!rooms.length) return `<div class="card"><p class="empty">No rooms</p></div>`;
   return rooms.map((r, i) => {
     const placeholder = r.area || r.name;
-    return `<section class="card room-card${r.hidden ? ' is-off' : ''}" data-room="${esc(r.key)}"><div class="row room-head"><input class="txt name" type="text" maxlength="40" value="${esc(r.custom || '')}" placeholder="${esc(placeholder)}" data-room-name="${esc(r.key)}" aria-label="${esc(placeholder)} name">${moves('room', r.key, i, rooms.length)}${sw(!r.hidden, ` data-room-on="${esc(r.key)}" aria-label="${esc(r.name)}"`)}</div>${renderRoomCfg(r)}</section>`;
+    const open = openRooms.has(r.key);
+    return `<section class="card room-card${r.hidden ? ' is-off' : ''}${open ? ' open' : ' shut'}" data-room="${esc(r.key)}"><div class="row room-head">${expBtn('data-room-exp', r.key, open, r.name)}<span class="lab room-lab"><input class="txt name" type="text" maxlength="40" value="${esc(r.custom || '')}" placeholder="${esc(placeholder)}" data-room-name="${esc(r.key)}" aria-label="${esc(placeholder)} name">${open ? '' : `<span class="sub room-sum" data-room-exp="${esc(r.key)}">${esc(roomSummary(r))}</span>`}</span>${moves('room', r.key, i, rooms.length)}${sw(!r.hidden, ` data-room-on="${esc(r.key)}" aria-label="${esc(r.name)}"`)}</div>${open ? renderRoomCfg(r) : ''}</section>`;
   }).join('');
 }
 
@@ -145,7 +167,7 @@ function renderLeaving() {
 }
 
 // ---- the entity picker: search everything Home Assistant has, narrowed by kind --------------------------------------------------
-const picker = { key: '', list: 'items', q: '', filter: 'all' };
+const picker = { key: '', list: 'items', q: '', filter: 'all', asset: '' };
 
 function pickerMatches() {
   const all = (catalog && catalog.entities) || [];
@@ -155,14 +177,18 @@ function pickerMatches() {
   const cur = c || (r && r.config) || { main: { lights: [] }, items: [] };
   const ownRows = new Set((cur.items || []).map((x) => x.id));
   const mediaList = picker.list === 'media';
-  const have = new Set(leaving ? leavingList() : mediaList ? roomMediaIds(picker.key, cur.media) : picker.list === 'main' ? [...(cur.main.lights || []), ...ownRows] : [...ownRows]);
+  const tempList = picker.list === 'temp';
+  const assetList = picker.list === 'asset';
+  const asA = assetList ? assetOf(picker.key, picker.asset) : null;
+  const have = new Set(assetList ? (asA && asA.entity ? [asA.entity] : []) : tempList ? (cur.temp ? [cur.temp] : []) : leaving ? leavingList() : mediaList ? roomMediaIds(picker.key, cur.media) : picker.list === 'main' ? [...(cur.main.lights || []), ...ownRows] : [...ownRows]);
   const f = (leaving ? LEAVING_FILTERS : FILTERS).find((x) => x.key === picker.filter) || FILTERS[0];
-  const allowed = leaving ? LEAVING_DOMAINS : mediaList ? new Set(['media_player']) : picker.list === 'main' ? new Set(MAIN_FILTERS) : null;
+  const allowed = tempList ? new Set(['sensor', 'climate']) : leaving ? LEAVING_DOMAINS : mediaList ? new Set(['media_player']) : picker.list === 'main' ? new Set(MAIN_FILTERS) : null;
   const words = picker.q.toLowerCase().split(/\s+/).filter(Boolean);
   const out = [];
   for (const e of all) {
     const d = e.domain;
     if (allowed && !allowed.has(d)) continue;
+    if (tempList && d === 'sensor' && e.dc !== 'temperature') continue;
     if (f.d && !f.d.includes(d)) continue;
     if (f.key === 'other' && NAMED.has(d)) continue;
     if (f.key !== 'all' && !f.d && f.key !== 'other') continue;
@@ -171,6 +197,7 @@ function pickerMatches() {
       if (!words.every((w) => hay.includes(w))) continue;
     }
     out.push({ ...e, added: have.has(e.id), own: picker.list === 'main' && ownRows.has(e.id) });
+    if (assetList && have.has(e.id)) out[out.length - 1].added = false; // the linked one can be picked again (a no-op), others replace it
     if (out.length >= 80) break;
   }
   return out;
@@ -181,10 +208,10 @@ function paintPicker(listOnly) {
   if (!host) return;
   const rows = pickerMatches().map((e) => `<button type="button" class="pick-row${e.added ? ' added' : ''}" data-pick-add="${esc(e.id)}"${e.added ? ' disabled' : ''}><span class="lab">${esc(e.name)}<span class="sub">${esc(entSub(e.id))}</span></span><span class="pick-state">${e.own ? 'Own row' : e.added ? 'Added' : PLUS}</span></button>`).join('') || '<p class="empty">No matches</p>';
   if (listOnly) { const l = host.querySelector('[data-pick-list]'); if (l) { l.innerHTML = rows; return; } }
-  const filters = (picker.list === 'media' ? [] : picker.list === 'leaving' ? LEAVING_FILTERS : picker.list === 'main' ? FILTERS.filter((f) => f.key === 'all' || MAIN_FILTERS.includes(f.key)) : FILTERS)
+  const filters = (picker.list === 'media' || picker.list === 'temp' ? [] : picker.list === 'leaving' ? LEAVING_FILTERS : picker.list === 'main' ? FILTERS.filter((f) => f.key === 'all' || MAIN_FILTERS.includes(f.key)) : FILTERS)
     .map((f) => `<button type="button" class="chip${picker.filter === f.key ? ' on' : ''}" data-pick-filter="${f.key}">${f.label}</button>`).join('');
   const r = roomOf(picker.key);
-  const title = picker.list === 'leaving' ? 'Leaving' : picker.list === 'media' ? `${r ? r.name : ''} · Now Playing` : picker.list === 'main' ? `${r ? r.name : ''} · ${(viewCfg(r || { key: picker.key }).main.label) || WHOLE_LABEL}` : (r ? r.name : '');
+  const title = picker.list === 'asset' ? `${r ? r.name : ''} · ${(assetOf(picker.key, picker.asset) || {}).name || 'Asset'}` : picker.list === 'leaving' ? 'Leaving' : picker.list === 'temp' ? `${r ? r.name : ''} · Temperature` : picker.list === 'media' ? `${r ? r.name : ''} · Now Playing` : picker.list === 'main' ? `${r ? r.name : ''} · ${(viewCfg(r || { key: picker.key }).main.label) || WHOLE_LABEL}` : (r ? r.name : '');
   host.innerHTML = `<div class="picker-scrim"></div><div class="picker" role="dialog" aria-modal="true" aria-label="Add to ${esc(title)}">
     <div class="pick-head"><h2>${esc(title)}</h2><button type="button" class="icon-btn" data-pick-close aria-label="Close">${RM}</button></div>
     <div class="pick-search"><input class="txt find" type="search" autocomplete="off" spellcheck="false" maxlength="80" placeholder="Search" aria-label="Search entities" data-pick-q value="${esc(picker.q)}"></div>
@@ -194,8 +221,8 @@ function paintPicker(listOnly) {
   host.hidden = false;
 }
 
-function openPicker(key, list) {
-  picker.key = key; picker.list = list === 'main' || list === 'leaving' || list === 'media' ? list : 'items'; picker.q = ''; picker.filter = 'all';
+function openPicker(key, list, asset = '') {
+  picker.asset = asset; picker.key = key; picker.list = list === 'main' || list === 'leaving' || list === 'media' || list === 'asset' || list === 'temp' ? list : 'items'; picker.q = ''; picker.filter = 'all';
   let host = $('#picker');
   if (!host) { host = document.createElement('div'); host.id = 'picker'; host.className = 'picker-host'; document.body.appendChild(host); }
   paintPicker();
@@ -220,7 +247,17 @@ function pickAdd(id) {
   }
   const c = cfgOf(picker.key);
   if (!c || !ent(id)) return false;
-  if (picker.list === 'media') {
+  if (picker.list === 'asset') {
+    const a = assetOf(picker.key, picker.asset);
+    if (!a) return false;
+    a.entity = id; if (!a.name) a.name = entName(id).slice(0, 40);
+    queueSave(); closePicker(); paint();
+    return true;
+  }
+  if (picker.list === 'temp') {
+    if (!/^(sensor|climate)\./.test(id)) return false;
+    c.temp = id; // one sensor per room: a new pick replaces it
+  } else if (picker.list === 'media') {
     if (!/^media_player\./.test(id)) return false;
     const have = roomMediaIds(picker.key, c.media);
     if (have.includes(id)) return false;
@@ -332,13 +369,20 @@ function renderTvs() {
 }
 
 function renderIdle() {
-  return `<section class="card"><div class="row"><span class="lab">Idle timeout</span><input class="num" type="number" min="10" max="600" step="1" value="${esc(state.idle.timeout)}" data-idle-timeout aria-label="Idle timeout in seconds"> <span class="unit">seconds</span></div><div class="row"><span class="lab">Show music when idle</span>${sw(!!state.idle.music, ' data-idle-music')}</div><div class="row"><span class="lab">Show live games when idle</span>${sw(state.idle.liveGames !== false, ' data-idle-live')}</div></section>`;
+  // v2.9.243: the Home screen: what the panel shows on start, after idle and from the clock: the Rooms list or one room, open full screen
+  const homeOpts = [['', 'Rooms list'], ...(catalog.rooms || []).filter((r) => !r.hidden).map((r) => [r.key, r.name])]
+    .map(([k, n]) => `<option value="${esc(k)}"${(state.idle.homeRoom || '') === k ? ' selected' : ''}>${esc(n)}</option>`).join('');
+  const home = `<section class="card"><h2>Home Screen</h2><div class="row"><span class="lab">Home screen<span class="sub">Shown on start, when idle, and from the clock</span></span><select data-idle-home aria-label="Home screen">${homeOpts}</select></div></section>`;
+  return home + renderFullScreen() + `<section class="card"><div class="row"><span class="lab">Idle timeout</span><input class="num" type="number" min="10" max="600" step="1" value="${esc(state.idle.timeout)}" data-idle-timeout aria-label="Idle timeout in seconds"> <span class="unit">seconds</span></div><div class="row"><span class="lab">Show music when idle</span>${sw(!!state.idle.music, ' data-idle-music')}</div><div class="row"><span class="lab">Show live games when idle</span>${sw(state.idle.liveGames !== false, ' data-idle-live')}</div></section>`;
 }
 
-// This Panel: choices that belong to the device in your hand. Stored in this browser only, never in the house settings.
-function renderPanel() {
-  return `<section class="card"><h2>Full Screen Now Playing</h2><div class="row"><span class="lab">Movies &amp; TV</span>${sw(overlayOn('movie'), ' data-overlay="movie" aria-label="Movies and TV full screen"')}</div><div class="row"><span class="lab">Music</span>${sw(overlayOn('music'), ' data-overlay="music" aria-label="Music full screen"')}</div></section>`;
+// v2.9.226: the full-screen Now Playing switches live on the Idle page (where they are looked for). They belong to the device in your
+// hand: stored in this browser only, never in the house settings. Off, that screen never takes over, neither when playback starts nor
+// when the panel goes idle. Music full screen is the Music page (sidebar kept) on its Now Playing view.
+function renderFullScreen() {
+  return `<section class="card"><h2>Full Screen Now Playing</h2><div class="row"><span class="lab">Movies &amp; TV full screen<span class="sub">When a movie or show starts, and when idle</span></span>${sw(state.idle.movieFull !== false, ' data-overlay="movie" aria-label="Movies and TV full screen"')}</div><div class="row"><span class="lab">Music full screen<span class="sub">Opens the Music page when music starts</span></span>${sw(state.idle.musicFull !== false, ' data-overlay="music" aria-label="Music full screen"')}</div></section>`;
 }
+const renderPanel = renderFullScreen;
 
 function renderWeather() {
   const list = catalog.weather || [];
@@ -376,12 +420,122 @@ function renderPhotos() {
   const rows = rooms.map((r) => {
     const url = photoOf(r);
     const custom = !!roomImages[r.key];
-    return `<div class="row photo-row" data-photo-row="${esc(r.key)}"><button type="button" class="rp-thumb" data-rp-pick="${esc(r.key)}" aria-label="Change photo for ${esc(r.name)}">`
+    const lights = spotLights(r);
+    const placed = new Set((viewCfg(r).spots || []).filter((sp) => lights.includes(sp.id)).map((sp) => sp.id)).size;
+    const open = openPhotos.has(r.key) || spotRoom === r.key;
+    const nAssets = ((viewCfg(r).assets) || []).length;
+    const sum = [lights.length ? (placed ? `${placed} of ${lights.length} placed` : 'Nothing placed yet') : '', viewCfg(r).screen ? 'TV placed' : '', open ? '' : (customPhotoUrl(`${r.key}__off`) ? 'Lights-off photo' : ''), open || !nAssets ? '' : plural(nAssets, 'picture')].filter(Boolean).join(' · ') || 'Nothing placed';
+    return `<div class="row photo-row${open ? ' open' : ' shut'}" data-photo-row="${esc(r.key)}">${expBtn('data-photo-exp', r.key, open, r.name)}<button type="button" class="rp-thumb" data-rp-pick="${esc(r.key)}" aria-label="Change photo for ${esc(r.name)}">`
       + `<span class="rp-img"${url ? ` style="background-image:url('${esc(url)}')"` : ''}></span><span class="rp-cam">${CAMERA}</span></button>`
-      + `<span class="lab">${esc(r.name)}</span>${photoErr && photoErr.key === r.key ? `<span class="rp-err">${esc(photoErr.text)}</span>` : ''}`
-      + `${custom ? `<button type="button" class="pill" data-rp-reset="${esc(r.key)}">Reset to default</button>` : ''}</div>`;
+      + `<span class="lab rp-lab" data-photo-exp="${esc(r.key)}">${esc(r.name)}<span class="sub">${esc(sum)}</span></span>${photoErr && photoErr.key === r.key ? `<span class="rp-err">${esc(photoErr.text)}</span>` : ''}`
+      + `${open && url ? `<button type="button" class="pill${spotRoom === r.key ? ' on' : ''}" data-spot-open="${esc(r.key)}">${spotRoom === r.key ? 'Done' : 'Place lights, devices & TV'}</button>` : ''}`
+      + `${open && custom ? `<button type="button" class="pill" data-rp-reset="${esc(r.key)}">Reset to default</button>` : ''}</div>`
+      + (open ? offRow(r) : '') // v2.9.238: under every room (v2.9.251: when the room is open)
+      + (open ? assetRows(r, url) : '') // v2.9.245
+      + (spotRoom === r.key && url ? spotEditor(r, url, lights) : '');
   }).join('');
-  return `<section class="card photos-card">${rows}<input type="file" accept="image/*" hidden data-rp-file></section>`;
+  return `<section class="card photos-card">${rows}<input type="file" accept="image/*" hidden data-rp-file><input type="file" accept="image/png,image/webp" hidden data-as-file></section>`;
+}
+
+// v2.9.232: Place lights. The room's photo shown whole; pick a light, then tap where it is in the picture. The panel's open room then shows a
+// tap target there that turns the light on and off. Positions are fractions of the picture, saved with the room (rooms.config[key].spots).
+let spotRoom = '';
+let spotSel = '';
+const SPOT_ID = /^(light|switch|fan|vacuum|cover)\./;
+const isLamp = (id) => /^(light|switch)\./.test(id);
+function spotLights(r) {
+  const c = viewCfg(r);
+  // v2.9.244: the room's devices too (the vacuum, fans, blinds): one place each, shown on the photo as a status chip that is their button
+  const ids = [...(c.main && c.main.lights ? c.main.lights : []), ...((c.items || []).map((x) => x.id))].filter((id) => SPOT_ID.test(id));
+  return [...new Set(ids)];
+}
+// v2.9.233: the room with its lights off, taken from the same spot as the photo above. With it (and lights placed), the panel's open room is
+// drawn dark and each light that is on lights up its own part of the picture.
+function offRow(r) {
+  const k = `${r.key}__off`;
+  const url = customPhotoUrl(k);
+  return `<div class="row photo-row off-row" data-photo-row="${esc(k)}"><button type="button" class="rp-thumb" data-rp-pick="${esc(k)}" aria-label="${url ? 'Change' : 'Add'} the lights-off photo for ${esc(r.name)}">`
+    + `<span class="rp-img"${url ? ` style="background-image:url('${esc(url)}')"` : ''}></span><span class="rp-cam">${CAMERA}</span></button>`
+    + `<span class="lab">Lights off<span class="sub">${url ? 'Placed lights light up their part of the photo' : 'Optional: the same view with the lights off'}</span></span>`
+    + `${photoErr && photoErr.key === k ? `<span class="rp-err">${esc(photoErr.text)}</span>` : ''}`
+    + `${url ? `<button type="button" class="pill" data-rp-reset="${esc(k)}">Remove</button>` : ''}</div>`;
+}
+// v2.9.238: the TV's screen: pick "TV screen", then tap its four corners in order (top left, top right, bottom right, bottom left).
+const TV = '__tv';
+let tvDraft = [];
+const CORNERS = ['top left', 'top right', 'bottom right', 'bottom left'];
+function spotEditor(r, url, lights) {
+  const spots = (viewCfg(r).spots || []).filter((sp) => lights.includes(sp.id));
+  const at = {}; const n = {};
+  for (const sp of spots) { if (!at[sp.id]) at[sp.id] = sp; n[sp.id] = (n[sp.id] || 0) + 1; }
+  const scr = viewCfg(r).screen;
+  const assets = (viewCfg(r).assets || []);
+  if (!spotSel || (spotSel !== TV && !lights.includes(spotSel) && !assets.some((a) => ASSET + a.id === spotSel) && spotSel !== ASSET + CAP)) spotSel = lights.find((id) => !at[id]) || (scr ? lights[0] : TV) || TV;
+  if (spotSel !== TV) tvDraft = [];
+  const poly = (pts, cls) => `<polygon class="${cls}" points="${pts.map((p) => `${p[0]},${p[1]}`).join(' ')}"/>`;
+  const tvSvg = (scr || tvDraft.length) ? `<svg class="spot-tv" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true">${scr && !tvDraft.length ? poly(scr, `tv-q${spotSel === TV ? ' sel' : ''}`) : ''}${tvDraft.length > 1 ? `<polyline class="tv-d" points="${tvDraft.map((p) => `${p[0]},${p[1]}`).join(' ')}"/>` : ''}</svg>${tvDraft.map((p, i) => `<span class="spot-c" style="left:${p[0] * 100}%;top:${p[1] * 100}%">${i + 1}</span>`).join('')}` : '';
+  const tvChip = `<span class="spot-chip tv${spotSel === TV ? ' sel' : ''}${scr ? ' done' : ''}"><button type="button" data-spot-pick="${TV}">${scr ? '✓ ' : ''}TV screen</button>${scr ? `<button type="button" class="spot-x" data-spot-rm="${TV}" aria-label="Remove the TV screen">×</button>` : ''}</span>`;
+  const help = spotSel === TV ? (scr && !tvDraft.length ? 'TV screen placed: what the room\'s TV plays shows there. To move it, tap its four corners again, starting top left.' : `Tap the TV screen's ${CORNERS[tvDraft.length]} corner (${tvDraft.length + 1} of 4). What the room's TV plays shows there.`)
+    : isLamp(spotSel) ? 'Pick a light, then tap each place it shines in the photo (a row of pendants: tap every bulb). Tap a marker to take that place away.'
+      : spotSel === ASSET + CAP ? 'The Now Playing caption (app and title). Drag it to move it; drag a corner to make it wider (more of the title shows; a long one scrolls) or taller; Text size sets the letters; the round handle on top (or Angle) to tilt it, and Turn to swing it. × puts it back under the TV.'
+      : isAsset(spotSel) ? 'Drag the picture to move it. Drag a corner (or the Size slider) to size it, the round handle on top (or Angle) to tilt it, and Turn to swing it left or right like the furniture it sits on.'
+      : 'Drag a box over it in the photo (the vacuum where it docks): a tap anywhere in that box runs it, and its status shows in the middle. Or just tap to place it. Draw again to change it.';
+  const areas = spots.filter((sp) => !isLamp(sp.id) && sp.w > 0 && sp.h > 0).map((sp) => `<span class="spot-area${sp.id === spotSel ? ' sel' : ''}" style="left:${(sp.x - sp.w / 2) * 100}%;top:${(sp.y - sp.h / 2) * 100}%;width:${sp.w * 100}%;height:${sp.h * 100}%"></span>`).join('');
+  const artPrev = assets.filter((a) => a.w > 0 && (a.hasOff || a.hasOn)).map((a) => { const sel = ASSET + a.id === spotSel; return `<span class="spot-art${sel ? ' sel' : ''}${a.show === false ? ' hid' : ''}" data-art="${esc(a.id)}" style="left:${(a.x - a.w / 2) * 100}%;top:${(a.y - a.h / 2) * 100}%;width:${a.w * 100}%;height:${a.h * 100}%;${artTf(a)}"><img src="${esc(assetUrl(a, a.hasOff ? 'off' : 'on'))}" alt="" draggable="false">${sel ? '<i class="art-h tl" data-art-h></i><i class="art-h tr" data-art-h></i><i class="art-h bl" data-art-h></i><i class="art-h br" data-art-h></i><i class="art-rot" data-art-rot aria-label="Rotate"></i>' : ''}</span>`; }).join('');
+  const capC = viewCfg(r).cap; const capSel = spotSel === ASSET + CAP;
+  const capPrev = scr && capC && capC.w > 0 ? `<span class="spot-art cap${capSel ? ' sel' : ''}" data-art="${CAP}" style="left:${(capC.x - capC.w / 2) * 100}%;top:${(capC.y - capC.h / 2) * 100}%;width:${capC.w * 100}%;height:${capC.h * 100}%;${artTf(capC)}"><span class="capi"><i></i><em>Plezy</em><s>·</s><b>Digger (2026)</b></span>${capSel ? '<i class="art-h tl" data-art-h></i><i class="art-h tr" data-art-h></i><i class="art-h bl" data-art-h></i><i class="art-h br" data-art-h></i><i class="art-rot" data-art-rot aria-label="Rotate"></i>' : ''}</span>` : '';
+  const selA = capSel ? (capC ? { ...capC, id: CAP, name: 'TV caption' } : null) : isAsset(spotSel) ? assets.find((a) => ASSET + a.id === spotSel) : null;
+  const artSize = selA && selA.w > 0 ? (capSel ? `<label class="spot-size"><span>Text size</span><input type="range" min="12" max="150" step="1" value="${Math.round(selA.h * 1000)}" data-cap-h="${esc(r.key)}" aria-label="Text size"></label>` : '') + (capSel ? '' : `<label class="spot-size"><span>Size · ${esc(selA.name || 'Asset')}</span><input type="range" min="3" max="90" step="1" value="${Math.round(selA.w * 100)}" data-art-size="${esc(r.key)}|${esc(selA.id)}" aria-label="Size"></label>`)
+    + `<label class="spot-size"><span>Angle · <b data-art-rv>${Math.round(selA.rot || 0)}°</b></span><input type="range" min="-90" max="90" step="1" value="${Math.round(selA.rot || 0)}" data-art-rot-sl="${esc(r.key)}|${esc(selA.id)}" aria-label="Angle"></label>`
+    + `<label class="spot-size"><span>Turn · <b data-art-tv>${Math.round(selA.turn || 0)}°</b></span><input type="range" min="-60" max="60" step="1" value="${Math.round(selA.turn || 0)}" data-art-turn-sl="${esc(r.key)}|${esc(selA.id)}" aria-label="Turn left or right"></label>` : '';
+  const rings = artPrev + capPrev + areas + spots.filter((sp) => isLamp(sp.id)).map((sp) => `<span class="spot-ring${sp.id === spotSel ? ' sel' : ''}" style="left:${sp.x * 100}%;top:${sp.y * 100}%;width:${(sp.r || 0.1) * 200}%"></span>`).join('');
+  const cur = isLamp(spotSel) ? at[spotSel] : null; // a device has no glow
+  const size = cur ? `<label class="spot-size"><span>Glow size · ${esc(entName(spotSel))}</span><input type="range" min="3" max="30" step="1" value="${Math.round((cur.r || 0.1) * 100)}" data-spot-r="${esc(spotSel)}" aria-label="Glow size for ${esc(entName(spotSel))}"></label>`
+    // v2.9.240: how much of the room this light lights (a ceiling light most of it, a small lamp a little)
+    + `<label class="spot-size"><span>Room light · ${esc(entName(spotSel))}</span><input type="range" min="0" max="100" step="5" value="${Math.round((cur.f != null ? cur.f : 0.45) * 100)}" data-spot-f="${esc(spotSel)}" aria-label="How much ${esc(entName(spotSel))} lights the room"></label>` : '';
+  // v2.9.239: a light may be in several places; the picked light's markers are buttons that take that place away
+  const all = viewCfg(r).spots || [];
+  const marks = spots.map((sp) => { const sel = sp.id === spotSel; const at2 = all.indexOf(sp); return sel
+    ? `<button type="button" class="spot-mk sel" data-spot-del="${at2}" style="left:${sp.x * 100}%;top:${sp.y * 100}%" aria-label="Take this place away from ${esc(entName(sp.id))}"><i></i></button>`
+    : `<span class="spot-mk" style="left:${sp.x * 100}%;top:${sp.y * 100}%" title="${esc(entName(sp.id))}"><i></i>${n[sp.id] > 1 ? '' : `<em>${esc(entName(sp.id))}</em>`}</span>`; }).join('');
+  const artChips = assets.map((a) => `<span class="spot-chip art${ASSET + a.id === spotSel ? ' sel' : ''}${a.w > 0 ? ' done' : ''}"><button type="button" data-spot-pick="${esc(ASSET + a.id)}">${a.w > 0 ? '✓ ' : ''}${esc(a.name || 'Asset')}</button></span>`).join('');
+  const capChip = scr ? `<span class="spot-chip art${capSel ? ' sel' : ''}${capC ? ' done' : ''}"><button type="button" data-cap-pick="${esc(r.key)}">${capC ? '✓ ' : ''}TV caption</button>${capC ? `<button type="button" class="spot-x" data-cap-rm="${esc(r.key)}" aria-label="Put the TV caption back under the TV">×</button>` : ''}</span>` : '';
+  const chips = tvChip + capChip + artChips + lights.map((id) => `<span class="spot-chip${id === spotSel ? ' sel' : ''}${at[id] ? ' done' : ''}"><button type="button" data-spot-pick="${esc(id)}">${at[id] ? '✓ ' : ''}${esc(entName(id))}${n[id] > 1 ? ` ×${n[id]}` : ''}</button>${at[id] ? `<button type="button" class="spot-x" data-spot-rm="${esc(id)}" aria-label="Remove ${esc(entName(id))} from the photo (every place)">×</button>` : ''}</span>`).join('');
+  return `<div class="spot-ed" data-spot-ed="${esc(r.key)}"><p class="spot-help">${help}</p>`
+    + `<div class="spot-chips">${chips}</div>${spotSel === TV ? '' : size}${artSize}${devText(r, spotSel)}<div class="spot-pic${spotSel && spotSel !== TV && !isLamp(spotSel) ? ' draw' : ''}" data-spot-pic="${esc(r.key)}"><img src="${esc(url)}" alt="${esc(r.name)}" draggable="false">${rings}${marks}${tvSvg}</div></div>`;
+}
+function placeSpot(key, id, x, y, area = null) {
+  const c = cfgOf(key); if (!c) return;
+  // v2.9.239: each tap adds another place for the light (up to 16); they share one glow size
+  const mine = (c.spots || []).filter((sp) => sp.id === id);
+  if (!isLamp(id)) { const was = (c.spots || []).find((sp) => sp.id === id); c.spots = [...(c.spots || []).filter((sp) => sp.id !== id), { id, x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)), ...(area || {}), ...(was && was.t === false ? { t: false } : {}) }]; queueSave(); return; } // a device: one place, moved by a new tap
+  if (mine.length >= 16) return;
+  const old = mine[0];
+  c.spots = [...(c.spots || []), { id, x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)), ...(old && old.r ? { r: old.r } : {}), ...(old && old.f != null ? { f: old.f } : {}) }];
+  queueSave();
+}
+// The glow size slider: the ring on the photo follows while dragging; saved as it moves.
+document.addEventListener('input', (e) => {
+  const tf = e.target && e.target.closest && e.target.closest('[data-spot-f]');
+  if (tf && spotRoom) {
+    const c = cfgOf(spotRoom);
+    for (const sp of (c && c.spots) || []) if (sp.id === tf.dataset.spotF) sp.f = Math.min(1, Math.max(0, Number(tf.value) / 100));
+    queueSave();
+    return;
+  }
+  const t = e.target && e.target.closest && e.target.closest('[data-spot-r]');
+  if (!t || !spotRoom) return;
+  const c = cfgOf(spotRoom); const mine = c ? (c.spots || []).filter((x) => x.id === t.dataset.spotR) : [];
+  if (!mine.length) return;
+  const rr = Math.min(0.3, Math.max(0.03, Number(t.value) / 100));
+  for (const sp of mine) sp.r = rr; // every place of the light
+  document.querySelectorAll('.spot-ring.sel').forEach((ring) => { ring.style.width = `${rr * 200}%`; });
+  queueSave();
+});
+function removeSpot(key, id) {
+  const c = cfgOf(key); if (!c) return;
+  c.spots = (c.spots || []).filter((sp) => sp.id !== id);
+  queueSave();
 }
 
 async function shrinkToJpeg(file) {
@@ -694,7 +848,63 @@ function renderMedia() {
   const rowHtml = Object.keys(ROW_LABEL).map((k) => `<div class="row"><span class="lab">${esc(ROW_LABEL[k])}</span>${sw(rows[k] !== false, ` data-row-on="${k}"`)}</div>`).join('');
   const tvs = catalog.playTo || [];
   const tvHtml = tvs.length ? tvs.map((r, i) => `<div class="row"><span class="lab">${esc(r.name)}</span>${moves('play', r.id, i, tvs.length)}${sw(!r.hidden, ` data-play-on="${esc(r.id)}"`)}</div>`).join('') : '';
-  return `${renderSpotify()}<section class="card"><h2>Home rows</h2>${rowHtml}</section>${tvHtml ? `<section class="card"><h2>Play on TV</h2>${tvHtml}</section>` : ''}`;
+  return `${renderSpotify()}${renderWheel()}${renderMovieLibs()}<section class="card"><h2>Home rows</h2>${rowHtml}</section>${tvHtml ? `<section class="card"><h2>Play on TV</h2>${tvHtml}</section>` : ''}`;
+}
+
+// v2.9.258: the Plex movie libraries in the app: one switch each. A library switched off leaves Libraries, All Movies, search and the
+// genre counts (state.media.hiddenLibs, by name).
+let movieLibs = null; // [names] | 'loading' | 'err'
+function loadMovieLibs() {
+  if (movieLibs) return;
+  movieLibs = 'loading';
+  fetch('/api/luma/libraries', { credentials: 'same-origin', cache: 'no-store' }).then((r) => r.json())
+    .then((j) => { const l = ((j && j.libraries) || []).filter((x) => x && x.kind === 'movie').map((x) => x.name); movieLibs = l.length ? l : 'err'; })
+    .catch(() => { movieLibs = 'err'; }).finally(() => { if (section === 'media') paint(); });
+}
+function renderMovieLibs() {
+  loadMovieLibs();
+  if (!Array.isArray(state.media.hiddenLibs)) state.media.hiddenLibs = [];
+  const hid = new Set(state.media.hiddenLibs);
+  let body;
+  if (movieLibs === 'loading' || !movieLibs) body = '<p class="empty">Loading your Plex libraries…</p>';
+  else if (movieLibs === 'err') body = '<p class="empty">Plex isn’t reachable, so the libraries can’t be listed right now.</p>';
+  else body = movieLibs.map((n) => `<div class="row"><span class="lab">${esc(n)}</span>${sw(!hid.has(n), ` data-lib-on="${esc(n)}"`)}</div>`).join('');
+  return `<section class="card"><h2>Movie libraries</h2><p class="hint">Libraries switched off don’t appear anywhere in Movies.</p>${body}</section>`;
+}
+
+// v2.9.246: the Christmas Movie Wheel: on or off (the banner on Media), the movies on it (from the Plex "Christmas Hits" library; none
+// chosen means the classics), and Start over (the season's picks are cleared, so every movie is back on the wheel).
+let wheelLib = null; // { items, defaults } | 'loading' | 'err'
+const wheelCfg = () => { if (!state.xmasWheel || typeof state.xmasWheel !== 'object') state.xmasWheel = { on: true, movies: [] }; if (!Array.isArray(state.xmasWheel.movies)) state.xmasWheel.movies = []; return state.xmasWheel; };
+function loadWheelLib() {
+  if (wheelLib) return;
+  wheelLib = 'loading';
+  fetch('/api/xmas-wheel/library', { credentials: 'same-origin', cache: 'no-store' }).then((r) => r.json()).then((j) => { wheelLib = j && j.ok ? j : 'err'; }).catch(() => { wheelLib = 'err'; }).finally(() => { if (section === 'media') paint(); });
+}
+function renderWheel() {
+  const c = wheelCfg();
+  const on = c.on !== false;
+  const xm = c.xmasMode !== false;
+  let list = '';
+  if (on && xm) {
+    loadWheelLib();
+    if (wheelLib === 'loading' || !wheelLib) list = '<p class="empty">Loading Christmas Hits…</p>';
+    else if (wheelLib === 'err' || !wheelLib.items.length) list = '<p class="empty">No movies found in the Plex library “Christmas Hits”</p>';
+    else {
+      const sel = new Set(c.movies.length ? c.movies : wheelLib.defaults);
+      list = `<div class="row"><span class="lab">On the wheel<span class="sub">${sel.size} of ${wheelLib.items.length} movies${c.movies.length ? '' : ' · the classics'}</span></span>${c.movies.length ? '<button type="button" class="pill" data-wheel-classics>Use the classics</button>' : ''}</div>`
+        + `<div class="xw-pickgrid">${wheelLib.items.map((m) => `<button type="button" class="xw-chip${sel.has(m.rk) ? ' on' : ''}" data-wheel-movie="${esc(m.rk)}" aria-pressed="${sel.has(m.rk)}">${esc(m.title)}${m.year ? `<i>${esc(String(m.year))}</i>` : ''}</button>`).join('')}</div>`;
+    }
+  }
+  const look = c.look || 'auto';
+  return `<section class="card"><h2>Movie Wheel</h2>
+    <div class="row"><span class="lab">Show the wheel on Media<span class="sub">Movie Night all year: build a wheel by genre, year, actor and rating, and spin</span></span>${sw(on, ' data-wheel-on')}</div>
+    ${on ? `<div class="row"><span class="lab">Look</span><select data-wheel-look aria-label="Look"><option value="auto"${look === 'auto' ? ' selected' : ''}>Automatic (Christmas for Christmas mode)</option><option value="cinema"${look === 'cinema' ? ' selected' : ''}>Cinema</option><option value="christmas"${look === 'christmas' ? ' selected' : ''}>Christmas</option></select></div>
+    <div class="row"><span class="lab">Christmas mode<span class="sub">A spin a day until Christmas from the Christmas Hits library; the wheel opens on it in December</span></span>${sw(xm, ' data-wheel-xmas')}</div>` : ''}
+    ${on && xm ? `<div class="row"><span class="lab">Take off movies we've watched<span class="sub">Watched in Plex since November 1</span></span>${sw(c.dropWatched !== false, ' data-wheel-drop="dropWatched"')}</div>
+    <div class="row"><span class="lab">Take off the lowest on Rotten Tomatoes<span class="sub">The wheel keeps one movie for each day left until Christmas</span></span>${sw(c.dropLowRt !== false, ' data-wheel-drop="dropLowRt"')}</div>` : ''}
+    ${list}
+    ${on && xm ? '<div class="row"><span class="lab">Start over<span class="sub">Clear this season\'s picks, so every movie is back on the wheel</span></span><button type="button" class="pill" data-wheel-reset>Start over</button></div>' : ''}</section>`;
 }
 
 // Favorites: TV shows from the Plex library for the Favorites pill in Video Home.
@@ -801,7 +1011,7 @@ async function loadSpotify() {
 
 function paint() {
   const page = $('#page');
-  const html = { rooms: renderRooms, cameras: renderCameras, christmas: renderChristmas, wallpaper: renderWallpaper, background: renderBackground, weatherbg: renderWeatherBackgrounds, photos: renderPhotos, logos: renderLogos, theme: renderTheme, climate: renderClimate, idle: renderIdle, weather: renderWeather, media: renderMedia, favorites: renderFavorites, buttons: renderButtons, tvs: renderTvs, leaving: renderLeaving, panel: renderPanel }[section]();
+  const html = { rooms: renderRooms, cameras: renderCameras, christmas: renderChristmas, wallpaper: renderWallpaper, background: renderBackground, weatherbg: renderWeatherBackgrounds, photos: renderPhotos, logos: renderLogos, theme: renderTheme, climate: renderClimate, idle: renderIdle, weather: renderWeather, media: renderMedia, voice: renderVoice, calendar: renderCalendarSettings, favorites: renderFavorites, buttons: renderButtons, tvs: renderTvs, leaving: renderLeaving, panel: renderPanel }[section]();
   page.innerHTML = html;
   $('#title').textContent = TITLES[section] || 'Settings';
   for (const a of $$('[data-nav]')) a.classList.toggle('on', a.dataset.nav === section);
@@ -812,6 +1022,7 @@ function paint() {
 }
 
 function show(name) {
+  if (name === 'panel') name = 'idle';
   if (!TITLES[name] || (name === 'weather' && !((catalog.weather || []).length > 1))) name = 'rooms';
   section = name;
   if (location.hash !== `#${name}`) history.replaceState(null, '', `#${name}`);
@@ -879,6 +1090,10 @@ function applyDomChange(t) {
     const c = cfgOf(floor.dataset.roomFloor);
     if (!c) return false;
     if (floor.value) c.floor = floor.value; else delete c.floor;
+    // v2.9.264: the Temperature row says which floor it falls back to
+    const card = floor.closest('.rcfg');
+    const hint = card && !c.temp && card.querySelector('.temp-grp .row:not(.grp-head) .sub');
+    if (hint) { const f = FLOORS.find((x) => x.key === c.floor); hint.textContent = f ? `Using the ${f.label} temperature` : 'No sensor, and no floor chosen'; }
     return true;
   }
   const mainLabel = t.closest && t.closest('[data-main-label]');
@@ -952,6 +1167,13 @@ function applyDomChange(t) {
     if (card) card.classList.toggle('is-off', !on);
     return true;
   }
+  const libOn = t.closest && t.closest('[data-lib-on]');
+  if (libOn) {
+    const n = libOn.dataset.libOn;
+    const rest = (state.media.hiddenLibs || []).filter((x) => x !== n);
+    state.media.hiddenLibs = libOn.checked ? rest : [...rest, n];
+    return true;
+  }
   const rowOn = t.closest && t.closest('[data-row-on]');
   if (rowOn) {
     state.media.rows[rowOn.dataset.rowOn] = rowOn.checked;
@@ -975,6 +1197,9 @@ function applyDomChange(t) {
     return true;
   }
   if (music) { state.idle.music = music.checked; return true; }
+  if (t.matches && t.matches('[data-idle-home]')) { state.idle.homeRoom = t.value || ''; return true; }
+  const ovr = t.closest && t.closest('[data-overlay]');
+  if (ovr) { state.idle[ovr.dataset.overlay === 'music' ? 'musicFull' : 'movieFull'] = !!ovr.checked; setOverlay(ovr.dataset.overlay, true); return true; } // saved for the house; this browser's old local copy is cleared
   const live = t.closest && t.closest('[data-idle-live]');
   if (live) { state.idle.liveGames = live.checked; return true; }
   const idleTo = t.closest && t.closest('[data-idle-timeout]');
@@ -1051,7 +1276,8 @@ function removeFrom(key, id, list) {
   if (list === 'leaving') { state.leaving.entities = leavingList().filter((x) => x !== id); paint(); return true; }
   const c = cfgOf(key);
   if (!c) return false;
-  if (list === 'media') c.media = roomMediaIds(key, c.media).filter((x) => x !== id).map((x) => ({ id: x }));
+  if (list === 'temp') delete c.temp;
+  else if (list === 'media') c.media = roomMediaIds(key, c.media).filter((x) => x !== id).map((x) => ({ id: x }));
   else if (list === 'main') c.main.lights = c.main.lights.filter((x) => x !== id);
   else c.items = c.items.filter((x) => x.id !== id);
   paint();
@@ -1104,11 +1330,17 @@ async function load() {
   await loadAppLogos();
   await loadBackground();
   await loadWxBackgrounds();
+  initCalendarSettings(paint);
   const hash = (location.hash || '#rooms').slice(1);
   show(hash);
 }
 
 document.addEventListener('click', (e) => {
+  // v2.9.251: open or collapse a room (Rooms, Room Photos)
+  const rx = e.target.closest && e.target.closest('[data-room-exp]');
+  if (rx) { const k = rx.dataset.roomExp; if (openRooms.has(k)) openRooms.delete(k); else openRooms.add(k); paint(); return; }
+  const px = e.target.closest && e.target.closest('[data-photo-exp]');
+  if (px) { const k = px.dataset.photoExp; if (openPhotos.has(k) || spotRoom === k) { openPhotos.delete(k); if (spotRoom === k) { spotRoom = ''; spotSel = ''; } } else openPhotos.add(k); paint(); return; }
   if (e.target.closest && e.target.closest('[data-ab-pick]')) { const f = $('[data-ab-file]'); if (f) { f.value = ''; f.click(); } return; }
   if (e.target.closest && e.target.closest('[data-ab-reset]')) { resetBackground(); return; }
   const wbp = e.target.closest && e.target.closest('[data-wb-pick]');
@@ -1119,6 +1351,46 @@ document.addEventListener('click', (e) => {
   if (alp) { logoKey = alp.dataset.alPick; const f = $('[data-al-file]'); if (f) { f.value = ''; f.click(); } return; }
   const alr = e.target.closest && e.target.closest('[data-al-reset]');
   if (alr) { resetLogo(alr.dataset.alReset); return; }
+  const so = e.target.closest && e.target.closest('[data-spot-open]');
+  if (so) { spotRoom = spotRoom === so.dataset.spotOpen ? '' : so.dataset.spotOpen; spotSel = ''; paint(); return; }
+  const sk = e.target.closest && e.target.closest('[data-spot-pick]');
+  if (sk) { spotSel = sk.dataset.spotPick; tvDraft = []; paint(); return; }
+  const sr = e.target.closest && e.target.closest('[data-spot-rm]');
+  if (sr && spotRoom && sr.dataset.spotRm === TV) { const c = cfgOf(spotRoom); if (c) { delete c.screen; queueSave(); } spotSel = TV; tvDraft = []; paint(); return; }
+  if (sr && spotRoom) { removeSpot(spotRoom, sr.dataset.spotRm); spotSel = sr.dataset.spotRm; paint(); return; }
+  const sdel = e.target.closest && e.target.closest('[data-spot-del]');
+  if (sdel && spotRoom) { const c = cfgOf(spotRoom); const i = Number(sdel.dataset.spotDel); if (c && c.spots && c.spots[i]) { c.spots.splice(i, 1); queueSave(); } paint(); return; }
+  const sp = e.target.closest && e.target.closest('[data-spot-pic]');
+  if (sp && spotSel && spotSel !== TV && !isLamp(spotSel) && Date.now() - areaDrawn < 500) return; // that press drew the device's box
+  if (sp && spotSel === TV) {
+    const img = sp.querySelector('img'); const b = img.getBoundingClientRect();
+    const clamp01 = (n) => Math.round(Math.min(1, Math.max(0, n)) * 10000) / 10000;
+    tvDraft.push([clamp01((e.clientX - b.left) / b.width), clamp01((e.clientY - b.top) / b.height)]);
+    if (tvDraft.length === 4) {
+      const c = cfgOf(sp.dataset.spotPic);
+      if (c) { c.screen = tvDraft; queueSave(); }
+      tvDraft = [];
+    }
+    paint();
+    return;
+  }
+  if (sp && isAsset(spotSel)) {
+    if (Date.now() - artDragged < 400) return;
+    const img = sp.querySelector('img'); const b = img.getBoundingClientRect();
+    const a = assetOf(sp.dataset.spotPic, spotSel.slice(ASSET.length));
+    if (a) { a.x = clampF((e.clientX - b.left) / b.width); a.y = clampF((e.clientY - b.top) / b.height); if (!(a.w > 0)) fitAsset(a, 0.2, sp); queueSave(); }
+    paint();
+    return;
+  }
+  if (sp && spotSel) {
+    const img = sp.querySelector('img'); const b = img.getBoundingClientRect();
+    const key = sp.dataset.spotPic;
+    placeSpot(key, spotSel, (e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height);
+    paint(); // v2.9.239: the light stays picked, so its other places can be tapped in
+    return;
+  }
+  if (capClick(e)) return;
+  if (assetClick(e)) return;
   const rpp = e.target.closest && e.target.closest('[data-rp-pick]');
   if (rpp) { photoKey = rpp.dataset.rpPick; const f = $('[data-rp-file]'); if (f) { f.value = ''; f.click(); } return; }
   const rpr = e.target.closest && e.target.closest('[data-rp-reset]');
@@ -1202,9 +1474,8 @@ document.addEventListener('change', (e) => {
   if (e.target && e.target.matches && e.target.matches('[data-ab-file]')) { const f = e.target.files && e.target.files[0]; if (f) uploadBackground(f); return; }
   if (e.target && e.target.matches && e.target.matches('[data-wb-file]')) { const f = e.target.files && e.target.files[0]; if (f && wxBgSlot) uploadWxBackground(wxBgSlot, f); return; }
   if (e.target && e.target.matches && e.target.matches('[data-al-file]')) { const f = e.target.files && e.target.files[0]; if (f && logoKey) uploadLogo(logoKey, f); return; }
+  if (e.target && e.target.matches && e.target.matches('[data-as-file]')) { const f = e.target.files && e.target.files[0]; if (f && assetUp) uploadAsset(assetUp, f); return; }
   if (e.target && e.target.matches && e.target.matches('[data-rp-file]')) { const f = e.target.files && e.target.files[0]; if (f && photoKey) uploadPhoto(photoKey, f); return; }
-  const ov = e.target.closest && e.target.closest('[data-overlay]');
-  if (ov) { if (setOverlay(ov.dataset.overlay, ov.checked)) flashSaved(); return; }
   if (applyDomChange(e.target)) queueSave();
 });
 document.addEventListener('input', (e) => {
@@ -1217,3 +1488,431 @@ document.addEventListener('input', (e) => {
 window.addEventListener('hashchange', () => show((location.hash || '#rooms').slice(1)));
 
 load().catch(() => {});
+
+// v2.9.244: a device's area: press on the photo and drag a box over it. Released, the box is saved (its middle is where the status shows);
+// a press that barely moves is a plain tap (the click places it as before).
+let areaDrawn = 0;
+document.addEventListener('pointerdown', (e) => {
+  const pic = e.target.closest && e.target.closest('[data-spot-pic]');
+  if (!pic || !spotRoom || !spotSel || spotSel === TV || isLamp(spotSel) || isAsset(spotSel) || e.button) return;
+  const img = pic.querySelector('img'); const b = img.getBoundingClientRect();
+  const fx = (cx) => Math.min(1, Math.max(0, (cx - b.left) / b.width)); const fy = (cy) => Math.min(1, Math.max(0, (cy - b.top) / b.height));
+  const x0 = fx(e.clientX); const y0 = fy(e.clientY);
+  let box = null;
+  e.preventDefault();
+  try { pic.setPointerCapture(e.pointerId); } catch { /* optional */ }
+  const move = (ev) => {
+    const x1 = fx(ev.clientX); const y1 = fy(ev.clientY);
+    if (!box && Math.abs(x1 - x0) < 0.02 && Math.abs(y1 - y0) < 0.02) return;
+    if (!box) { box = document.createElement('span'); box.className = 'spot-area sel drawing'; pic.appendChild(box); }
+    Object.assign(box.style, { left: `${Math.min(x0, x1) * 100}%`, top: `${Math.min(y0, y1) * 100}%`, width: `${Math.abs(x1 - x0) * 100}%`, height: `${Math.abs(y1 - y0) * 100}%` });
+  };
+  const up = (ev) => {
+    pic.removeEventListener('pointermove', move); pic.removeEventListener('pointerup', up); pic.removeEventListener('pointercancel', up);
+    if (!box) return; // a tap: the click handler places it
+    const x1 = fx(ev.clientX); const y1 = fy(ev.clientY);
+    const w = Math.abs(x1 - x0); const h = Math.abs(y1 - y0);
+    areaDrawn = Date.now();
+    if (w >= 0.02 && h >= 0.02 && isAsset(spotSel)) { const a = assetOf(pic.dataset.spotPic, spotSel.slice(ASSET.length)); if (a) { Object.assign(a, { x: clampF((x0 + x1) / 2), y: clampF((y0 + y1) / 2), w: clampF(w), h: clampF(h) }); queueSave(); } }
+    else if (w >= 0.02 && h >= 0.02) placeSpot(pic.dataset.spotPic, spotSel, (x0 + x1) / 2, (y0 + y1) / 2, { w: Math.round(w * 10000) / 10000, h: Math.round(h * 10000) / 10000 });
+    paint();
+  };
+  pic.addEventListener('pointermove', move); pic.addEventListener('pointerup', up); pic.addEventListener('pointercancel', up);
+});
+
+// ---- v2.9.245: room assets. A picture over the room's photo (a Christmas tree) with an "on" and an "off" version (PNG, so a see-through
+// background stays see-through), tied to any Home Assistant entity: the panel shows the version that matches it, and a tap toggles it.
+// "Show" keeps an asset but hides it (out of season). The pictures go to /api/room-assets; the rest is saved with the room.
+const ASSET = 'asset:';
+const CAP = '__cap'; // v2.9.245: the TV's Now Playing caption, placed like an asset
+const SEARCH_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const isAsset = (id) => typeof id === 'string' && id.startsWith(ASSET);
+const clampF = (n) => Math.round(Math.min(1, Math.max(0, n)) * 10000) / 10000;
+let assetUp = null; // { key, id, side } while a file is being picked
+let assetErr = null; // { id, text }
+let assetBusy = '';
+function assetOf(key, id) { if (id === CAP) { const r0 = roomOf(key); const c0 = r0 ? viewCfg(r0) : null; return c0 && c0.cap ? c0.cap : null; } const r = roomOf(key); const c = r ? viewCfg(r) : null; return c && c.assets ? c.assets.find((a) => a.id === id) || null : null; }
+const assetUrl = (a, side) => `/api/room-assets/${encodeURIComponent(a.id)}-${side}?v=${encodeURIComponent(a.v || '0')}`;
+function assetRows(r, url) {
+  const list = viewCfg(r).assets || [];
+  const k = esc(r.key);
+  const rows = list.map((a) => {
+    const thumb = (side, has) => `<button type="button" class="as-pic${has ? ' has' : ''}" data-as-up="${k}|${esc(a.id)}|${side}" aria-label="${has ? 'Change' : 'Add'} the ${side} picture for ${esc(a.name || 'this asset')}">${has ? `<img src="${esc(assetUrl(a, side))}" alt="">` : PLUS}<em>${side === 'on' ? 'On' : 'Off'}</em></button>`;
+    const e2 = a.entity ? `<span class="as-ent-t">${esc(entName(a.entity))}<span class="sub">${esc(a.entity)}</span></span><span class="as-ent-c">Change</span>` : `${SEARCH_ICO}<span class="as-ent-t">Link a device</span>`;
+    return `<div class="row as-row${a.show === false ? ' off' : ''}" data-as-row="${esc(a.id)}">${thumb('off', a.hasOff)}${thumb('on', a.hasOn)}`
+      + `<span class="lab as-lab"><input class="txt as-name" type="text" maxlength="40" value="${esc(a.name || '')}" placeholder="Name" data-as-name="${k}|${esc(a.id)}" aria-label="Asset name">`
+      + `${assetErr && assetErr.id === a.id ? `<span class="rp-err">${esc(assetErr.text)}</span>` : ''}${assetBusy === a.id ? '<span class="sub">Uploading…</span>' : ''}</span>`
+      + `<label class="as-show"><input type="checkbox" data-as-show="${k}|${esc(a.id)}"${a.show === false ? '' : ' checked'}><span>Show</span></label>`
+      + `${url ? `<button type="button" class="pill${spotRoom === r.key && spotSel === ASSET + a.id ? ' on' : ''}" data-as-place="${k}|${esc(a.id)}">${a.w > 0 ? 'Move' : 'Place'}</button>` : ''}`
+      + `<button type="button" class="icon-btn" data-as-rm="${k}|${esc(a.id)}" aria-label="Remove ${esc(a.name || 'this asset')}">${RM}</button>`
+      // the second line: its device, or (v2.9.245) another asset of the room it turns on and off with
+      + `<div class="as-links">${a.follow ? '' : `<button type="button" class="as-ent${a.entity ? '' : ' none'}" data-as-ent="${k}|${esc(a.id)}">${e2}</button>`}`
+      + (list.length > 1 ? `<label class="as-follow"><span>Turns on with</span><select data-as-follow="${k}|${esc(a.id)}"><option value="">Its own device</option>${list.filter((x) => x.id !== a.id && !x.follow).map((x) => `<option value="${esc(x.id)}"${a.follow === x.id ? ' selected' : ''}>${esc(x.name || 'Asset')}${x.entity ? '' : ' (no device yet)'}</option>`).join('')}</select></label>` : '')
+      + '</div></div>';
+  }).join('');
+  return `<div class="as-block" data-as-block="${k}">${rows}<div class="row as-add-row"><span class="lab">Assets<span class="sub">Pictures over the photo (a Christmas tree, the receiver), on and off, tied to a light, a switch or a device like the receiver</span></span><button type="button" class="pill add" data-as-add="${k}">${PLUS}<span>Add asset</span></button></div></div>`;
+}
+function newAssetId() { const b = new Uint8Array(6); crypto.getRandomValues(b); return [...b].map((x) => x.toString(36).padStart(2, '0')).join('').slice(0, 10).padEnd(8, '0'); }
+function assetClick(e) {
+  const t = e.target.closest && e.target.closest('[data-as-add], [data-as-up], [data-as-ent], [data-as-place], [data-as-rm]');
+  if (!t) return false;
+  const [key, id, side] = String(t.dataset.asAdd || t.dataset.asUp || t.dataset.asEnt || t.dataset.asPlace || t.dataset.asRm).split('|');
+  if (t.dataset.asAdd != null) {
+    const c = cfgOf(key); if (!c) return true;
+    const a = { id: newAssetId(), name: '', entity: '', show: true };
+    c.assets = [...(c.assets || []), a];
+    queueSave(); paint();
+    return true;
+  }
+  const a = assetOf(key, id); if (!a) return true;
+  if (t.dataset.asUp != null) { assetUp = { key, id, side }; const f = $('[data-as-file]'); if (f) { f.value = ''; f.click(); } return true; }
+  if (t.dataset.asEnt != null) { openPicker(key, 'asset', id); return true; }
+  if (t.dataset.asPlace != null) { spotRoom = key; spotSel = ASSET + id; tvDraft = []; paint(); refitWhenReady(key, id, 0, false); const ed = $(`[data-spot-ed="${CSS.escape(key)}"]`); if (ed) ed.scrollIntoView({ block: 'center', behavior: 'smooth' }); return true; }
+  if (t.dataset.asRm != null) {
+    const c = cfgOf(key); if (!c) return true;
+    c.assets = (c.assets || []).filter((x) => x.id !== id);
+    if (spotSel === ASSET + id) spotSel = '';
+    queueSave(); paint();
+    fetch(`/api/room-assets/${encodeURIComponent(id)}`, { method: 'DELETE', credentials: 'same-origin' }).catch(() => {});
+    return true;
+  }
+  return true;
+}
+// A PNG or WebP is sent as it is (its see-through parts kept); anything else, or a very big picture, is redrawn as a PNG first.
+async function assetBlob(file) {
+  const okType = /^image\/(png|webp)$/.test(file.type);
+  const bmp = await createImageBitmap(file);
+  const big = Math.max(bmp.width, bmp.height) > 1600;
+  if (okType && !big && file.size <= 6 * 1024 * 1024) { if (bmp.close) bmp.close(); return file; }
+  const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  if (bmp.close) bmp.close();
+  const blob = await new Promise((resolve) => c.toBlob(resolve, 'image/png'));
+  if (!blob) throw new Error('encode');
+  return blob;
+}
+async function uploadAsset({ key, id, side }, file) {
+  assetErr = null; assetBusy = id; paint();
+  let blob;
+  try { blob = await assetBlob(file); } catch { assetBusy = ''; assetErr = { id, text: 'Unsupported image' }; paint(); return; }
+  let res = null;
+  try {
+    const r = await fetch(`/api/room-assets/${encodeURIComponent(id)}-${side}`, { method: 'PUT', credentials: 'same-origin', cache: 'no-store', headers: { 'Content-Type': blob.type === 'image/webp' ? 'image/webp' : 'image/png' }, body: blob });
+    if (r.status === 401) { location.replace(`/pin.html?next=${encodeURIComponent('/settings#photos')}`); return; }
+    res = await r.json().catch(() => null);
+  } catch { res = null; }
+  assetBusy = '';
+  const a = assetOf(key, id);
+  if (!res || !res.ok) { assetErr = { id, text: (res && res.error) || 'Upload failed' }; paint(); return; }
+  if (a) { cfgOf(key); const a2 = assetOf(key, id); a2[side === 'on' ? 'hasOn' : 'hasOff'] = true; a2.v = Date.now().toString(36); queueSave(); if (res.w && res.h) refitWhenReady(key, id, res.w / res.h, !(a2.w > 0)); }
+  paint();
+}
+document.addEventListener('input', (e) => {
+  const n = e.target && e.target.dataset && e.target.dataset.asName;
+  if (n == null) return;
+  const [key, id] = n.split('|'); cfgOf(key); const a = assetOf(key, id);
+  if (a) { a.name = e.target.value.slice(0, 40); queueSave(); }
+});
+document.addEventListener('change', (e) => {
+  const n = e.target && e.target.dataset && e.target.dataset.asShow;
+  if (n == null) return;
+  const [key, id] = n.split('|'); cfgOf(key); const a = assetOf(key, id);
+  if (a) { a.show = !!e.target.checked; queueSave(); paint(); }
+});
+
+// v2.9.245: moving and sizing an asset in the photo. Its box always has the picture's own shape (so the corners are the picture's corners):
+// drag the picture to move it, drag a corner to size it (the opposite corner stays put), or use the Size slider.
+let artDragged = 0;
+function photoAspect(pic) { const i = pic && pic.querySelector('img'); return i && i.naturalWidth ? i.naturalWidth / i.naturalHeight : 16 / 9; }
+function artAspect(a) { if (a.__ar) return a.__ar; const el = document.querySelector(`.spot-art[data-art="${CSS.escape(a.id)}"] img`) || document.querySelector(`[data-as-row="${CSS.escape(a.id)}"] .as-pic img`); return el && el.naturalWidth ? el.naturalWidth / el.naturalHeight : 0.6; }
+// w: fraction of the photo's width; h follows from the picture's shape
+function fitAsset(a, w, pic) {
+  const ww = Math.min(0.95, Math.max(0.03, w));
+  a.w = Math.round(ww * 10000) / 10000;
+  a.h = Math.round(Math.min(1, ww * photoAspect(pic || document.querySelector('[data-spot-pic]')) / artAspect(a)) * 10000) / 10000;
+  if (a.x == null) { a.x = 0.5; a.y = 0.5; }
+}
+document.addEventListener('pointerdown', (e) => {
+  const el = e.target.closest && e.target.closest('.spot-art.sel');
+  if (!el || e.button) return;
+  const pic = el.closest('[data-spot-pic]'); if (!pic) return;
+  const a = assetOf(pic.dataset.spotPic, el.dataset.art); if (!a) return;
+  e.preventDefault(); e.stopPropagation();
+  const b = pic.querySelector('img').getBoundingClientRect();
+  const rotH = e.target.closest('[data-art-rot]');
+  const handle = e.target.closest('[data-art-h]');
+  const corner = handle ? ['tl', 'tr', 'bl', 'br'].find((c) => handle.classList.contains(c)) : '';
+  const start = { x: e.clientX, y: e.clientY, ax: a.x, ay: a.y, w: a.w, h: a.h };
+  const ratio = a.h / a.w; // keep the shape
+  let moved = false;
+  try { el.setPointerCapture(e.pointerId); } catch { /* optional */ }
+  const draw = () => Object.assign(el.style, { left: `${(a.x - a.w / 2) * 100}%`, top: `${(a.y - a.h / 2) * 100}%`, width: `${a.w * 100}%`, height: `${a.h * 100}%`, transform: artTfV(a) });
+  const move = (ev) => {
+    const dx = (ev.clientX - start.x) / b.width; const dy = (ev.clientY - start.y) / b.height;
+    if (!moved && Math.abs(ev.clientX - start.x) + Math.abs(ev.clientY - start.y) < 4) return;
+    moved = true;
+    if (rotH) {
+      // the angle from the middle of the picture to the finger (straight up is 0)
+      const cx = b.left + a.x * b.width; const cy = b.top + a.y * b.height;
+      let deg = Math.atan2(ev.clientX - cx, cy - ev.clientY) * 180 / Math.PI;
+      if (Math.abs(deg) < 3) deg = 0;
+      a.rot = Math.round(Math.max(-90, Math.min(90, deg)));
+      const sl = document.querySelector('[data-art-rot-sl]'); if (sl) sl.value = String(a.rot);
+      const rv = document.querySelector('[data-art-rv]'); if (rv) rv.textContent = `${a.rot}°`;
+    } else if (!corner) { a.x = clampF(start.ax + dx); a.y = clampF(start.ay + dy); }
+    else if (el.dataset.art === CAP) {
+      // the caption: width and height apart (wider shows more of the title; the height is the text size), along its own tilt
+      const t = ((Number(a.rot) || 0) * Math.PI) / 180;
+      const pxX = ev.clientX - start.x; const pxY = ev.clientY - start.y;
+      const lx = (pxX * Math.cos(t) + pxY * Math.sin(t)) / b.width; const ly = (-pxX * Math.sin(t) + pxY * Math.cos(t)) / b.height;
+      const sx = corner.includes('r') ? 1 : -1; const sy = corner.includes('b') ? 1 : -1;
+      const w = Math.max(0.04, Math.min(0.95, start.w + sx * lx)); const h = Math.max(0.012, Math.min(0.3, start.h + sy * ly));
+      // the opposite corner stays put (in the caption's own directions)
+      const ex = (sx * (w - start.w)) / 2; const ey = (sy * (h - start.h)) / 2;
+      a.w = Math.round(w * 10000) / 10000; a.h = Math.round(h * 10000) / 10000;
+      a.x = clampF(start.ax + (ex * b.width * Math.cos(t) - ey * b.height * Math.sin(t)) / b.width);
+      a.y = clampF(start.ay + (ex * b.width * Math.sin(t) + ey * b.height * Math.cos(t)) / b.height);
+    } else if (a.rot || a.turn) {
+      // angled: sized about its middle, by how far the finger is from it
+      const cx = b.left + a.x * b.width; const cy = b.top + a.y * b.height;
+      const d0 = Math.hypot(start.x - cx, start.y - cy) || 1; const d1 = Math.hypot(ev.clientX - cx, ev.clientY - cy);
+      const w = Math.max(0.03, Math.min(0.95, start.w * d1 / d0));
+      a.w = Math.round(w * 10000) / 10000; a.h = Math.round(Math.min(1, w * ratio) * 10000) / 10000;
+    } else {
+      // the opposite corner is fixed; the width follows the finger (the height keeps the shape)
+      const sx = corner.includes('r') ? 1 : -1; const sy = corner.includes('b') ? 1 : -1;
+      const fixX = start.ax - sx * start.w / 2; const fixY = start.ay - sy * start.h / 2;
+      const wA = start.w + sx * dx; const wB = (start.h + sy * dy) / ratio; // from the sideways and the up-down part of the drag
+      const w = Math.max(0.03, Math.min(0.95, Math.abs(wA - start.w) >= Math.abs(wB - start.w) ? wA : wB));
+      const h = w * ratio;
+      a.w = Math.round(w * 10000) / 10000; a.h = Math.round(Math.min(1, h) * 10000) / 10000;
+      a.x = clampF(fixX + sx * a.w / 2); a.y = clampF(fixY + sy * a.h / 2);
+    }
+    draw();
+    const sl = document.querySelector('[data-art-size]'); if (sl) sl.value = String(Math.round(a.w * 100));
+  };
+  const up = () => {
+    el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
+    if (moved) { artDragged = Date.now(); const k = pic.dataset.spotPic; cfgOf(k); const a2 = assetOf(k, el.dataset.art); if (a2 && a2 !== a) Object.assign(a2, { x: a.x, y: a.y, w: a.w, h: a.h, rot: a.rot, turn: a.turn }); queueSave(); }
+  };
+  el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+}, true);
+document.addEventListener('input', (e) => {
+  const n = e.target && e.target.dataset && e.target.dataset.artSize;
+  if (n == null) return;
+  const [key, id] = n.split('|'); cfgOf(key); const a = assetOf(key, id); if (!a) return;
+  const ratio = a.h / a.w; const w = Math.min(0.95, Math.max(0.03, Number(e.target.value) / 100));
+  a.w = Math.round(w * 10000) / 10000; a.h = Math.round(Math.min(1, w * ratio) * 10000) / 10000;
+  const el = document.querySelector(`.spot-art[data-art="${CSS.escape(id)}"]`);
+  if (el) Object.assign(el.style, { left: `${(a.x - a.w / 2) * 100}%`, top: `${(a.y - a.h / 2) * 100}%`, width: `${a.w * 100}%`, height: `${a.h * 100}%` });
+  queueSave();
+});
+
+// Opens the photo editor on the asset; once the photo and the picture are loaded the box is given the picture's shape (keeping its width,
+// or 25% of the photo in the middle when it was not placed yet), so the handles sit on the picture's corners.
+function refitWhenReady(key, id, ar, center) {
+  spotRoom = key; spotSel = ASSET + id; paint();
+  let tries = 0;
+  const go = () => {
+    const pic = document.querySelector(`[data-spot-pic="${CSS.escape(key)}"]`); const pimg = pic && pic.querySelector('img');
+    cfgOf(key); const a = assetOf(key, id); if (!a) return;
+    let r = ar;
+    if (!r) { const im = document.querySelector(`[data-as-row="${CSS.escape(id)}"] .as-pic img`); r = im && im.naturalWidth ? im.naturalWidth / im.naturalHeight : 0; }
+    if (!pimg || !pimg.naturalWidth || !r) { if (++tries < 40) setTimeout(go, 100); return; }
+    a.__ar = r;
+    if (center || !(a.w > 0)) { a.x = 0.5; a.y = 0.55; fitAsset(a, 0.25, pic); }
+    else { const want = a.w * (pimg.naturalWidth / pimg.naturalHeight) / r; if (Math.abs(want - a.h) > 0.005) fitAsset(a, a.w, pic); else return; }
+    delete a.__ar; queueSave(); paint();
+  };
+  setTimeout(go, 50);
+}
+
+// v2.9.245: an asset's angle (in the photo's plane) and turn (left or right, in 3D), the same transform the panel uses
+const artTfV = (a) => (a.rot || a.turn ? `perspective(900px) rotateY(${Number(a.turn) || 0}deg) rotate(${Number(a.rot) || 0}deg)` : '');
+const artTf = (a) => (a.rot || a.turn ? `transform:${artTfV(a)}` : '');
+document.addEventListener('input', (e) => {
+  const d = e.target && e.target.dataset; if (!d) return;
+  const n = d.artRotSl != null ? d.artRotSl : d.artTurnSl; if (n == null) return;
+  const [key, id] = n.split('|'); cfgOf(key); const a = assetOf(key, id); if (!a) return;
+  const v = Math.round(Number(e.target.value) || 0);
+  if (d.artRotSl != null) { a.rot = v; const rv = document.querySelector('[data-art-rv]'); if (rv) rv.textContent = `${v}°`; }
+  else { a.turn = v; const tv = document.querySelector('[data-art-tv]'); if (tv) tv.textContent = `${v}°`; }
+  const el = document.querySelector(`.spot-art[data-art="${CSS.escape(id)}"]`); if (el) el.style.transform = artTfV(a);
+  queueSave();
+});
+
+// v2.9.245: the TV caption: picked, it gets a box under the TV's screen (where the panel showed it) unless it has one
+function capClick(e) {
+  const t = e.target.closest && e.target.closest('[data-cap-pick], [data-cap-rm]');
+  if (!t) return false;
+  const key = t.dataset.capPick || t.dataset.capRm;
+  const c = cfgOf(key); if (!c) return true;
+  if (t.dataset.capRm != null) { delete c.cap; if (spotSel === ASSET + CAP) spotSel = ''; queueSave(); paint(); return true; }
+  spotSel = ASSET + CAP; tvDraft = [];
+  if (!c.cap && Array.isArray(c.screen) && c.screen.length === 4) {
+    const [, , br, bl] = c.screen;
+    const pic = document.querySelector(`[data-spot-pic="${CSS.escape(key)}"] > img`);
+    const pa = pic && pic.naturalWidth ? pic.naturalWidth / pic.naturalHeight : 16 / 9;
+    const w = Math.max(0.18, Math.min(0.5, Math.abs(br[0] - bl[0]) * 1.3)); const h = Math.round(0.05 * pa * 10000) / 10000;
+    c.cap = { x: clampF((br[0] + bl[0]) / 2), y: clampF(Math.max(br[1], bl[1]) + 0.02 + h / 2), w: Math.round(w * 10000) / 10000, h };
+    queueSave();
+  }
+  paint();
+  return true;
+}
+
+document.addEventListener('input', (e) => {
+  const key = e.target && e.target.dataset && e.target.dataset.capH;
+  if (key == null) return;
+  cfgOf(key); const a = assetOf(key, CAP); if (!a) return;
+  a.h = Math.round(Math.max(0.012, Math.min(0.15, Number(e.target.value) / 1000)) * 10000) / 10000;
+  const el = document.querySelector(`.spot-art[data-art="${CAP}"]`);
+  if (el) Object.assign(el.style, { top: `${(a.y - a.h / 2) * 100}%`, height: `${a.h * 100}%` });
+  queueSave();
+});
+
+// v2.9.245: a placed device's name and status on the photo (the vacuum's "Docked 83%") can be hidden: then only its tap area is there
+// (the box drawn over it, or a small icon); a fan's long press still sets its speed.
+function devText(r, id) {
+  if (!id || id === TV || isLamp(id) || isAsset(id)) return '';
+  const sp = (viewCfg(r).spots || []).find((x) => x.id === id);
+  if (!sp) return '';
+  return `<label class="spot-toggle"><input type="checkbox" data-spot-t="${esc(r.key)}|${esc(id)}"${sp.t === false ? '' : ' checked'}><span>Show name &amp; status on the photo</span><em>${sp.t === false ? (sp.w > 0 ? 'Hidden: a tap anywhere in its box' : 'Hidden: nothing shows; a tap where it was placed (drag a box over it for a bigger tap area)') : ''}</em></label>`;
+}
+document.addEventListener('change', (e) => {
+  const n = e.target && e.target.dataset && e.target.dataset.spotT;
+  if (n == null) return;
+  const [key, id] = n.split('|'); const c = cfgOf(key); if (!c) return;
+  const sp = (c.spots || []).find((x) => x.id === id); if (!sp) return;
+  if (e.target.checked) delete sp.t; else sp.t = false;
+  queueSave(); paint();
+});
+
+document.addEventListener('change', (e) => {
+  const n = e.target && e.target.dataset && e.target.dataset.asFollow;
+  if (n == null) return;
+  const [key, id] = n.split('|'); cfgOf(key); const a = assetOf(key, id); if (!a) return;
+  if (e.target.value) a.follow = e.target.value; else delete a.follow;
+  // an asset others follow cannot follow one itself (no chains)
+  if (a.follow) { const c = cfgOf(key); for (const x of c.assets || []) if (x.follow === a.id) delete x.follow; }
+  queueSave(); paint();
+});
+
+document.addEventListener('change', (e) => {
+  if (!e.target || !e.target.matches) return;
+  if (e.target.matches('[data-wheel-drop]')) { wheelCfg()[e.target.dataset.wheelDrop] = e.target.checked; queueSave(); return; }
+  if (e.target.matches('[data-wheel-look]')) { wheelCfg().look = e.target.value; queueSave(); return; }
+  if (e.target.matches('[data-wheel-xmas]')) { wheelCfg().xmasMode = e.target.checked; queueSave(); paint(); return; }
+  if (!e.target.matches('[data-wheel-on]')) return;
+  wheelCfg().on = e.target.checked; queueSave(); paint();
+});
+document.addEventListener('click', async (e) => {
+  const b = e.target && e.target.closest && e.target.closest('[data-wheel-movie], [data-wheel-classics], [data-wheel-reset]');
+  if (!b) return;
+  const c = wheelCfg();
+  if (b.matches('[data-wheel-classics]')) { c.movies = []; queueSave(); paint(); return; }
+  if (b.matches('[data-wheel-reset]')) {
+    b.disabled = true;
+    const r = await fetch('/api/xmas-wheel/reset', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((x) => x.json()).catch(() => null);
+    b.textContent = r && r.ok ? 'Done' : 'Try again'; setTimeout(() => { b.disabled = false; b.textContent = 'Start over'; }, 1800);
+    return;
+  }
+  if (!wheelLib || typeof wheelLib !== 'object') return;
+  const sel = new Set(c.movies.length ? c.movies : wheelLib.defaults);
+  const rk = b.dataset.wheelMovie;
+  if (sel.has(rk)) sel.delete(rk); else sel.add(rk);
+  // kept in the library's order
+  c.movies = wheelLib.items.map((m) => m.rk).filter((x) => sel.has(x)).slice(0, 60);
+  if (!c.movies.length) c.movies = [];
+  queueSave(); paint();
+});
+
+// Voice Assistant (Home Assistant Assist): per-panel mic/wake-word toggles live on this tablet
+// (panel-prefs.js), while the chosen Assist pipeline is saved in house settings (state.voice.pipeline).
+let voicePipelines = null; // { pipelines, preferred } | 'loading' | 'err'
+let voiceMicMsg = '';
+function loadVoicePipelines() {
+  if (voicePipelines) return;
+  voicePipelines = 'loading';
+  fetch('/api/assist/pipelines', { credentials: 'same-origin', cache: 'no-store' })
+    .then((r) => r.json())
+    .then((j) => { voicePipelines = j && j.ok ? j : 'err'; })
+    .catch(() => { voicePipelines = 'err'; })
+    .finally(() => { if (section === 'voice') paint(); });
+}
+function voiceCfg() {
+  if (!state.voice || typeof state.voice !== 'object') state.voice = { pipeline: '' };
+  if (typeof state.voice.pipeline !== 'string') state.voice.pipeline = '';
+  return state.voice;
+}
+function renderVoice() {
+  loadVoicePipelines();
+  const on = voiceEnabled();
+  const always = voiceAlwaysOn();
+  const pauseIdle = voicePauseIdle();
+  const secure = typeof window !== 'undefined' && window.isSecureContext;
+  const hasMedia = typeof navigator !== 'undefined' && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  const micHint = !secure
+    ? 'Microphone requires HTTPS. Load SmartHome over HTTPS in Fully Kiosk Browser.'
+    : !hasMedia
+      ? 'This browser does not expose a microphone API.'
+      : voiceMicMsg || 'Stored on this device only. Other tablets and phones stay unaffected.';
+
+  const vc = voiceCfg();
+  let pipeBody = '';
+  let wakeHint = '';
+  if (voicePipelines === 'loading' || !voicePipelines) {
+    pipeBody = '<p class="empty">Loading Home Assistant Assist pipelines…</p>';
+  } else if (voicePipelines === 'err' || !voicePipelines.pipelines.length) {
+    pipeBody = '<p class="empty">Could not read Assist pipelines from Home Assistant.</p>';
+  } else {
+    const list = voicePipelines.pipelines;
+    const pref = list.find((p) => p.id === voicePipelines.preferred);
+    const chosen = list.find((p) => p.id === vc.pipeline) || pref || list[0];
+    const opts = [
+      `<option value=""${!vc.pipeline ? ' selected' : ''}>Default (${esc(pref ? pref.name : 'Home Assistant preferred')})</option>`,
+      ...list.map((p) => `<option value="${esc(p.id)}"${vc.pipeline === p.id ? ' selected' : ''}>${esc(p.name)}${p.wakeWord ? ` · wake word${p.wakeWordId ? ` (${esc(p.wakeWordId)})` : ''}` : ' · tap-to-talk only'}</option>`),
+    ].join('');
+    pipeBody = `<div class="row"><span class="lab">Assist pipeline<span class="sub">Uses your Home Assistant STT, conversation agent, and TTS</span></span><select data-voice-pipeline aria-label="Assist pipeline">${opts}</select></div>`;
+    if (chosen && !chosen.wakeWord) {
+      wakeHint = `<p class="hint"><strong>${esc(chosen.name)}</strong> has no server-side wake word engine configured in Home Assistant yet. Tap-to-talk works right away; for hands-free always-listening, install the <strong>openWakeWord</strong> add-on in Home Assistant and select a wake word on this pipeline.</p>`;
+    } else if (chosen && chosen.wakeWord) {
+      wakeHint = `<p class="hint"><strong>${esc(chosen.name)}</strong> is ready for hands-free wake word${chosen.wakeWordId ? ` (${esc(chosen.wakeWordId)})` : ''} and tap-to-talk.</p>`;
+    }
+  }
+
+  return `<section class="card"><h2>This Panel</h2>
+    <p class="hint">${esc(micHint)}</p>
+    <div class="row"><span class="lab">Voice Assistant<span class="sub">Show the Jarvis microphone button in the top right of each room on this device</span></span>${sw(on, ' data-voice-on aria-label="Voice Assistant"')}</div>
+    ${on ? `<div class="row"><span class="lab">Always listening (wake word)<span class="sub">Continuously listen for your Home Assistant wake word on this tablet</span></span>${sw(always, ' data-voice-always aria-label="Always listening"')}</div>` : ''}
+    ${on && always ? `<div class="row"><span class="lab">Pause during screensaver<span class="sub">Pause the microphone while the screen or Fully Kiosk screensaver is active</span></span>${sw(pauseIdle, ' data-voice-pause-idle aria-label="Pause during screensaver"')}</div>` : ''}
+    <div class="row"><span class="lab">Microphone access<span class="sub">Grant permission and check mic availability on this device</span></span><button type="button" class="pill" data-voice-test${!secure || !hasMedia ? ' disabled' : ''}>Test microphone</button></div>
+  </section>
+  <section class="card"><h2>Home Assistant Pipeline</h2>${pipeBody}${wakeHint}</section>`;
+}
+
+document.addEventListener('change', (e) => {
+  if (!e.target || !e.target.matches) return;
+  if (e.target.matches('[data-voice-on]')) { setVoiceEnabled(e.target.checked); flashSaved(); paint(); return; }
+  if (e.target.matches('[data-voice-always]')) { setVoiceAlwaysOn(e.target.checked); flashSaved(); paint(); return; }
+  if (e.target.matches('[data-voice-pause-idle]')) { setVoicePauseIdle(e.target.checked); flashSaved(); paint(); return; }
+  if (e.target.matches('[data-voice-pipeline]')) { voiceCfg().pipeline = e.target.value || ''; queueSave(); paint(); }
+});
+document.addEventListener('click', async (e) => {
+  const b = e.target && e.target.closest && e.target.closest('[data-voice-test]');
+  if (!b) return;
+  b.disabled = true;
+  voiceMicMsg = 'Requesting microphone permission…';
+  paint();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    for (const tr of stream.getTracks()) tr.stop();
+    voiceMicMsg = 'Microphone is ready on this device.';
+  } catch (err) {
+    voiceMicMsg = err && err.name === 'NotAllowedError'
+      ? 'Microphone permission was denied. Allow microphone access in Fully Kiosk Browser settings.'
+      : `Could not open microphone (${(err && err.name) || 'error'}).`;
+  }
+  paint();
+});

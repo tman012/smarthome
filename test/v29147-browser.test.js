@@ -96,7 +96,7 @@ test('main Lights room cards are bigger and grow down; the first row stays put; 
     assert.equal(after.full, true, 'Foyer can still be scrolled fully into view');
 
     // Compact room-open column keeps the shorter 128u cards.
-    await page.click('.cp-room[data-room="kitchen"]');
+    await page.evaluate(() => { const b = document.querySelector('[data-detail-close]'); if (b) b.click(); }); await page.click('.cp-room[data-room="kitchen"]');
     await page.waitForFunction(() => document.querySelector('#cpRoot.detail'));
     await sleep(200);
     const compact = await page.evaluate(() => {

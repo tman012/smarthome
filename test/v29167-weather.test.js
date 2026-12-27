@@ -206,6 +206,38 @@ test('model (open layout): details line, five 3-hour slots, five days and the To
   assert.deepEqual(bare.details, []); assert.deepEqual(bare.slots, []); assert.deepEqual(bare.days, []);
 });
 
+test('model (minimal morning-brief layout): briefing takeaway, up to 4 smart metrics, and 6-point hourly timeline', async () => {
+  const { buildWeather } = await import('../public/js/weather-model.js');
+  const now = Date.now();
+  const m = buildWeather({
+    entity: ent({}), sun: { state: 'below_horizon', attrs: sunAttrs(new Date(now)) },
+    climate: { state: 'heat', attrs: { current_temperature: 69 } }, forecast: metnoForecasts(new Date(now)), now,
+  });
+  assert.equal(m.timeline.length, 6);
+  assert.equal(m.timeline[0].label, 'Now');
+  assert.ok(m.metrics.length === 4, `up to 4 quiet essentials (${m.metrics.length})`);
+  assert.equal(m.metrics[0].key, 'wind');
+  assert.ok(m.briefing && typeof m.briefing.text === 'string' && m.briefing.text.length > 0);
+  assert.equal(m.briefing.tone, 'wet');
+  assert.doesNotMatch(everything(m), BAD);
+  // Dry sunny daytime shows UV and a calm/warm briefing rather than rain.
+  const dry = metnoForecasts(new Date(now));
+  dry.hourly = dry.hourly.map((h) => ({ ...h, condition: 'sunny', precipitation: 0 }));
+  const dayM = buildWeather({
+    entity: ent({ temperature: 64, uv_index: 7, wind_speed: 6, humidity: 45 }, 'sunny'),
+    sun: { state: 'above_horizon', attrs: sunAttrs(new Date(now)) },
+    forecast: dry, now,
+  });
+  assert.ok(dayM.metrics.some((x) => x.key === 'uv'));
+  assert.ok(!dayM.metrics.some((x) => x.key === 'rain'));
+  assert.match(dayM.briefing.text, /Dry/i);
+  // Bare entity with no forecast omits briefing and metrics cleanly.
+  const bare = buildWeather({ entity: { state: 'cloudy', attrs: { temperature: 51 } }, now });
+  assert.equal(bare.briefing, null);
+  assert.deepEqual(bare.metrics, []);
+  assert.deepEqual(bare.timeline, []);
+});
+
 test('location: a generic "Home" name is reverse-geocoded once to City, ST and cached on disk; a real name is used as is', async () => {
   const fs = require('fs'); const os = require('os'); const path = require('path');
   const { createLocation, formatAddress } = require('../lib/location');

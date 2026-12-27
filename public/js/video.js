@@ -47,7 +47,8 @@ const HOME_TILES = [
 const PILL_ORDER = [
   { label: 'Sci-Fi', match: [/science fiction/i, /sci-?fi/i, /sci-fi\s*&\s*fantasy/i] },
   { label: 'Drama', match: [/^drama$/i] },
-  { label: 'Kids', match: [/^children$/i, /^family$/i, /^kids$/i] },
+  // Family first: Plex's "Children" tag is on only a few movies (2 in Movies), "Family" is the real kids shelf (151).
+  { label: 'Kids', match: [/^family$/i, /^kids\s*&\s*family$/i, /^children$/i, /^kids$/i] },
   { label: 'Comedy', match: [/^comedy$/i] },
   { label: 'Documentaries', match: [/^documentary$/i, /^documentaries$/i] },
 ];
@@ -61,6 +62,7 @@ function pickGenre(list, rec) {
   return null;
 }
 
+const PILLS_V = 2;
 function curatePills(list) {
   return PILL_ORDER.map((rec) => pickGenre(list, rec)).filter(Boolean);
 }
@@ -127,7 +129,7 @@ async function luma(path, ms = 8000) {
     } finally { clearTimeout(t); }
   })();
   lumaFlight.set(path, job);
-  job.finally(() => { if (lumaFlight.get(path) === job) lumaFlight.delete(path); });
+  job.finally(() => { if (lumaFlight.get(path) === job) lumaFlight.delete(path); }).catch(() => {});
   return job;
 }
 
@@ -233,7 +235,7 @@ export function mountMediaPills(host) {
     const library = pickLib((g && g.libraries) || []);
     if (!list.length) return;
     paintPills(host, list, library);
-    const next = { ...(readVideoCache() || {}), genres: list, library, at: Date.now() };
+    const next = { ...(readVideoCache() || {}), genres: list, pillsV: PILLS_V, library, at: Date.now() };
     writeVideoCache(next);
   })();
   host.addEventListener('click', (e) => {
@@ -253,7 +255,8 @@ export function mountMediaPills(host) {
 function cachedPills(memorized) {
   const raw = (memorized && memorized.genres) || [];
   if (!raw.length) return [];
-  if (raw[0] && typeof raw[0] === 'object' && raw[0].label) return raw;
+  // pills saved before v2.9.255 sent Kids to "Children"; wait for the fresh list instead of painting them
+  if (raw[0] && typeof raw[0] === 'object' && raw[0].label) return memorized.pillsV === PILLS_V ? raw : [];
   return curatePills(raw);
 }
 
@@ -387,7 +390,7 @@ export function openVideoHome() {
     const library = pickLib((g && g.libraries) || []);
     if (!list.length) return;
     paintPills(pills, list, library);
-    save({ genres: list, library });
+    save({ genres: list, pillsV: PILLS_V, library });
   })();
 
   el.addEventListener('click', (e) => {

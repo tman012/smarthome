@@ -35,7 +35,7 @@
     fetch('/api/pin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: v }), credentials: 'same-origin', cache: 'no-store' })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { r: r, d: d }; }); })
       .then(function (x) {
-        if (x.r.ok && x.d.ok) { document.body.classList.add('ok'); setMsg(''); setTimeout(function () { var n = ''; try { n = new URLSearchParams(location.search).get('next') || ''; } catch (e) { n = ''; } if (n !== '/settings' && n !== '/settings.html') n = '/'; location.replace(n); }, 120); return; }
+        if (x.r.ok && x.d.ok) { document.body.classList.add('ok'); setMsg(''); setTimeout(function () { var n = ''; try { n = new URLSearchParams(location.search).get('next') || ''; } catch (e) { n = ''; } if (n !== '/settings' && n !== '/settings.html' && n !== '/mobile' && n !== '/mobile.html') n = '/'; location.replace(n); }, 120); return; }
         if (x.r.status === 429 && x.d.retryAfter) { fail(x.d.error || 'Too many attempts.'); lock(x.d.retryAfter); return; }
         var left = x.d.remaining;
         fail(left != null && left <= 2 ? 'Wrong PIN \u00b7 ' + left + (left === 1 ? ' try' : ' tries') + ' left' : (x.d.error || 'Wrong PIN'));

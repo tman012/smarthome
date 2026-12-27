@@ -1,6 +1,6 @@
 'use strict';
-// v2.9.124: Live TV's Watch on TV opens the shared room picker (roompick.js): the channel's logo, "Watch on TV" and the
-// channel, then one button per room (cream icon square, name, arrow). Centered; a tap outside closes it and sends nothing.
+// v2.9.229: Live TV's Watch on TV opens the Where do you want to watch? picker shared with Movies and Sports (room photos, the
+// channel and its number); X closes it and sends nothing. v2.9.267: This Device comes first and plays the channel here.
 // A fake Live TV backend and mock Home Assistant only. Skipped without playwright-core or Chrome.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -25,7 +25,7 @@ let browser;
 before(async () => { if (!skip) browser = await pw.chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] }); });
 after(async () => { if (browser) await browser.close(); });
 
-test('Watch on TV: the shared room picker with the channel, one button per room, closed by a tap outside', { skip }, async () => {
+test('Watch on TV: the shared Where do you want to watch? picker with the channel, one photo card per room, closed by X', { skip }, async () => {
   const posts = [];
   const livetv = {
     async handle(req, res, p) {
@@ -57,32 +57,27 @@ test('Watch on TV: the shared room picker with the channel, one button per room,
     await page.click(`.sheet.livetv .tv-row[data-c="${CH.id}"]`);
     await page.waitForSelector(`.sheet.livetv [data-act="tv"][data-c="${CH.id}"]`);
     await page.click(`.sheet.livetv [data-act="tv"][data-c="${CH.id}"]`);
-    await page.waitForSelector('.sheet.livetv .tv-lay .fx-pick .fx-room');
+    // v2.9.229: the same Where do you want to watch? picker as Movies and Sports, on the page above the sidebar; v2.9.267: This Device first
+    await page.waitForSelector('body > .ltv-where .mv-room');
     await page.waitForTimeout(200);
-    const info = await page.$eval('.sheet.livetv .tv-lay .fx-pick', (el) => {
-      const r = el.getBoundingClientRect(); const lay = el.closest('.tv-lay').getBoundingClientRect();
-      const row = el.querySelector('.fx-room'); const chip = row.querySelector('.fx-chip');
-      return {
-        action: el.querySelector('.fx-h').textContent, sub: el.querySelector('.fx-sub').textContent,
-        logo: !!el.querySelector('.fx-poster.wide img'),
-        rooms: [...el.querySelectorAll('.fx-room')].map((b) => [b.dataset.room, b.dataset.c, b.querySelector('b').textContent, !!b.querySelector('.fx-chip svg'), !!b.querySelector('.fx-chev')]),
-        rowH: row.getBoundingClientRect().height, chipBg: getComputedStyle(chip).backgroundColor, rowText: row.textContent.trim(),
-        dx: Math.abs(r.left + r.width / 2 - (lay.left + lay.width / 2)), dy: Math.abs(r.top + r.height / 2 - (lay.top + lay.height / 2)),
-      };
-    });
-    assert.equal(info.action, 'Watch on TV');
-    assert.equal(info.sub, 'ESPN');
-    assert.ok(info.logo, 'the channel logo sits where the poster goes');
-    assert.deepEqual(info.rooms, [['fam', CH.id, 'Family Room', true, true], ['mbr', CH.id, 'Master Bedroom', true, true]]);
-    assert.equal(info.rowText, 'Family Room', 'no device or player subtext');
-    assert.equal(info.rowH, 76);
-    assert.match(info.chipBg, /rgba\(255, 248, 238/);
-    assert.ok(info.dx <= 2 && info.dy <= 2, `centered ${JSON.stringify(info)}`);
+    const info = await page.$eval('body > .ltv-where', (el) => ({
+      h: el.querySelector('.mv-wh2').textContent, cap: el.querySelector('.mv-caps').textContent,
+      rooms: [...el.querySelectorAll('.mv-room')].map((b) => [b.dataset.room || (b.hasAttribute('data-tablet') ? 'tablet' : ''), b.querySelector('b').textContent, !!b.querySelector('.mv-room-img')]), full: (() => { const r = el.getBoundingClientRect(); return r.left === 0 && r.top === 0 && r.width === innerWidth; })(),
+    }));
+    assert.equal(info.h, 'Where do you want to watch?');
+    assert.equal(info.cap, 'ESPN · Ch 206');
+    assert.deepEqual(info.rooms, [['tablet', 'This Device', true], ['fam', 'Family Room', true], ['mbr', 'Master Bedroom', true]]);
+    assert.ok(info.full, 'covers the whole screen, sidebar included');
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'livetv-rooms.png') });
     const before_ = posts.filter((p) => !p.startsWith('/prewarm')).length;
-    await page.mouse.click(40, 780);
-    await page.waitForFunction(() => !document.querySelector('.sheet.livetv .tv-lay'));
+    await page.click('body > .ltv-where [data-close]');
+    await page.waitForFunction(() => !document.querySelector('.ltv-where'));
     assert.equal(posts.filter((p) => !p.startsWith('/prewarm')).length, before_, 'closing sends nothing');
+    // This Device: the picker closes and the channel plays here (the in-app player), no room is tuned
+    await page.click(`.sheet.livetv [data-act="tv"][data-c="${CH.id}"]`);
+    await page.click('body > .ltv-where [data-tablet]');
+    await page.waitForFunction(() => !document.querySelector('.ltv-where') && document.querySelector('.sheet.livetv').classList.contains('tv-playing'));
+    assert.ok(!posts.some((p) => p.includes('/watch')), 'This Device tunes no room');
     assert.deepEqual(errors.filter((m) => m !== 'luma'), [], 'no errors (Video Home without Luma rejects its own fetch)');
     await ctx.close();
   } finally { await app.close(); await mock.close(); }

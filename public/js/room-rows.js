@@ -133,3 +133,18 @@ export function floorTemp(key, ents = {}) {
   if (!Number.isFinite(n) || n <= -100 || n >= 200) return null;
   return { label: f.label, text: String(Math.round(n)) };
 }
+
+// v2.9.264: the temperature an open room shows: its own sensor (Settings > Rooms > Temperature, a Sonoff in the room), else its floor's.
+// A sensor that is unavailable or reads nothing falls back to the floor too. -> { label, text, own } or null.
+export function roomTemp(cfg, ents = {}, roomName = '') {
+  const c = cfg || {};
+  const id = typeof c.temp === 'string' ? c.temp : '';
+  const v = id && ents[id];
+  if (v) {
+    const raw = id.startsWith('climate.') ? (v.attrs || {}).current_temperature : v.state;
+    const n = raw === null || raw === undefined || raw === '' || typeof raw === 'boolean' ? NaN : Number(raw);
+    if (Number.isFinite(n) && n > -100 && n < 200) return { label: roomName || 'Room', text: String(Math.round(n)), own: true };
+  }
+  const ft = floorTemp(c.floor, ents);
+  return ft ? { ...ft, own: false } : null;
+}

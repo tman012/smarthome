@@ -569,7 +569,8 @@ export function openMedia(opts = {}) {
     const out = [];
     if (r.rtc) out.push(`<span class="md-rt">${I.tomato(r.rtc.fresh)}<b>${r.rtc.score}%</b></span>`);
     if (r.rta) out.push(`<span class="md-rt">${I.popcorn(r.rta.upright)}<b>${r.rta.score}%</b></span>`);
-    if (r.imdb != null) out.push(`<span class="md-rt"><i class="md-imdb">IMDb</i><b>${Number(r.imdb).toFixed(1)}</b></span>`);
+    const im = r.imdb && typeof r.imdb === 'object' ? r.imdb.score : r.imdb; // v2.9.262: either shape
+    if (im != null) out.push(`<span class="md-rt"><i class="md-imdb">IMDb</i><b>${Number(im).toFixed(1)}</b></span>`);
     if (r.mc != null) out.push(`<span class="md-rt"><i class="md-mc ${r.mc >= 61 ? 'g' : r.mc >= 40 ? 'y' : 'r'}">${r.mc}</i><b>Metacritic</b></span>`);
     return out.length ? `<div class="md-rts">${out.join('')}</div>` : '';
   }

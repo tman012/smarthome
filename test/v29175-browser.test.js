@@ -4,6 +4,7 @@
 // SHOT_DIR=<dir> also writes the four renders.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+const { OPEN_CARDS } = require('./cards-open');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -31,7 +32,7 @@ async function stack() {
   return startStack({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'sh-175b-')), pin: '', appOptions: { mock: true }, mockOptions: { fixtures: fixtures() } });
 }
 async function page0(s, url = '/') {
-  const ctx = await browser.newContext(FIRE);
+  const ctx = await browser.newContext(FIRE); await ctx.addInitScript(OPEN_CARDS);
   const page = await ctx.newPage();
   page.setDefaultTimeout(6000);
   const errors = [];
@@ -54,7 +55,7 @@ const quiet = (s) => {
 const playVideo = (s) => s.mock.setState(SHIELD, { state: 'playing', attributes: { media_title: 'The Bling Ring', app_name: 'Plezy', device_class: 'tv' } });
 const playMusic = (s) => s.mock.setState(KITCHEN, { state: 'playing', attributes: { media_title: 'Christmas In My Home Town', media_artist: 'Charley Pride', device_class: 'speaker' } });
 
-test('open room: the strip shows only what plays, video wins, the pause button does not navigate, a tap opens the TV page', { skip }, async () => {
+test('v2.9.237 open room: a Now Playing card top right shows only what plays, video wins; a tap opens the TV remote', { skip }, async () => {
   const s = await stack();
   try {
     quiet(s);
@@ -64,29 +65,22 @@ test('open room: the strip shows only what plays, video wins, the pause button d
     assert.equal(await page.locator('.tile-strip').count(), 0, 'nothing playing: no tile shows a strip');
     await page.click('.cp-room[data-room="family_room"]');
     await page.waitForSelector('.cp-dhero');
-    assert.equal(await page.locator('.np-strip').count(), 0, 'nothing playing: the photo is as before');
-    assert.equal(await page.locator('.cp-dhero.has-np').count(), 0);
+    assert.equal(await page.locator('.cp-npc').count(), 0, 'nothing playing: no card');
 
     playVideo(s);
-    await page.waitForSelector('.np-strip');
+    await page.waitForSelector('.cp-npc');
     const v = await page.evaluate(() => {
       const r = (el) => el.getBoundingClientRect().toJSON();
-      const hero = r(document.querySelector('.cp-dhero'));
-      return { hero, strip: r(document.querySelector('.np-strip')), name: r(document.querySelector('.cp-dfoot b')),
-        title: document.querySelector('.np-strip .meta b').textContent, sub: document.querySelector('.np-strip .meta span').textContent, kind: document.querySelector('.np-strip').dataset.npKind };
+      return { hero: r(document.querySelector('.cp-dhero')), card: r(document.querySelector('.cp-npc-in')), name: r(document.querySelector('.cp-dshow span')),
+        title: document.querySelector('.cp-npc-title').textContent, app: document.querySelector('.cp-npc-app').textContent.trim(), sub: (document.querySelector('.cp-npc-sub') || {}).textContent || '', kind: document.querySelector('.cp-npc-in').dataset.npKind };
     });
-    assert.deepEqual([v.title, v.sub, v.kind], ['The Bling Ring', 'SHIELD · Plezy', 'video']);
-    assert.ok(Math.abs(v.strip.bottom - v.hero.bottom) < 2 && Math.abs(v.strip.width - v.hero.width) < 2, 'along the foot of the photo');
-    assert.ok(v.name.bottom <= v.strip.top + 1, 'the room name sits above the strip');
-    assert.ok(v.name.left - v.hero.left < v.hero.width * 0.15, 'room name stays lower left');
-    await shot(page, 'room-nowplaying-v29175.png');
-
-    // v2.9.176: no yellow play / pause button on the strip; the whole strip is the control.
-    assert.equal(await page.locator('.np-strip .cp-act, .np-strip button, .np-strip [data-act]').count(), 0, 'no play / pause button on the strip');
-    assert.equal(await page.locator('.tvr-body, .tvr').count(), 0);
-
-    // A tap on the strip opens the room's TV page with the remote.
-    await page.click('.np-strip .meta');
+    assert.deepEqual([v.title, v.app, v.kind], ['The Bling Ring', 'Plezy', 'video']);
+    assert.match(v.sub, /^Playing/);
+    assert.ok(v.hero.right - v.card.right < 30 && v.card.top - v.hero.top < 30, 'top right of the photo');
+    assert.ok(v.card.bottom < v.name.top, 'clear of the room name (it is at the bottom)');
+    assert.equal(await page.locator('.cp-npc button, .cp-npc [data-act]').count(), 0, 'no play / pause button: the whole card is the control');
+    await shot(page, 'room-nowplaying-v29237.png');
+    await page.click('.cp-npc-in');
     await page.waitForSelector('.tvr-b', { timeout: 8000 });
     assert.ok(await page.locator('.tvr-dpad').count() > 0, 'the remote');
     assert.deepEqual(errors, []);
@@ -94,25 +88,27 @@ test('open room: the strip shows only what plays, video wins, the pause button d
   } finally { await s.close(); }
 });
 
-test('open room: music shows when only music plays, and a tap opens Now Playing', { skip }, async () => {
+test('v2.9.237 open room: music shows on the card when only music plays, and a tap opens the Music page', { skip }, async () => {
   const s = await stack();
   try {
     quiet(s);
     const { ctx, page, errors } = await page0(s);
     await page.waitForSelector('.cp-room[data-room="kitchen"]');
+    // the house's "music full screen" would take over the screen on its own when the music starts: not what is tested here
+    const st = (await (await fetch(`http://127.0.0.1:${s.port}/api/settings`)).json()).settings; st.idle = { ...(st.idle || {}), musicFull: false };
+    const base = `http://127.0.0.1:${s.port}`;
+    await fetch(`${base}/api/settings`, { method: 'POST', headers: { origin: base, 'content-type': 'application/json' }, body: JSON.stringify(st) });
+    await sleep(600);
     await page.click('.cp-room[data-room="kitchen"]');
     await page.waitForSelector('.cp-dhero');
-    assert.equal(await page.locator('.np-strip').count(), 0);
+    assert.equal(await page.locator('.cp-npc').count(), 0);
     playMusic(s);
-    await page.waitForSelector('.np-strip[data-np-kind="music"]');
-    assert.equal(await page.textContent('.np-strip .meta b'), 'Christmas In My Home Town');
-    assert.equal(await page.textContent('.np-strip .meta span'), 'Charley Pride');
-    await shot(page, 'room-nowplaying-music-v29175.png');
-    // The overlay the music starting would have raised on its own is not what is being tested: close it if it came up.
-    await page.evaluate(() => { const n = document.getElementById('npo'); if (n && !n.hidden) document.dispatchEvent(new Event('sh:idle-home')); });
-    await sleep(300);
-    await page.click('.np-strip .meta');
-    await page.waitForFunction(() => { const n = document.getElementById('npo'); return !!n && !n.hidden && n.classList.contains('in'); });
+    await page.waitForSelector('.cp-npc-in[data-np-kind="music"]');
+    assert.equal(await page.textContent('.cp-npc-title'), 'Christmas In My Home Town');
+    assert.equal(await page.textContent('.cp-npc-sub'), 'Charley Pride');
+    await page.addStyleTag({ content: '#mpo, .npo { display: none !important; }' });
+    await page.click('.cp-npc-in');
+    await page.waitForSelector('.sheet.mu', { timeout: 8000 });
     assert.deepEqual(errors, []);
     await ctx.close();
   } finally { await s.close(); }
@@ -136,9 +132,9 @@ test('Rooms grid: only tiles with something playing get a strip; tapping a tile 
     await shot(page, 'rooms-grid-nowplaying-v29175.png');
     const r = await page.evaluate(() => { const t = document.querySelector('.cp-room[data-room="family_room"]').getBoundingClientRect(); const s0 = document.querySelector('.cp-room[data-room="family_room"] .tile-strip').getBoundingClientRect(); const n = document.querySelector('.cp-room[data-room="family_room"] .cp-room-name').getBoundingClientRect(); return { tile: t.toJSON(), strip: s0.toJSON(), nameText: document.querySelector('.cp-room[data-room="family_room"] .cp-room-name').textContent }; });
     assert.ok(r.strip.bottom <= r.tile.bottom && r.strip.left >= r.tile.left && r.strip.height < r.tile.height / 3);
-    await page.click('.cp-room[data-room="family_room"]');
+    await page.evaluate(() => { const b = document.querySelector('[data-detail-close]'); if (b) b.click(); }); await page.click('.cp-room[data-room="family_room"]');
     await page.waitForSelector('.cp-dhero');
-    assert.equal(await page.textContent('.cp-dfoot b'), 'Family Room');
+    assert.equal(await page.textContent('.cp-dshow span'), 'Family Room');
     // With a room open, the side list of rooms shows no strips.
     assert.equal(await page.locator('.cp-room .tile-strip:visible').count(), 0);
     // Playback stops (and a stale paused Echo): everything goes back to how it was.
@@ -178,44 +174,55 @@ test('Settings > Rooms: a room\'s media players show the defaults, take an added
   } finally { await s.close(); }
 });
 
-test('This Panel: the full-screen music switch is per device and stops the takeover; the default is on', { skip }, async () => {
+test('v2.9.229: the full-screen music switch is a house setting (saved on the server, so any browser can turn it off for the tablet) and stops the takeover; the default is on', { skip }, async () => {
   const s = await stack();
   try {
     quiet(s);
-    const ctx = await browser.newContext(FIRE);
+    const ctx = await browser.newContext(FIRE); await ctx.addInitScript(OPEN_CARDS);
     const page = await ctx.newPage();
     page.setDefaultTimeout(6000);
-    const posts = [];
-    page.on('request', (r) => { if (r.method() === 'POST' && /\/api\/settings/.test(r.url())) posts.push(r.url()); });
     await page.goto(`http://127.0.0.1:${s.port}/settings#panel`);
     await page.waitForSelector('[data-overlay="movie"]');
-    assert.equal(await page.locator('[data-nav="panel"]').count(), 1);
+    // v2.9.226: no separate This Panel entry; #panel lands on Idle, where the Full Screen Now Playing card lives.
+    assert.equal(await page.locator('[data-nav="panel"]').count(), 0);
     assert.deepEqual(await page.$$eval('[data-overlay]', (e) => e.map((x) => x.checked)), [true, true], 'on by default');
     await shot(page, 'settings-overlay-v29175.png');
+    const saved = page.waitForResponse((r) => r.request().method() === 'POST' && /\/api\/settings/.test(r.url()));
     await page.locator('[data-overlay="music"]').evaluate((e) => e.click());
-    await sleep(300);
+    await saved;
     assert.deepEqual(await page.$$eval('[data-overlay]', (e) => e.map((x) => x.checked)), [true, false]);
-    assert.equal(await page.evaluate(() => [localStorage.getItem('sh.overlay.movie'), localStorage.getItem('sh.overlay.music')]).then((a) => a.join()), ',off');
-    assert.deepEqual(posts, [], 'nothing about it goes to the server');
-    // Music starts: this panel does not get taken over.
-    await page.goto(`http://127.0.0.1:${s.port}/`);
-    await page.waitForSelector('.cp-room[data-room="kitchen"]');
-    await sleep(500);
-    playMusic(s);
-    await sleep(2500);
-    assert.equal(await page.evaluate(() => { const n = document.getElementById('npo'); return !n || n.hidden || !n.classList.contains('in'); }), true, 'no takeover');
+    const idle = await page.evaluate(async () => (await (await fetch('/api/settings')).json()).settings.idle);
+    assert.equal(idle.musicFull, false, 'saved for the house'); assert.equal(idle.movieFull, true);
     await ctx.close();
 
-    // Another panel (a fresh browser profile) keeps the default: the music takes it over.
-    const other = await browser.newContext(FIRE);
-    const p2 = await other.newPage();
+    // The tablet (a different browser profile that never opened Settings) follows it: music starts, no takeover.
+    const tab = await browser.newContext(FIRE); await tab.addInitScript(OPEN_CARDS);
+    const p2 = await tab.newPage();
     p2.setDefaultTimeout(6000);
-    s.mock.setState(KITCHEN, { state: 'idle' });
     await p2.goto(`http://127.0.0.1:${s.port}/`);
     await p2.waitForSelector('.cp-room[data-room="kitchen"]');
     await sleep(500);
     playMusic(s);
-    await p2.waitForFunction(() => { const n = document.getElementById('npo'); return !!n && !n.hidden && n.classList.contains('in'); });
-    await other.close();
+    await sleep(2500);
+    assert.equal(await p2.evaluate(() => !document.querySelector('.sheet.mu') && !(document.getElementById('npo') && !document.getElementById('npo').hidden)), true, 'no takeover');
+    await tab.close();
+
+    // Turned back on: music takes the tablet over again (the Music page, never the old overlay).
+    const c3 = await browser.newContext(FIRE); await c3.addInitScript(OPEN_CARDS);
+    const p3 = await c3.newPage();
+    p3.setDefaultTimeout(6000);
+    await p3.goto(`http://127.0.0.1:${s.port}/settings#panel`);
+    await p3.waitForSelector('[data-overlay="music"]');
+    const back = p3.waitForResponse((r) => r.request().method() === 'POST' && /\/api\/settings/.test(r.url()));
+    await p3.locator('[data-overlay="music"]').evaluate((e) => e.click());
+    await back;
+    s.mock.setState(KITCHEN, { state: 'idle' });
+    await p3.goto(`http://127.0.0.1:${s.port}/`);
+    await p3.waitForSelector('.cp-room[data-room="kitchen"]');
+    await sleep(500);
+    playMusic(s);
+    await p3.waitForSelector('.sheet.mu');
+    assert.equal(await p3.evaluate(() => { const n = document.getElementById('npo'); return !n || n.hidden; }), true, 'the old overlay stays down');
+    await c3.close();
   } finally { await s.close(); }
 });

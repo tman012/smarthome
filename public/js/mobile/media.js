@@ -9,6 +9,7 @@ import { logoUrl, rgb, dayLabel, timeOf, liveClock, isLive, isFinal, allGames, s
 import { esc } from '../util.js';
 import { IC } from './icons.js';
 import { openLumaDetailSheet, prefetchTitle, fetchDetail, fetchColors, primeColors } from './luma-sheet.js';
+import { getJ, postJ, openSourcesSheet, openQualitySheet, openAddShowSheet, monitorLabel } from './get-media.js';
 
 const SUBS = [
   { key: 'overview', label: 'Overview', icon: () => IC.media(15) },
@@ -117,18 +118,6 @@ const okPlexImg = (p, w = 342) => {
   if (p.startsWith('/api/luma/img/tmdb?')) return p;
   return /[?&]w=/.test(p) ? p.replace(/([?&]w=)\d+/, `$1${w}`) : `${p}&w=${w}`;
 };
-
-async function getJ(url) {
-  const r = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
-  if (r.status === 401) { location.replace('/pin.html?next=/mobile'); return null; }
-  return r.ok ? r.json() : null;
-}
-
-async function postJ(url, body) {
-  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}), credentials: 'same-origin', cache: 'no-store' });
-  if (r.status === 401) { location.replace('/pin.html?next=/mobile'); return null; }
-  return r.json().catch(() => null);
-}
 
 // Plex's saved spot for a title, or null: { offset (ms), at ('1:57:37') }.
 async function fetchResume(rk) {
@@ -889,49 +878,6 @@ function wirePlotExpand(container) {
   });
 }
 
-const SOURCES_SHOWN = 20;
-const fileSize = (b) => (b > 0 ? `${(b / 1073741824).toFixed(1)} GB` : '');
-// Luma's tracker search: { sid, releases }, most seeders first. The links stay on the server: a grab names the list and the release.
-async function openSourcesSheet({ tmdb, title, year, type = 'movie', season = null, ctx }) {
-  const sheet = ctx.openSheet({ title: type === 'tv' ? `Sources · Season ${season}` : 'Sources', stack: true, html: '<div class="m-empty">Searching available sources…</div>' });
-  const qs = new URLSearchParams({ tmdb: String(tmdb || ''), title: title || '' });
-  if (type === 'tv') { qs.set('type', 'tv'); qs.set('season', String(season)); } else if (year) qs.set('year', String(year));
-  const d = await getJ(`${API_LUMA}/sources?${qs}`).catch(() => null);
-  if (!sheet.body.isConnected) return;
-  if (!d || !Array.isArray(d.releases)) {
-    sheet.body.innerHTML = '<div class="m-empty">Luma couldn’t search its trackers. Try again in a moment.</div>';
-    return;
-  }
-  const list = d.releases;
-  if (!list.length) {
-    sheet.body.innerHTML = '<div class="m-empty">No download sources found right now.</div>';
-    return;
-  }
-  const info = (x) => [x.res, x.type, fileSize(x.size), `${x.seeders} seeds`, x.indexer].filter((v) => v && v !== 'Unknown').join(' · ');
-  sheet.body.innerHTML = `<div class="m-list">${list.slice(0, SOURCES_SHOWN).map((x) => `<div class="m-ctrl">
-    <div class="m-ctrl-top">
-      <div class="m-ctrl-tx"><b>${esc(x.title)}</b><small>${esc(info(x))}</small></div>
-      <button type="button" class="m-act-btn pri" data-grab="${x.id}"${x.grab ? '' : ' disabled'}>Grab</button>
-    </div>
-  </div>`).join('')}</div>${list.length > SOURCES_SHOWN ? `<div class="m-empty" style="padding:14px">Top ${SOURCES_SHOWN} of ${list.length} by seeders</div>` : ''}`;
-  sheet.body.addEventListener('click', async (e) => {
-    const b = e.target.closest('[data-grab]');
-    if (!b || b.disabled) return;
-    ctx.haptic(10);
-    b.disabled = true;
-    b.textContent = '…';
-    const r = await postJ(`${API_LUMA}/grab`, { sid: d.sid, id: Number(b.dataset.grab) }).catch(() => null);
-    if (r && r.ok) {
-      ctx.toast(r.already ? 'Already downloading' : 'Download started!');
-      if (sheet.body.isConnected) ctx.closeSheet();
-    } else {
-      b.disabled = false;
-      b.textContent = 'Grab';
-      ctx.toast((r && r.error) || 'Could not grab source');
-    }
-  });
-}
-
 // A title in the library plays its Plex trailer through the server (plexTrailer: a Plex key); any other has a YouTube id (trailer).
 function openTrailerSheet(t, ctx) {
   const sheet = ctx.openSheet({
@@ -991,13 +937,14 @@ async function openMovieDetail(rk, ctx, { tmdb = null, seed = null, stack = fals
 
     const acts = [];
     if (hasTrailer) acts.push(`<button type="button" class="ld-act" data-mv-trailer><span class="ld-act-circ">${IC.trailer(19)}</span><span>Trailer</span></button>`);
-    if (m.tmdb) acts.push(`<button type="button" class="ld-act${inWatchlist ? ' green' : ''}" data-mv-wl><span class="ld-act-circ">${IC.bookmark(19)}</span><span>${inWatchlist ? 'In List' : 'Watchlist'}</span></button>`);
+    if (m.tmdb && owned) acts.push(`<button type="button" class="ld-act" data-mv-upgrade><span class="ld-act-circ">${IC.up(19)}</span><span>Upgrade</span></button>`);
+    if (m.tmdb && owned && inWatchlist) acts.push(`<button type="button" class="ld-act green" data-mv-wl><span class="ld-act-circ">${IC.bookmark(19)}</span><span>In List</span></button>`);
     if (m.tmdb) acts.push(`<button type="button" class="ld-act" data-mv-sources><span class="ld-act-circ">${IC.activity(19)}</span><span>Sources</span></button>`);
     if (owned && m.rk) acts.push(`<button type="button" class="ld-act" data-mv-similar><span class="ld-act-circ">${IC.sparkle(19)}</span><span>Similar</span></button>`);
 
     return `${lumaRatingsHtml(m.ratings)}
       ${primaryCta}
-      ${acts.length ? `<div class="ld-actions">${acts.join('')}</div>` : ''}
+      ${acts.length ? `<div class="ld-actions${acts.length > 4 ? ' many' : ''}">${acts.join('')}</div>` : ''}
       ${(m.summary || directors.length) ? `<div class="ld-overview">
         ${m.summary ? `<p class="ld-plot clamp" data-ld-plot>${esc(m.summary)}</p>${m.summary.length > 150 ? '<button type="button" class="ld-more-btn" data-ld-more>More</button>' : ''}` : ''}
         ${directors.length ? `<p class="ld-credit">Directed by <b>${esc(directors.join(', '))}</b></p>` : ''}
@@ -1012,6 +959,8 @@ async function openMovieDetail(rk, ctx, { tmdb = null, seed = null, stack = fals
     wirePlotExpand(modal.stackSlot);
     wireCastFallbacks(modal.stackSlot);
   };
+
+  const pickQuality = () => openQualitySheet({ movie: m, owned, ctx, onDone: () => { inWatchlist = true; repaintStack(); } });
 
   modal.revealStack(buildStackHtml(), (slot) => {
     wirePlotExpand(slot);
@@ -1037,13 +986,13 @@ async function openMovieDetail(rk, ctx, { tmdb = null, seed = null, stack = fals
         ctx.haptic(8);
         if (inWatchlist) {
           const r = await fetch(`${API_LUMA}/watchlist/${encodeURIComponent(m.tmdb)}`, { method: 'DELETE', credentials: 'same-origin' });
-          if (r.ok) { inWatchlist = false; repaintStack(); ctx.toast('Removed from Watchlist'); }
+          if (r.ok) { inWatchlist = false; repaintStack(); ctx.toast('Removed from Watchlist'); } else ctx.toast('Couldn’t remove from Watchlist');
         } else {
-          const r = await postJ(`${API_LUMA}/watchlist`, { tmdb: m.tmdb, title: m.title, year: m.year });
-          if (r && r.ok) { inWatchlist = true; repaintStack(); ctx.toast('Added to Watchlist'); }
+          pickQuality();
         }
         return;
       }
+      if (e.target.closest('[data-mv-upgrade]')) { ctx.haptic(6); pickQuality(); return; }
       if (e.target.closest('[data-mv-sources]')) {
         ctx.haptic(6);
         openSourcesSheet({ tmdb: m.tmdb, title: m.title, year: m.year, type: 'movie', ctx });
@@ -1133,6 +1082,16 @@ async function openShowDetail(rk, ctx, { tmdb = null, seed = null, stack = false
     </button>`).join('')}</div>` : '<div class="m-empty">No episodes found.</div>';
   };
 
+  // A show that isn't in the library: is it in Luma's TV already, or offer to add it.
+  const addPill = (s) => (s && s.inLuma
+    ? `<div class="ld-watch-pill wl-in" data-sh-added>${IC.check(16)}In Watchlist</div>${s.monitored && monitorLabel(s) ? `<p class="gm-note">${esc(monitorLabel(s))}</p>` : ''}`
+    : `<button type="button" class="ld-watch-pill" data-sh-add>${IC.plus(16)}Add to Watchlist</button>`);
+  const paintAdd = async () => {
+    const s = await getJ(`${API_LUMA}/tvstatus/${encodeURIComponent(sh.tmdb)}`).catch(() => null);
+    const box = modal.stackSlot.querySelector('[data-sh-add-slot]');
+    if (box && s) box.innerHTML = addPill(s);
+  };
+
   const acts = [];
   if (seasons.length) acts.push(`<button type="button" class="ld-act" data-sh-seasons><span class="ld-act-circ">${IC.menu(19)}</span><span>Seasons</span></button>`);
   if (owned) acts.push(`<button type="button" class="ld-act" data-sh-shuffle><span class="ld-act-circ">${IC.shuffle(19)}</span><span>Shuffle</span></button>`);
@@ -1140,7 +1099,7 @@ async function openShowDetail(rk, ctx, { tmdb = null, seed = null, stack = false
   if (hasTrailer) acts.push(`<button type="button" class="ld-act" data-sh-trailer><span class="ld-act-circ">${IC.trailer(19)}</span><span>Trailer</span></button>`);
 
   const stackHtml = `${lumaRatingsHtml(sh.ratings)}
-    ${owned ? `<button type="button" class="ld-watch-pill" data-sh-watch>${IC.play(16)}Watch</button>` : ''}
+    ${owned ? `<button type="button" class="ld-watch-pill" data-sh-watch>${IC.play(16)}Watch</button>` : sh.tmdb ? `<div data-sh-add-slot>${addPill(null)}</div>` : ''}
     ${acts.length ? `<div class="ld-actions">${acts.join('')}</div>` : ''}
     ${(sh.summary || creators.length) ? `<div class="ld-overview">
       ${sh.summary ? `<p class="ld-plot clamp" data-ld-plot>${esc(sh.summary)}</p>${sh.summary.length > 150 ? '<button type="button" class="ld-more-btn" data-ld-more>More</button>' : ''}` : ''}
@@ -1157,6 +1116,7 @@ async function openShowDetail(rk, ctx, { tmdb = null, seed = null, stack = false
     wirePlotExpand(slot);
     wireCastFallbacks(slot);
     if (seasons.length) paintEpisodes(curSeason);
+    if (!owned && sh.tmdb) paintAdd();
     slot.addEventListener('click', (e) => {
       const sn = e.target.closest('[data-sn]');
       if (sn) {
@@ -1178,9 +1138,10 @@ async function openShowDetail(rk, ctx, { tmdb = null, seed = null, stack = false
       }
       if (e.target.closest('[data-sh-sources]')) {
         ctx.haptic(6);
-        openSourcesSheet({ tmdb: sh.tmdb, title: sh.title, year: sh.year, type: 'tv', season: curSeason, ctx });
+        openSourcesSheet({ tmdb: sh.tmdb, title: sh.title, type: 'tv', season: owned ? curSeason : null, ownedSeasons: owned ? new Set(seasons.map((x) => x.n)) : null, ctx });
         return;
       }
+      if (e.target.closest('[data-sh-add]')) { ctx.haptic(6); openAddShowSheet({ show: sh, ctx, onDone: paintAdd }); return; }
       const tr = e.target.closest('[data-sh-trailer]');
       if (tr) {
         ctx.haptic(6);

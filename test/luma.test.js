@@ -33,7 +33,8 @@ const WRITES = { 'POST /api/movies/watchlist': { success: true }, 'DELETE /api/m
 J['/api/settings/tv/shows/by-tmdb/500'] = { id: 4, tmdb_id: 500, monitor: 'future', monitored: true };
 J['/api/sources/all-results?title=Sev+S02&media_type=tv&tmdb_id=600'] = { releases: [
   { title: 'Sev.S02.1080p.WEB-DL', size: 7000, seeders: 30, indexer: 'T1', quality: 'WEBDL-1080p', protocol: 'torrent', download_url: '/api/trackers/release/s2', info_hash: 'aa' },
-  { title: 'Sev.S02E03.1080p.WEB-DL', size: 900, seeders: 50, indexer: 'T1', quality: 'WEBDL-1080p', protocol: 'torrent', download_url: '/api/trackers/release/e3' }] };
+  { title: 'Sev.S02E03.1080p.WEB-DL', size: 900, seeders: 50, indexer: 'T1', quality: 'WEBDL-1080p', protocol: 'torrent', download_url: '/api/trackers/release/e3' },
+  { title: 'Other.Show.S02E13.Sev.1080p.WEB-DL', size: 900, seeders: 99, indexer: 'T1', quality: 'WEBDL-1080p', protocol: 'torrent', download_url: '/api/trackers/release/o13' }] };
 J['/api/sources/all-results?title=Sev&media_type=tv&tmdb_id=600'] = { releases: [
   { title: 'Sev.S02.1080p.WEB-DL', size: 7000, seeders: 30, indexer: 'T1', quality: 'WEBDL-1080p', protocol: 'torrent', download_url: '/api/trackers/release/s2', info_hash: 'AA' },
   { title: 'Sev.S01.2160p.WEB-DL', size: 9000, seeders: 9, indexer: 'T2', quality: 'WEBDL-2160p', protocol: 'torrent', download_url: '/api/trackers/release/s1' },
@@ -636,5 +637,15 @@ test('v2.9.243 a show not in the library: is it in Luma\'s TV, add it with what 
       { tmdb_id: 600, season: 2, episode: null, download_url: '/api/trackers/release/s2', title: 'Sev.S02.1080p.WEB-DL', indexer: 'T1', quality: 'WEBDL-1080p', size: 7000 });
     for (const q of ['type=tv&tmdb=600&title=Sev', 'type=tv&tmdb=600&title=Sev&season=0', 'type=tv&tmdb=x&title=Sev&season=2']) assert.equal((await call(f.port, `/api/luma/sources?${q}`)).status, 400, q);
     assert.equal((await call(f.port, '/api/luma/tvstatus/abc')).status, 404);
+    // v2.9.270: the phone's Sources and Add Show
+    const e = (await call(f.port, '/api/luma/sources?type=tv&tmdb=600&title=Sev&season=2&episodes=1')).json;
+    assert.ok(e.releases.length > r.releases.length && Array.isArray(e.down));
+    assert.ok(e.releases.every((x) => /^Sev\b/.test(x.title)), 'an episode of another show named after this one is not listed');
+    for (const x of e.releases) assert.equal(x.ep, (x.title.match(/E(\d+)/) || [])[1] ? Number(x.title.match(/E(\d+)/)[1]) : null, x.title);
+    assert.deepEqual([...Object.keys(r), ...r.releases.flatMap((x) => Object.keys(x))].filter((k) => k === 'ep' || k === 'down'), [], "the tablet's answer is unchanged");
+    assert.equal((await j('/api/luma/tvadd', 'POST', { tmdb: 600, seasons: [1, 2], profile: 3, library: 'p_1' })).status, 200);
+    assert.deepEqual(JSON.parse(up.seen.filter((x) => x.url === '/api/settings/tv/shows').at(-1).body), { tmdb_id: 600, seasons: [1, 2], profile_id: 3, path_id: 'p_1' });
+    for (const bad of [{ seasons: [] }, { seasons: ['1'] }, { profile: '3' }, { library: '../x' }]) assert.equal((await j('/api/luma/tvadd', 'POST', { tmdb: 600, ...bad })).status, 400, JSON.stringify(bad));
+    assert.equal((await j('/api/luma/watchlist', 'POST', { tmdb: 600, title: 'x', profile: 0 })).status, 400);
   } finally { await f.close(); await up.close(); }
 });

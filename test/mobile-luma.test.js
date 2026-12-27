@@ -60,20 +60,31 @@ function startPlex() {
 
 // ---- Luma: its own answers, in its own words ----
 const posts = [];
-const lumaUp = { sources: true };
+const lumaUp = { sources: true, choices: true, added: false };
 const releases = [
-  { title: 'Half.Watched.1080p.WEB-DL', quality: 'WEBDL-1080p', size: 8589934592, seeders: 12, leechers: 1, indexer: 'TrackerB', protocol: 'torrent', download_url: 'https://t.example/b', info_hash: 'b' },
+  { title: 'Half.Watched.1080p.WEB-DL.x265', quality: 'WEBDL-1080p', size: 4294967296, seeders: 90, indexer: 'TrackerB', protocol: 'torrent', download_url: 'https://t.example/x265', info_hash: 'd' },
+  { title: 'Half.Watched.1080p.BluRay', quality: 'Bluray-1080p', size: 9594967296, seeders: 9, indexer: 'TrackerB', protocol: 'torrent', download_url: 'https://t.example/br', info_hash: 'e' },
+  { title: 'Half.Watched.1080p.WEB-DL.x264', quality: 'WEBDL-1080p', size: 8589934592, seeders: 12, leechers: 1, indexer: 'TrackerB', protocol: 'torrent', download_url: 'https://t.example/b', info_hash: 'b' },
   { title: 'Half.Watched.2160p.REMUX', quality: 'Remux-2160p', size: 56808632124, seeders: 583, leechers: 0, indexer: 'TrackerA', protocol: 'torrent', download_url: 'https://t.example/a', info_hash: 'a' },
 ];
-const packs = [{ title: 'A.Show.S01.1080p.WEB-DL', quality: 'WEBDL-1080p', size: 8589934592, seeders: 40, indexer: 'TrackerA', protocol: 'torrent', download_url: 'https://t.example/s1', info_hash: 'c' }];
+const packs = [{ title: 'A.Show.S01.1080p.WEB-DL', quality: 'WEBDL-1080p', size: 8589934592, seeders: 40, indexer: 'TrackerA', protocol: 'torrent', download_url: 'https://t.example/s1', info_hash: 'c' },
+  { title: 'A.Show.S01E02.1080p.WEB-DL', quality: 'WEBDL-1080p', size: 858993459, seeders: 70, indexer: 'TrackerA', protocol: 'torrent', download_url: 'https://t.example/e2', info_hash: 'f' },
+  { title: 'A.Show.S01E03-E04.1080p.WEB-DL', quality: 'WEBDL-1080p', size: 1858993459, seeders: 7, indexer: 'TrackerA', protocol: 'torrent', download_url: 'https://t.example/e34', info_hash: '0' }];
+const seasonsOf = [{ season_number: 0, name: 'Specials', episode_count: 3 }, { season_number: 1, name: 'Season 1', episode_count: 8 }, { season_number: 2, name: 'Season 2', episode_count: 6 }];
 async function lumaFetch(url, o = {}) {
   const u = new URL(url); const p = u.pathname;
   const json = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
-  if ((o.method || 'GET') !== 'GET') { posts.push({ path: p, body: JSON.parse(o.body || '{}') }); return json({ ok: true, success: true }); }
+  if ((o.method || 'GET') !== 'GET') { posts.push({ path: p, body: JSON.parse(o.body || '{}') }); if (p === '/api/settings/tv/shows') lumaUp.added = true; return json({ ok: true, success: true }); }
   if (p === '/api/plex/resume_info/101') return json({ has_resume_point: true, offset_ms: SPOT, time_string: '1:57:37' });
   if (p.startsWith('/api/plex/resume_info/')) return json({ has_resume_point: false, offset_ms: 0, time_string: '0:00' });
   if (p === '/api/settings/rooms') return json({ rooms: [{ id: 'den', name: 'Den', devices: [{ id: 'shield', host: '10.0.0.9', services: [{ id: 'plex', type: 'plex' }] }] }] });
-  if (p === '/api/sources/all-results') return lumaUp.sources ? json({ releases: u.searchParams.get('media_type') === 'tv' ? packs : releases, trackers: [] }) : json({ error: 'down' }, 500);
+  if (p === '/api/sources/all-results') return lumaUp.sources ? json({ releases: u.searchParams.get('media_type') === 'tv' ? packs : releases, trackers: [{ name: 'TrackerA', status: 'ok' }, { name: 'TrackerDown', status: 'error' }] }) : json({ error: 'down' }, 500);
+  if (!lumaUp.choices && /profiles$|add-options$/.test(p)) return json({ error: 'Sign in first' }, 401);
+  if (p === '/api/movies/watchlist/profiles') return json([{ id: 1, name: 'Any' }, { id: 9, name: '4K Remux' }]);
+  if (p === '/api/settings/tv/add-options') return json({ profiles: [{ id: 3, name: 'HD', default: true }, { id: 7, name: '4K', default: false }], libraries: [{ id: 'p_tv', name: 'TV' }, { id: 'p_kids', name: 'Kids' }] });
+  if (/^\/api\/tv\/seasons\/(1399|1400)$/.test(p)) return json({ success: true, seasons: seasonsOf });
+  if (p === '/api/settings/tv/shows/by-tmdb/1400') return lumaUp.added ? json({ monitor: 'none', monitored: true }) : json({ error: 'Not found' }, 404);
+  if (p === '/api/tv/1400') return json({ id: 1400, name: 'New Show', first_air_date: '2024-01-01', number_of_seasons: 2, overview: 'Plot.' });
   if (p === '/api/downloads/queue') return json({ downloads: [{ title: 'Coming Down', media_type: 'movie', progress: 0.5, status: 'downloading' }] });
   if (p === '/api/downloads/history') return json({ history: [] });
   if (p === '/api/movies/watchlist/tmdb-ids') return json({ tmdb_ids: [] });
@@ -126,23 +137,96 @@ const posted = async (p) => {
 };
 const tap = (sel) => page.locator(sel).first().click();
 
-test('Sources lists what the trackers returned, and Grab downloads the release that was tapped', { skip }, async () => {
+const sheetText = () => page.locator('.m-sheet-body').last().innerText();
+const step = (label) => page.locator('.m-sheet').last().locator('.gm-row', { hasText: label }).click();
+
+test('Sources for a movie: resolution, then the releases with the recommended one open, and Download sends the one tapped', { skip }, async () => {
   await open('movie', '101');
   await tap('[data-mv-sources]');
-  await page.waitForSelector('[data-grab]');
-  const rows = await page.locator('.m-sheet .m-ctrl').allInnerTexts();
-  assert.equal(rows.length, 2);
-  assert.match(rows[0], /2160p\.REMUX[\s\S]*2160p · REMUX · 52\.9 GB · 583 seeds · TrackerA/);
-  await page.locator('[data-grab]').nth(1).click();
-  assert.equal((await posted('/api/downloads/add')).torrent_url, 'https://t.example/b');
+  await page.waitForSelector('[data-gm-pick]');
+  assert.deepEqual((await page.locator('.gm-row b').allInnerTexts()), ['4K', '1080p']);
+  assert.match(await sheetText(), /Not searched: TrackerDown/);
+  await step('4K'); // one type only: that step is skipped
+  assert.match(await sheetText(), /4K · Remux[\s\S]*Recommended[\s\S]*2160p\.REMUX[\s\S]*52\.9 GB · 583 seeders · TrackerA[\s\S]*Download/);
+  await tap('[data-gm-back]');
+  await step('1080p');
+  await step('WEB-DL');
+  assert.match(await page.locator('.gm-rel.rec').innerText(), /Half\.Watched\.1080p\.WEB-DL\.x264/, 'x264 before a better seeded x265');
+  await tap('[data-gm-rel]:not(.rec [data-gm-rel])');
+  assert.equal(posts.length, 0);
+  await tap('[data-grab]');
+  assert.equal((await posted('/api/downloads/add')).torrent_url, 'https://t.example/x265');
+  await page.waitForFunction(() => document.querySelector('[data-grab]')?.textContent === 'Sent');
 });
 
-test('Sources for a show lists the season pack and grabs it for that season', { skip }, async () => {
+test('Sources for an owned show opens on its season; one episode can be picked, and Back reaches a season that is not owned', { skip }, async () => {
   await open('show', '202');
   await tap('[data-sh-sources]');
+  await page.waitForSelector('[data-gm-pick]');
+  assert.deepEqual(await page.locator('.gm-row b').allInnerTexts(), ['Full season', 'Several episodes', 'Episode 2']);
+  await step('Episode 2');
   await tap('[data-grab]');
   const b = await posted('/api/settings/tv/grab');
-  assert.deepEqual([b.tmdb_id, b.season, b.download_url], [1399, 1, 'https://t.example/s1']);
+  assert.deepEqual([b.tmdb_id, b.season, b.episode, b.download_url], [1399, 1, 2, 'https://t.example/e2']);
+  await tap('[data-gm-back]');
+  posts.length = 0;
+  await step('Full season');
+  await tap('[data-grab]');
+  const p = await posted('/api/settings/tv/grab');
+  assert.deepEqual([p.season, p.episode, p.download_url], [1, null, 'https://t.example/s1']);
+  await tap('[data-gm-back]');
+  await tap('[data-gm-back]');
+  assert.match(await sheetText(), /Which season\?[\s\S]*Season 1\s+8 episodes\s+Season 2\s+6 episodes · Not in your library/);
+  await step('Season 2');
+  await page.waitForFunction(() => /No download sources found/.test([...document.querySelectorAll('.m-sheet-body')].pop().textContent));
+});
+
+test('a show that is not in the library: chosen seasons, quality and library go to Luma, and the page then says it is there', { skip }, async () => {
+  await open('show', '', '1400');
+  await tap('[data-sh-add]');
+  await page.waitForSelector('[data-gm-add]');
+  assert.equal(await page.locator('[data-gm-prof].on').innerText(), 'HD');
+  assert.equal(await page.locator('[data-gm-add]').isDisabled(), true, 'two libraries: one must be picked');
+  await tap('[data-gm-lib="p_kids"]');
+  await tap('[data-gm-mon="pick"]');
+  assert.equal(await page.locator('[data-gm-add]').isDisabled(), true, 'no season picked yet');
+  await tap('[data-gm-sn="2"]');
+  await tap('[data-gm-prof="7"]');
+  await tap('[data-gm-add]');
+  assert.deepEqual(await posted('/api/settings/tv/shows'), { tmdb_id: 1400, seasons: [2], profile_id: 7, path_id: 'p_kids' });
+  await page.waitForSelector('[data-sh-added]');
+  assert.equal(await page.locator('.m-sheet').count(), 0);
+  // and Sources asks which season first
+  await tap('[data-sh-sources]');
+  await page.waitForSelector('[data-gm-season]');
+  assert.doesNotMatch(await sheetText(), /Not in your library/);
+});
+
+test('Upgrade on an owned movie, and Add to Watchlist on any other, send the quality picked', { skip }, async () => {
+  await open('movie', '101');
+  assert.equal(await page.locator('[data-mv-wl]').count(), 0);
+  await tap('[data-mv-upgrade]');
+  await step('4K Remux');
+  assert.deepEqual(await posted('/api/movies/watchlist'), { tmdb_id: 603, title: 'Half Watched', year: 2000, profile_id: 9 });
+  await page.waitForSelector('.ld-act.green[data-mv-wl]');
+  await open('movie', '', '604');
+  assert.equal(await page.locator('[data-mv-upgrade]').count(), 0);
+  await tap('[data-mv-wl]');
+  await step('Any');
+  assert.equal((await posted('/api/movies/watchlist')).profile_id, 1);
+  await page.waitForSelector('.ld-watch-pill.wl-in');
+});
+
+test('when Luma refuses its choices the sheets say so', { skip }, async () => {
+  lumaUp.choices = false;
+  try {
+    await open('movie', '101');
+    await tap('[data-mv-upgrade]');
+    await page.waitForSelector('[data-gm-retry]');
+    lumaUp.choices = true;
+    await tap('[data-gm-retry]');
+    await page.waitForSelector('[data-gm-q]');
+  } finally { lumaUp.choices = true; }
 });
 
 test('Sources says so when the trackers could not be searched, instead of "none found"', { skip }, async () => {

@@ -60,7 +60,7 @@ function startPlex() {
 
 // ---- Luma: its own answers, in its own words ----
 const posts = [];
-const lumaUp = { sources: true, choices: true, added: false, qbit: true, calendar: true, cancel: true };
+const lumaUp = { sources: true, choices: true, added: false, qbit: true, calendar: true, cancel: true, reviews: true };
 // Luma is asked from the Saturday before the week; the episodes sit on that week's Sunday, whatever today is. 9 PM New York on Sunday is Monday in UTC.
 const plus = (d, n) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 const calendar = (start) => {
@@ -82,7 +82,7 @@ const seasonsOf = [{ season_number: 0, name: 'Specials', episode_count: 3 }, { s
 async function lumaFetch(url, o = {}) {
   const u = new URL(url); const p = u.pathname;
   const json = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
-  if ((o.method || 'GET') !== 'GET') { posts.push({ path: p, body: JSON.parse(o.body || '{}') }); if (p.startsWith('/api/downloads/cancel/')) return lumaUp.cancel ? json({ success: true, files_deleted: true }) : json({ success: false, error: 'That download has finished, so it was left alone' }, 409); if (p === '/api/settings/tv/shows') lumaUp.added = true; return json({ ok: true, success: true }); }
+  if ((o.method || 'GET') !== 'GET') { posts.push({ path: p, body: JSON.parse(o.body || '{}') }); if (p.startsWith('/api/downloads/cancel/')) return lumaUp.cancel ? json({ success: true, files_deleted: true }) : json({ success: false, error: 'That download has finished, so it was left alone' }, 409); if (p === '/api/check-ownership-batch') { posts.pop(); return json({ results: { 'movie:half watched_2020': { owned: true, rating_key: 101 }, 'movie:not owned_2026': { owned: false } } }); } if (p === '/api/settings/tv/shows') lumaUp.added = true; return json({ ok: true, success: true }); }
   if (p === '/api/plex/resume_info/101') return json({ has_resume_point: true, offset_ms: SPOT, time_string: '1:57:37' });
   if (p.startsWith('/api/plex/resume_info/')) return json({ has_resume_point: false, offset_ms: 0, time_string: '0:00' });
   if (p === '/api/settings/rooms') return json({ rooms: [{ id: 'den', name: 'Den', devices: [{ id: 'shield', host: '10.0.0.9', services: [{ id: 'plex', type: 'plex' }] }] }] });
@@ -98,7 +98,13 @@ async function lumaFetch(url, o = {}) {
   if (p === '/api/downloads/history') return json({ history: [{ tmdb_title: 'A Show', tmdb_id: 1399, media_type: 'tv', season: 1, episode: 1, episode_title: 'Pilot', completed_timestamp: Math.floor(Date.now() / 1000) - 7200, origin_label: 'TV Auto', torrent_name: 'A.Show.S01E01-GRP', tracker: 'BHD', success: true }] });
   if (p === '/api/settings/tv/calendar') return lumaUp.calendar ? json({ episodes: calendar(u.searchParams.get('start')) }) : json({}, 500);
   if (p === '/api/movies/watchlist/tmdb-ids') return json({ tmdb_ids: [] });
-  if (p === '/api/movie/604') return json({ id: 604, title: 'Not Owned', release_date: '2026-01-01', overview: 'Plot.', videos: { results: [{ site: 'YouTube', type: 'Trailer', key: 'irVNGjRFZGk', official: true }] } });
+  if (p === '/api/reviews/top') return json({ reviews: lumaUp.reviews ? [{ kind: 'critic', username: 'A Critic', publication: 'The Paper', message: 'First <b>line</b>.', fresh: true, score_text: '4/5', top_critic: true, date: '2026-01-05T12:00:00' },
+    { kind: 'audience', username: 'Viewer', message: 'The butler did it.', has_spoilers: true }] : [] });
+  if (p === '/search') return json({ movies: [], tv_shows: [], people: u.searchParams.get('type') === 'person' && /jan/i.test(u.searchParams.get('q')) ? [{ id: 70, name: 'Jane Star', known_for_department: 'Acting', profile_path: '/j.jpg', known_for: [{ title: 'Half Watched' }] }] : [] });
+  if (p === '/api/tmdb/person_by_id/71/credits' || p === '/api/tmdb/person_by_id/70/credits') return json({ person: { name: 'Jane Star', known_for: 'Acting', biography: 'Born to act.', birthday: '1980-02-03', birthplace: 'Ohio' }, credits: [
+    { tmdb_id: 603, title: 'Half Watched', year: 2020, media_type: 'movie', credit_type: 'cast', role: 'Lead' }, { tmdb_id: 604, title: 'Not Owned', year: 2026, media_type: 'movie', credit_type: 'cast', role: 'Cop', directed: true },
+    { tmdb_id: 9, title: 'Late Show', year: 2021, media_type: 'tv', credit_type: 'cast', role: 'Self - Guest' }] });
+  if (p === '/api/movie/604') return json({ id: 604, credits: { cast: [{ id: 71, name: 'Jane Star', character: 'Cop' }] }, title: 'Not Owned', release_date: '2026-01-01', overview: 'Plot.', videos: { results: [{ site: 'YouTube', type: 'Trailer', key: 'irVNGjRFZGk', official: true }] } });
   return json({}, 404);
 }
 
@@ -391,5 +397,79 @@ test('Libraries: the Home pill lists them; a library loads on scroll, jumps to a
   assert.match(await page.locator('.m-top-title').innerText(), /^Movies$/);
   await tap('[data-lp-back]');
   await page.waitForSelector('[data-lib="Movies"]');
+  assert.deepEqual(errors, []);
+});
+
+const pageText = () => page.evaluate(() => document.body.innerText);
+test('Reviews on a title: critics with their verdict, a spoiler hidden until tapped, nothing when there are none', { skip }, async () => {
+  await open('movie', '101');
+  await page.waitForSelector('[data-rev]');
+  const rail = await page.locator('.rv-rail').innerText();
+  assert.match(rail, /A Critic\s+The Paper · Top critic\s+4\/5\s+First <b>line<\/b>\./);
+  assert.doesNotMatch(rail, /butler/);
+  await tap('[data-rev="1"]');
+  await page.waitForFunction(() => /The butler did it/.test(document.querySelector('.rv-list')?.innerText || ''));
+  assert.match(await page.locator('.rv-list').innerText(), /January 5, 2026/);
+  lumaUp.reviews = false;
+  try {
+    await open('movie', '', '604');
+    await page.waitForSelector('[data-cast]');
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('[data-rev]').count(), 0);
+  } finally { lumaUp.reviews = true; }
+});
+
+test('a cast member opens their page: the right person, what is in the library, and their other work', { skip }, async () => {
+  await open('movie', '', '604');
+  await tap('[data-cast="Jane Star"]');
+  await page.waitForSelector('[data-pp-open]');
+  assert.match(await pageText(), /Born February 3, 1980\s+Ohio\s+Born to act\./);
+  assert.equal(await page.locator('[data-pp-open]').count(), 2);
+  assert.equal(await page.locator('.pp-own').count(), 1);
+  await tap('[data-pp-sort]');
+  assert.match(await page.locator('[data-pp-open]').first().innerText(), /Not Owned/);
+  await tap('[data-pp-g="directing"]');
+  assert.equal(await page.locator('[data-pp-open]').count(), 1);
+  await tap('[data-pp-g="self"]');
+  assert.match(await page.locator('[data-pp-open]').innerText(), /Late Show/);
+  await tap('[data-pp-g="acting"]');
+  await tap('[data-pp-open="movie:101:603"]');
+  await page.waitForSelector('[data-mv-play]');
+});
+
+test('Search finds people; the server says so when a person is unknown', { skip }, async () => {
+  await page.evaluate(() => { const { ctx: c } = window.__shMobile; c.closeSheet(true); c.openSearch(); });
+  await page.locator('[data-ls-in]').fill('jane');
+  await page.waitForSelector('[data-person="70"]');
+  await tap('[data-ls-f="movies"]');
+  assert.equal(await page.locator('[data-person]').count(), 0);
+  await tap('[data-ls-f="people"]');
+  assert.match(await page.locator('[data-person]').innerText(), /Jane Star\s+Acting · Half Watched/);
+  await tap('[data-person]');
+  await page.waitForSelector('[data-pp-open]');
+  const st = async (q) => (await fetch(`${base}/api/luma/${q}`)).status;
+  assert.deepEqual([await st('person?name=Nobody&kind=movie&tmdb=604'), await st('person?name=Jane&kind=x'), await st('people?q=j')], [404, 400, 400]);
+});
+
+test('Movie Wheel filters: genre, unwatched and rating narrow it, Clear undoes them, and an empty wheel says so', { skip }, async () => {
+  await goTo('media', 'wheel');
+  const says = (re) => page.waitForFunction((r) => new RegExp(r).test(document.querySelector('.wf-n')?.textContent || ''), re);
+  await says('^131 movies match');
+  await tap('[data-wf="genre"]');
+  await tap('[data-v="Western"]');
+  await says('^3 movies match');
+  assert.equal(await page.locator('[data-wheel-g] text').count(), 3);
+  await tap('[data-wf="rated"]');
+  await tap('[data-v="90"]');
+  await says('No movies match');
+  assert.equal(await page.locator('[data-wh-spin]').isDisabled(), true);
+  await tap('[data-wf-clear]');
+  await says('^131 movies match');
+  await tap('[data-wf="unwatched"]');
+  await page.waitForSelector('[data-wf="unwatched"].on');
+  await tap('[data-wf-clear]');
+  await tap('[data-wf="actor"]');
+  await page.locator('[data-wf-q]').fill('zz');
+  await page.waitForFunction(() => /Nobody by that name|Couldn’t search/.test(document.querySelector('[data-wf-out]')?.textContent || ''));
   assert.deepEqual(errors, []);
 });

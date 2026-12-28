@@ -661,6 +661,8 @@ v2.9.271: three phone pages (`public/js/mobile/luma-pages.js`). **Downloads & Ac
 
 v2.9.272: cancel a download from the phone's Activity (`POST /api/luma/cancel`, Luma's `/api/downloads/cancel/<hash>`): its arrow, Cancel Download, then a confirmation. Luma refuses one that has finished; removing those stays in Luma, for the owner signed in there.
 
+v2.9.273: three phone features (`public/js/mobile/discover.js`). **Reviews** on every movie and show, a tap for the full text. **People**: a People filter in Search, and a page for anyone (from Search or a title's cast) with their bio and titles by acting, directing, crew or as themselves, marked when in the library (`/people?q=`, `/person/<tmdb id>`, `/person?name=&kind=&tmdb=`). **Movie Wheel filters**: library, genre, decade, actor, rating and unwatched. The tablet is unchanged.
+
 The server proxies an allowlist of the Live TV app's routes at `/api/tv/*` (`lib/livetv.js`): JSON (`groups`, `now`, `guide`, `search`, `home`, `program/<n>`, `alts/<id>`, `play/<id>`, `rooms`, POST `prewarm/<id>`, `keep/<id>`, `rooms/<room>/watch`) and media (`stream/<id>/index.m3u8|seg_N.ts`, `logo/<id>`, `art/...`). The Live TV app treats LAN requests as its owner, so this app's own PIN gate protects the proxy; no cookies or forwarded headers go upstream. `LIVE_TV_URL` overrides the upstream (default `http://192.168.1.62:5095`). The CSP gains `media-src 'self' blob:` for hls.js.
 
 ## v2.9.0: the new Home screen

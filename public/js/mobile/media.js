@@ -10,6 +10,7 @@ import { esc } from '../util.js';
 import { IC } from './icons.js';
 import { openLumaDetailSheet, prefetchTitle, fetchDetail, fetchColors, primeColors } from './luma-sheet.js';
 import { getJ, postJ, openSourcesSheet, openQualitySheet, openAddShowSheet, monitorLabel } from './get-media.js';
+import { paintReviews, openPersonSheet, personRowHtml, wheelQuery, wheelFiltered, clearWheel, wheelFilterHtml, pickWheelFilter } from './discover.js';
 import { renderActivity, renderTvCalendar, renderLibraries, renderLibrary } from './luma-pages.js';
 
 const SUBS = [
@@ -365,6 +366,9 @@ async function openPhoneStream({ title, streamUrl, ctx }) {
   }
 }
 
+// The search is this person's name (or the start of its words): they come before the titles.
+const nameHit = (q, who) => !!who.length && q.length > 3 && q.toLowerCase().split(/\s+/).every((w) => who[0].name.toLowerCase().split(/\s+/).some((x) => x.startsWith(w)));
+
 // ---------- SHARED LUMA SEARCH CONTROLLER (Plex library + TMDb, pointerdown prefetch + DetailSheet) ----------
 export function wireLumaSearch({ input, clearBtn = null, pills, out, ctx, stack = false, onStateChange = null }) {
   let timer = 0;
@@ -372,6 +376,7 @@ export function wireLumaSearch({ input, clearBtn = null, pills, out, ctx, stack 
   let query = String(input.value || '');
   let filter = 'all';
   let allResults = [];
+  let folk = [];
   let loading = false;
   let failed = false;
 
@@ -383,8 +388,8 @@ export function wireLumaSearch({ input, clearBtn = null, pills, out, ctx, stack 
     if (onStateChange) onStateChange({ query: q, hasQuery: q.length > 0 });
     if (q.length < 2) {
       out.innerHTML = q.length > 0
-        ? '<div class="ls-hint">Keep typing to search movies &amp; TV…</div>'
-        : '<div class="ls-hint">Search your Plex library &amp; TMDb for movies and TV shows.</div>';
+        ? '<div class="ls-hint">Keep typing to search…</div>'
+        : '<div class="ls-hint">Search your Plex library &amp; TMDb for movies, TV shows and people.</div>';
       return;
     }
     if (loading) {
@@ -397,7 +402,9 @@ export function wireLumaSearch({ input, clearBtn = null, pills, out, ctx, stack 
       if (filter === 'tv') return isTv;
       return true;
     });
-    if (!list.length) {
+    const who = filter === 'people' ? folk : filter === 'all' ? folk.slice(0, 2) : [];
+    if (filter === 'people') list.length = 0;
+    if (!list.length && !who.length) {
       out.innerHTML = `<div class="ls-hint">${failed ? 'Search is temporarily unavailable.' : 'No results found'}</div>`;
       return;
     }
@@ -406,8 +413,8 @@ export function wireLumaSearch({ input, clearBtn = null, pills, out, ctx, stack 
       const isTmdb = it.kind === 'tmovie' || it.kind === 'tshow';
       rememberSeed(isTv ? 'show' : 'movie', isTmdb ? { ...it, rk: '', tmdb: it.rk } : it);
     });
-    out.innerHTML = `<div class="ls-count">${list.length} ${list.length === 1 ? 'Result' : 'Results'}</div>
-      <div class="ls-list">${list.map((it) => {
+    out.innerHTML = `<div class="ls-count">${list.length + who.length} ${list.length + who.length === 1 ? 'Result' : 'Results'}</div>
+      <div class="ls-list">${filter === 'all' && !nameHit(q, who) ? '' : who.map(personRowHtml).join('')}${list.map((it) => {
         const isTv = it.kind === 'show' || it.kind === 'tshow';
         const isTmdb = it.kind === 'tmovie' || it.kind === 'tshow';
         const poster = okPlexImg(it.poster, 300);
@@ -424,26 +431,30 @@ export function wireLumaSearch({ input, clearBtn = null, pills, out, ctx, stack 
           </span>
           ${it.owned ? '<span class="ls-owned">In Library</span>' : ''}
         </button>`;
-      }).join('')}</div>`;
+      }).join('')}${filter === 'all' && !nameHit(q, who) ? who.map(personRowHtml).join('') : ''}</div>`;
   };
 
   const runSearch = async (q) => {
-    if (q.length < 2) { allResults = []; loading = false; failed = false; renderResults(); return; }
+    if (q.length < 2) { allResults = []; folk = []; loading = false; failed = false; renderResults(); return; }
     if (abortCtrl) abortCtrl.abort();
     abortCtrl = new AbortController();
     loading = true;
     failed = false;
+    folk = [];
     renderResults();
     try {
+      const peopleP = getJ(`${API_LUMA}/people?q=${encodeURIComponent(q)}`).catch(() => null);
       const r = await fetch(`${API_LUMA}/search?q=${encodeURIComponent(q)}`, { credentials: 'same-origin', cache: 'no-store', signal: abortCtrl.signal });
       if (r.status === 401) { location.replace('/pin.html?next=/mobile'); return; }
       const d = r.ok ? await r.json() : null;
       if (abortCtrl.signal.aborted) return;
       allResults = (d && Array.isArray(d.results)) ? d.results : [];
       failed = !r.ok;
+      const mine = abortCtrl;
+      peopleP.then((p) => { if (mine === abortCtrl && !mine.signal.aborted && query.trim() === q) { folk = (p && p.people) || []; if (!loading) renderResults(); } });
     } catch (err) {
       if (err && err.name === 'AbortError') return;
-      allResults = [];
+      allResults = []; folk = [];
       failed = true;
     } finally {
       if (!abortCtrl.signal.aborted) { loading = false; renderResults(); }
@@ -462,7 +473,7 @@ export function wireLumaSearch({ input, clearBtn = null, pills, out, ctx, stack 
   input.addEventListener('input', () => {
     query = input.value;
     clearTimeout(timer);
-    if (query.trim().length < 2) { allResults = []; loading = false; renderResults(); return; }
+    if (query.trim().length < 2) { allResults = []; folk = []; loading = false; renderResults(); return; }
     loading = true;
     renderResults();
     timer = setTimeout(() => runSearch(query.trim()), 260);
@@ -475,7 +486,7 @@ export function wireLumaSearch({ input, clearBtn = null, pills, out, ctx, stack 
       if (abortCtrl) abortCtrl.abort();
       query = '';
       input.value = '';
-      allResults = [];
+      allResults = []; folk = [];
       loading = false;
       failed = false;
       renderResults();
@@ -493,6 +504,8 @@ export function wireLumaSearch({ input, clearBtn = null, pills, out, ctx, stack 
   }, { passive: true });
 
   out.addEventListener('click', (e) => {
+    const who = e.target.closest('[data-person]');
+    if (who) { ctx.haptic(6); input.blur(); openPerson({ id: who.dataset.person }, who.dataset.personName, ctx); return; }
     const row = e.target.closest('[data-ls-open]');
     if (!row) return;
     ctx.haptic(6);
@@ -514,7 +527,7 @@ export function wireLumaSearch({ input, clearBtn = null, pills, out, ctx, stack 
       query = '';
       input.value = '';
       filter = 'all';
-      allResults = [];
+      allResults = []; folk = [];
       loading = false;
       failed = false;
       pills.querySelectorAll('[data-ls-f]').forEach((x) => x.classList.toggle('on', x.dataset.lsF === 'all'));
@@ -545,6 +558,7 @@ export function openLumaSearch(ctx, initialQuery = '') {
         <button type="button" class="ls-pill on" data-ls-f="all">All</button>
         <button type="button" class="ls-pill" data-ls-f="movies">Movies</button>
         <button type="button" class="ls-pill" data-ls-f="tv">TV</button>
+        <button type="button" class="ls-pill" data-ls-f="people">People</button>
       </div>
     </div>
     <div class="ls-results" data-ls-out></div>`,
@@ -856,8 +870,21 @@ function lumaCastHtml(cast) {
   return `<section class="ld-sec"><h2>Cast &amp; Crew</h2><div class="ld-cast-rail">${list.slice(0, 16).map((p) => {
     const img = p.thumb || p.photo || '';
     const ini = esc(initials(p.name));
-    return `<div class="ld-person"><div class="ld-avatar" data-ini="${ini}">${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : ini}</div><b>${esc(p.name)}</b><small>${esc(p.role || p.character || p.job || '')}</small></div>`;
+    return `<button type="button" class="ld-person" data-cast="${esc(p.name)}"><span class="ld-avatar" data-ini="${ini}">${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : ini}</span><b>${esc(p.name)}</b><small>${esc(p.role || p.character || p.job || '')}</small></button>`;
   }).join('')}</div></section>`;
+}
+
+// Reviews, and a tap on a cast member (v2.9.273). paint() again after the stack is redrawn.
+function wireTitleExtras(slot, item, ctx) {
+  slot.addEventListener('click', (e) => {
+    const c = e.target.closest('[data-cast]');
+    if (!c) return;
+    ctx.haptic(6);
+    openPerson({ name: c.dataset.cast, kind: item.kind, tmdb: item.tmdb }, c.dataset.cast, ctx);
+  });
+}
+function openPerson(who, name, ctx) {
+  openPersonSheet({ who, name, ctx, open: (kind, rk, tmdb) => openLumaCard(kind, rk, tmdb, ctx, { stack: true }) });
 }
 
 function wireCastFallbacks(container) {
@@ -952,14 +979,17 @@ async function openMovieDetail(rk, ctx, { tmdb = null, seed = null, stack = fals
         ${directors.length ? `<p class="ld-credit">Directed by <b>${esc(directors.join(', '))}</b></p>` : ''}
       </div>` : ''}
       ${lumaCastHtml(m.cast)}
+      <div data-rev-slot></div>
       ${(owned && libs.length) ? `<section class="ld-sec"><h2>Available In</h2><div class="m-list">${libs.map((l) => `<div class="ld-lib-row">${IC.movies(18)}<span>${esc(l)}</span></div>`).join('')}</div></section>` : ''}`;
   };
 
+  const item = { kind: 'movie', title: m.title, year: m.year, tmdb: m.tmdb, ctx };
   const repaintStack = () => {
     if (modal.isClosed()) return;
     modal.stackSlot.innerHTML = buildStackHtml();
     wirePlotExpand(modal.stackSlot);
     wireCastFallbacks(modal.stackSlot);
+    paintReviews(modal.stackSlot, item);
   };
 
   const pickQuality = () => openQualitySheet({ movie: m, owned, ctx, onDone: () => { inWatchlist = true; repaintStack(); } });
@@ -967,6 +997,8 @@ async function openMovieDetail(rk, ctx, { tmdb = null, seed = null, stack = fals
   modal.revealStack(buildStackHtml(), (slot) => {
     wirePlotExpand(slot);
     wireCastFallbacks(slot);
+    wireTitleExtras(slot, item, ctx);
+    paintReviews(slot, item);
     slot.addEventListener('click', async (e) => {
       if (e.target.closest('[data-mv-play]')) {
         ctx.haptic(8);
@@ -1112,11 +1144,15 @@ async function openShowDetail(rk, ctx, { tmdb = null, seed = null, stack = false
       <div class="m-chips" style="margin:0 -18px 10px;padding:2px 18px 8px">${seasons.map((s) => `<button type="button" class="m-chip${s.n === curSeason ? ' on' : ''}" data-sn="${s.n}">Season ${s.n}</button>`).join('')}</div>
       <div data-eps></div>
     </section>` : ''}
-    ${lumaCastHtml(sh.cast)}`;
+    ${lumaCastHtml(sh.cast)}
+    <div data-rev-slot></div>`;
 
   modal.revealStack(stackHtml, (slot) => {
     wirePlotExpand(slot);
     wireCastFallbacks(slot);
+    const item = { kind: 'show', title: sh.title, year: sh.year, tmdb: sh.tmdb, ctx };
+    wireTitleExtras(slot, item, ctx);
+    paintReviews(slot, item);
     if (seasons.length) paintEpisodes(curSeason);
     if (!owned && sh.tmdb) paintAdd();
     slot.addEventListener('click', (e) => {
@@ -1392,6 +1428,8 @@ async function paintWheel(stage, ctx) {
   let angle = 0;
   let spinning = false;
   let winner = null;
+  let deal = null; // the last answer: its library and how many match
+  let asked = 0;
 
   const draw = () => {
     const n = slices.length;
@@ -1413,6 +1451,8 @@ async function paintWheel(stage, ctx) {
       <div class="m-card m-card-pad" style="text-align:center">
         <h2 style="margin:0 0 4px;font-size:20px">Movie Night Wheel</h2>
         <p style="margin:0 0 10px;color:var(--app-muted);font-size:13px">Can’t decide? Spin the wheel for tonight’s movie.</p>
+        ${wheelFilterHtml(deal && deal.library, spinning)}
+        <p class="wf-n">${!deal ? '&nbsp;' : !deal.ok ? 'Couldn’t reach Plex.' : slices.length ? `${deal.total.toLocaleString('en-US')} ${deal.total === 1 ? 'movie matches' : 'movies match'}` : 'No movies match these choices.'}${wheelFiltered() ? ` <button type="button" data-wf-clear${spinning ? ' disabled' : ''}>Clear</button>` : ''}</p>
         <div style="position:relative;display:inline-block">
           <div style="position:absolute;top:-4px;left:50%;transform:translateX(-50%);z-index:3;width:0;height:0;border-left:10px solid transparent;border-right:10px solid transparent;border-top:18px solid #F6D27A"></div>
           <svg class="m-wheel-svg" viewBox="-150 -150 300 300">
@@ -1423,7 +1463,7 @@ async function paintWheel(stage, ctx) {
         </div>
         <div style="display:flex;gap:10px;justify-content:center;margin-top:6px">
           <button type="button" class="md-cta" style="max-width:200px" data-wh-spin${spinning || !slices.length ? ' disabled' : ''}>${spinning ? 'Spinning…' : 'Spin Wheel'}</button>
-          <button type="button" class="md-cta sec" data-wh-deal>Shuffle List</button>
+          <button type="button" class="md-cta sec" data-wh-deal${spinning ? ' disabled' : ''}>Shuffle List</button>
         </div>
         ${winner ? `<div class="m-ctrl on" style="margin-top:14px;text-align:left">
           <div class="m-ctrl-top">
@@ -1436,7 +1476,10 @@ async function paintWheel(stage, ctx) {
     wireNav(stage, ctx);
     const root = stage.querySelector('[data-md-root]');
     root.addEventListener('click', (e) => {
-      if (e.target.closest('[data-wh-deal]')) { loadDeal(); return; }
+      if (e.target.closest('[data-wh-deal]') && !spinning) { loadDeal(); return; }
+      const wf = e.target.closest('[data-wf]');
+      if (wf && !spinning) { ctx.haptic(6); pickWheelFilter(wf.dataset.wf, ctx, loadDeal); return; }
+      if (e.target.closest('[data-wf-clear]') && !spinning) { ctx.haptic(6); clearWheel(); loadDeal(); return; }
       if (e.target.closest('[data-wh-spin]') && slices.length && !spinning) {
         ctx.haptic(12);
         spinning = true;
@@ -1444,6 +1487,7 @@ async function paintWheel(stage, ctx) {
         const segDeg = 360 / slices.length;
         const targetMod = (360 - pickIdx * segDeg) % 360;
         angle = angle + 360 * 5 + ((targetMod - (angle % 360) + 360) % 360);
+        root.querySelectorAll('[data-wh-spin], [data-wh-deal], [data-wf], [data-wf-clear]').forEach((b) => { b.disabled = true; });
         const g = root.querySelector('[data-wheel-g]');
         if (g) g.style.transform = `rotate(${angle}deg)`;
         setTimeout(() => {
@@ -1459,7 +1503,10 @@ async function paintWheel(stage, ctx) {
     });
   };
   const loadDeal = async () => {
-    const res = await getJ('/api/movie-wheel/deal?n=12').catch(() => null);
+    const mine = ++asked;
+    const res = await getJ(`/api/movie-wheel/deal?n=12&${wheelQuery()}`).catch(() => null);
+    if (mine !== asked) return; // a newer choice is on its way
+    deal = res || { ok: false };
     slices = (res && res.movies) || [];
     winner = null;
     if (ctx.route.tab === 'media' && ctx.route.sub === 'wheel') draw();

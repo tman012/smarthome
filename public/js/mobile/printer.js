@@ -57,7 +57,7 @@ function trimmed(im) {
 // ---------- 3D Printer ----------
 const PAGE = `<div class="m-wrap px" data-px>
   <div class="px-head">
-    <div class="px-bar"><button type="button" class="m-icon-btn" data-px-back aria-label="Back to Cameras">${IC.back(20)}</button><h1 data-px-name>3D Printer</h1><span class="px-state" data-px-state><i class="px-dot dim"></i>Connecting…</span></div>
+    <div class="px-bar"><h1 class="m-top-title" data-px-name>3D Printer</h1><span class="px-state" data-px-state><i class="px-dot dim"></i>Connecting…</span></div>
     <div class="px-cam" data-px-cam role="button" tabindex="0" aria-label="Camera, full screen">
       <img class="px-img" alt="Printer camera" data-px-img>
       <div class="px-off" data-px-off hidden>${IC.camera(38)}<span>Camera offline</span><button type="button" class="m-act-btn" data-px-retry>Retry</button></div>
@@ -268,7 +268,6 @@ export function mountPrinter(stage, ctx) {
   }
 
   root.addEventListener('click', async (e) => {
-    if (e.target.closest('[data-px-back]')) { ctx.haptic(6); ctx.go('smarthome', 'cameras'); return; }
     if (e.target.closest('[data-px-retry]')) { ctx.haptic(6); tries = 0; stream(); return; }
     if (e.target.closest('[data-px-cam]')) { expand(); return; }
     if (e.target.closest('[data-px-plate]')) { showPlate(); return; }

@@ -56,8 +56,7 @@ export async function renderWeather(stage, ctx) {
 
     stage.innerHTML = `<div class="m-wrap" data-wx-root>
       <div class="m-top">
-        <div class="m-top-l">
-          <button type="button" class="m-icon-btn" data-wx-back aria-label="Back">${IC.back(20)}</button>
+        <div class="m-top-c">
           <div><h1 class="m-top-title">Weather</h1>${fc && fc.location && fc.location.label ? `<div class="m-sub-title">${esc(fc.location.label)}</div>` : ''}</div>
         </div>
         <button type="button" class="m-icon-btn" data-wx-refresh aria-label="Refresh weather">${IC.refresh(19)}</button>
@@ -98,7 +97,6 @@ export async function renderWeather(stage, ctx) {
     </div>`;
 
     const root = stage.querySelector('[data-wx-root]');
-    root.querySelector('[data-wx-back]').addEventListener('click', () => ctx.go('home'));
     root.querySelector('[data-wx-refresh]').addEventListener('click', async () => {
       ctx.haptic(6);
       ctx.toast('Refreshing weather…');
@@ -213,13 +211,12 @@ export async function renderCalendar(stage, ctx) {
 
     stage.innerHTML = `<div class="m-wrap" data-cal-root>
       <div class="m-top">
-        <div class="m-top-l">
-          <button type="button" class="m-icon-btn" data-cal-back aria-label="Back">${IC.back(20)}</button>
-          <div><h1 class="m-top-title">Calendar</h1><div class="m-sub-title">${esc(monthLabel)}</div></div>
-        </div>
-        <div style="display:flex;gap:7px">
+        <div class="m-top-c"><h1 class="m-top-title">Calendar</h1><div class="m-sub-title">${esc(monthLabel)}</div></div>
+        <div class="m-top-s">
           <button type="button" class="m-icon-btn" data-cal-prev aria-label="Previous week">${IC.left(19)}</button>
           <button type="button" class="m-icon-btn" data-cal-next aria-label="Next week">${IC.right(19)}</button>
+        </div>
+        <div class="m-top-e">
           <button type="button" class="m-icon-btn" style="background:rgba(var(--m-accent-rgb),0.26);border-color:var(--m-accent)" data-cal-add aria-label="Add event">${IC.plus(20)}</button>
         </div>
       </div>
@@ -258,7 +255,6 @@ export async function renderCalendar(stage, ctx) {
 
     const root = stage.querySelector('[data-cal-root]');
     root.addEventListener('click', (e) => {
-      if (e.target.closest('[data-cal-back]')) { ctx.go('home'); return; }
       if (e.target.closest('[data-cal-prev]')) { calDate = addDays(calDate, -7); calSelected = dayKey(calDate); loadWeek(); return; }
       if (e.target.closest('[data-cal-next]')) { calDate = addDays(calDate, 7); calSelected = dayKey(calDate); loadWeek(); return; }
       if (e.target.closest('[data-cal-today]')) { calDate = new Date(); calSelected = dayKey(calDate); loadWeek(); return; }
@@ -306,7 +302,7 @@ export function renderMore(stage, ctx, sub = '') {
   const standalone = window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
 
   stage.innerHTML = `<div class="m-wrap" data-more-root>
-    <div class="m-top"><div class="m-top-l"><button type="button" class="m-icon-btn" data-more-home aria-label="Back to Home">${IC.back(20)}</button><h1 class="m-top-title">Menu</h1></div></div>
+    <div class="m-top"><h1 class="m-top-title">Menu</h1></div>
 
     <div class="m-sec-h" style="margin-top:4px"><h2>Daily</h2></div>
     <div class="mh-quick">
@@ -347,7 +343,6 @@ export function renderMore(stage, ctx, sub = '') {
   </div>`;
 
   stage.querySelector('[data-more-root]').addEventListener('click', (e) => {
-    if (e.target.closest('[data-more-home]')) { ctx.haptic(6); ctx.go('home'); return; }
     const href = e.target.closest('[data-m-href]');
     if (href) { location.assign(href.dataset.mHref); return; }
     const act = e.target.closest('[data-m-act]');

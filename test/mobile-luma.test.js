@@ -315,7 +315,7 @@ test('Movie Wheel deals movies, spins and names a pick', { skip }, async () => {
 });
 
 const goTo = (...a) => page.evaluate((x) => { const { ctx: c, go } = window.__shMobile; c.closeSheet(true); go(...x); }, a);
-const text = () => page.locator('[data-lp-body]').innerText();
+const text = () => page.locator('[data-lp-body]').last().innerText(); // the sheet on top
 
 test('Activity: progress, speed and time left; the arrow shows the file and tracker; a row opens its title', { skip }, async () => {
   await goTo('more', 'activity');
@@ -396,7 +396,7 @@ test('Libraries: the Home pill lists them; a library loads on scroll, jumps to a
   const count = () => page.locator('[data-lib-grid] .m-poster').count();
   await page.waitForSelector('[data-lib-grid] .m-poster');
   assert.match(await text(), /131 titles/);
-  for (let i = 0; i < 40 && (await count()) < 131; i++) { await page.evaluate(() => window.scrollTo(0, 1e6)); await page.waitForTimeout(50); }
+  for (let i = 0; i < 40 && (await count()) < 131; i++) { await page.evaluate(() => { [...document.querySelectorAll('.m-page-body')].pop().scrollTop = 1e6; }); await page.waitForTimeout(50); }
   assert.equal(await count(), 131);
   const box = await page.locator('[data-lib-az]').boundingBox();
   await page.mouse.click(box.x + 12, box.y + box.height * (8.5 / 27)); // H
@@ -408,11 +408,20 @@ test('Libraries: the Home pill lists them; a library loads on scroll, jumps to a
   await tap('[data-g="Western"]');
   await page.waitForFunction(() => document.querySelectorAll('[data-lib-grid] .m-poster').length === 3);
   assert.equal(await page.locator('[data-lib-az]').isVisible(), false);
+  const shut = () => page.evaluate(() => [...document.querySelectorAll('.m-page > .m-notch')].pop().click());
+  await shut();
+  await page.waitForFunction(() => location.hash === '#media/library' && document.querySelectorAll('.m-page').length === 1);
+  assert.deepEqual(await page.locator('[data-lib]').allInnerTexts(), ['Movies', 'TV Shows']);
+  await tap('[data-lib="Movies"]');
+  await page.goBack(); // the phone's own Back does the same
+  await page.waitForFunction(() => location.hash === '#media/library' && document.querySelectorAll('.m-page').length === 1);
+  await tap('[data-lib="Movies"]');
+  await page.waitForSelector('[data-lib-grid] .m-poster');
   await page.reload();
   await page.waitForSelector('[data-lib-grid] .m-poster');
   assert.match(await page.locator('.m-top-title').innerText(), /^Movies$/);
-  await tap('[data-lp-back]');
-  await page.waitForSelector('[data-lib="Movies"]');
+  await shut();
+  await page.waitForFunction(() => location.hash === '#home' && !document.querySelector('.m-page')); // opened by its address: Home is under it
   assert.deepEqual(errors, []);
 });
 
@@ -501,7 +510,7 @@ const hold = async (sel, ms = 600, dx = 0) => {
 };
 test('Home: holding a missing movie hides it, holding one on the watchlist removes it; a tap or a swipe does neither', { skip }, async () => {
   await goTo('media', 'wheel');
-  await tap('[data-m-home]'); // Media's back button
+  await tap('.m-page > .m-notch');
   const missing = '[data-rail="what_youre_missing"] [data-luma-card$=":604"]';
   await page.waitForSelector(missing);
   posts.length = 0;
@@ -647,11 +656,11 @@ test('the Sources sheet: a centered heading under the grabber, no close button; 
     const fire = (type, cy) => { const t = new Touch({ identifier: 1, target: el, clientX: x, clientY: cy }); el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [t], changedTouches: [t] })); };
     fire('touchstart', y); fire('touchmove', y + dy / 2); fire('touchmove', y + dy); fire('touchend', y + dy);
   }, [sel, by]);
-  for (const shut of ['.m-sheet-grab', '.m-sheet-body', '']) {
+  for (const shut of ['.m-sheet .m-notch', '.m-sheet-body', '']) {
     await tap('[data-mv-sources]');
     await page.waitForSelector('[data-gm-pick]');
     await page.waitForTimeout(260);
-    const at = await page.evaluate(() => { const b = (q) => document.querySelector(q).getBoundingClientRect(); const h = b('.m-sheet h3'); const g = b('.m-sheet-grab'); return { x: document.querySelectorAll('.m-sheet [data-sheet-close]').length, off: Math.abs(h.x + h.width / 2 - (g.x + g.width / 2)), under: h.y >= g.bottom }; });
+    const at = await page.evaluate(() => { const b = (q) => document.querySelector(q).getBoundingClientRect(); const h = b('.m-sheet h3'); const g = b('.m-sheet .m-notch'); return { x: document.querySelectorAll('.m-sheet svg path[d^="M6 6l12"]').length, off: Math.abs(h.x + h.width / 2 - (g.x + g.width / 2)), under: h.y >= g.bottom }; });
     assert.equal(at.x, 0);
     assert.ok(at.off < 1.5 && at.under, JSON.stringify(at));
     if (shut) {

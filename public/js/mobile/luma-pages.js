@@ -1,6 +1,6 @@
 // v2.9.271: three pages of the phone app over Luma's data: Activity (what is downloading, what arrived), the TV calendar (a week at a
 // time) and the libraries (every Plex library, sorted, filtered by genre, A to Z). kit is what media.js lends them:
-// { open(kind, rk, tmdb), seed(kind, item), prefetch(el), img(path, w), back() }.
+// { open(kind, rk, tmdb), seed(kind, item), prefetch(el), img(path, w) }.
 import { esc } from '../util.js';
 import { IC } from './icons.js';
 import { getJ, postJ } from './get-media.js';
@@ -8,12 +8,11 @@ import { getJ, postJ } from './get-media.js';
 const API = '/api/luma';
 const plural = (n, w) => `${n.toLocaleString('en-US')} ${w}${n === 1 ? '' : 's'}`;
 const page = (title, side = '') => `<div class="m-wrap" data-lp-root>
-  <div class="m-top"><div class="m-top-l"><button type="button" class="m-icon-btn" data-lp-back aria-label="Back">${IC.back(20)}</button><h1 class="m-top-title">${esc(title)}</h1></div>${side}</div>
+  <div class="m-top"><h1 class="m-top-title">${esc(title)}</h1>${side}</div>
   <div data-lp-body><div class="m-empty">Loading…</div></div>
 </div>`;
 const mount = (stage, ctx, kit, title, side) => {
   stage.innerHTML = page(title, side);
-  stage.querySelector('[data-lp-back]').addEventListener('click', () => { ctx.haptic(6); kit.back(); });
   return stage.querySelector('[data-lp-body]');
 };
 const art = (src) => `<span class="lp-art">${src ? `<img src="${esc(src)}" alt="" loading="lazy">` : ''}</span>`;
@@ -189,12 +188,16 @@ const SORTS = [['title', 'A–Z'], ['added', 'Recently added'], ['released', 'Re
 const LETTERS = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
 const chosen = new Map(); // library -> { sort, genre }, for this visit to the app
 
+let libsSeen = null; // shown at once when a library's sheet is pulled down over this page
 export async function renderLibraries(stage, ctx, kit) {
   const body = mount(stage, ctx, kit, 'Libraries');
   const load = async () => {
     const d = await getJ(`${API}/libraries`).catch(() => null);
     if (!body.isConnected) return;
-    const libs = (d && d.libraries) || [];
+    if (d && d.libraries && d.libraries.length) libsSeen = d.libraries;
+    draw(libsSeen || []);
+  };
+  const draw = (libs) => {
     if (!libs.length) { body.innerHTML = retryHtml('Couldn’t list your libraries.'); return; }
     const section = (kind, title, icon) => {
       const l = libs.filter((x) => x.kind === kind);
@@ -207,11 +210,13 @@ export async function renderLibraries(stage, ctx, kit) {
     if (b) { ctx.haptic(6); ctx.go('media', `library/${encodeURIComponent(b.dataset.lib)}`); return; }
     if (e.target.closest('[data-lp-retry]')) load();
   });
+  if (libsSeen) draw(libsSeen);
   load();
 }
 
 export function renderLibrary(stage, ctx, kit, name) {
   const body = mount(stage, ctx, kit, name);
+  const sc = stage.closest('.m-page-body');
   const st = chosen.get(name) || { sort: 'title', genre: '' };
   chosen.set(name, st);
   let from = 0; // the first title shown
@@ -256,7 +261,7 @@ export function renderLibrary(stage, ctx, kit, name) {
     grid.innerHTML = d.items.map(card).join('');
     end.innerHTML = total ? '' : '<div class="m-empty">No titles here.</div>';
     chrome();
-    window.scrollTo(0, 0);
+    sc.scrollTop = 0;
     more();
   };
   const more = async () => {
@@ -281,12 +286,12 @@ export function renderLibrary(stage, ctx, kit, name) {
     if (mine !== asked || !body.isConnected) return;
     busy = false;
     if (!d || !Array.isArray(d.items)) { ctx.toast('Couldn’t load earlier titles'); return; }
-    const h = document.documentElement.scrollHeight;
-    const y = window.scrollY;
+    const h = sc.scrollHeight;
+    const y = sc.scrollTop;
     from = at;
     grid.insertAdjacentHTML('afterbegin', d.items.map(card).join(''));
     chrome();
-    window.scrollTo(0, y + document.documentElement.scrollHeight - h); // the titles on screen stay where they were
+    sc.scrollTop = y + sc.scrollHeight - h; // the titles on screen stay where they were
   };
   const pickGenre = async () => {
     const sheet = ctx.openSheet({ title: 'Genre', stack: true, html: '<div class="m-empty">Loading…</div>' });
@@ -328,7 +333,6 @@ export function renderLibrary(stage, ctx, kit, name) {
   az.addEventListener('pointercancel', () => lift(false));
   az.addEventListener('keydown', (e) => { const b = e.target.closest('[data-l]'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); start(b.dataset.l); } });
   kit.prefetch(grid);
-  const onScroll = () => { if (body.isConnected) more(); else window.removeEventListener('scroll', onScroll); };
-  window.addEventListener('scroll', onScroll, { passive: true });
+  sc.addEventListener('scroll', () => { if (body.isConnected) more(); }, { passive: true });
   start();
 }

@@ -169,7 +169,7 @@ button {
 }
 .m-tvg-frame {
   width: 100%;
-  height: 100%;
+  height: calc(100% - 26px);
   border: 0;
   display: block;
   background: #15102a;
@@ -355,7 +355,7 @@ button {
   border: 0;
   border-radius: 50%;
   background: none;
-  z-index: 45;
+  z-index: 62;
   display: grid;
   place-items: center;
   transition: transform 140ms cubic-bezier(0.2, 0, 0, 1), opacity 200ms ease;
@@ -551,32 +551,69 @@ button {
 }
 .m-mini-btn:active { transform: scale(0.92); background: rgba(255, 255, 255, 0.2); }
 
+/* ---------- Page sheets (app.js): Home stays under them ---------- */
+.m-notch { display: block; flex: none; width: 100%; height: 26px; padding: 0; background: none; border: 0; touch-action: none; }
+.m-notch i { display: block; width: 40px; height: 5px; margin: 1px auto 0; border-radius: 3px; background: rgba(255, 255, 255, 0.32); }
+.m-page-bg, .ls-bg {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: max(calc(var(--luma-screen-h) + var(--luma-fixed-gap, 0px)), var(--full-h, 0px));
+  z-index: 60;
+  background: rgba(8, 5, 20, 0.6);
+  animation: m-fade 240ms ease;
+}
+.ls-bg { z-index: 80; }
+.m-page, .ls-shelf {
+  position: absolute;
+  top: max(var(--m-safe-t), 6px);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-width: 560px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 20px 20px 0 0;
+  box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.1), 0 -14px 44px rgba(0, 0, 0, 0.65);
+  will-change: transform;
+  animation: m-up 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.m-page { background: var(--luma-navy); }
+.m-page-body { flex: 1 1 auto; min-height: 0; overflow: hidden auto; overscroll-behavior: none; -webkit-overflow-scrolling: touch; }
+.m-page .m-stage { padding-top: 0; }
+
 /* ---------- Shared Page Headers & Navigation ---------- */
 .m-top {
+  position: sticky;
+  top: 0;
+  z-index: 8;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 14px;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 44px;
+  margin: 0 -16px 8px;
+  padding: 4px 64px 4px;
+  text-align: center;
+  background: var(--luma-navy);
 }
-.m-top-l {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
+.m-top > .m-icon-btn, .m-top-e { position: absolute; right: 16px; top: 0; }
+.m-top-s { position: absolute; left: 16px; top: 0; display: flex; gap: 7px; }
+.m-top-c { min-width: 0; }
 .m-top-title {
+  min-width: 0;
   margin: 0;
-  font-size: 26px;
+  font-size: 19px;
   font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.1;
+  line-height: 1.25;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .m-sub-title {
-  margin: 2px 0 0;
+  margin: 1px 0 0;
   font-size: 13px;
   color: var(--app-muted);
 }
@@ -1118,25 +1155,9 @@ button {
 .mh-cal-chev { color: rgba(255, 255, 255, 0.45); flex: none; }
 
 /* ---------- LUMA FULL-SCREEN SEARCH SHELF (Exact SearchShelf.tsx) ---------- */
-.ls-shelf {
-  position: fixed;
-  top: 0 !important;
-  left: 0;
-  right: 0;
-  bottom: auto !important;
-  width: 100%;
-  height: max(calc(var(--luma-screen-h) + var(--luma-fixed-gap, 0px)), var(--full-h, 0px)) !important;
-  z-index: 76;
-  background: #111318;
-  display: flex;
-  flex-direction: column;
-  opacity: 0;
-  transition: opacity 200ms cubic-bezier(0.2, 0, 0, 1);
-}
-.ls-shelf.in { opacity: 1; }
+.ls-shelf { background: #111318; }
 .ls-head {
   flex: none;
-  padding-top: var(--m-safe-t);
   background: #111318;
   max-width: 560px;
   width: 100%;
@@ -1145,14 +1166,7 @@ button {
 .ls-head-row {
   display: flex;
   align-items: center;
-  padding: 14px 16px 12px;
-}
-.ls-close {
-  width: 36px;
-  height: 36px;
-  display: grid;
-  place-items: center;
-  color: rgba(255, 255, 255, 0.72);
+  padding: 2px 16px 12px;
 }
 .ls-title {
   flex: 1;
@@ -1160,7 +1174,6 @@ button {
   font-size: 17px;
   font-weight: 600;
   color: rgba(255, 255, 255, 0.92);
-  margin-right: 36px;
 }
 .ls-input-wrap { padding: 0 16px 12px; }
 .ls-input {
@@ -2044,12 +2057,10 @@ button {
 .px-pick b { display: block; font-size: 18px; font-weight: 600; }
 .px-pick small { display: block; min-height: 17px; margin-top: 1px; font-size: 13px; color: rgba(255, 255, 255, 0.76); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-body:has(.px) { overflow: visible; } /* so the camera can stay at the top: a scrolling body would hold it */
-.px p, .px h2, .px-bar h1 { margin: 0; }
-.px-head { position: sticky; top: 0; z-index: 6; margin: calc(-1 * (var(--m-safe-t) + 12px)) -16px 14px; padding-top: calc(var(--m-safe-t) + 8px); background: var(--luma-navy); }
-.px-bar { display: flex; align-items: center; gap: 10px; padding: 0 16px 8px; }
-.px-bar h1 { flex: 1; min-width: 0; font-size: 19px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.px-state { flex: none; max-width: 42%; font-size: 13px; font-weight: 600; color: var(--app-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.px p, .px h2 { margin: 0; }
+.px-head { position: sticky; top: 0; z-index: 6; margin: 0 -16px 14px; background: var(--luma-navy); }
+.px-bar { padding: 0 16px 9px; text-align: center; }
+.px-state { display: block; margin-top: 2px; font-size: 13px; font-weight: 600; color: var(--app-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .px-dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; vertical-align: 1px; background: #66667a; }
 .px-dot.green { background: #00c853; box-shadow: 0 0 6px rgba(0, 200, 83, 0.4); }
 .px-dot.orange { background: #ff9100; }
@@ -2112,10 +2123,11 @@ body:has(.px) { overflow: visible; } /* so the camera can stay at the top: a scr
 .px-full.plate .px-full-slot { padding: calc(var(--m-safe-t) + 72px) 16px calc(var(--m-safe-b) + 72px); }
 .px-full .px-img { transform-origin: 0 0; pointer-events: none; }
 .px-full .px-img.smooth { transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-.px-full-cap { position: absolute; left: 18px; top: calc(var(--m-safe-t) + 18px); pointer-events: none; text-shadow: 0 1px 6px #000; }
+.px-full-cap { position: absolute; left: 0; right: 0; top: calc(max(var(--m-safe-t), 6px) + 28px); text-align: center; pointer-events: none; text-shadow: 0 1px 6px #000; }
 .px-full-cap b { display: block; font-size: 17px; }
 .px-full-cap span { font-size: 13px; color: rgba(255, 255, 255, 0.75); }
-.px-full-x { position: absolute; top: calc(var(--m-safe-t) + 12px); right: 12px; width: 56px; height: 56px; display: grid; place-items: center; border-radius: 50%; background: rgba(20, 20, 28, 0.82); border: 1px solid rgba(255, 255, 255, 0.22); }
+.m-notch.px-full-x { position: absolute; top: max(var(--m-safe-t), 6px); left: 0; right: 0; }
+.px-full-x i { background: rgba(255, 255, 255, 0.6); box-shadow: 0 0 6px rgba(0, 0, 0, 0.6); }
 
 .p3-prog-bar { width: 100%; height: 10px; border-radius: 5px; background: rgba(255, 255, 255, 0.12); overflow: hidden; margin: 10px 0 6px; }
 .p3-prog-bar i { display: block; height: 100%; border-radius: 5px; background: linear-gradient(90deg, #4ADE80, #8EC4F0); transition: width 300ms ease; }
@@ -2591,36 +2603,18 @@ body:has(.px) { overflow: visible; } /* so the camera can stay at the top: a scr
   border: 1px solid var(--glass-border-strong);
   border-bottom: 0;
   box-shadow: 0 -14px 44px rgba(0, 0, 0, 0.65), 0 var(--luma-bleed) 0 0 #15102a;
-  padding: 10px 16px calc(var(--m-safe-b) + 22px);
-  animation: m-up 220ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  padding: 0 16px calc(var(--m-safe-b) + 22px);
+  animation: m-up 320ms cubic-bezier(0.22, 1, 0.36, 1);
   overflow: hidden;
 }
 .m-sheet.full {
-  height: 100%;
-  max-height: 100%;
-  border-radius: 0;
-  padding-top: calc(var(--m-safe-t) + 12px);
+  height: calc(100% - max(var(--m-safe-t), 6px));
+  max-height: none;
 }
-.m-sheet-grab {
-  width: 40px;
-  height: 4px;
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.24);
-  margin: 0 auto 12px;
-  flex: none;
-}
-.m-sheet-h {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 12px;
-  flex: none;
-}
-.m-sheet-h h3 { margin: 0; font-size: 19px; font-weight: 700; }
-.m-sheet-h.plain { justify-content: center; }
-.m-sheet-h.plain + .m-sheet-body { overscroll-behavior: none; }
-.m-sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.m-sheet-h { flex: none; margin: 0 8px 12px; text-align: center; }
+.m-sheet-h h3 { margin: 0; font-size: 19px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.m-sheet-body { overscroll-behavior: none; }
+.m-sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: none; -webkit-overflow-scrolling: touch; }
 
 /* PIN Keypad (Leaving / Alarm) */
 .m-pin-dots { display: flex; justify-content: center; gap: 14px; margin: 14px 0 22px; }
@@ -2815,27 +2809,8 @@ body:has(.px) { overflow: visible; } /* so the camera can stay at the top: a scr
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
-.ld-close {
-  position: relative;
-  margin: 14px 0 0 14px;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: rgba(0, 0, 0, 0.36);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #fff;
-  backdrop-filter: blur(14px) saturate(1.4);
-  -webkit-backdrop-filter: blur(14px) saturate(1.4);
-  pointer-events: auto;
-  transition: transform 100ms ease, background 100ms ease, box-shadow 100ms ease;
-}
-.ld-close:active {
-  transform: scale(0.92);
-  background: rgba(255, 255, 255, 0.28);
-  box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.16);
-}
+.ld-top-controls .m-notch { position: relative; pointer-events: auto; }
+.ld-top-controls .m-notch i { background: rgba(255, 255, 255, 0.55); }
 
 .ld-body {
   padding-top: calc(48dvh - 132px);
@@ -3250,7 +3225,7 @@ button.ld-lib-row small { font-size: 12.5px; color: rgba(255, 255, 255, 0.55); }
 [data-push-host] .m-act-btn { margin-top: 12px; }
 
 @keyframes m-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes m-up { from { transform: translateY(28px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+@keyframes m-up { from { transform: translate3d(0, 100%, 0); } to { transform: none; } }
 @keyframes m-shake {
   0%, 100% { transform: translateX(0); }
   20%, 60% { transform: translateX(-8px); }

@@ -194,41 +194,61 @@ function closeSheet(all = false) {
   }
 }
 
-// A sheet with no close button (plain) is pulled down to close, by its top or by its list when that is at the top.
-function wireSwipeClose({ el, body }) {
-  let from = null;
-  let dy = 0;
+// ---------- Sheets: a notch at the top, the title centered under it, no close button ----------
+// Pulled down to close by the notch, the header, or the content when it is at its top; a tap on the notch or above the sheet closes too.
+const NOTCH = '<button type="button" class="m-notch" data-sheet-close aria-label="Close"><i></i></button>';
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function slideShut(el, done) {
+  if (el.dataset.shutting) return;
+  el.dataset.shutting = '1';
+  if (still()) { done(); return; }
+  el.animate([{ transform: el.style.transform || 'none' }, { transform: 'translate3d(0, 100%, 0)' }], { duration: 220, easing: 'cubic-bezier(0.4, 0, 0.6, 1)', fill: 'forwards' }).finished.then(done, done);
+}
+
+// scroller: what scrolls inside el; shut(): the sheet was pulled far enough.
+function wirePull(el, scroller, shut) {
+  let from = null; let x0 = 0; let dy = 0; let on = false; let inside = false;
   el.addEventListener('touchstart', (e) => {
-    from = e.touches.length === 1 && (!body.contains(e.target) || body.scrollTop <= 0) ? e.touches[0].clientY : null;
-    dy = 0;
+    on = false; dy = 0;
+    inside = scroller.contains(e.target) && !e.target.closest('.m-top, .px-bar');
+    from = e.touches.length === 1 && !el.dataset.shutting && !e.target.closest('input, textarea, select, .lib-az') && (!inside || scroller.scrollTop <= 0) ? e.touches[0].clientY : null;
+    x0 = e.touches[0].clientX;
   }, { passive: true });
   el.addEventListener('touchmove', (e) => {
     if (from == null) return;
     dy = e.touches[0].clientY - from;
-    if (dy < -6 || (body.contains(e.target) && body.scrollTop > 0)) { from = null; dy = 0; }
-    el.style.transform = dy > 6 ? `translate3d(0, ${Math.round(dy)}px, 0)` : '';
+    if (!on) {
+      const dx = Math.abs(e.touches[0].clientX - x0);
+      if (dy < -6 || (dx > 8 && dx > dy) || (inside && scroller.scrollTop > 0)) { from = null; return; } // a scroll, or a swipe along a row
+      if (dy <= 8) return;
+      on = true;
+    }
+    el.style.transform = `translate3d(0, ${Math.max(0, Math.round(dy - 8))}px, 0)`;
   }, { passive: true });
-  const end = () => {
-    if (from == null) return;
-    from = null;
+  const end = (e) => {
+    if (from == null || !on) { from = null; return; }
+    from = null; on = false;
+    if (dy > 90 && e.type === 'touchend') { shut(); return; }
     const at = el.style.transform;
-    if (!at) return;
-    const shut = dy > 90;
-    const mine = () => { if (sheetStack.length && sheetStack[sheetStack.length - 1].el === el) closeSheet(); };
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { el.style.transform = ''; if (shut) mine(); return; }
-    if (!shut) el.style.transform = '';
-    const a = el.animate([{ transform: at }, { transform: shut ? 'translate3d(0, 100%, 0)' : 'none' }], { duration: 200, easing: 'ease-out', fill: shut ? 'forwards' : 'none' });
-    if (shut) a.finished.then(mine, mine);
+    el.style.transform = '';
+    if (!still()) el.animate([{ transform: at }, { transform: 'none' }], { duration: 200, easing: 'ease-out' });
   };
   el.addEventListener('touchend', end, { passive: true });
   el.addEventListener('touchcancel', end, { passive: true });
 }
 
-function openSheet({ title = '', html = '', full = false, luma = false, search = false, tvg = false, lumaPlay = false, stack = false, plain = false, onClose = null } = {}) {
+function wireSheet(entry, scroller = entry.body) {
+  const shut = () => slideShut(entry.el, () => { if (sheetStack[sheetStack.length - 1] === entry) closeSheet(); });
+  wirePull(entry.el, scroller, shut);
+  entry.bg.addEventListener('click', (e) => { if (e.target === entry.bg || e.target.closest('[data-sheet-close]')) shut(); });
+}
+
+function openSheet({ title = '', html = '', full = false, luma = false, search = false, tvg = false, lumaPlay = false, stack = false, onClose = null } = {}) {
   if (!stack) closeSheet(true);
   acquireIosScrollLock();
   const bg = document.createElement('div');
-  bg.className = luma ? 'ld-portal' : search ? 'ls-shelf' : tvg ? 'm-tvg-portal' : lumaPlay ? 'lpb-bg' : 'm-sheet-bg';
+  bg.className = luma ? 'ld-portal' : search ? 'ls-bg' : tvg ? 'm-tvg-portal' : lumaPlay ? 'lpb-bg' : 'm-sheet-bg';
   bg.style.zIndex = String(80 + sheetStack.length * 4);
   if (lumaPlay) {
     bg.innerHTML = `<div class="lpb-sheet" role="dialog" aria-modal="true" aria-label="${esc(title || 'Select Room')}">
@@ -241,21 +261,19 @@ function openSheet({ title = '', html = '', full = false, luma = false, search =
     return entry;
   }
   if (tvg) {
-    bg.innerHTML = `<div class="m-tvg-card" role="dialog" aria-modal="true" aria-label="${esc(title || 'Live TV')}">${html}</div>`;
+    bg.innerHTML = `<div class="m-tvg-card" role="dialog" aria-modal="true" aria-label="${esc(title || 'Live TV')}">${NOTCH}${html}</div>`;
     sheetHost.appendChild(bg);
     const entry = { bg, el: bg.querySelector('.m-tvg-card'), body: bg.querySelector('.m-tvg-card'), onClose };
     sheetStack.push(entry);
     return entry;
   }
   if (search) {
-    bg.setAttribute('role', 'dialog');
-    bg.setAttribute('aria-modal', 'true');
-    bg.setAttribute('aria-label', title || 'Search');
-    bg.innerHTML = html;
+    bg.innerHTML = `<div class="ls-shelf" role="dialog" aria-modal="true" aria-label="${esc(title || 'Search')}">${NOTCH}${html}</div>`;
     sheetHost.appendChild(bg);
-    requestAnimationFrame(() => bg.classList.add('in'));
-    const entry = { bg, el: bg, body: bg, onClose };
+    const el = bg.firstElementChild;
+    const entry = { bg, el, body: el, onClose };
     sheetStack.push(entry);
+    wireSheet(entry, el.querySelector('[data-ls-out]'));
     return entry;
   }
   if (luma) {
@@ -265,7 +283,7 @@ function openSheet({ title = '', html = '', full = false, luma = false, search =
       <div class="ld-scroll" data-ld-scroll>${html}</div>
       <div class="ld-top-controls">
         <div class="ld-top-scrim" data-ld-scrim aria-hidden="true"></div>
-        <button type="button" class="ld-close" data-sheet-close aria-label="Close">${IC.close(20)}</button>
+        ${NOTCH}
       </div>
     </div>`;
     const scrollEl = bg.querySelector('[data-ld-scroll]');
@@ -297,17 +315,14 @@ function openSheet({ title = '', html = '', full = false, luma = false, search =
     return entry;
   }
   bg.innerHTML = `<div class="m-sheet${full ? ' full' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title || 'Panel')}">
-    ${full ? '' : '<div class="m-sheet-grab" aria-hidden="true"></div>'}
-    <div class="m-sheet-h${plain ? ' plain' : ''}"><h3>${esc(title)}</h3>${plain ? '' : `<button type="button" class="m-icon-btn" data-sheet-close aria-label="Close">${IC.close(18)}</button>`}</div>
+    ${NOTCH}
+    <div class="m-sheet-h"><h3>${esc(title)}</h3></div>
     <div class="m-sheet-body">${html}</div>
   </div>`;
-  bg.addEventListener('click', (e) => {
-    if (e.target === bg || e.target.closest('[data-sheet-close]')) closeSheet();
-  });
   sheetHost.appendChild(bg);
   const entry = { bg, el: bg.querySelector('.m-sheet'), body: bg.querySelector('.m-sheet-body'), onClose };
   sheetStack.push(entry);
-  if (plain) wireSwipeClose(entry);
+  wireSheet(entry);
   return entry;
 }
 
@@ -454,17 +469,74 @@ function unmountCurrent() {
   unmountDaily();
 }
 
-function renderCurrent({ preserveScroll = false } = {}) {
-  const scrollTop = preserveScroll ? (window.scrollY || window.pageYOffset || 0) : 0;
-  stage.classList.toggle('no-pad', false);
-  stage.classList.toggle('home-flush', route.tab === 'home');
-  if (route.tab === 'home') renderHome(stage, ctx);
-  else if (route.tab === 'smarthome') renderSmartHome(stage, ctx, route.sub, route.params);
-  else if (route.tab === 'media') renderMedia(stage, ctx, route.sub, route.params);
-  else if (route.tab === 'weather') renderWeather(stage, ctx);
-  else if (route.tab === 'calendar') renderCalendar(stage, ctx);
-  else renderMore(stage, ctx, route.sub, route.params);
-  if (preserveScroll) window.scrollTo(0, scrollTop);
+// Home is the base. Every other page is a sheet over it, and a page opened from a page is a sheet over that one; pulling one down shows
+// the page underneath where it was left. Pages that share a row of chips (Media's, Smart Home's) change inside their sheet.
+const pages = []; // { bg, el, body, stage, tab, sub, params }
+const shell = document.getElementById('mShell');
+const pagesHost = document.createElement('div');
+shell.after(pagesHost);
+if (voiceFab) pagesHost.after(voiceFab); // the orb stays over the pages
+const HUBS = { smarthome: ['', 'rooms', 'climate', 'tvs', 'xmas'], media: ['', 'overview', 'music', 'movies', 'shows', 'sports', 'wheel'] };
+const hubOf = (p) => (HUBS[p.tab] && HUBS[p.tab].includes(p.sub) ? p.tab : '');
+const samePage = (a, b) => a.tab === b.tab && a.sub === b.sub && JSON.stringify(a.params) === JSON.stringify(b.params);
+const keyOf = (p) => (p.sub ? `${p.tab}/${p.sub}` : p.tab);
+
+function addPage() {
+  const bg = document.createElement('div');
+  bg.className = 'm-page-bg';
+  bg.innerHTML = `<div class="m-page" role="dialog" aria-modal="true">${NOTCH}<div class="m-page-body"><div class="m-stage"></div></div></div>`;
+  const el = bg.firstElementChild;
+  const page = { bg, el, body: el.querySelector('.m-page-body'), stage: el.querySelector('.m-stage'), tab: '', sub: '', params: {} };
+  const shut = () => slideShut(el, () => { if (pages[pages.length - 1] === page) closeTopPage(); });
+  wirePull(el, page.body, shut);
+  bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-sheet-close]')) shut(); });
+  if (pages.length) pages[pages.length - 1].bg.inert = true;
+  pagesHost.append(bg);
+  pages.push(page);
+  acquireIosScrollLock();
+  shell.inert = true;
+  return page;
+}
+
+function dropPages(keep) {
+  while (pages.length > keep) { pages.pop().bg.remove(); releaseIosScrollLock(); }
+  if (pages.length) pages[pages.length - 1].bg.inert = false;
+  shell.inert = pages.length > 0;
+}
+
+function setRoute({ tab, sub, params }) { route.tab = tab; route.sub = sub; route.params = params; syncVoiceFab(); }
+
+function renderCurrent({ preserveScroll = false, back = false } = {}) {
+  const top = pages[pages.length - 1];
+  if (!top) {
+    const y = preserveScroll ? window.scrollY : 0;
+    stage.classList.add('home-flush');
+    renderHome(stage, ctx, { back });
+    if (preserveScroll) window.scrollTo(0, y);
+    return;
+  }
+  const y = top.body.scrollTop;
+  if (route.tab === 'smarthome') renderSmartHome(top.stage, ctx, route.sub, route.params);
+  else if (route.tab === 'media') renderMedia(top.stage, ctx, route.sub, route.params);
+  else if (route.tab === 'weather') renderWeather(top.stage, ctx);
+  else if (route.tab === 'calendar') renderCalendar(top.stage, ctx);
+  else renderMore(top.stage, ctx, route.sub, route.params);
+  const h = top.stage.querySelector('h1');
+  if (h) top.el.setAttribute('aria-label', h.textContent);
+  top.body.scrollTop = preserveScroll ? y : 0;
+}
+
+// The sheet on top was pulled down: the page under it, as it was left.
+let backing = false;
+function closeTopPage() {
+  const was = history.state;
+  closeSheet(true);
+  unmountCurrent();
+  dropPages(pages.length - 1);
+  setRoute(pages[pages.length - 1] || { tab: 'home', sub: '', params: {} });
+  renderCurrent({ preserveScroll: true, back: true });
+  if (was && was.from === keyOf(route)) { backing = true; history.back(); } // the address goes back too, so the phone's own Back doesn't reopen it
+  else history.replaceState({ tab: route.tab, sub: route.sub, params: route.params }, '', `#${keyOf(route)}`);
 }
 
 function go(tab = 'home', sub = '', params = {}, { pushHash = true } = {}) {
@@ -480,19 +552,26 @@ function go(tab = 'home', sub = '', params = {}, { pushHash = true } = {}) {
   }
   dismissMobileAssist();
   closeSheet(true);
-  const changed = route.tab !== tab || route.sub !== sub || JSON.stringify(route.params) !== JSON.stringify(params);
+  if (tab !== 'home' && !stage.children.length) renderCurrent(); // opened by its address: Home is still under it
+  const to = { tab, sub: sub || '', params: params || {} };
+  const from = keyOf(route);
+  const changed = !samePage(route, to);
   if (changed) unmountCurrent();
-  route.tab = tab;
-  route.sub = sub || '';
-  route.params = params || {};
-  syncVoiceFab();
-  renderCurrent({ preserveScroll: false });
-  window.scrollTo(0, 0);
-  if (pushHash) {
-    const hash = sub ? `#${tab}/${sub}` : `#${tab}`;
-    if (location.hash !== hash) {
-      try { history.pushState({ tab, sub, params }, '', hash); } catch { location.hash = hash; }
-    }
+  let swap = false;
+  const at = pages.findIndex((p) => samePage(p, to));
+  if (tab === 'home') dropPages(0);
+  else if (at >= 0) dropPages(at + 1);
+  else {
+    let top = pages[pages.length - 1];
+    swap = !!top && !!hubOf(to) && hubOf(top) === hubOf(to);
+    if (!swap) top = addPage();
+    Object.assign(top, to);
+  }
+  setRoute(to);
+  renderCurrent({ preserveScroll: tab === 'home' || at >= 0, back: changed });
+  if (pushHash && changed) {
+    const st = { ...to, from: swap ? (history.state && history.state.from) || '' : from };
+    try { history[swap ? 'replaceState' : 'pushState'](st, '', `#${keyOf(to)}`); } catch { location.hash = `#${keyOf(to)}`; }
   }
 }
 
@@ -505,6 +584,7 @@ if (voiceFab) {
 }
 
 window.addEventListener('popstate', (e) => {
+  if (backing) { backing = false; return; }
   if (sheetStack.length) { closeSheet(); return; }
   const st = e.state;
   if (st && st.tab) { go(st.tab, st.sub || '', st.params || {}, { pushHash: false }); return; }

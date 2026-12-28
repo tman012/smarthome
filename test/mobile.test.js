@@ -162,7 +162,8 @@ test('Mobile PWA real browser (390x844): Home intent hub, Smart Home, Room contr
   // Tap Luma search icon in top right -> opens Luma Search Shelf and closes cleanly
   await page.click('[data-mh-topbar] [data-act="search"]');
   await page.waitForSelector('.ls-shelf [data-ls-in]');
-  await page.click('[data-ls-close]');
+  await page.click('.ls-shelf .m-notch');
+  await page.waitForFunction(() => !document.querySelector('.ls-shelf'));
   await page.waitForTimeout(100);
 
   // Navigate to Smart Home via Home icon -> Rooms -> Open a Room
@@ -212,14 +213,14 @@ test('Mobile PWA real browser (390x844): Home intent hub, Smart Home, Room contr
       src: document.querySelector('.m-tvg-frame')?.getAttribute('src') || '',
       topOffset: card ? Math.round(card.getBoundingClientRect().top) : 0,
       radius: cs ? cs.borderTopLeftRadius : '',
-      hasNotch: !!document.querySelector('.m-tvg-notch'),
+      hasNotch: !!document.querySelector('.m-tvg-card > .m-notch'),
       overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
     };
   });
   assert.match(tvGuideCheck.src, /^\/tvg\/\?sb=\d+$/, 'Live TV should mount Luma-style /tvg/ modal sheet');
   assert.ok(tvGuideCheck.topOffset >= 6, 'Live TV modal should sit under top safe area like movie modal');
   assert.equal(tvGuideCheck.radius, '20px', 'Live TV modal should keep 20px rounded top corners');
-  assert.equal(tvGuideCheck.hasNotch, false, 'Live TV modal should use X close button instead of notch');
+  assert.equal(tvGuideCheck.hasNotch, true, 'Live TV has the notch, like every sheet');
   assert.equal(tvGuideCheck.overflow, false);
   await page.evaluate(() => window.__shMobile.ctx.closeSheet());
 
@@ -372,7 +373,7 @@ test('Luma DetailSheet (390x844): exact PlexBlur canvas, dampened ambient gradie
   assert.equal(movieState.overflow, false);
 
   // Close movie modal and open TV show modal
-  await page.click('[data-sheet-close]');
+  await page.click('.ld-card [data-sheet-close]');
   await page.waitForTimeout(450);
   await page.locator('[data-open-show="202"]').click();
   await page.waitForSelector('.ld-ep-row');

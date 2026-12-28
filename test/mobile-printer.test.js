@@ -56,6 +56,11 @@ const go = (...a) => page.evaluate((x) => window.__shMobile.go(...x), a);
 const text = (q) => page.locator(q).innerText();
 const has = (q, re) => page.waitForFunction(([s, r]) => { const e = document.querySelector(s); return e && new RegExp(r).test(e.innerText); }, [q, re.source]);
 const openPrinter = async () => { await go('home'); await go('smarthome', 'printer'); await page.waitForSelector('.px-job-tx h2'); };
+const pullDown = () => page.evaluate(async () => { // a finger from the header down
+  const el = [...document.querySelectorAll('.m-page')].pop(); const on = el.querySelector('.m-top, .px-bar');
+  const ev = (type, y) => { const t = new Touch({ identifier: 1, target: on, clientX: 195, clientY: y }); on.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [t], changedTouches: [t] })); };
+  ev('touchstart', 80); ev('touchmove', 120); ev('touchmove', 300); ev('touchend', 300);
+});
 const until = async (fn, what) => { for (let i = 0; i < 150; i++) { if (fn()) return; await new Promise((r) => setTimeout(r, 40)); } assert.fail(what); };
 
 test('Cameras asks Security or 3D Printer, each with its live picture and state, and each opens and comes back', { skip }, async () => {
@@ -67,11 +72,15 @@ test('Cameras asks Security or 3D Printer, each with its live picture and state,
   await page.locator('[data-pick="security"]').click();
   await page.waitForSelector('[data-sec]');
   assert.equal(await page.evaluate(() => location.hash), '#smarthome/security');
-  await page.getByLabel('Back to Cameras').click();
+  await pullDown();
+  await page.waitForFunction(() => location.hash === '#smarthome/cameras');
   await page.locator('[data-pick="printer"]').click();
   await page.waitForSelector('[data-px]');
-  await page.getByLabel('Back to Cameras').click();
+  await pullDown();
+  await page.waitForFunction(() => location.hash === '#smarthome/cameras' && document.querySelectorAll('.m-page').length === 1);
   await page.waitForSelector('[data-cam-pick]');
+  await pullDown();
+  await page.waitForFunction(() => location.hash === '#home' && !document.querySelector('.m-page'));
   await until(() => fake.streamsOpen === 0, 'the stream is closed on leaving');
 });
 
@@ -98,9 +107,9 @@ test('home state changes do not restart the camera, and the camera stays in view
   for (let i = 0; i < 5; i++) { await page.evaluate(() => { window.__shMobile.ctx.closeSheet(); window.__shMobile.go('smarthome', 'printer'); }); }
   assert.equal(await page.evaluate(() => document.querySelector('[data-px]').mark), 1);
   assert.equal(fake.streamsTotal, total);
-  await page.evaluate(() => window.scrollTo(0, 400));
+  await page.evaluate(() => { document.querySelector('.m-page-body').scrollTop = 400; });
   await page.waitForTimeout(100);
-  const at = await page.evaluate(() => ({ y: scrollY, head: document.querySelector('.px-head').getBoundingClientRect().y }));
+  const at = await page.evaluate(() => ({ y: document.querySelector('.m-page-body').scrollTop, head: document.querySelector('.px-head').getBoundingClientRect().y - document.querySelector('.m-page-body').getBoundingClientRect().y }));
   assert.ok(at.y > 100 && Math.abs(at.head) < 1.5, JSON.stringify(at));
 });
 

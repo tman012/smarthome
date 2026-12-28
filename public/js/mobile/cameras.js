@@ -25,24 +25,27 @@ function security() {
   return { ids, line: [ids.length ? `${ids.length} ${ids.length === 1 ? 'camera' : 'cameras'}` : 'No cameras', ...locksOf(ents).slice(0, 1).map(lockText), ...alarmsOf(ents).slice(0, 1).map(alarmText)].join(' · ') };
 }
 
+const lastStill = {};
 export function mountCameraPicker(stage, ctx) {
   const card = (key, name, icon) => `<button type="button" class="px-pick" data-pick="${key}">
     <img alt="" decoding="async" data-pick-img>
     <span class="px-pick-tx"><span class="px-pick-ic">${icon}</span><span><b>${name}</b><small data-pick-line></small></span>${IC.chev(20)}</span>
   </button>`;
   stage.innerHTML = `<div class="m-wrap" data-cam-pick>
-    <div class="m-top"><div class="m-top-l"><button type="button" class="m-icon-btn" data-px-back aria-label="Back to Home">${IC.back(20)}</button><h1 class="m-top-title">Cameras</h1></div></div>
+    <div class="m-top"><h1 class="m-top-title">Cameras</h1></div>
     <div class="px-picks">${card('security', 'Security', IC.shield(22))}${card('printer', '3D Printer', IC.printer(22))}</div>
   </div>`;
   const root = stage.firstElementChild;
   const part = (key, q) => root.querySelector(`[data-pick="${key}"] ${q}`);
   const update = () => { part('security', '[data-pick-line]').textContent = security().line; };
+  for (const k in lastStill) put(part(k, 'img'), lastStill[k]); // back from one of them: the pictures are there at once
+  const show = (key, url) => { if (root.isConnected) { lastStill[key] = url; put(part(key, 'img'), url); } else URL.revokeObjectURL(url); };
   const pictures = async () => {
     if (document.hidden) return;
-    stillImage('/api/p1s/webcam/snapshot').then((url) => put(part('printer', 'img'), url), () => {});
+    stillImage('/api/p1s/webcam/snapshot').then((url) => show('printer', url), () => {});
     for (const id of security().ids) { // the first camera that gives a still (the Nest ones only stream)
       const url = await stillImage(stillUrl(id)).catch(() => '');
-      if (url) { put(part('security', 'img'), url); return; }
+      if (url) { show('security', url); return; }
     }
   };
   const printer = async () => {
@@ -55,7 +58,7 @@ export function mountCameraPicker(stage, ctx) {
   const both = () => { pictures(); printer(); };
   root.addEventListener('click', (e) => {
     const p = e.target.closest('[data-pick]');
-    if (p) { ctx.haptic(6); ctx.go('smarthome', p.dataset.pick); } else if (e.target.closest('[data-px-back]')) { ctx.haptic(6); ctx.go('home'); }
+    if (p) { ctx.haptic(6); ctx.go('smarthome', p.dataset.pick); }
   });
   update();
   both();
@@ -73,7 +76,7 @@ export function openViewer(img, { cls = '', label, cap = '', size = () => [img.n
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-modal', 'true');
   box.setAttribute('aria-label', label);
-  box.innerHTML = `<div class="px-full-slot"></div><button type="button" class="px-full-x" aria-label="Close">${IC.close(26)}</button>${cap ? `<div class="px-full-cap"><b>${esc(cap)}</b><span></span></div>` : ''}`;
+  box.innerHTML = `<div class="px-full-slot"></div><button type="button" class="m-notch px-full-x" aria-label="Close"><i></i></button>${cap ? `<div class="px-full-cap"><b>${esc(cap)}</b><span></span></div>` : ''}`;
   const slot = box.firstElementChild;
   slot.append(img);
   document.body.append(box);
@@ -237,7 +240,7 @@ function makeCam(tile) {
 
 export function mountSecurity(stage, ctx) {
   stage.innerHTML = `<div class="m-wrap" data-sec>
-    <div class="m-top"><div class="m-top-l"><button type="button" class="m-icon-btn" data-sec-back aria-label="Back to Cameras">${IC.back(20)}</button><h1 class="m-top-title">Security</h1></div></div>
+    <div class="m-top"><h1 class="m-top-title">Security</h1></div>
     <div data-sec-devs></div>
     <div class="m-list" data-sec-cams></div>
   </div>`;
@@ -245,7 +248,7 @@ export function mountSecurity(stage, ctx) {
   const devs = root.querySelector('[data-sec-devs]');
   const list = root.querySelector('[data-sec-cams]');
   let cams = []; let camKey = null; let devHtml = ''; let armed = ''; let armTimer = 0;
-  const seen = new IntersectionObserver((all) => { for (const e of all) { const c = cams.find((x) => x.tile === e.target); if (c) c.see(e.isIntersecting); } }, { rootMargin: '150px 0px' });
+  const seen = new IntersectionObserver((all) => { for (const e of all) { const c = cams.find((x) => x.tile === e.target); if (c) c.see(e.isIntersecting); } }, { root: root.closest('.m-page-body'), rootMargin: '150px 0px' });
 
   function paintDevices() {
     const rows = [...locksOf(withOverlays()), ...alarmsOf(withOverlays())];
@@ -295,7 +298,6 @@ export function mountSecurity(stage, ctx) {
     });
   }
   root.addEventListener('click', async (e) => {
-    if (e.target.closest('[data-sec-back]')) { ctx.haptic(6); ctx.go('smarthome', 'cameras'); return; }
     const tile = e.target.closest('[data-cam]');
     if (tile) { ctx.haptic(6); cams.find((c) => c.tile === tile).open(tile.dataset.name); return; }
     const b = e.target.closest('[data-sec-act]');

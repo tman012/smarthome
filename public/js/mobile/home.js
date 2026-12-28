@@ -153,9 +153,20 @@ function holdCard(el, ctx) {
   });
 }
 
-export function renderHome(stage, ctx) {
+let railsShown = '';
+// back: a page's sheet over Home just closed. Home stayed as it was; its rows are looked at again (at most once a minute).
+export function renderHome(stage, ctx, { back = false } = {}) {
+  const refresh = () => fetchLumaHome(() => {
+    const host = stage.querySelector('[data-m-home] [data-lh-rails]');
+    const html = lumaRailsHtml(lumaHomeCache);
+    if (!host || html === railsShown) return;
+    const at = new Map([...host.querySelectorAll('[data-rail]')].map((r) => [r.dataset.rail, [r, ...r.querySelectorAll('*')].map((x) => x.scrollLeft).find((x) => x > 0) || 0]));
+    host.innerHTML = railsShown = html;
+    for (const r of host.querySelectorAll('[data-rail]')) if (at.get(r.dataset.rail)) for (const x of [r, ...r.querySelectorAll('*')]) if (x.scrollWidth > x.clientWidth + 8) { x.scrollLeft = at.get(r.dataset.rail); break; }
+  });
   // Home has no HA live entities; preserve mounted rails and horizontal scroll positions across HA ticks
-  if (stage.querySelector('[data-lh-rails]')) return; // not [data-m-home]: Media's back button has that too
+  if (stage.querySelector('[data-lh-rails]')) { if (back) refresh(); return; }
+  railsShown = lumaRailsHtml(lumaHomeCache);
 
   stage.innerHTML = `<div class="m-wrap mh-calm" data-m-home>
     <header class="mh-topbar" data-mh-topbar>
@@ -177,7 +188,7 @@ export function renderHome(stage, ctx) {
 
     <div class="mh-home-body" data-mh-cards>
       <div class="lh-rails-host" data-lh-rails>
-        ${lumaRailsHtml(lumaHomeCache)}
+        ${railsShown}
       </div>
     </div>
   </div>`;
@@ -219,8 +230,5 @@ export function renderHome(stage, ctx) {
     }
   });
 
-  fetchLumaHome(() => {
-    const host = stage.querySelector('[data-m-home] [data-lh-rails]');
-    if (host && ctx.route.tab === 'home') host.innerHTML = lumaRailsHtml(lumaHomeCache);
-  });
+  refresh();
 }

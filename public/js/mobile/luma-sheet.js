@@ -317,17 +317,19 @@ export function openLumaDetailSheet({ title = '', seed = {}, ctx, stack = false,
   let dragStartY = 0;
   let dragging = false;
   let dragDy = 0;
-  scrollEl.addEventListener('touchstart', (e) => {
-    if (scrollEl.scrollTop <= 0 && e.touches.length === 1) {
+  let free = false; // held by the notch: it can be pulled wherever the list is
+  card.addEventListener('touchstart', (e) => {
+    free = !scrollEl.contains(e.target);
+    if ((free || scrollEl.scrollTop <= 0) && e.touches.length === 1) {
       dragStartY = e.touches[0].clientY;
       dragging = true;
       dragDy = 0;
     }
   }, { passive: true });
-  scrollEl.addEventListener('touchmove', (e) => {
+  card.addEventListener('touchmove', (e) => {
     if (!dragging || e.touches.length !== 1) return;
     const dy = e.touches[0].clientY - dragStartY;
-    if (dy > 0 && scrollEl.scrollTop <= 0) {
+    if (dy > 0 && (free || scrollEl.scrollTop <= 0)) {
       dragDy = dy;
       card.style.transform = `translate3d(0, ${Math.round(dy * 0.85)}px, 0)`;
     } else if (dy < -6) {
@@ -346,8 +348,8 @@ export function openLumaDetailSheet({ title = '', seed = {}, ctx, stack = false,
     }
     dragDy = 0;
   };
-  scrollEl.addEventListener('touchend', endDrag, { passive: true });
-  scrollEl.addEventListener('touchcancel', endDrag, { passive: true });
+  card.addEventListener('touchend', endDrag, { passive: true });
+  card.addEventListener('touchcancel', endDrag, { passive: true });
 
   function dismissSmooth() {
     if (closed) return;

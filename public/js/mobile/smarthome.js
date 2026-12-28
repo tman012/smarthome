@@ -81,7 +81,7 @@ function dimmableIds(room, ents) {
 
 function subNavHtml(sub) {
   return `<div class="m-top">
-    <div class="m-top-l"><button type="button" class="m-icon-btn" data-sh-home aria-label="Back to Home">${IC.back(20)}</button><h1 class="m-top-title">Smart Home</h1></div>
+    <h1 class="m-top-title">Smart Home</h1>
   </div>
   <div class="m-chips" role="tablist">${SUBS.map((s) => `<button type="button" class="m-chip${sub === s.key ? ' on' : ''}" data-sh-sub="${s.key}" role="tab" aria-selected="${sub === s.key}">${s.icon()}<span>${s.label}</span></button>`).join('')}</div>`;
 }
@@ -334,15 +334,15 @@ function paintRoomDetail(stage, ctx, key) {
   }
 
   stage.innerHTML = `<div class="m-wrap" data-rd-root>
+    <div class="m-top"><h1 class="m-top-title">${esc(room.name)}</h1></div>
     <div class="rd-hero">
       ${photo ? `<div class="rd-hero-bg" style="background-image:url('${esc(photo)}')"></div>` : ''}
       <div class="rd-hero-top">
-        <button type="button" class="m-icon-btn" data-rd-back aria-label="Back to Rooms" style="background:rgba(8,18,34,0.62)">${IC.back(20)}</button>
+        <span></span>
         ${rt ? `<button type="button" class="rd-temp-pill" data-open-climate>${esc(rt.text)}°</button>` : ''}
       </div>
       <div class="rd-hero-bot">
         <div>
-          <h2>${esc(room.name)}</h2>
           <small>${c.on ? `${c.on} of ${c.all} lights on` : c.all ? 'All lights off' : 'Room controls'}</small>
         </div>
         ${c.all ? `<button type="button" class="m-switch${c.on > 0 ? ' on' : ''}" data-rd-all aria-label="All ${esc(room.name)} lights" aria-pressed="${c.on > 0}"><i></i></button>` : ''}
@@ -363,7 +363,6 @@ function paintRoomDetail(stage, ctx, key) {
 
   const root = stage.querySelector('[data-rd-root]');
   root.addEventListener('click', (e) => {
-    if (e.target.closest('[data-rd-back]')) { ctx.go('smarthome', 'rooms'); return; }
     if (e.target.closest('[data-open-climate]')) { ctx.go('smarthome', 'climate'); return; }
     if (e.target.closest('[data-rd-all]')) {
       ctx.haptic(8);
@@ -731,7 +730,6 @@ function wireShell(stage, ctx) {
   const root = stage.querySelector('[data-sh-root]');
   if (!root) return;
   root.addEventListener('click', (e) => {
-    if (e.target.closest('[data-sh-home]')) { ctx.haptic(6); ctx.go('home'); return; }
     const lv = e.target.closest('[data-sh-leaving]');
     if (lv) { ctx.haptic(6); ctx.openLeaving(); return; }
     const sub = e.target.closest('[data-sh-sub]');

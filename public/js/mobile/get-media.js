@@ -50,7 +50,7 @@ const ORDER = ['scope', 'res', 'type'];
 // type 'tv': season is where it opens (null: ask first); ownedSeasons marks the ones already in the library.
 export async function openSourcesSheet({ tmdb, title, year, type = 'movie', season = null, ownedSeasons = null, ctx }) {
   const tv = type === 'tv';
-  const sheet = ctx.openSheet({ title: 'Sources', stack: true, plain: true, html: '' });
+  const sheet = ctx.openSheet({ title: 'Sources', stack: true, html: '' });
   const { body } = sheet;
   let seasons = [];
   let list = [];

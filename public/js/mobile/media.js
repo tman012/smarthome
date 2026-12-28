@@ -142,7 +142,7 @@ function loadHls() {
 
 function subNavHtml(sub) {
   return `<div class="m-top">
-    <div class="m-top-l"><button type="button" class="m-icon-btn" data-m-home aria-label="Back to Home">${IC.back(20)}</button><h1 class="m-top-title">Media</h1></div>
+    <h1 class="m-top-title">Media</h1>
     <button type="button" class="m-icon-btn" data-m-search aria-label="Search Movies and TV">${IC.search(19)}</button>
   </div>
   <div class="m-chips" role="tablist">${SUBS.map((s) => `<button type="button" class="m-chip${sub === s.key ? ' on' : ''}" data-m-sub="${s.key}" role="tab" aria-selected="${sub === s.key}">${s.icon()}<span>${s.label}</span></button>`).join('')}</div>`;
@@ -152,7 +152,6 @@ function wireNav(stage, ctx) {
   const root = stage.querySelector('[data-md-root]');
   if (!root) return;
   root.addEventListener('click', (e) => {
-    if (e.target.closest('[data-m-home]')) { ctx.haptic(6); ctx.go('home'); return; }
     const s = e.target.closest('[data-m-sub]');
     if (s) { ctx.haptic(6); ctx.go('media', s.dataset.mSub); return; }
     if (e.target.closest('[data-m-search]')) { ctx.haptic(6); openLumaSearch(ctx); }
@@ -549,7 +548,6 @@ export function openLumaSearch(ctx, initialQuery = '') {
     search: true,
     html: `<div class="ls-head">
       <div class="ls-head-row">
-        <button type="button" class="ls-close" data-ls-close aria-label="Close search">${IC.close(21)}</button>
         <span class="ls-title">Search</span>
       </div>
       <div class="ls-input-wrap">
@@ -570,7 +568,6 @@ export function openLumaSearch(ctx, initialQuery = '') {
   const inp = shelf.querySelector('[data-ls-in]');
   const out = shelf.querySelector('[data-ls-out]');
   const pills = shelf.querySelector('[data-ls-pills]');
-  shelf.querySelector('[data-ls-close]').addEventListener('click', () => { ctx.haptic(6); ctx.closeSheet(); });
   out.addEventListener('scroll', () => inp.blur(), { passive: true });
   ctrl = wireLumaSearch({ input: inp, pills, out, ctx, stack: true });
   setTimeout(() => { try { inp.focus({ preventScroll: true }); } catch { inp.focus(); } }, 100);
@@ -1279,6 +1276,14 @@ function measureSafeInset(side) {
   return px;
 }
 
+// The notch over the guide's frame: pulled like the frame's own header.
+function wireNotchDrag(notch, move, end) {
+  let y0 = 0; let dy = 0; let at = 0; let vy = 0;
+  notch.addEventListener('touchstart', (e) => { y0 = e.touches[0].screenY; dy = 0; vy = 0; at = performance.now(); }, { passive: true });
+  notch.addEventListener('touchmove', (e) => { const d = e.touches[0].screenY - y0; const t = performance.now(); vy = (d - dy) / Math.max(1, t - at); at = t; dy = d; if (dy > 4) move(dy); }, { passive: true });
+  notch.addEventListener('touchend', () => { if (dy > 4) end(dy, vy); }, { passive: true });
+}
+
 export function openLiveTvSheet(ctx) {
   const sb = measureSafeInset('bottom');
   const src = `/tvg/?sb=${sb}`;
@@ -1335,8 +1340,9 @@ export function openLiveTvSheet(ctx) {
 
   // Tapping the dimmed backdrop strip above the rounded sheet also dismisses cleanly
   portal.addEventListener('click', (e) => {
-    if (e.target === portal) dismiss();
+    if (e.target === portal || e.target.closest('[data-sheet-close]')) dismiss();
   });
+  wireNotchDrag(card.querySelector('.m-notch'), applyDragMove, applyDragEnd);
 
   // Receive pull-down gestures & Watch room-selector prompts forwarded from inside /tvg/
   const iframe = card.querySelector('.m-tvg-frame');
@@ -1538,22 +1544,20 @@ async function paintWheel(stage, ctx) {
 
 // ---------- 7. LUMA PAGES (Watchlist, Activity, Missing Movies) ----------
 const libName = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
-const pageKit = (ctx, home) => ({
+const pageKit = (ctx) => ({
   open: (kind, rk, tmdb) => openLumaCard(kind, rk, tmdb, ctx), seed: rememberSeed, prefetch: wirePointerPrefetch, img: okPlexImg,
-  back: () => { if (history.state && history.state.tab) history.back(); else home(); }, // opened by its address: there is no page before it
 });
 
 export async function renderLumaMobile(stage, ctx, kind) {
-  if (kind === 'activity') { renderActivity(stage, ctx, pageKit(ctx, () => ctx.go('more'))); return; }
-  if (kind === 'playing') { renderPlaying(stage, ctx, pageKit(ctx, () => ctx.go('home'))); return; }
-  if (kind === 'tvcalendar') { renderTvCalendar(stage, ctx, pageKit(ctx, () => ctx.go('more'))); return; }
+  if (kind === 'activity') { renderActivity(stage, ctx, pageKit(ctx)); return; }
+  if (kind === 'playing') { renderPlaying(stage, ctx, pageKit(ctx)); return; }
+  if (kind === 'tvcalendar') { renderTvCalendar(stage, ctx, pageKit(ctx)); return; }
   const titles = { watchlist: 'Watchlist', missing: 'Missing Movies' };
   stage.innerHTML = `<div class="m-wrap" data-lp-root>
-    <div class="m-top"><div class="m-top-l"><button type="button" class="m-icon-btn" data-lp-back aria-label="Back">${IC.back(20)}</button><h1 class="m-top-title">${titles[kind] || 'Library'}</h1></div></div>
+    <div class="m-top"><h1 class="m-top-title">${titles[kind] || 'Library'}</h1></div>
     <div data-lp-body><div class="m-empty">Loading…</div></div>
   </div>`;
   const root = stage.querySelector('[data-lp-root]');
-  root.querySelector('[data-lp-back]').addEventListener('click', () => ctx.go('more'));
   const body = root.querySelector('[data-lp-body]');
   const endpoint = kind === 'watchlist' ? '/watchlist/all' : '/missing';
   const d = await getJ(`${API_LUMA}${endpoint}`);
@@ -1587,7 +1591,7 @@ export function renderMedia(stage, ctx, sub = '', params = {}) {
   else if (s === 'livetv') paintLiveTv(stage, ctx);
   else if (s === 'sports') paintSports(stage, ctx);
   else if (s === 'wheel') paintWheel(stage, ctx);
-  else if (s.startsWith('library/')) renderLibrary(stage, ctx, pageKit(ctx, () => ctx.go('media', 'library')), libName(s.slice(8)));
-  else if (s === 'library') renderLibraries(stage, ctx, pageKit(ctx, () => ctx.go('media')));
+  else if (s.startsWith('library/')) renderLibrary(stage, ctx, pageKit(ctx), libName(s.slice(8)));
+  else if (s === 'library') renderLibraries(stage, ctx, pageKit(ctx));
   else paintOverview(stage, ctx);
 }

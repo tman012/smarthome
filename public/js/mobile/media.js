@@ -8,9 +8,10 @@ import { roomPhotoUrl } from '../room-photos.js';
 import { logoUrl, rgb, dayLabel, timeOf, liveClock, isLive, isFinal, allGames, sections as sportsSections, chanName, orderChannels } from '../sports-data.js';
 import { esc } from '../util.js';
 import { IC } from './icons.js';
-import { openLumaDetailSheet, prefetchTitle, fetchDetail, fetchColors, primeColors } from './luma-sheet.js';
+import { openLumaDetailSheet, prefetchTitle, fetchDetail, fetchColors, primeColors, forgetTitle } from './luma-sheet.js';
 import { getJ, postJ, openSourcesSheet, openQualitySheet, openAddShowSheet, monitorLabel } from './get-media.js';
 import { paintReviews, openPersonSheet, personRowHtml, wheelQuery, wheelFiltered, clearWheel, wheelFilterHtml, pickWheelFilter } from './discover.js';
+import { openFileInfoSheet, openFixMatchSheet } from './title-tools.js';
 import { renderActivity, renderTvCalendar, renderLibraries, renderLibrary } from './luma-pages.js';
 
 const SUBS = [
@@ -887,6 +888,17 @@ function openPerson(who, name, ctx) {
   openPersonSheet({ who, name, ctx, open: (kind, rk, tmdb) => openLumaCard(kind, rk, tmdb, ctx, { stack: true }) });
 }
 
+// above: the sheets over the title's own when Fix Match opens (File Info, for a movie). They close with it and the title opens afresh.
+function fixMatch({ kind, rk, title, year, ctx, above }) {
+  openFixMatchSheet({ rk, title, year, ctx, onDone: (still) => {
+    forgetTitle(rk);
+    cardSeeds.delete(`${kind}:${rk}`);
+    if (!still) return; // closed while Plex was working
+    for (let i = 0; i < above + 2; i++) ctx.closeSheet();
+    openLumaCard(kind, rk, '', ctx, { stack: true });
+  } });
+}
+
 function wireCastFallbacks(container) {
   container.querySelectorAll('.ld-avatar img').forEach((im) => {
     im.addEventListener('error', () => {
@@ -955,7 +967,7 @@ async function openMovieDetail(rk, ctx, { tmdb = null, seed = null, stack = fals
   let inWatchlist = !!(m.tmdb && wl && Array.isArray(wl.ids) && wl.ids.includes(Number(m.tmdb)));
   const hasTrailer = !!(m.plexTrailer || m.trailer);
   const directors = (m.cast || []).filter((c) => c && c.job === 'Director').map((c) => c.name);
-  const libs = (m.libraries || []).map((l) => (typeof l === 'string' ? l : l.name)).filter(Boolean);
+  const libs = (m.libraries || []).map((l) => (typeof l === 'string' ? { name: l, rk: m.rk } : { name: l.name, rk: l.rk || m.rk })).filter((l) => l.name);
 
   const buildStackHtml = () => {
     const primaryCta = owned
@@ -980,7 +992,7 @@ async function openMovieDetail(rk, ctx, { tmdb = null, seed = null, stack = fals
       </div>` : ''}
       ${lumaCastHtml(m.cast)}
       <div data-rev-slot></div>
-      ${(owned && libs.length) ? `<section class="ld-sec"><h2>Available In</h2><div class="m-list">${libs.map((l) => `<div class="ld-lib-row">${IC.movies(18)}<span>${esc(l)}</span></div>`).join('')}</div></section>` : ''}`;
+      ${(owned && libs.length) ? `<section class="ld-sec"><h2>Available In</h2><div class="m-list">${libs.map((l, i) => `<button type="button" class="ld-lib-row" data-mv-file="${i}">${IC.movies(18)}<span>${esc(l.name)}</span><small>File Info</small>${IC.chev(16)}</button>`).join('')}</div></section>` : ''}`;
   };
 
   const item = { kind: 'movie', title: m.title, year: m.year, tmdb: m.tmdb, ctx };
@@ -1030,6 +1042,13 @@ async function openMovieDetail(rk, ctx, { tmdb = null, seed = null, stack = fals
       if (e.target.closest('[data-mv-sources]')) {
         ctx.haptic(6);
         openSourcesSheet({ tmdb: m.tmdb, title: m.title, year: m.year, type: 'movie', ctx });
+        return;
+      }
+      const file = e.target.closest('[data-mv-file]');
+      if (file) {
+        ctx.haptic(6);
+        const l = libs[Number(file.dataset.mvFile)];
+        openFileInfoSheet({ rk: l.rk, library: l.name, title: m.title, ctx, onFix: () => fixMatch({ kind: 'movie', rk: l.rk, title: m.title, year: m.year, ctx, above: 1 }) });
         return;
       }
       if (e.target.closest('[data-mv-similar]') && m.rk) {
@@ -1131,10 +1150,11 @@ async function openShowDetail(rk, ctx, { tmdb = null, seed = null, stack = false
   if (owned) acts.push(`<button type="button" class="ld-act" data-sh-shuffle><span class="ld-act-circ">${IC.shuffle(19)}</span><span>Shuffle</span></button>`);
   if (sh.tmdb) acts.push(`<button type="button" class="ld-act" data-sh-sources><span class="ld-act-circ">${IC.activity(19)}</span><span>Sources</span></button>`);
   if (hasTrailer) acts.push(`<button type="button" class="ld-act" data-sh-trailer><span class="ld-act-circ">${IC.trailer(19)}</span><span>Trailer</span></button>`);
+  if (owned) acts.push(`<button type="button" class="ld-act" data-sh-fix><span class="ld-act-circ">${IC.search(19)}</span><span>Fix Match</span></button>`);
 
   const stackHtml = `${lumaRatingsHtml(sh.ratings)}
     ${owned ? `<button type="button" class="ld-watch-pill" data-sh-watch>${IC.play(16)}Watch</button>` : sh.tmdb ? `<div data-sh-add-slot>${addPill(null)}</div>` : ''}
-    ${acts.length ? `<div class="ld-actions">${acts.join('')}</div>` : ''}
+    ${acts.length ? `<div class="ld-actions${acts.length > 4 ? ' many' : ''}">${acts.join('')}</div>` : ''}
     ${(sh.summary || creators.length) ? `<div class="ld-overview">
       ${sh.summary ? `<p class="ld-plot clamp" data-ld-plot>${esc(sh.summary)}</p>${sh.summary.length > 150 ? '<button type="button" class="ld-more-btn" data-ld-more>More</button>' : ''}` : ''}
       ${creators.length ? `<p class="ld-credit">Created by <b>${esc(creators.join(', '))}</b></p>` : ''}
@@ -1179,6 +1199,7 @@ async function openShowDetail(rk, ctx, { tmdb = null, seed = null, stack = false
         openSourcesSheet({ tmdb: sh.tmdb, title: sh.title, type: 'tv', season: owned ? curSeason : null, ownedSeasons: owned ? new Set(seasons.map((x) => x.n)) : null, ctx });
         return;
       }
+      if (e.target.closest('[data-sh-fix]')) { ctx.haptic(6); fixMatch({ kind: 'show', rk: String(sh.rk || rk), title: sh.title, year: sh.year, ctx, above: 0 }); return; }
       if (e.target.closest('[data-sh-add]')) { ctx.haptic(6); openAddShowSheet({ show: sh, ctx, onDone: paintAdd }); return; }
       const tr = e.target.closest('[data-sh-trailer]');
       if (tr) {

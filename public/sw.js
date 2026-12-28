@@ -1,10 +1,10 @@
 'use strict';
 // Caches the app shell, and (v2.9.246) the room photos and room asset pictures, whose URLs carry their version (?v=) so a copy never goes
 // stale: those are answered from the cache first, so opening a room is instant. Other API, SSE, camera and media responses are never touched.
-const VERSION = 'smarthome-shell-v343';
+const VERSION = 'smarthome-shell-v344';
 const SHELL = [
   '/', '/index.html', '/mobile', '/manifest.webmanifest', '/manifest-mobile.webmanifest', '/css/app-bg.css', '/css/app.css', '/css/mobile.css',
-  '/js/mobile/app.js', '/js/mobile/icons.js', '/js/mobile/home.js', '/js/mobile/smarthome.js', '/js/mobile/media.js', '/js/mobile/get-media.js', '/js/mobile/luma-pages.js', '/js/mobile/discover.js', '/js/mobile/luma-sheet.js', '/js/mobile/voice.js', '/js/mobile/daily.js',
+  '/js/mobile/app.js', '/js/mobile/icons.js', '/js/mobile/home.js', '/js/mobile/smarthome.js', '/js/mobile/media.js', '/js/mobile/get-media.js', '/js/mobile/luma-pages.js', '/js/mobile/discover.js', '/js/mobile/title-tools.js', '/js/mobile/luma-sheet.js', '/js/mobile/voice.js', '/js/mobile/daily.js',
   '/js/app.js', '/js/idle.js',
   '/js/idle-cards.js', '/js/store.js', '/js/actions.js', '/js/layout.js', '/js/wx.js', '/js/forecast.js', '/js/avail.js', '/js/games.js', '/js/header.js', '/js/cameras.js', '/js/camstream.js', '/js/sidebar.js', '/js/sheet.js', '/js/sheets.js', '/js/nest.js', '/js/dial.js', '/js/controls.js', '/js/levels.js', '/js/rooms.js', '/js/alllights-model.js', '/js/alllights.js',
   '/js/lightshub.js', '/js/tvs.js', '/js/tvremote.js', '/js/roomtv.js', '/js/roomstyle.js', '/js/home.js', '/js/paddle.js', '/js/mode.js', '/js/summary.js', '/js/lists.js', '/js/security.js', '/js/music.js', '/js/art.js', '/js/playing.js', '/js/nowplaying.js',

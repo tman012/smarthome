@@ -5,6 +5,8 @@
 import { esc } from '../util.js';
 import { IC } from './icons.js';
 import { rememberSeed, openLumaCard, wirePointerPrefetch } from './media.js';
+import { postJ } from './get-media.js';
+import { wireHold } from './title-tools.js';
 
 let lumaHomeCache = null;
 let lumaHomeAt = 0;
@@ -119,9 +121,41 @@ function lumaRailsHtml(data) {
   return parts.length ? parts.join('') : `${pillsHtml}<div class="m-empty">No media rails available right now.</div>`;
 }
 
+// Holding a card in one of these rails (v2.9.274): a missing movie can be hidden for good, one on the watchlist taken off it.
+const HOLD = {
+  what_youre_missing: { title: 'Stop showing this movie?', say: 'It won’t be suggested again. To bring it back, open Luma’s settings, Automation, Dismissed movies.', yes: 'Don’t Show Again', done: 'You won’t see it again',
+    act: (tmdb) => postJ('/api/luma/dismiss', { tmdb }) },
+  watchlist: { title: 'Remove from Watchlist?', say: 'Luma stops looking for it.', yes: 'Remove', done: 'Removed from Watchlist',
+    act: (tmdb) => fetch(`/api/luma/watchlist/${tmdb}`, { method: 'DELETE', credentials: 'same-origin' }).then((r) => r.json()) },
+};
+const HOLD_SEL = Object.keys(HOLD).map((id) => `[data-rail="${id}"] [data-luma-card^="movie:"]`).join(',');
+function holdCard(el, ctx) {
+  const rail = el.closest('[data-rail]').dataset.rail;
+  const h = HOLD[rail];
+  const tmdb = Number(el.dataset.lumaCard.split(':')[2]);
+  if (!tmdb) return;
+  ctx.haptic(12);
+  const sheet = ctx.openSheet({ title: h.title, html: `<p class="gm-note l"><b>${esc(el.getAttribute('aria-label'))}</b></p><p class="gm-note l">${h.say}</p>
+    <div class="gm-foot"><button type="button" class="m-act-btn" data-no>Cancel</button><button type="button" class="m-act-btn lp-stop" data-yes>${h.yes}</button></div>` });
+  sheet.body.querySelector('[data-no]').addEventListener('click', () => ctx.closeSheet());
+  const yes = sheet.body.querySelector('[data-yes]');
+  yes.addEventListener('click', async () => {
+    ctx.haptic(10);
+    yes.disabled = true;
+    const r = await h.act(tmdb).catch(() => null);
+    if (sheet.body.isConnected) ctx.closeSheet();
+    if (!r || !r.ok) { ctx.toast((r && r.error) || 'Couldn’t do that. Try again.'); return; }
+    ctx.toast(h.done);
+    const list = ((lumaHomeCache && lumaHomeCache.rails) || []).find((x) => x.id === rail);
+    if (list) list.items = list.items.filter((c) => c.tmdb !== tmdb);
+    const card = document.querySelector(`[data-rail="${rail}"] [data-luma-card$=":${tmdb}"]`);
+    if (card) { const box = card.closest('[data-rail]'); card.remove(); if (!box.querySelector('[data-luma-card]')) box.remove(); }
+  });
+}
+
 export function renderHome(stage, ctx) {
   // Home has no HA live entities; preserve mounted rails and horizontal scroll positions across HA ticks
-  if (stage.querySelector('[data-m-home]')) return;
+  if (stage.querySelector('[data-lh-rails]')) return; // not [data-m-home]: Media's back button has that too
 
   stage.innerHTML = `<div class="m-wrap mh-calm" data-m-home>
     <header class="mh-topbar" data-mh-topbar>
@@ -152,6 +186,7 @@ export function renderHome(stage, ctx) {
   const wrap = stage.querySelector('[data-m-home]');
   const railsHost = wrap.querySelector('[data-lh-rails]');
   wirePointerPrefetch(railsHost);
+  wireHold(railsHost, HOLD_SEL, (el) => holdCard(el, ctx));
 
   wrap.addEventListener('click', (e) => {
     const act = e.target.closest('[data-act]');

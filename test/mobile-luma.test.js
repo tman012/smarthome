@@ -46,7 +46,7 @@ function startPlex() {
     if (p === '/library/sections') { list([], { Directory: [{ key: '1', title: 'Movies', type: 'movie' }, { key: '2', title: 'TV Shows', type: 'show' }] }); return; }
     if (p === '/library/sections/1/all') { list(films); return; }
     if (p === '/library/sections/2/all') { list([show]); return; }
-    if (p === '/library/metadata/101') { list([{ ...films[0], Extras: { Metadata: [trailer] } }]); return; }
+    if (p === '/library/metadata/101') { list([{ ...films[0], title: lumaUp.title, Extras: { Metadata: [trailer] } }]); return; }
     if (p === '/library/metadata/202') { list([show]); return; }
     if (p === '/library/metadata/202/children') { list([season]); return; }
     if (p === '/library/metadata/203/children' || p === '/library/metadata/202/allLeaves') { list([episode]); return; }
@@ -60,7 +60,7 @@ function startPlex() {
 
 // ---- Luma: its own answers, in its own words ----
 const posts = [];
-const lumaUp = { sources: true, choices: true, added: false, qbit: true, calendar: true, cancel: true, reviews: true };
+const lumaUp = { sources: true, choices: true, added: false, qbit: true, calendar: true, cancel: true, reviews: true, match: true, title: 'Half Watched' };
 // Luma is asked from the Saturday before the week; the episodes sit on that week's Sunday, whatever today is. 9 PM New York on Sunday is Monday in UTC.
 const plus = (d, n) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 const calendar = (start) => {
@@ -82,7 +82,8 @@ const seasonsOf = [{ season_number: 0, name: 'Specials', episode_count: 3 }, { s
 async function lumaFetch(url, o = {}) {
   const u = new URL(url); const p = u.pathname;
   const json = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
-  if ((o.method || 'GET') !== 'GET') { posts.push({ path: p, body: JSON.parse(o.body || '{}') }); if (p.startsWith('/api/downloads/cancel/')) return lumaUp.cancel ? json({ success: true, files_deleted: true }) : json({ success: false, error: 'That download has finished, so it was left alone' }, 409); if (p === '/api/check-ownership-batch') { posts.pop(); return json({ results: { 'movie:half watched_2020': { owned: true, rating_key: 101 }, 'movie:not owned_2026': { owned: false } } }); } if (p === '/api/settings/tv/shows') lumaUp.added = true; return json({ ok: true, success: true }); }
+  if ((o.method || 'GET') !== 'GET') { posts.push({ path: p, body: JSON.parse(o.body || '{}') }); if (p.startsWith('/api/downloads/cancel/')) return lumaUp.cancel ? json({ success: true, files_deleted: true }) : json({ success: false, error: 'That download has finished, so it was left alone' }, 409); if (p === '/api/plex/match/101/apply') { if (!lumaUp.match) return json({ error: 'Plex did not apply the match. Try again.' }, 502); lumaUp.title = 'The Real One'; return json({ ok: true, rating_key: 101 }); }
+    if (p === '/api/check-ownership-batch') { posts.pop(); return json({ results: { 'movie:half watched_2020': { owned: true, rating_key: 101 }, 'movie:not owned_2026': { owned: false } } }); } if (p === '/api/settings/tv/shows') lumaUp.added = true; return json({ ok: true, success: true }); }
   if (p === '/api/plex/resume_info/101') return json({ has_resume_point: true, offset_ms: SPOT, time_string: '1:57:37' });
   if (p.startsWith('/api/plex/resume_info/')) return json({ has_resume_point: false, offset_ms: 0, time_string: '0:00' });
   if (p === '/api/settings/rooms') return json({ rooms: [{ id: 'den', name: 'Den', devices: [{ id: 'shield', host: '10.0.0.9', services: [{ id: 'plex', type: 'plex' }] }] }] });
@@ -98,6 +99,15 @@ async function lumaFetch(url, o = {}) {
   if (p === '/api/downloads/history') return json({ history: [{ tmdb_title: 'A Show', tmdb_id: 1399, media_type: 'tv', season: 1, episode: 1, episode_title: 'Pilot', completed_timestamp: Math.floor(Date.now() / 1000) - 7200, origin_label: 'TV Auto', torrent_name: 'A.Show.S01E01-GRP', tracker: 'BHD', success: true }] });
   if (p === '/api/settings/tv/calendar') return lumaUp.calendar ? json({ episodes: calendar(u.searchParams.get('start')) }) : json({}, 500);
   if (p === '/api/movies/watchlist/tmdb-ids') return json({ tmdb_ids: [] });
+  if (u.host === 'images.plex.tv') return new Response(PNG, { status: 200, headers: { 'Content-Type': 'image/png' } });
+  if (p === '/api/home') return json({ continue_watching: [], pills: [], rails: [
+    { id: 'what_youre_missing', title: 'Discover More', type: 'movie', items: [{ key: 'missing-604', type: 'movie', tmdb_id: 604, title: 'Not Owned', subtitle: '2026' }, { key: 'missing-605', type: 'movie', tmdb_id: 605, title: 'Another' }] },
+    { id: 'watchlist', title: 'Coming Soon', type: 'movie', items: [{ key: 'watchlist-606', type: 'movie', tmdb_id: 606, title: 'Soon' }] }] });
+  if (p === '/api/plex/file-info/101') return json({ library: 'Movies', versions: [{ resolution: '1080', size_bytes: 15853691340, bitrate_kbps: 22469, duration_ms: 5644681, container: 'mkv', parts: [{ path: '/Media/Video/Half <Watched>.mkv',
+    video_streams: [{ display: 'AVC 1080p' }], audio_streams: [{ display: 'DTS-HD 5.1' }, { display: 'Commentary', default: true }], subtitle_streams: [{ display: 'English', forced: true }] }] }] });
+  if (p === '/api/plex/match/101/search') return json({ results: [{ guid: 'plex://movie/old', name: 'Half Watched', year: 2020, current: true, thumb: null },
+    { guid: 'plex://movie/new', name: 'The Real One', year: 1999, current: false, thumb: 'https://images.plex.tv/photo?url=https%3A%2F%2Fmetadata-static.plex.tv%2Fa.jpg' }, { guid: 'plex://movie/x', name: 'Elsewhere', year: 2001, thumb: 'https://evil.example/a.jpg' }] });
+  if (p === '/api/plex/match/202/search') return json({ results: [] });
   if (p === '/api/reviews/top') return json({ reviews: lumaUp.reviews ? [{ kind: 'critic', username: 'A Critic', publication: 'The Paper', message: 'First <b>line</b>.', fresh: true, score_text: '4/5', top_critic: true, date: '2026-01-05T12:00:00' },
     { kind: 'audience', username: 'Viewer', message: 'The butler did it.', has_spoilers: true }] : [] });
   if (p === '/search') return json({ movies: [], tv_shows: [], people: u.searchParams.get('type') === 'person' && /jan/i.test(u.searchParams.get('q')) ? [{ id: 70, name: 'Jane Star', known_for_department: 'Acting', profile_path: '/j.jpg', known_for: [{ title: 'Half Watched' }] }] : [] });
@@ -471,5 +481,82 @@ test('Movie Wheel filters: genre, unwatched and rating narrow it, Clear undoes t
   await tap('[data-wf="actor"]');
   await page.locator('[data-wf-q]').fill('zz');
   await page.waitForFunction(() => /Nobody by that name|Couldn’t search/.test(document.querySelector('[data-wf-out]')?.textContent || ''));
+  assert.deepEqual(errors, []);
+});
+
+const hold = async (sel, ms = 600, dx = 0) => {
+  await page.locator(sel).scrollIntoViewIfNeeded();
+  const b = await page.locator(sel).boundingBox();
+  await page.mouse.move(b.x + 40, b.y + 40);
+  await page.mouse.down();
+  if (dx) { await page.waitForTimeout(100); await page.mouse.move(b.x + 40 + dx, b.y + 40); }
+  await page.waitForTimeout(ms);
+  await page.mouse.up();
+};
+test('Home: holding a missing movie hides it, holding one on the watchlist removes it; a tap or a swipe does neither', { skip }, async () => {
+  await goTo('media', 'wheel');
+  await tap('[data-m-home]'); // Media's back button
+  const missing = '[data-rail="what_youre_missing"] [data-luma-card$=":604"]';
+  await page.waitForSelector(missing);
+  posts.length = 0;
+  await hold(missing, 600, 30);
+  assert.equal(await page.locator('[data-yes]').count(), 0);
+  await page.evaluate(() => window.__shMobile.ctx.closeSheet(true));
+  await hold(missing);
+  await page.waitForTimeout(150);
+  assert.match(await sheetText(), /Not Owned\s+It won’t be suggested again/);
+  assert.equal(await page.locator('.ld-portal').count(), 0, 'the hold does not also open the title');
+  await tap('[data-no]');
+  assert.equal(posts.length, 0);
+  await hold(missing);
+  await page.waitForTimeout(150);
+  await tap('[data-yes]');
+  await page.waitForFunction((x) => !document.querySelector(x), missing);
+  assert.deepEqual(posts[0], { path: '/api/rails/what-youre-missing/dismiss', body: { tmdb_id: 604 } });
+  assert.equal(await page.locator('[data-rail="what_youre_missing"] [data-luma-card]').count(), 1);
+  await hold('[data-rail="watchlist"] [data-luma-card]');
+  await page.waitForTimeout(150);
+  await tap('[data-yes]');
+  await page.waitForFunction(() => !document.querySelector('[data-rail="watchlist"]'));
+  assert.equal(posts[1].path, '/api/movies/watchlist/606');
+  await tap('[data-rail="what_youre_missing"] [data-luma-card]');
+  await page.waitForSelector('.ld-portal');
+});
+
+test('File Info shows the copy tapped; Fix Match changes only to a match Plex offered, then the title opens afresh', { skip }, async () => {
+  await open('movie', '101');
+  await tap('[data-mv-file="0"]');
+  await page.waitForSelector('.fi-path');
+  assert.match(await sheetText(), /1080p[\s\S]*14\.8 GB[\s\S]*22\.5 Mbps[\s\S]*1h 34m[\s\S]*Half <Watched>\.mkv[\s\S]*Commentary Playing by default[\s\S]*English Forced/);
+  await tap('[data-fi-fix]');
+  await page.waitForSelector('[data-fm-pick="1"]');
+  assert.equal(await page.locator('[data-fm-pick="0"]').count(), 0, 'the current match cannot be picked');
+  const arts = await page.locator('[data-fm-out] img').evaluateAll((l) => l.map((i) => i.getAttribute('src')));
+  assert.equal(arts.length, 1);
+  assert.match(arts[0], /^\/api\/luma\/img\/match\/[a-f0-9]{16}$/);
+  assert.equal((await fetch(base + arts[0])).headers.get('content-type'), 'image/png');
+  posts.length = 0;
+  const pick = async () => { await tap('[data-fm-pick="1"]'); await tap('[data-yes]'); };
+  await tap('[data-fm-pick="1"]');
+  await tap('[data-no]');
+  assert.equal(posts.length, 0);
+  lumaUp.match = false;
+  await pick();
+  await page.waitForFunction(() => /Plex did not apply the match/.test(document.body.innerText));
+  lumaUp.match = true;
+  await page.waitForSelector('[data-fm-pick="1"]');
+  await pick();
+  await page.waitForFunction(() => !document.querySelector('.m-sheet') && /The Real One/.test(document.querySelector('.ld-portal')?.innerHTML || ''));
+  assert.deepEqual(posts.at(-1), { path: '/api/plex/match/101/apply', body: { guid: 'plex://movie/new', name: 'The Real One', year: 1999 } });
+  const n = posts.length;
+  const send = async (b, r = 'match') => (await fetch(`${base}/api/luma/${r}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) })).status;
+  assert.deepEqual([await send({ rk: '101', id: 'f'.repeat(16) }), await send({ rk: '101', id: 'plex://movie/x' }), await send({ rk: '102', id: arts[0].slice(-16) }), await send({ tmdb: 'x' }, 'dismiss')], [410, 410, 410, 400]);
+  assert.equal(posts.length, n);
+});
+
+test('a show in the library has Fix Match too', { skip }, async () => {
+  await open('show', '202');
+  await tap('[data-sh-fix]');
+  await page.waitForFunction(() => /Plex found nothing by that name/.test(document.querySelector('[data-fm-out]')?.textContent || ''));
   assert.deepEqual(errors, []);
 });

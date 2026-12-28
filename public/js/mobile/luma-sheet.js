@@ -249,6 +249,13 @@ export function fetchDetail(kind, rk, tmdb) {
   return p;
 }
 
+// After Fix Match: this title is asked for again, and so is any title opened by its TMDB id.
+export function forgetTitle(rk) {
+  for (const k of detailCache.keys()) if (k.endsWith(`/${rk}`) || /\/t(movie|show)\//.test(k)) detailCache.delete(k);
+  colorCache.delete(`rk:${rk}`);
+  colorAnswered.delete(`rk:${rk}`);
+}
+
 // Called on pointerdown on any poster/card so the sheet opens with metadata, UltraBlur, hero & logo already decoding!
 export function prefetchTitle(seed) {
   if (!seed) return;

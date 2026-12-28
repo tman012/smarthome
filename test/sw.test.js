@@ -133,3 +133,46 @@ test('the design assets ship, and the mock camera images do not', () => {
     assert.ok(files.includes(`img/weather/${name}.png`), `weather icon ${name}.png should ship`);
   }
 });
+
+// ---- v2.9.275: Luma's notifications on the phone ----
+function pushSw(windows = []) {
+  const on = {}; const shown = []; const opened = []; const links = new Map();
+  const ctx = {
+    URL, Promise, Map, Date, setTimeout: (f) => setTimeout(f, 5), MessageChannel: class { constructor() { this.port1 = {}; this.port2 = { postMessage: () => this.port1.onmessage() }; } },
+    Response: class { constructor(b) { this.b = b; } },
+    self: { location: { origin: 'https://h.test', href: 'https://h.test/sw.js' }, addEventListener: (t, fn) => { on[t] = fn; },
+      registration: { showNotification: async (t, o) => { shown.push([t, o]); } }, clients: { matchAll: async () => windows, openWindow: async (u) => { opened.push(u); } } },
+    caches: { open: async () => ({ put: async (k, v) => { links.set(k, JSON.parse(v.b)); } }) },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(src, ctx);
+  const fire = async (type, e) => { let p; on[type]({ ...e, waitUntil: (x) => { p = x; } }); await p; };
+  return { shown, opened, links, push: (d) => fire('push', { data: d === undefined ? null : { json: () => (typeof d === 'string' ? JSON.parse(d) : d) } }), click: (data) => fire('notificationclick', { notification: { data, close() {} } }) };
+}
+
+test('a push always shows a notification, with Luma\u2019s link as the phone app opens it', async () => {
+  const w = pushSw();
+  await w.push({ title: 'A Show added!', body: 'Tap', tag: 'tv-A Show', url: '/?modal=tv&tmdb=1399&season=2&episode=1' });
+  await w.push({ title: 'A Film added!', url: '/?modal=movie&tmdb=603' });
+  await w.push({ title: 'Import failed', tag: 'import-failed-abc', url: '/' });
+  await w.push({ title: 'Odd', url: '/?modal=movie&tmdb=javascript' });
+  await w.push('not json');
+  await w.push();
+  assert.deepEqual(JSON.parse(JSON.stringify(w.shown.map(([t, o]) => [t, o.data]))), [['A Show added!', { kind: 'show', tmdb: '1399' }], ['A Film added!', { kind: 'movie', tmdb: '603' }],
+    ['Import failed', { page: 'activity' }], ['Odd', {}], ['SmartHome', {}], ['SmartHome', {}]]);
+});
+
+test('a tapped notification leaves its link, then brings the phone app forward or opens it; the tablet page is left alone', async () => {
+  const win = (path, answers) => ({ url: `https://h.test${path}`, focused: 0, async focus() { this.focused++; }, postMessage(m, [port]) { if (answers) port.postMessage(1); } });
+  const awake = win('/mobile#home', true); const tablet = win('/', true); const asleep = win('/mobile', false);
+  let w = pushSw([tablet, awake]);
+  await w.click({ kind: 'movie', tmdb: '603' });
+  assert.equal(w.links.get('/link').tmdb, '603');
+  assert.deepEqual([awake.focused, tablet.focused, w.opened.length], [1, 0, 0]);
+  w = pushSw([asleep]);
+  await w.click({});
+  assert.deepEqual([asleep.focused, w.opened], [1, ['/mobile']]);
+  w = pushSw([tablet]);
+  await w.click({});
+  assert.deepEqual([tablet.focused, w.opened], [0, ['/mobile']]);
+});

@@ -98,6 +98,47 @@ export async function renderActivity(stage, ctx, kit) {
   next();
 }
 
+// ---------- Now playing: each room's TV, then friends and family on this Plex server ----------
+const left = (p) => { const m = Math.max(1, Math.round((p.dur - p.pos) / 60)); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m left` : `${m}m left`; };
+
+export async function renderPlaying(stage, ctx, kit) {
+  const body = mount(stage, ctx, kit, 'Now Playing', '<button type="button" class="m-chip" data-np-remote>TV Remote</button>');
+  stage.querySelector('[data-np-remote]').addEventListener('click', () => { ctx.haptic(6); ctx.go('smarthome', 'tvs'); });
+  let shown = '';
+  const row = (where, p) => {
+    const known = p.dur > 0 && p.pos <= p.dur;
+    return `<div class="lp-row"><div class="lp-row-main"><button type="button" class="lp-row-open" ${p.rk ? `data-lp-open="${p.kind}:${p.rk}"` : 'disabled'}>
+      <span class="lp-art${p.art ? '' : ' none'}">${p.art ? `<img src="${esc(p.art)}" alt="">` : IC.tv(22)}</span>
+      <span class="lp-tx"><em class="np-where">${esc(where)}</em><b>${esc(p.title)}</b><small>${esc([p.sub, p.app !== 'Plex' && p.app !== p.title && p.app].filter(Boolean).join(' \u00b7 '))}</small>
+      ${known ? `<span class="lp-bar"><i style="width:${Math.round((p.pos / p.dur) * 100)}%"></i></span>` : ''}<small>${[p.paused ? 'Paused' : 'Playing', known && left(p)].filter(Boolean).join(' \u00b7 ')}</small></span></button></div></div>`;
+  };
+  const load = async () => {
+    const d = await getJ(`${API}/playing`).catch(() => null);
+    if (!body.isConnected) return;
+    if (!d || !Array.isArray(d.rooms)) { if (!shown) body.innerHTML = retryHtml('Luma is unavailable right now.'); return; }
+    const on = d.rooms.filter((r) => r.play);
+    const quiet = d.rooms.filter((r) => !r.play).map((r) => esc(r.name));
+    const html = `<div class="m-sec-h" style="margin-top:0"><h2>Rooms</h2></div>
+      ${on.length ? `<div class="lp-list">${on.map((r) => row(r.name, r.play)).join('')}</div>` : ''}
+      ${quiet.length ? `<p class="gm-note l np-quiet">Nothing playing in ${quiet.length > 1 ? `${quiet.slice(0, -1).join(', ')} or ${quiet.at(-1)}` : quiet[0]}.</p>` : ''}
+      ${d.rooms.length ? '' : '<div class="m-empty" style="padding:14px">Luma has no rooms yet. Add them in its settings.</div>'}
+      ${d.friends.length ? `<div class="m-sec-h"><h2>Friends &amp; Family</h2></div><div class="lp-list">${d.friends.map((f) => row([f.name, f.device].filter(Boolean).join(' \u00b7 '), f.play)).join('')}</div>` : ''}`;
+    if (html !== shown) { shown = html; body.innerHTML = html; }
+  };
+  body.addEventListener('click', (e) => {
+    const o = e.target.closest('[data-lp-open]');
+    if (o) { ctx.haptic(6); const [k, rk] = o.dataset.lpOpen.split(':'); kit.open(k, rk, ''); return; }
+    if (e.target.closest('[data-lp-retry]')) load();
+  });
+  const next = () => setTimeout(async () => {
+    if (!body.isConnected) return;
+    if (!document.hidden) await load();
+    next();
+  }, POLL_MS);
+  await load();
+  next();
+}
+
 // ---------- TV calendar ----------
 const STATES = { downloaded: 'In library', downloading: 'Downloading', missing: 'Missing', failed: 'Download failed', upcoming: '', unmonitored: 'Not monitored' };
 const date = (d, o) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', ...o });

@@ -3182,6 +3182,14 @@ button.ld-lib-row small { font-size: 12.5px; color: rgba(255, 255, 255, 0.55); }
 .gm-foot:has(> :nth-child(2)) { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .lh-card, .lh-card img { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 
+/* v2.9.275: Now Playing, and this phone's notification switch */
+.np-where { display: block; margin-bottom: 2px; font-style: normal; font-size: 12.5px; font-weight: 600; color: var(--m-accent-hi); overflow-wrap: anywhere; }
+.lp-art.none { display: grid; place-items: center; color: rgba(255, 255, 255, 0.5); }
+.gm-note.np-quiet { padding: 12px 2px 0; }
+[data-push-host] { margin-bottom: 14px; }
+[data-push-host] .m-ctrl-tx small.wrap { white-space: normal; line-height: 1.35; }
+[data-push-host] .m-act-btn { margin-top: 12px; }
+
 @keyframes m-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes m-up { from { transform: translateY(28px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
 @keyframes m-shake {

@@ -1,10 +1,10 @@
 'use strict';
 // Caches the app shell, and (v2.9.246) the room photos and room asset pictures, whose URLs carry their version (?v=) so a copy never goes
 // stale: those are answered from the cache first, so opening a room is instant. Other API, SSE, camera and media responses are never touched.
-const VERSION = 'smarthome-shell-v344';
+const VERSION = 'smarthome-shell-v345';
 const SHELL = [
   '/', '/index.html', '/mobile', '/manifest.webmanifest', '/manifest-mobile.webmanifest', '/css/app-bg.css', '/css/app.css', '/css/mobile.css',
-  '/js/mobile/app.js', '/js/mobile/icons.js', '/js/mobile/home.js', '/js/mobile/smarthome.js', '/js/mobile/media.js', '/js/mobile/get-media.js', '/js/mobile/luma-pages.js', '/js/mobile/discover.js', '/js/mobile/title-tools.js', '/js/mobile/luma-sheet.js', '/js/mobile/voice.js', '/js/mobile/daily.js',
+  '/js/mobile/app.js', '/js/mobile/icons.js', '/js/mobile/home.js', '/js/mobile/smarthome.js', '/js/mobile/media.js', '/js/mobile/get-media.js', '/js/mobile/luma-pages.js', '/js/mobile/discover.js', '/js/mobile/title-tools.js', '/js/mobile/push.js', '/js/mobile/luma-sheet.js', '/js/mobile/voice.js', '/js/mobile/daily.js',
   '/js/app.js', '/js/idle.js',
   '/js/idle-cards.js', '/js/store.js', '/js/actions.js', '/js/layout.js', '/js/wx.js', '/js/forecast.js', '/js/avail.js', '/js/games.js', '/js/header.js', '/js/cameras.js', '/js/camstream.js', '/js/sidebar.js', '/js/sheet.js', '/js/sheets.js', '/js/nest.js', '/js/dial.js', '/js/controls.js', '/js/levels.js', '/js/rooms.js', '/js/alllights-model.js', '/js/alllights.js',
   '/js/lightshub.js', '/js/tvs.js', '/js/tvremote.js', '/js/roomtv.js', '/js/roomstyle.js', '/js/home.js', '/js/paddle.js', '/js/mode.js', '/js/summary.js', '/js/lists.js', '/js/security.js', '/js/music.js', '/js/art.js', '/js/playing.js', '/js/nowplaying.js',
@@ -72,8 +72,41 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k !== VERSION && k !== ART) await caches.delete(k);
+    for (const k of await caches.keys()) if (k !== VERSION && k !== ART && k !== LINKS) await caches.delete(k);
     await self.clients.claim();
+  })());
+});
+
+// v2.9.275: Luma's notifications, on a phone that signed up in the phone app (push.js). The tablet never signs up.
+const LINKS = 'smarthome-link-v1'; // the notification that was tapped, until the page takes it
+function pushLink(d) { // Luma's link (/?modal=tv&tmdb=1399&season=2) as the phone app opens it
+  try {
+    const q = new URL(d.url || '/', self.location.origin).searchParams;
+    if (/^(movie|tv)$/.test(q.get('modal')) && /^\d{1,9}$/.test(q.get('tmdb'))) return { kind: q.get('modal') === 'tv' ? 'show' : 'movie', tmdb: q.get('tmdb') };
+  } catch { /* no link */ }
+  return /^import-failed/.test(d.tag || '') ? { page: 'activity' } : {};
+}
+self.addEventListener('push', (event) => {
+  let d = {};
+  try { d = (event.data && event.data.json()) || {}; } catch { /* shown without its text */ }
+  event.waitUntil(self.registration.showNotification(d.title || 'SmartHome', {
+    body: d.body || '', icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', tag: d.tag || 'luma', renotify: true, data: pushLink(d),
+  }));
+});
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    try { await (await caches.open(LINKS)).put('/link', new Response(JSON.stringify({ ...event.notification.data, at: Date.now() }))); } catch { /* it opens on Home */ }
+    const open = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).find((c) => new URL(c.url).pathname.startsWith('/mobile'));
+    if (!open) { await self.clients.openWindow('/mobile'); return; }
+    const heard = new Promise((ok) => {
+      const ch = new MessageChannel();
+      ch.port1.onmessage = () => ok(true);
+      open.postMessage({ type: 'push-tap' }, [ch.port2]);
+      setTimeout(() => ok(false), 1500);
+    });
+    await open.focus().catch(() => {});
+    if (!await heard) await self.clients.openWindow('/mobile').catch(() => {}); // asleep, or an older page
   })());
 });
 

@@ -9,7 +9,8 @@ import { esc } from '../util.js';
 import { IC } from './icons.js';
 import { renderHome } from './home.js';
 import { renderSmartHome, unmountSmartHome } from './smarthome.js';
-import { renderMedia, unmountMedia, openLumaSearch, openLiveTvSheet } from './media.js';
+import { renderMedia, unmountMedia, openLumaSearch, openLiveTvSheet, openLumaCard } from './media.js';
+import { pushState, pushOn, pushOff, pushTest, renewPush, onPushTap, whyNoPush } from './push.js';
 import { triggerMobileAssist, dismissMobileAssist, primeVoiceAudio } from './voice.js';
 import { renderMore, renderWeather, renderCalendar, unmountDaily } from './daily.js';
 
@@ -341,25 +342,54 @@ async function refreshNotifs() {
   } catch { return null; }
 }
 
+// This phone's own switch, above the list (v2.9.275)
+async function paintPush(host) {
+  const st = await pushState().catch(() => 'none');
+  if (!host.isConnected) return;
+  const say = { on: 'When a movie or episode is added, or a download fails', off: 'Off', denied: 'Blocked. Allow SmartHome in your phone’s notification settings.', none: whyNoPush() }[st];
+  host.innerHTML = `<div class="m-ctrl"><div class="m-ctrl-top"><div class="m-ctrl-tx"><b>Notify this phone</b><small class="wrap">${say}</small></div>
+    <button type="button" class="m-switch${st === 'on' ? ' on' : ''}" role="switch" aria-checked="${st === 'on'}" aria-label="Notify this phone" data-push-sw ${st === 'on' || st === 'off' ? '' : 'disabled'}><i></i></button></div>
+    ${st === 'on' ? '<button type="button" class="m-act-btn" data-push-test>Send a Test</button>' : ''}</div>`;
+}
+function wirePush(host) {
+  host.addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    haptic(6);
+    b.disabled = true;
+    if (b.matches('[data-push-test]')) {
+      const r = await pushTest();
+      toast(r && r.ok ? 'Sent. It should arrive in a moment.' : (r && r.error) || 'Couldn’t send it');
+      b.disabled = false;
+      return;
+    }
+    try { if (b.classList.contains('on')) await pushOff(); else await pushOn(); } catch { toast('Couldn’t change notifications. Try again.'); }
+    paintPush(host);
+  });
+  paintPush(host);
+}
+
 async function openNotifications() {
-  const sheet = openSheet({ title: 'Notifications', html: '<div class="m-empty">Loading…</div>' });
+  const sheet = openSheet({ title: 'Notifications', html: '<div data-push-host></div><div data-notif-list><div class="m-empty">Loading…</div></div>' });
+  wirePush(sheet.body.querySelector('[data-push-host]'));
+  const list = sheet.body.querySelector('[data-notif-list]');
   const j = await refreshNotifs();
-  if (!sheet.body.isConnected) return;
+  if (!list.isConnected) return;
   const items = (j && Array.isArray(j.items) ? j.items : []);
   if (!items.length) {
-    sheet.body.innerHTML = '<div class="m-empty">You’re all caught up.</div>';
+    list.innerHTML = '<div class="m-empty">You’re all caught up.</div>';
     return;
   }
-  sheet.body.innerHTML = `${unreadNotifs ? '<div style="margin-bottom:10px;display:flex;justify-content:flex-end"><button type="button" class="m-act-btn" data-mark-all>Mark all read</button></div>' : ''}
+  list.innerHTML = `${unreadNotifs ? '<div style="margin-bottom:10px;display:flex;justify-content:flex-end"><button type="button" class="m-act-btn" data-mark-all>Mark all read</button></div>' : ''}
     <div class="m-list">${items.map((it) => `<div class="m-ctrl${it.read ? '' : ' on'}" data-nid="${esc(it.id || '')}">
       <div class="m-ctrl-top"><div class="m-ctrl-tx"><b>${esc(it.title || 'Update')}</b><small>${esc(it.body || it.subtitle || '')}</small></div>
       ${it.read ? '' : '<span style="width:8px;height:8px;border-radius:50%;background:var(--m-accent);flex:none"></span>'}</div></div>`).join('')}</div>`;
-  sheet.body.addEventListener('click', async (e) => {
+  list.addEventListener('click', async (e) => {
     if (e.target.closest('[data-mark-all]')) {
       await fetch('/api/notifications/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ all: true }), credentials: 'same-origin' }).catch(() => {});
       unreadNotifs = 0;
       refreshNotifs();
-      sheet.body.querySelectorAll('.m-ctrl.on').forEach((x) => x.classList.remove('on'));
+      list.querySelectorAll('.m-ctrl.on').forEach((x) => x.classList.remove('on'));
       e.target.closest('[data-mark-all]').remove();
       toast('All caught up');
     }
@@ -496,5 +526,9 @@ const BUILD = document.documentElement.dataset.build || '';
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register(BUILD ? `/sw.js?b=${encodeURIComponent(BUILD)}` : '/sw.js').catch(() => {});
 }
+renewPush().catch(() => {});
+onPushTap((l) => {
+  if (l.tmdb) { closeSheet(true); openLumaCard(l.kind, '', l.tmdb, ctx); } else if (l.page === 'activity') go('more', 'activity');
+});
 
 window.__shMobile = { go, route, store, ctx };

@@ -12,7 +12,7 @@ import { openLumaDetailSheet, prefetchTitle, fetchDetail, fetchColors, primeColo
 import { getJ, postJ, openSourcesSheet, openQualitySheet, openAddShowSheet, monitorLabel } from './get-media.js';
 import { paintReviews, openPersonSheet, personRowHtml, wheelQuery, wheelFiltered, clearWheel, wheelFilterHtml, pickWheelFilter } from './discover.js';
 import { openFileInfoSheet, openFixMatchSheet } from './title-tools.js';
-import { renderActivity, renderTvCalendar, renderLibraries, renderLibrary } from './luma-pages.js';
+import { renderActivity, renderPlaying, renderTvCalendar, renderLibraries, renderLibrary } from './luma-pages.js';
 
 const SUBS = [
   { key: 'overview', label: 'Overview', icon: () => IC.media(15) },
@@ -1545,6 +1545,7 @@ const pageKit = (ctx, home) => ({
 
 export async function renderLumaMobile(stage, ctx, kind) {
   if (kind === 'activity') { renderActivity(stage, ctx, pageKit(ctx, () => ctx.go('more'))); return; }
+  if (kind === 'playing') { renderPlaying(stage, ctx, pageKit(ctx, () => ctx.go('home'))); return; }
   if (kind === 'tvcalendar') { renderTvCalendar(stage, ctx, pageKit(ctx, () => ctx.go('more'))); return; }
   const titles = { watchlist: 'Watchlist', missing: 'Missing Movies' };
   stage.innerHTML = `<div class="m-wrap" data-lp-root>

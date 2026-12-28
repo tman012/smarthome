@@ -210,7 +210,7 @@ export function renderHome(stage, ctx) {
       else if (id === 'libraries') ctx.go('media', 'library');
       else if (id === 'activity') ctx.go('more', 'activity');
       else if (id === 'tv-calendar') ctx.go('more', 'tvcalendar');
-      else if (id === 'rooms') ctx.go('smarthome', 'rooms');
+      else if (id === 'rooms') ctx.go('more', 'playing');
       return;
     }
     const goBtn = e.target.closest('[data-go]');

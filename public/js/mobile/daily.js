@@ -298,7 +298,7 @@ export async function renderCalendar(stage, ctx) {
 // ---------- MORE HUB ----------
 export function renderMore(stage, ctx, sub = '') {
   unmountDaily();
-  if (sub === 'watchlist' || sub === 'activity' || sub === 'missing' || sub === 'tvcalendar') {
+  if (sub === 'watchlist' || sub === 'activity' || sub === 'missing' || sub === 'tvcalendar' || sub === 'playing') {
     renderLumaMobile(stage, ctx, sub);
     return;
   }
@@ -326,6 +326,7 @@ export function renderMore(stage, ctx, sub = '') {
 
     <div class="m-sec-h"><h2>Media Library (Luma)</h2></div>
     <div class="m-list">
+      <button type="button" class="mu-row" data-m-go="more" data-m-sub="playing"><span class="mu-row-art">${IC.tv(19)}</span><span class="mu-row-tx"><b>Now Playing</b><small>Every room, and friends &amp; family</small></span>${IC.chev(18)}</button>
       <button type="button" class="mu-row" data-m-go="more" data-m-sub="watchlist"><span class="mu-row-art">${IC.bookmark(19)}</span><span class="mu-row-tx"><b>Watchlist &amp; Premieres</b><small>Upcoming movies &amp; TV seasons</small></span>${IC.chev(18)}</button>
       <button type="button" class="mu-row" data-m-go="more" data-m-sub="tvcalendar"><span class="mu-row-art">${IC.calendar(19)}</span><span class="mu-row-tx"><b>TV Calendar</b><small>What airs this week</small></span>${IC.chev(18)}</button>
       <button type="button" class="mu-row" data-m-go="media" data-m-sub="library"><span class="mu-row-art">${IC.movies(19)}</span><span class="mu-row-tx"><b>Libraries</b><small>Browse everything in Plex</small></span>${IC.chev(18)}</button>

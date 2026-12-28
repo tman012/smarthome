@@ -60,7 +60,7 @@ function startPlex() {
 
 // ---- Luma: its own answers, in its own words ----
 const posts = [];
-const lumaUp = { sources: true, choices: true, added: false, qbit: true, calendar: true, cancel: true, reviews: true, match: true, title: 'Half Watched' };
+const lumaUp = { sources: true, choices: true, added: false, qbit: true, calendar: true, cancel: true, reviews: true, match: true, title: 'Half Watched', push: true, playing: null };
 // Luma is asked from the Saturday before the week; the episodes sit on that week's Sunday, whatever today is. 9 PM New York on Sunday is Monday in UTC.
 const plus = (d, n) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 const calendar = (start) => {
@@ -82,7 +82,9 @@ const seasonsOf = [{ season_number: 0, name: 'Specials', episode_count: 3 }, { s
 async function lumaFetch(url, o = {}) {
   const u = new URL(url); const p = u.pathname;
   const json = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
-  if ((o.method || 'GET') !== 'GET') { posts.push({ path: p, body: JSON.parse(o.body || '{}') }); if (p.startsWith('/api/downloads/cancel/')) return lumaUp.cancel ? json({ success: true, files_deleted: true }) : json({ success: false, error: 'That download has finished, so it was left alone' }, 409); if (p === '/api/plex/match/101/apply') { if (!lumaUp.match) return json({ error: 'Plex did not apply the match. Try again.' }, 502); lumaUp.title = 'The Real One'; return json({ ok: true, rating_key: 101 }); }
+  if ((o.method || 'GET') !== 'GET') { posts.push({ path: p, body: JSON.parse(o.body || '{}') });
+    if (p === '/api/push/subscribe') return lumaUp.push ? json({ success: true }) : json({ error: 'no' }, 500);
+    if (p.startsWith('/api/downloads/cancel/')) return lumaUp.cancel ? json({ success: true, files_deleted: true }) : json({ success: false, error: 'That download has finished, so it was left alone' }, 409); if (p === '/api/plex/match/101/apply') { if (!lumaUp.match) return json({ error: 'Plex did not apply the match. Try again.' }, 502); lumaUp.title = 'The Real One'; return json({ ok: true, rating_key: 101 }); }
     if (p === '/api/check-ownership-batch') { posts.pop(); return json({ results: { 'movie:half watched_2020': { owned: true, rating_key: 101 }, 'movie:not owned_2026': { owned: false } } }); } if (p === '/api/settings/tv/shows') lumaUp.added = true; return json({ ok: true, success: true }); }
   if (p === '/api/plex/resume_info/101') return json({ has_resume_point: true, offset_ms: SPOT, time_string: '1:57:37' });
   if (p.startsWith('/api/plex/resume_info/')) return json({ has_resume_point: false, offset_ms: 0, time_string: '0:00' });
@@ -99,6 +101,9 @@ async function lumaFetch(url, o = {}) {
   if (p === '/api/downloads/history') return json({ history: [{ tmdb_title: 'A Show', tmdb_id: 1399, media_type: 'tv', season: 1, episode: 1, episode_title: 'Pilot', completed_timestamp: Math.floor(Date.now() / 1000) - 7200, origin_label: 'TV Auto', torrent_name: 'A.Show.S01E01-GRP', tracker: 'BHD', success: true }] });
   if (p === '/api/settings/tv/calendar') return lumaUp.calendar ? json({ episodes: calendar(u.searchParams.get('start')) }) : json({}, 500);
   if (p === '/api/movies/watchlist/tmdb-ids') return json({ tmdb_ids: [] });
+  if (u.host === 'i.ytimg.com') return new Response(PNG, { status: 200, headers: { 'Content-Type': 'image/png' } });
+  if (p === '/api/plex/sessions/active') return lumaUp.playing ? json(lumaUp.playing) : json({ rooms: [] });
+  if (p === '/api/push/vapid-key') return json({ publicKey: 'B'.repeat(87), enabled: true });
   if (u.host === 'images.plex.tv') return new Response(PNG, { status: 200, headers: { 'Content-Type': 'image/png' } });
   if (p === '/api/home') return json({ continue_watching: [], pills: [], rails: [
     { id: 'what_youre_missing', title: 'Discover More', type: 'movie', items: [{ key: 'missing-604', type: 'movie', tmdb_id: 604, title: 'Not Owned', subtitle: '2026' }, { key: 'missing-605', type: 'movie', tmdb_id: 605, title: 'Another' }] },
@@ -558,5 +563,78 @@ test('a show in the library has Fix Match too', { skip }, async () => {
   await open('show', '202');
   await tap('[data-sh-fix]');
   await page.waitForFunction(() => /Plex found nothing by that name/.test(document.querySelector('[data-fm-out]')?.textContent || ''));
+  assert.deepEqual(errors, []);
+});
+
+const PLAYING = { rooms: [
+  { roomName: 'Den', session: { ratingKey: '204', type: 'episode', title: 'Pilot', grandparentTitle: 'A Show', parentIndex: '1', index: '1', grandparentThumb: '/library/metadata/202/thumb/5', thumb: '/library/metadata/204/thumb/5', state: 'paused', viewOffset: 600000, duration: 1380000 }, activity: null },
+  { roomName: 'Loft <b>', session: null, activity: { appName: 'YouTube', title: 'A Video', thumb: 'https://img.youtube.com/vi/abcdefghijk/hqdefault.jpg', position: 60, duration: 0, state: 'playing' } },
+  { roomName: 'Patio', session: null, activity: { appName: 'Live TV', title: 'Watching Live TV', thumb: 'https://evil.example/a.jpg', state: 'playing' } },
+  { roomName: 'Attic', session: null, activity: null }, { roomName: 'Porch', session: null, activity: null }],
+unmatched: [{ userName: 'Pat', playerName: 'Den', ratingKey: '101', type: 'movie', title: 'Half Watched', year: '2000', thumb: '/library/metadata/101/thumb/5', state: 'playing', viewOffset: 1000000, duration: 8000000 }] };
+test('Now Playing: each room, then friends; a title in the library opens; a failure never reads as nothing playing', { skip }, async () => {
+  lumaUp.playing = null;
+  await goTo('home');
+  await tap('[data-lh-pill="rooms"]');
+  await page.waitForSelector('[data-lp-retry]');
+  lumaUp.playing = PLAYING;
+  await tap('[data-lp-retry]');
+  await page.waitForSelector('.np-where');
+  assert.match(await text(), /Den\s+A Show\s+S1 E1 · Pilot\s+Paused · 13m left\s+Loft <b>\s+A Video\s+YouTube\s+Playing\s+Patio\s+Live TV\s+Playing\s+Nothing playing in Attic or Porch\.\s+Friends & Family\s+Pat · Den\s+Half Watched\s+2000\s+Playing · 1h 57m left/);
+  const arts = await page.locator('[data-lp-body] img').evaluateAll((l) => l.map((i) => i.getAttribute('src')));
+  assert.equal(arts.length, 3, 'an unknown address is not used');
+  assert.equal(arts[1], '/api/luma/img/yt/abcdefghijk');
+  assert.equal((await fetch(base + arts[1])).status, 200);
+  await tap('[data-lp-open="show:202"]');
+  await page.waitForSelector('.ld-portal');
+});
+
+test('Notifications: on signs the phone up with Luma, a test reaches it, off forgets it; a failed sign-up stays off', { skip }, async () => {
+  const p2 = await ctx.newPage();
+  await p2.addInitScript(() => {
+    let sub = null;
+    const make = () => ({ endpoint: 'https://web.push.apple.com/abc', options: {}, toJSON() { return { endpoint: this.endpoint, expirationTime: null, keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) } }; }, async unsubscribe() { sub = null; return true; } });
+    window.PushManager = window.PushManager || class {};
+    window.Notification = class { static permission = 'default'; static async requestPermission() { this.permission = 'granted'; return 'granted'; } };
+    Object.defineProperty(navigator.serviceWorker, 'ready', { value: Promise.resolve({ pushManager: { getSubscription: async () => sub, subscribe: async () => (sub = make()) } }) });
+  });
+  p2.on('pageerror', (e) => errors.push(e.message));
+  await p2.goto(`${base}/mobile#more`);
+  await p2.waitForFunction(() => window.__shMobile);
+  await p2.locator('[data-m-act="notifications"]').click();
+  posts.length = 0;
+  lumaUp.push = false;
+  await p2.locator('[data-push-sw]:not([disabled])').click();
+  await p2.waitForFunction(() => /Couldn’t change notifications/.test(document.body.innerText));
+  await p2.waitForSelector('[data-push-sw][aria-checked="false"]:not([disabled])');
+  lumaUp.push = true;
+  posts.length = 0;
+  await p2.locator('[data-push-sw]').click();
+  await p2.locator('[data-push-test]').click();
+  await p2.waitForFunction(() => /Sent\. It should arrive/.test(document.body.innerText));
+  await p2.locator('[data-push-sw]').click();
+  await p2.waitForSelector('[data-push-sw][aria-checked="false"]:not([disabled])');
+  const endpoint = 'https://web.push.apple.com/abc';
+  assert.deepEqual(posts, [{ path: '/api/push/subscribe', body: { endpoint, keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) } } }, { path: '/api/push/test', body: { endpoint } }, { path: '/api/push/unsubscribe', body: { endpoint } }]);
+  // Luma would post to this address: only a browser maker's push service will do
+  for (const bad of ['http://web.push.apple.com/a', 'https://192.168.1.1/a', 'https://web.push.apple.com.evil.example/a', 'https://web.push.apple.com:8443/a', 'https://x@fcm.googleapis.com/a', 7]) {
+    const r = await fetch(`${base}/api/luma/push/test`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: bad }) });
+    assert.equal(r.status, 400, String(bad));
+  }
+  assert.equal(posts.length, 3);
+  // a tapped notification: at the start and on coming back, once
+  const leave = (l) => p2.evaluate(async (x) => (await caches.open('smarthome-link-v1')).put('/link', new Response(JSON.stringify({ at: Date.now(), ...x }))), l);
+  await leave({ kind: 'movie', tmdb: '603' });
+  await p2.reload();
+  await p2.waitForSelector('.ld-portal');
+  await leave({ page: 'activity' });
+  await p2.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await p2.waitForFunction(() => location.hash === '#more/activity');
+  await p2.evaluate(() => window.__shMobile.go('home'));
+  await leave({ page: 'activity', at: Date.now() - 600000 });
+  await p2.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await p2.waitForTimeout(300);
+  assert.equal(await p2.evaluate(() => location.hash), '#home', 'an old one is dropped');
+  await p2.close();
   assert.deepEqual(errors, []);
 });

@@ -243,3 +243,14 @@ test('/api/p1s/push takes only a real sign-up from this site', { skip }, async (
   assert.equal((await fetch(`${base}/api/p1s/push/subscribe`)).status, 405);
   assert.equal(fake.subs.length, 0);
 });
+
+test('Home: every camera is in the row, and one off to the side loads when it is scrolled to', { skip }, async () => {
+  await go('home');
+  await page.waitForFunction(() => document.querySelector('.hm-cam img').naturalWidth > 0);
+  const row = () => page.evaluate(() => [...document.querySelectorAll('.hm-cam')].map((c) => !!c.querySelector('img').src || c.querySelector('.cam-media').classList.contains('vid')));
+  const a = await row();
+  assert.ok(a.length > 2 && !a.at(-1), JSON.stringify(a));
+  await page.evaluate(() => { const r = document.querySelector('.hm-cams'); r.scrollLeft = r.scrollWidth; });
+  await page.waitForFunction(() => { const c = [...document.querySelectorAll('.hm-cam')].pop(); return c.querySelector('img').src || !c.querySelector('.cam-live').hidden; });
+  assert.deepEqual(errors, []);
+});

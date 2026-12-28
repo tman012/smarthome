@@ -115,7 +115,7 @@ test('Mobile PWA real browser (390x844): Home intent hub, Smart Home, Room contr
   await page.waitForSelector('[data-m-home]');
   await page.waitForTimeout(500);
 
-  // Home (v2.9.280): greeting, weather, four tiles, cameras, rooms, media, and the bar with the orb in its middle
+  // Home (v2.9.280): greeting, weather, cameras, rooms, media, and the bar with the orb in its middle
   await page.waitForFunction(() => document.querySelectorAll('.hm-room').length > 0);
   const homeCheck = await page.evaluate(() => {
     const box = (q) => document.querySelector(q).getBoundingClientRect();
@@ -124,7 +124,8 @@ test('Mobile PWA real browser (390x844): Home intent hub, Smart Home, Room contr
       overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
       hi: document.querySelector('.hm-hi h1').textContent, hour: new Date().getHours(),
       weather: document.querySelector('.hm-wx').style.backgroundImage,
-      tiles: [...document.querySelectorAll('.hm-tile b')].map((b) => b.textContent),
+      extras: document.querySelectorAll('.hm-tile, .hm-bell, .hm-hi svg').length,
+      cams: [document.querySelectorAll('.hm-cam').length, document.querySelector('.hm-cams').scrollWidth > document.querySelector('.hm-cams').clientWidth],
       heads: [...document.querySelectorAll('.hm-h h2')].map((h) => h.textContent),
       chips: [...document.querySelectorAll('.hm-chips button')].map((b) => b.textContent),
       tabs: [...document.querySelectorAll('.hm-tab span')].map((b) => b.textContent),
@@ -138,7 +139,8 @@ test('Mobile PWA real browser (390x844): Home intent hub, Smart Home, Room contr
   assert.equal(homeCheck.overflow, false, 'Home should not horizontally overflow');
   assert.equal(homeCheck.hi, homeCheck.hour >= 5 && homeCheck.hour < 12 ? 'Good Morning' : homeCheck.hour >= 12 && homeCheck.hour < 17 ? 'Good Afternoon' : 'Good Evening');
   assert.match(homeCheck.weather, /\/img\/sky\/[a-z]+-(day|night)\.jpg|\/api\/weather-backgrounds\//, 'a picture of the sky outside');
-  assert.deepEqual(homeCheck.tiles, ['Lights', 'Climate', 'TVs', 'Sports']);
+  assert.equal(homeCheck.extras, 0, 'no tiles, bell or arrow');
+  assert.ok(homeCheck.cams[0] > 2 && homeCheck.cams[1], `every camera, in a row that scrolls: ${homeCheck.cams}`);
   assert.deepEqual(homeCheck.heads, ['Cameras', 'Rooms', 'Media']);
   assert.deepEqual(homeCheck.chips, ['Movies', 'Shows', 'Music', 'Live TV']);
   assert.deepEqual(homeCheck.tabs, ['Home', 'Rooms', 'Cameras', 'Media']);
@@ -147,10 +149,15 @@ test('Mobile PWA real browser (390x844): Home intent hub, Smart Home, Room contr
   assert.equal(homeCheck.bodyOverflowY, 'auto', 'Body must use document scroll for iOS lower safe-area bleed');
   assert.equal(homeCheck.shellPos, 'relative', 'Shell must be in-flow (not fixed inset:0) for iOS safe-area bleed');
 
-  // The bell opens Notifications; the greeting opens the menu
-  await page.click('.hm-bell');
-  await page.waitForSelector('.m-sheet [data-notif-list]');
-  await page.evaluate(() => window.__shMobile.ctx.closeSheet());
+  // The weather card says what the Weather page says; the greeting opens the menu
+  const wet = [0, 1, 2, 3].map((h) => ({ datetime: new Date(Date.now() + h * 3600e3).toISOString(), condition: h > 1 ? 'rainy' : 'cloudy', temperature: 50 }));
+  await page.route('**/api/weather', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, hourly: wet, daily: [] }) }));
+  await page.reload();
+  await page.waitForFunction(() => /^(Rain|Storms|Snow|Heavy rain|Wintry mix) /.test(document.querySelector('.hm-wx-say')?.textContent || ''));
+  const say = await page.locator('.hm-wx-say').innerText();
+  await page.click('.hm-wx-say');
+  await page.waitForFunction((t) => (document.querySelector('.wx-hero-card')?.innerText || '').includes(t), say);
+  await page.evaluate(() => window.__shMobile.go('home'));
   await page.click('.hm-hi');
   await page.waitForSelector('[data-more-root]');
 

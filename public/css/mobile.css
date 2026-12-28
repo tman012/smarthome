@@ -2870,10 +2870,6 @@ button.ld-lib-row small { font-size: 12.5px; color: rgba(255, 255, 255, 0.55); }
 .hm-date { display: block; font-size: 14px; color: var(--app-muted); }
 .hm-hi { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; }
 .hm-hi h1 { margin: 0; font-size: 29px; line-height: 1.2; font-weight: 700; letter-spacing: -0.025em; }
-.hm-hi svg { color: var(--app-muted); margin-top: 4px; }
-.hm button.hm-bell { position: relative; flex: none; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 15px; background: #263346; border: 1px solid #35465c; }
-.hm-bell i { position: absolute; top: 9px; right: 10px; width: 9px; height: 9px; border-radius: 50%; background: var(--m-accent-hi); border: 2px solid #263346; box-sizing: content-box; }
-.hm-bell i[hidden] { display: none; }
 .hm-dot { display: inline-block; flex: none; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--m-green); }
 
 .hm-wx { position: relative; border-radius: 24px; overflow: hidden; border: 1px solid rgba(143, 184, 230, 0.24); background: #2c4561 center 35% / cover no-repeat; box-shadow: var(--glass-shadow); text-shadow: 0 1px 8px rgba(8, 14, 26, 0.55); }
@@ -2884,27 +2880,22 @@ button.ld-lib-row small { font-size: 12.5px; color: rgba(255, 255, 255, 0.55); }
 .hm-wx-t b { font-size: 46px; line-height: 1.1; font-weight: 600; letter-spacing: -0.04em; }
 .hm-wx-t em { font-style: normal; font-size: 16px; font-weight: 500; }
 .hm-wx-now img { flex: none; width: 74px; height: 66px; object-fit: contain; filter: drop-shadow(0 4px 10px rgba(8, 14, 26, 0.4)); }
+.hm button.hm-wx-say { position: relative; display: block; width: calc(100% - 28px); margin: 0 14px 12px; padding: 10px 13px; border-radius: 14px; background: rgba(8, 18, 34, 0.48); font-size: 14px; line-height: 1.4; }
 .hm button.hm-wx-in { position: relative; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 14px; width: calc(100% - 36px); min-height: 48px; margin: 0 18px; border-top: 1px solid rgba(255, 255, 255, 0.2); align-items: center; font-size: 14.5px; }
 .hm-wx-in span { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
 .hm-wx-in b { font-weight: 600; font-size: 16px; }
 
-.hm-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; margin-top: 12px; }
-.hm button.hm-tile, .hm button.hm-room { display: flex; flex-direction: column; border-radius: 19px; background: linear-gradient(180deg, #1d283a, #1a2231); border: 1px solid var(--glass-border); }
-.hm button.hm-tile { padding: 13px 11px 12px; }
-.hm-tile svg, .hm-room svg { color: #a9c1e2; margin-bottom: 11px; }
-.hm-tile b, .hm-room b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hm-tile small, .hm-room small { font-size: 12.5px; color: var(--app-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hm button.hm-tile.warm { background: linear-gradient(180deg, #3b3643, #2e2c3a); border-color: #5a4e58; }
-.hm-tile.warm svg { color: var(--m-warm); }
-.hm-tile.warm small { color: #e3bf9f; }
+.hm button.hm-room { display: flex; flex-direction: column; border-radius: 19px; background: linear-gradient(180deg, #1d283a, #1a2231); border: 1px solid var(--glass-border); }
+.hm-room svg { color: #a9c1e2; margin-bottom: 11px; }
+.hm-room b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-room small { font-size: 12.5px; color: var(--app-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hm button:active { transform: scale(0.97); }
-.hm button.hm-wx-now:active, .hm button.hm-wx-in:active, .hm button.hm-play-open:active { transform: none; opacity: 0.8; }
+.hm button.hm-wx-now:active, .hm button.hm-wx-say:active, .hm button.hm-wx-in:active, .hm button.hm-play-open:active { transform: none; opacity: 0.8; }
 
 .hm-h { display: flex; align-items: center; justify-content: space-between; margin: 20px 2px 10px; }
 .hm-h h2 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.015em; }
 .hm .hm-h button { display: inline-flex; align-items: center; gap: 3px; min-height: 36px; margin: -8px 0; font-size: 14px; font-weight: 500; color: var(--m-accent-hi); }
-.hm-cams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.hm button.hm-cam { position: relative; aspect-ratio: 1.42; border-radius: 19px; overflow: hidden; background: #141a27; border: 1px solid var(--glass-border); }
+.hm button.hm-cam { position: relative; flex: 0 0 calc((min(100vw, 592px) - 58px) / 2); scroll-snap-align: start; aspect-ratio: 1.42; border-radius: 19px; overflow: hidden; background: #141a27; border: 1px solid var(--glass-border); }
 .hm-cam .cam-media { position: absolute; inset: 0; }
 .hm-cam .cam-media img, .hm-cam .cam-media video { object-fit: cover; }
 .hm-cam::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(10, 14, 22, 0.25), transparent 35%, transparent 55%, rgba(10, 14, 22, 0.75)); }
@@ -2913,8 +2904,8 @@ button.ld-lib-row small { font-size: 12.5px; color: rgba(255, 255, 255, 0.55); }
 .hm-cam > svg { right: 11px; bottom: 11px; }
 .hm-cam > .cam-live { top: 9px; left: 9px; }
 
-.hm-rooms { display: flex; gap: 9px; margin: 0 -16px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding: 0 16px; }
-.hm-rooms::-webkit-scrollbar { display: none; }
+.hm-rooms, .hm-cams { display: flex; gap: 9px; margin: 0 -16px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding: 0 16px; }
+.hm-rooms::-webkit-scrollbar, .hm-cams::-webkit-scrollbar { display: none; }
 .hm button.hm-room { flex: 0 0 calc((min(100vw, 592px) - 50px) / 3); padding: 13px 12px 12px; scroll-snap-align: start; }
 
 .hm-plays { display: grid; gap: 9px; }

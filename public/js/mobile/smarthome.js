@@ -71,7 +71,7 @@ export function roomCounts(room, ents) {
 }
 
 // Lights on in the whole house, each counted once.
-export const lightsOn = (rooms, ents) => new Set(rooms.flatMap((r) => roomCounts(r, ents).ids.filter((id) => isOn(id, ents)))).size;
+const lightsOn = (rooms, ents) => new Set(rooms.flatMap((r) => roomCounts(r, ents).ids.filter((id) => isOn(id, ents)))).size;
 
 function dimmableIds(room, ents) {
   return roomMembers(room, ents).filter((id) => {

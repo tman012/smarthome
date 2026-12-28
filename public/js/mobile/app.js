@@ -382,8 +382,6 @@ async function refreshNotifs() {
     if (!r.ok) return null;
     const j = await r.json();
     unreadNotifs = Number(j && j.unread) || 0;
-    const b = document.querySelector('[data-home-notif-badge]');
-    if (b) { b.hidden = unreadNotifs <= 0; b.parentNode.setAttribute('aria-label', unreadNotifs ? `Notifications, ${unreadNotifs} new` : 'Notifications'); }
     return j;
   } catch { return null; }
 }

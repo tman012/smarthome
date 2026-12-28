@@ -9,7 +9,7 @@ import { esc } from '../util.js';
 import { IC } from './icons.js';
 import { renderHome } from './home.js';
 import { renderSmartHome, unmountSmartHome } from './smarthome.js';
-import { renderMedia, unmountMedia, openLumaSearch, openLiveTvSheet, openLumaCard } from './media.js';
+import { renderMedia, unmountMedia, openLumaSearch, openLiveTvSheet, openSportsSheet, openLumaCard } from './media.js';
 import { pushState, pushOn, pushOff, pushTest, renewPush, onPushTap, whyNoPush } from './push.js';
 import { triggerMobileAssist, dismissMobileAssist, primeVoiceAudio } from './voice.js';
 import { renderMore, renderWeather, renderCalendar, unmountDaily } from './daily.js';
@@ -476,7 +476,7 @@ const shell = document.getElementById('mShell');
 const pagesHost = document.createElement('div');
 shell.after(pagesHost);
 if (voiceFab) pagesHost.after(voiceFab); // the orb stays over the pages
-const HUBS = { smarthome: ['', 'rooms', 'climate', 'tvs', 'xmas'], media: ['', 'overview', 'music', 'movies', 'shows', 'sports', 'wheel'] };
+const HUBS = { smarthome: ['', 'rooms', 'climate', 'tvs', 'xmas'], media: ['', 'overview', 'music', 'movies', 'shows', 'wheel'] };
 const hubOf = (p) => (HUBS[p.tab] && HUBS[p.tab].includes(p.sub) ? p.tab : '');
 const samePage = (a, b) => a.tab === b.tab && a.sub === b.sub && JSON.stringify(a.params) === JSON.stringify(b.params);
 const keyOf = (p) => (p.sub ? `${p.tab}/${p.sub}` : p.tab);
@@ -545,9 +545,9 @@ function go(tab = 'home', sub = '', params = {}, { pushHash = true } = {}) {
     triggerMobileAssist();
     return;
   }
-  if (tab === 'media' && sub === 'livetv') {
+  if (tab === 'media' && (sub === 'livetv' || sub === 'sports')) {
     if (!stage.children.length) go('home', '', {}, { pushHash: false });
-    openLiveTvSheet(ctx);
+    (sub === 'sports' ? openSportsSheet : openLiveTvSheet)(ctx);
     return;
   }
   dismissMobileAssist();

@@ -5,7 +5,6 @@
 import { withOverlays, call } from '../store.js';
 import { AUDIO_ROOMS, AUDIO_DENON } from '../layout.js';
 import { roomPhotoUrl } from '../room-photos.js';
-import { logoUrl, rgb, dayLabel, timeOf, liveClock, isLive, isFinal, allGames, sections as sportsSections, chanName, orderChannels } from '../sports-data.js';
 import { esc } from '../util.js';
 import { IC } from './icons.js';
 import { openLumaDetailSheet, prefetchTitle, fetchDetail, fetchColors, primeColors, forgetTitle } from './luma-sheet.js';
@@ -32,8 +31,6 @@ const MUSIC_ROOMS = [
 
 const API_LUMA = '/api/luma';
 const API_TV = '/api/tv';
-const API_GD = '/gd/api';
-const HLS_JS = '/js/vendor/hls.min.js?v=1.5.20';
 
 let cleanupFns = [];
 let hubData = null;
@@ -45,10 +42,6 @@ let tvHome = null;
 let liveGroup = 'USA Premium';
 let liveGroups = [];
 let liveHome = null;
-let sportsWeek = null;
-let sportsRank = null;
-let sportsLeague = 'all';
-let hlsPromise = null;
 
 // Seed cache for frame-0 hydration + pointerdown prefetch (matches Luma's card-to-sheet handoff)
 const cardSeeds = new Map();
@@ -127,17 +120,6 @@ const okPlexImg = (p, w = 342) => {
 async function fetchResume(rk) {
   const d = await getJ(`${API_LUMA}/resume/${encodeURIComponent(rk)}`).catch(() => null);
   return d && d.resume && d.offset > 0 ? { offset: d.offset, at: d.at || '' } : null;
-}
-
-function loadHls() {
-  if (window.Hls) return Promise.resolve();
-  return (hlsPromise = hlsPromise || new Promise((ok, bad) => {
-    const s = document.createElement('script');
-    s.src = HLS_JS;
-    s.onload = ok;
-    s.onerror = () => { hlsPromise = null; bad(new Error('hls')); };
-    document.head.appendChild(s);
-  }));
 }
 
 function subNavHtml(sub) {
@@ -318,52 +300,6 @@ async function openPlayRoomSheet({ title, postPlay, roomsUrl = `${API_LUMA}/room
   if (!sheet.body.isConnected) return;
   rooms = (d && Array.isArray(d.rooms) ? d.rooms : (Array.isArray(d) ? d : []));
   renderRoomList();
-}
-
-// ---------- INLINE HLS VIDEO PLAYER SHEET (Watch Live TV / Sports on Phone!) ----------
-async function openPhoneStream({ title, streamUrl, ctx }) {
-  let hls = null;
-  const sheet = ctx.openSheet({
-    title,
-    full: true,
-    html: `<div style="display:flex;flex-direction:column;height:100%;justify-content:center;gap:14px">
-      <div class="m-video-box"><video data-hls-vid controls autoplay playsinline></video></div>
-      <div style="text-align:center;font-size:13px;color:var(--app-muted)" data-hls-st>Starting live stream…</div>
-    </div>`,
-    onClose: () => {
-      if (hls) { try { hls.destroy(); } catch { /* ignore */ } hls = null; }
-      const v = sheet.body.querySelector('video');
-      if (v) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch { /* ignore */ } }
-    },
-  });
-  const video = sheet.body.querySelector('[data-hls-vid]');
-  const st = sheet.body.querySelector('[data-hls-st]');
-  try {
-    if (video.canPlayType('application/vnd.apple.mpegurl')) {
-      video.src = streamUrl;
-      await video.play().catch(() => {});
-      if (st.isConnected) st.textContent = 'Live';
-    } else {
-      await loadHls();
-      if (!sheet.body.isConnected) return;
-      if (window.Hls && window.Hls.isSupported()) {
-        hls = new window.Hls({ lowLatencyMode: true, maxBufferLength: 10 });
-        hls.loadSource(streamUrl);
-        hls.attachMedia(video);
-        hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
-          video.play().catch(() => {});
-          if (st.isConnected) st.textContent = 'Live';
-        });
-        hls.on(window.Hls.Events.ERROR, (_, d) => {
-          if (d && d.fatal && st.isConnected) st.textContent = 'Stream error — try again or watch on TV';
-        });
-      } else {
-        st.textContent = 'HLS playback is not supported in this browser';
-      }
-    }
-  } catch {
-    if (st.isConnected) st.textContent = 'Could not load video stream';
-  }
 }
 
 // The search is this person's name (or the start of its words): they come before the titles.
@@ -1284,16 +1220,15 @@ function wireNotchDrag(notch, move, end) {
   notch.addEventListener('touchend', () => { if (dy > 4) end(dy, vy); }, { passive: true });
 }
 
-export function openLiveTvSheet(ctx) {
-  const sb = measureSafeInset('bottom');
-  const src = `/tvg/?sb=${sb}`;
+// An app of its own (TV Guide, Game Day) in a sheet: its page runs in a same-origin frame and sends `${kind}-drag` while its top is
+// pulled down.
+function openFrameSheet({ ctx, title, src, kind, down, onMessage = null }) {
   let closing = false;
   let onMsg = null;
-
   const sheet = ctx.openSheet({
-    title: 'Live TV',
+    title,
     tvg: true,
-    html: `<iframe class="m-tvg-frame" src="${src}" title="Live TV" allow="autoplay; fullscreen; picture-in-picture; airplay" allowfullscreen></iframe>`,
+    html: `<iframe class="m-tvg-frame" src="${esc(src)}" title="${esc(title)}" allow="autoplay; fullscreen; picture-in-picture; airplay" allowfullscreen></iframe>`,
     onClose: () => {
       if (onMsg) { window.removeEventListener('message', onMsg); onMsg = null; }
     },
@@ -1308,6 +1243,8 @@ export function openLiveTvSheet(ctx) {
   const dismiss = () => {
     if (closing) return;
     closing = true;
+    // Back steps added by a sheet still open inside the frame go with it, or the phone's Back would do nothing that many times.
+    try { const w = iframe.contentWindow; if (w.shDepth > 0) w.history.go(-w.shDepth); } catch { /* the frame never loaded */ }
     card.style.transition = 'transform 360ms cubic-bezier(0.4, 0, 0.2, 1)';
     card.style.transform = 'translate3d(0, 100%, 0)';
     portal.style.transition = 'background 300ms ease';
@@ -1344,109 +1281,50 @@ export function openLiveTvSheet(ctx) {
   });
   wireNotchDrag(card.querySelector('.m-notch'), applyDragMove, applyDragEnd);
 
-  // Receive pull-down gestures & Watch room-selector prompts forwarded from inside /tvg/
   const iframe = card.querySelector('.m-tvg-frame');
+  iframe.addEventListener('load', () => {
+    let ok = false;
+    try { ok = !!iframe.contentDocument.getElementById('app'); } catch { /* not our page */ }
+    if (!ok && iframe.isConnected) iframe.outerHTML = `<div class="m-top"><div class="m-top-title">${esc(title)}</div></div><div class="m-empty">${esc(down)}</div>`;
+  });
   onMsg = (e) => {
-    if (e.origin !== location.origin || !e.data) return;
-    if (e.data.type === 'sh-tvg-close') { dismiss(); return; }
-    if (e.data.type === 'sh-tvg-drag') {
+    if (e.origin !== location.origin || !e.data || e.source !== iframe.contentWindow) return;
+    if (e.data.type === `${kind}-close`) dismiss();
+    else if (e.data.type === `${kind}-drag`) {
       if (e.data.phase === 'move') applyDragMove(Number(e.data.dy) || 0);
       else if (e.data.phase === 'end') applyDragEnd(Number(e.data.dy) || 0, Number(e.data.vy) || 0);
-      return;
-    }
-    if (e.data.type === 'sh-tvg-watch-prompt' && e.data.channelId) {
-      const cid = String(e.data.channelId);
-      const showTitle = String(e.data.title || 'Live TV');
-      ctx.haptic(8);
-      openPlayRoomSheet({
-        title: showTitle,
-        roomsUrl: `${API_TV}/rooms`,
-        ctx,
-        onThisDevice: () => {
-          try {
-            if (iframe && iframe.contentWindow) {
-              iframe.contentWindow.postMessage({ type: 'sh-tvg-play-local', channelId: cid }, location.origin);
-            }
-          } catch { /* ignore */ }
-        },
-        postPlay: (roomId) => postJ(`${API_TV}/rooms/${encodeURIComponent(roomId)}/watch`, { channelId: cid }),
-      });
-    }
+    } else if (onMessage) onMessage(e.data, iframe);
   };
   window.addEventListener('message', onMsg);
   return sheet;
 }
 
-function paintLiveTv(stage, ctx) {
-  openLiveTvSheet(ctx);
+export function openLiveTvSheet(ctx) {
+  return openFrameSheet({
+    ctx, title: 'Live TV', src: `/tvg/?sb=${measureSafeInset('bottom')}`, kind: 'sh-tvg', down: 'Live TV isn’t answering right now.',
+    // Watch asks this app's room picker, which can also hand the channel back to the frame's own player.
+    onMessage: (d, iframe) => {
+      if (d.type !== 'sh-tvg-watch-prompt' || !d.channelId) return;
+      const cid = String(d.channelId);
+      ctx.haptic(8);
+      openPlayRoomSheet({
+        title: String(d.title || 'Live TV'),
+        roomsUrl: `${API_TV}/rooms`,
+        ctx,
+        onThisDevice: () => { if (iframe.contentWindow) iframe.contentWindow.postMessage({ type: 'sh-tvg-play-local', channelId: cid }, location.origin); },
+        postPlay: (roomId) => postJ(`${API_TV}/rooms/${encodeURIComponent(roomId)}/watch`, { channelId: cid }),
+      });
+    },
+  });
 }
 
-// ---------- 5. SPORTS (Game Day Mobile) ----------
-async function paintSports(stage, ctx) {
-  const draw = () => {
-    const games = sportsWeek ? allGames(sportsWeek) : [];
-    const filt = sportsLeague === 'all' ? games : games.filter((g) => g.league === sportsLeague);
-    const secs = sportsSections(filt, []);
-    const renderCard = (g) => {
-      const live = isLive(g);
-      const fin = isFinal(g);
-      const showScore = live || fin;
-      const aLogo = logoUrl(g.away && g.away.logo);
-      const hLogo = logoUrl(g.home && g.home.logo);
-      const stTxt = live ? `<span class="sp-live-tag"><i></i>LIVE · ${esc(liveClock(g))}</span>` : fin ? 'Final' : `${dayLabel(g.date)} · ${timeOf(g.date)}`;
-      return `<button type="button" class="sp-card" style="--a:${rgb(g.away && g.away.color)};--h:${rgb(g.home && g.home.color)}" data-sp-game="${esc(g.league)}:${esc(g.id)}" data-sp-title="${esc(`${g.away.abbr || g.away.name} @ ${g.home.abbr || g.home.name}`)}">
-        <div class="sp-top"><span>${stTxt}</span><span>${esc(((g.broadcasts || [])[0] || {}).name || g.league.toUpperCase())}</span></div>
-        <div class="sp-team"><span class="sp-team-l">${aLogo ? `<img src="${esc(aLogo)}" alt="">` : ''}<b>${esc(g.away.name || g.away.abbr)}</b><small>${esc(g.away.record || '')}</small></span>${showScore ? `<span class="sp-score">${esc(g.away.score ?? 0)}</span>` : ''}</div>
-        <div class="sp-team"><span class="sp-team-l">${hLogo ? `<img src="${esc(hLogo)}" alt="">` : ''}<b>${esc(g.home.name || g.home.abbr)}</b><small>${esc(g.home.record || '')}</small></span>${showScore ? `<span class="sp-score">${esc(g.home.score ?? 0)}</span>` : ''}</div>
-      </button>`;
-    };
-    const allSecs = [
-      { title: 'Live Now', items: secs.live || [] },
-      { title: 'Hot Games', items: secs.hot || [] },
-      { title: 'This Week', items: secs.rest || [] },
-    ].filter((s) => s.items.length);
+// ---------- 5. SPORTS (all of Game Day, the same way) ----------
+export function openSportsSheet(ctx) {
+  return openFrameSheet({ ctx, title: 'Sports', src: `/gd/?sh=phone&sb=${measureSafeInset('bottom')}`, kind: 'sh-gd', down: 'Game Day isn’t answering right now.' });
+}
 
-    stage.innerHTML = `<div class="m-wrap" data-md-root>
-      ${subNavHtml('sports')}
-      <div class="m-chips" style="padding-top:0">
-        ${[['all', 'All'], ['nfl', 'NFL'], ['cfb', 'College FB'], ['mbb', 'College BB']].map(([k, l]) => `<button type="button" class="m-chip${sportsLeague === k ? ' on' : ''}" data-sp-lg="${k}">${l}</button>`).join('')}
-      </div>
-      ${allSecs.length ? allSecs.map((s) => `<div class="m-sec-h"><h2>${s.title}</h2></div><div class="m-list">${s.items.slice(0, 15).map(renderCard).join('')}</div>`).join('') : `<div class="m-empty">${sportsWeek ? 'No games scheduled right now.' : 'Loading Game Day…'}</div>`}
-    </div>`;
-    wireNav(stage, ctx);
-    stage.querySelector('[data-md-root]').addEventListener('click', async (e) => {
-      const lg = e.target.closest('[data-sp-lg]');
-      if (lg) { sportsLeague = lg.dataset.spLg; draw(); return; }
-      const gm = e.target.closest('[data-sp-game]');
-      if (gm) {
-        ctx.haptic(8);
-        const [league, id] = gm.dataset.spGame.split(':');
-        const sheet = ctx.openSheet({ title: gm.dataset.spTitle, html: '<div class="m-empty">Finding broadcast channels…</div>' });
-        const d = await getJ(`${API_GD}/channels/${encodeURIComponent(league)}/${encodeURIComponent(id)}`);
-        if (!sheet.body.isConnected) return;
-        const chans = orderChannels((d && d.channels) || []);
-        if (!chans.length) { sheet.body.innerHTML = '<div class="m-empty">No live stream channels found for this game yet.</div>'; return; }
-        sheet.body.innerHTML = `<div class="m-list">${chans.slice(0, 10).map((c) => `<div class="m-ctrl"><div class="m-ctrl-top">
-          <div class="m-ctrl-tx"><b>${esc(chanName(c))}</b><small>${esc(c.group || 'Broadcast')}</small></div>
-          <div class="m-act-row">
-            <button type="button" class="m-act-btn pri" data-gd-phone="${esc(c.id)}" data-gd-name="${esc(chanName(c))}">${IC.play(15)}Phone</button>
-            <button type="button" class="m-act-btn" data-gd-tv="${esc(c.id)}" data-gd-ch="${esc(c.num || c.channelNumber || '')}" data-gd-name="${esc(chanName(c))}">${IC.tv(15)}TV</button>
-          </div>
-        </div></div>`).join('')}</div>`;
-        sheet.body.addEventListener('click', (ev) => {
-          const ph = ev.target.closest('[data-gd-phone]');
-          if (ph) { openPhoneStream({ title: ph.dataset.gdName, streamUrl: `${API_GD}/stream/${encodeURIComponent(ph.dataset.gdPhone)}.m3u8`, ctx }); return; }
-          const tv = ev.target.closest('[data-gd-tv]');
-          if (tv) { openPlayRoomSheet({ title: tv.dataset.gdName, roomsUrl: `${API_GD}/rooms`, ctx, postPlay: (roomId) => postJ(`${API_GD}/rooms/${encodeURIComponent(roomId)}/watch`, { channelId: tv.dataset.gdTv, channelNumber: tv.dataset.gdCh }) }); }
-        });
-      }
-    });
-  };
-  draw();
-  const [wk, rk] = await Promise.all([getJ(`${API_GD}/week`), getJ(`${API_GD}/rankings`).catch(() => null)]);
-  if (wk) sportsWeek = wk;
-  if (rk) sportsRank = rk;
-  if (ctx.route.tab === 'media' && ctx.route.sub === 'sports') draw();
+function paintLiveTv(stage, ctx) {
+  openLiveTvSheet(ctx);
 }
 
 // ---------- 6. MOVIE WHEEL (Portrait Mobile) ----------
@@ -1589,7 +1467,7 @@ export function renderMedia(stage, ctx, sub = '', params = {}) {
   else if (s === 'movies') paintMovies(stage, ctx);
   else if (s === 'shows') paintShows(stage, ctx);
   else if (s === 'livetv') paintLiveTv(stage, ctx);
-  else if (s === 'sports') paintSports(stage, ctx);
+  else if (s === 'sports') openSportsSheet(ctx);
   else if (s === 'wheel') paintWheel(stage, ctx);
   else if (s.startsWith('library/')) renderLibrary(stage, ctx, pageKit(ctx), libName(s.slice(8)));
   else if (s === 'library') renderLibraries(stage, ctx, pageKit(ctx));

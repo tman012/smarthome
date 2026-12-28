@@ -181,10 +181,10 @@ export function openViewer(img, { cls = '', label, cap = '', size = () => [img.n
 }
 
 // ---------- Security: cameras, locks and the alarm ----------
-const TILE_MS = 8000;
+export const TILE_MS = 8000;
 
 // One camera: its still refreshed every few seconds, or live video when the camera gives no stills (Nest), or whenever it is full screen.
-function makeCam(tile) {
+export function makeCam(tile) {
   const id = tile.dataset.cam;
   const media = tile.querySelector('.cam-media');
   const [img, video] = media.children;

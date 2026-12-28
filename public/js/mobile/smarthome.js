@@ -65,10 +65,13 @@ function roomMembers(room, ents) {
   return m.filter((id) => isLightId(id) && ents[id]);
 }
 
-function roomCounts(room, ents) {
+export function roomCounts(room, ents) {
   const ids = roomMembers(room, ents);
   return { on: ids.filter((id) => isOn(id, ents)).length, all: ids.length, ids };
 }
+
+// Lights on in the whole house, each counted once.
+export const lightsOn = (rooms, ents) => new Set(rooms.flatMap((r) => roomCounts(r, ents).ids.filter((id) => isOn(id, ents)))).size;
 
 function dimmableIds(room, ents) {
   return roomMembers(room, ents).filter((id) => {
@@ -90,9 +93,7 @@ function subNavHtml(sub) {
 function paintRoomsList(stage, ctx) {
   const ents = withOverlays();
   const rooms = ctx.getRooms();
-  const allLightIds = new Set();
-  for (const r of rooms) for (const id of roomMembers(r, ents)) allLightIds.add(id);
-  const totalOn = [...allLightIds].filter((id) => isOn(id, ents)).length;
+  const totalOn = lightsOn(rooms, ents);
 
   stage.innerHTML = `<div class="m-wrap" data-sh-root>
     ${subNavHtml('rooms')}
@@ -585,7 +586,7 @@ function paintTvs(stage, ctx) {
   stage.innerHTML = `<div class="m-wrap" data-sh-root>
     ${subNavHtml('tvs')}
     ${list.length ? `
-      <div class="m-chips" style="padding-top:0">${list.map((t) => `<button type="button" class="m-chip${t.room === selectedTvRoom ? ' on' : ''}" data-tv-room="${esc(t.room)}">${IC.tv(14)}<span>${esc(t.name)}</span>${t.state === 'playing' ? '<i style="width:6px;height:6px;border-radius:50%;background:#4ADE80"></i>' : ''}</button>`).join('')}</div>
+      <div class="m-chips" style="padding-top:0">${list.map((t) => `<button type="button" class="m-chip${t.room === selectedTvRoom ? ' on' : ''}" data-tv-room="${esc(t.room)}">${IC.tv(14)}<span>${esc(t.name)}</span>${t.state === 'playing' ? '<i style="width:6px;height:6px;border-radius:50%;background:#72d4a1"></i>' : ''}</button>`).join('')}</div>
       <div class="rmt-np">
         <div class="rmt-thumb">${card.art ? `<img src="${esc(card.art)}" alt="">` : IC.tv(22)}</div>
         <div class="rmt-info">

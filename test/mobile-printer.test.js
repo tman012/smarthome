@@ -65,7 +65,7 @@ const until = async (fn, what) => { for (let i = 0; i < 150; i++) { if (fn()) re
 
 test('Cameras asks Security or 3D Printer, each with its live picture and state, and each opens and comes back', { skip }, async () => {
   await go('home');
-  await page.locator('.mh-quick-bar [data-sub="cameras"]').click();
+  await page.locator('.hm-nav [data-sub="cameras"]').click();
   await has('[data-pick="printer"]', /3D Printer\s+Printing · 42%/);
   await has('[data-pick="security"]', /Security\s+\S+/);
   await page.waitForFunction(() => document.querySelector('[data-pick="printer"] img').naturalWidth > 0);
@@ -208,8 +208,8 @@ test('notifications sign this phone up with the P1S app through a worker of thei
 
 test('Security: camera pictures, full screen, and locks and the alarm that really send (a second tap, or the code)', { skip }, async () => {
   await go('home'); await go('smarthome', 'security');
-  await page.locator('[data-cam]').last().scrollIntoViewIfNeeded();
-  await page.waitForFunction(() => [...document.querySelectorAll('.cam-media img')].some((i) => i.naturalWidth > 0));
+  await page.locator('[data-sec] [data-cam]').last().scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-sec] .cam-media img')].some((i) => i.naturalWidth > 0));
   const calls = () => mockHa.calls.filter((c) => /^(lock|alarm_control_panel)$/.test(c.domain));
   const n = calls().length;
   const lock = page.locator('[data-sec-act="lock.back_door|lock"]');
@@ -225,12 +225,12 @@ test('Security: camera pictures, full screen, and locks and the alarm that reall
   await until(() => calls().length === n + 2, 'the alarm was sent');
   assert.match(JSON.stringify(calls().at(-1)), /1234/);
   await page.waitForFunction(() => !document.querySelector('.px-code'));
-  await page.locator('[data-cam]').first().click();
+  await page.locator('[data-sec] [data-cam]').first().click();
   await page.waitForSelector('.px-full .cam-media');
   assert.match(await text('.px-full-cap'), /\S+/);
   await page.locator('.px-full-x').click();
   assert.equal(await page.locator('.px-full').count(), 0);
-  assert.equal(await page.locator('[data-cam]').first().locator('.cam-media').count(), 1);
+  assert.equal(await page.locator('[data-sec] [data-cam]').first().locator('.cam-media').count(), 1);
   assert.deepEqual(errors, []);
 });
 

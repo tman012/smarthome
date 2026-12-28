@@ -115,59 +115,58 @@ test('Mobile PWA real browser (390x844): Home intent hub, Smart Home, Room contr
   await page.waitForSelector('[data-m-home]');
   await page.waitForTimeout(500);
 
-  // Check Home: sticky Luma TopBar (logo + search + profile), 4-icon quick bar above Continue Watching (no Weather/Climate strip),
-  // Luma pills/rails, and floating purple 3D orb
+  // Home (v2.9.280): greeting, weather, four tiles, cameras, rooms, media, and the bar with the orb in its middle
+  await page.waitForFunction(() => document.querySelectorAll('.hm-room').length > 0);
   const homeCheck = await page.evaluate(() => {
-    const topBar = document.querySelector('[data-mh-topbar]');
-    const quickBar = document.querySelector('.mh-quick-bar');
-    const railsHost = document.querySelector('[data-lh-rails]');
-    const fabRect = document.querySelector('#mVoiceFab')?.getBoundingClientRect();
+    const box = (q) => document.querySelector(q).getBoundingClientRect();
+    const nav = box('.hm-nav'); const fab = box('#mVoiceFab');
     return {
       overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
-      hasLumaLogo: !!document.querySelector('[data-mh-topbar] .mh-luma-logo'),
-      hasSearchBtn: !!document.querySelector('[data-mh-topbar] [data-act="search"]'),
-      hasProfileBtn: !!document.querySelector('[data-mh-topbar] .mh-profile-btn'),
-      topBarPos: topBar ? getComputedStyle(topBar).position : '',
-      hasStatStrip: !!document.querySelector('.mh-stat-strip'),
-      quickBtnCount: document.querySelectorAll('.mh-quick-bar .mh-qicon-btn').length,
-      quickBeforeRails: !!(quickBar && railsHost && (quickBar.compareDocumentPosition(railsHost) & Node.DOCUMENT_POSITION_FOLLOWING)),
-      hasLumaRailsHost: !!railsHost,
-      fabWidth: fabRect ? Math.round(fabRect.width) : 0,
-      fabHeight: fabRect ? Math.round(fabRect.height) : 0,
-      fabHasOrbCanvas: !!document.querySelector('#mVoiceFab canvas.m-vfab-orb'),
-      fabText: (document.querySelector('#mVoiceFab')?.textContent || '').trim(),
-      hasTabBar: !!document.querySelector('.m-tabbar'),
-      hasMiniBar: !!document.querySelector('#mMini'),
+      hi: document.querySelector('.hm-hi h1').textContent, hour: new Date().getHours(),
+      weather: document.querySelector('.hm-wx').style.backgroundImage,
+      tiles: [...document.querySelectorAll('.hm-tile b')].map((b) => b.textContent),
+      heads: [...document.querySelectorAll('.hm-h h2')].map((h) => h.textContent),
+      chips: [...document.querySelectorAll('.hm-chips button')].map((b) => b.textContent),
+      tabs: [...document.querySelectorAll('.hm-tab span')].map((b) => b.textContent),
+      navAtBottom: Math.abs(nav.bottom - innerHeight) < 1,
+      orbOff: Math.abs(fab.x + fab.width / 2 - innerWidth / 2), orbInBar: fab.y + fab.height / 2 > nav.y && fab.y + fab.height / 2 < nav.bottom, orbW: Math.round(fab.width),
+      orb: !!document.querySelector('#mVoiceFab canvas.m-vfab-orb'),
       bodyOverflowY: getComputedStyle(document.body).overflowY,
       shellPos: getComputedStyle(document.querySelector('.m-shell')).position,
     };
   });
   assert.equal(homeCheck.overflow, false, 'Home should not horizontally overflow');
-  assert.equal(homeCheck.hasLumaLogo, true, 'Header should show Luma logo in top left');
-  assert.equal(homeCheck.hasSearchBtn, true, 'Header should have Luma search icon in top right');
-  assert.equal(homeCheck.hasProfileBtn, true, 'Header should have profile button in top right');
-  assert.equal(homeCheck.topBarPos, 'fixed', 'Header should stay pinned/sticky at top');
-  assert.equal(homeCheck.hasStatStrip, false, 'Weather & indoor temp strip should be removed from Home');
-  assert.equal(homeCheck.quickBtnCount, 4, 'Quick bar should have 4 buttons (Live TV, Sports, Home, Cameras)');
-  assert.equal(homeCheck.quickBeforeRails, true, 'Live TV quick bar should appear above Continue Watching / rails');
-  assert.equal(homeCheck.hasLumaRailsHost, true, 'Luma Home rails should render cleanly');
-  assert.equal(homeCheck.fabHasOrbCanvas, true, 'Floating voice trigger should render live 3D orb canvas');
-  assert.ok(homeCheck.fabWidth >= 116 && homeCheck.fabHeight >= 116, 'Floating 3D orb should be cleanly sized');
-  assert.equal(homeCheck.fabText, '', 'Floating 3D orb should have no text');
-  assert.equal(homeCheck.hasTabBar, false, '5-tab bottom bar should be removed in favor of floating voice pill');
-  assert.equal(homeCheck.hasMiniBar, false, 'No floating now-playing bar on mobile');
+  assert.equal(homeCheck.hi, homeCheck.hour >= 5 && homeCheck.hour < 12 ? 'Good Morning' : homeCheck.hour >= 12 && homeCheck.hour < 17 ? 'Good Afternoon' : 'Good Evening');
+  assert.match(homeCheck.weather, /\/img\/sky\/[a-z]+-(day|night)\.jpg|\/api\/weather-backgrounds\//, 'a picture of the sky outside');
+  assert.deepEqual(homeCheck.tiles, ['Lights', 'Climate', 'TVs', 'Sports']);
+  assert.deepEqual(homeCheck.heads, ['Cameras', 'Rooms', 'Media']);
+  assert.deepEqual(homeCheck.chips, ['Movies', 'Shows', 'Music', 'Live TV']);
+  assert.deepEqual(homeCheck.tabs, ['Home', 'Rooms', 'Cameras', 'Media']);
+  assert.equal(homeCheck.navAtBottom, true);
+  assert.ok(homeCheck.orb && homeCheck.orbOff < 1 && homeCheck.orbInBar && homeCheck.orbW === 100, JSON.stringify(homeCheck));
   assert.equal(homeCheck.bodyOverflowY, 'auto', 'Body must use document scroll for iOS lower safe-area bleed');
   assert.equal(homeCheck.shellPos, 'relative', 'Shell must be in-flow (not fixed inset:0) for iOS safe-area bleed');
 
-  // Tap Luma search icon in top right -> opens Luma Search Shelf and closes cleanly
-  await page.click('[data-mh-topbar] [data-act="search"]');
+  // The bell opens Notifications; the greeting opens the menu
+  await page.click('.hm-bell');
+  await page.waitForSelector('.m-sheet [data-notif-list]');
+  await page.evaluate(() => window.__shMobile.ctx.closeSheet());
+  await page.click('.hm-hi');
+  await page.waitForSelector('[data-more-root]');
+
+  // Search is on Media
+  await page.evaluate(() => window.__shMobile.go('media'));
+  await page.click('[data-m-search]');
   await page.waitForSelector('.ls-shelf [data-ls-in]');
   await page.click('.ls-shelf .m-notch');
   await page.waitForFunction(() => !document.querySelector('.ls-shelf'));
-  await page.waitForTimeout(100);
+  await page.evaluate(() => window.__shMobile.go('home'));
 
-  // Navigate to Smart Home via Home icon -> Rooms -> Open a Room
-  await page.click('.mh-quick-bar [data-go="smarthome"][data-sub="rooms"]');
+  // A room's card opens that room; the bar's Rooms opens the list
+  await page.locator('.hm-room').first().click();
+  await page.waitForSelector('[data-rd-root]');
+  await page.evaluate(() => window.__shMobile.go('home'));
+  await page.click('.hm-nav [data-sub="rooms"]');
   await page.waitForSelector('.sh-rooms .sh-room');
   const roomCount = await page.locator('.sh-rooms .sh-room').count();
   assert.ok(roomCount > 0, 'Rooms grid should list rooms');
@@ -254,6 +253,7 @@ test('Luma DetailSheet (390x844): exact PlexBlur canvas, dampened ambient gradie
     const url = new URL(route.request().url());
     const p = url.pathname.replace(/^\/api\/luma/, '');
     requested.push(p + url.search);
+    if (p === '/tv/home') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ recent: [{ kind: 'show', rk: '202', title: 'Severance', year: 2022, poster: '' }] }) });
     if (p === '/hub' || p === '/movies/home') {
       return route.fulfill({
         status: 200,
@@ -325,7 +325,7 @@ test('Luma DetailSheet (390x844): exact PlexBlur canvas, dampened ambient gradie
     return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
   });
 
-  await page.goto(`http://127.0.0.1:${port}/mobile#media/overview`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`http://127.0.0.1:${port}/mobile#media/movies`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('[data-open-movie="101"]');
 
   // Fire pointerdown first to verify Luma prefetch kicks off before click
@@ -375,6 +375,7 @@ test('Luma DetailSheet (390x844): exact PlexBlur canvas, dampened ambient gradie
   // Close movie modal and open TV show modal
   await page.click('.ld-card [data-sheet-close]');
   await page.waitForTimeout(450);
+  await page.evaluate(() => window.__shMobile.go('media', 'shows'));
   await page.locator('[data-open-show="202"]').click();
   await page.waitForSelector('.ld-ep-row');
   const tvCheck = await page.evaluate(() => ({
@@ -388,4 +389,56 @@ test('Luma DetailSheet (390x844): exact PlexBlur canvas, dampened ambient gradie
 
   await ctx.close();
   assert.deepEqual(errors, [], `Unexpected browser errors: ${errors.join('; ')}`);
+});
+
+test('Phone Music speaks the server\'s language: the library, search, tracks, playing and the player\'s buttons', { skip: skipBrowser }, async () => {
+  const { parsePlay, parseControl } = require('../lib/music');
+  const ctx = await browser.newContext({ viewport: PHONE_VIEW, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  const id = (k, c) => `spotify:${k}:${c.repeat(22)}`;
+  const pl = { uri: id('playlist', 'a'), kind: 'playlist', title: 'My List', sub: 'me', art: '' };
+  const song = { uri: id('track', 'b'), kind: 'track', title: 'A Song', sub: 'A Singer', art: '' };
+  let playing = true;
+  const sent = [];
+  await page.route('**/api/music/**', async (route) => {
+    const q = route.request(); const p = new URL(q.url()).pathname.slice(11);
+    const json = (o) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, ...o }) });
+    if (q.method() === 'POST') {
+      const body = q.postDataJSON(); const parsed = { play: parsePlay, control: parseControl }[p](body);
+      sent.push([p, parsed]); // null: the server would refuse it
+      if (body.cmd === 'pause') playing = false;
+      return parsed ? json({}) : route.fulfill({ status: 400, contentType: 'application/json', body: '{"ok":false,"error":"Invalid request"}' });
+    }
+    if (p === 'home') return json({ connected: true, sections: { recent: [pl], playlists: [pl], liked: [song], albums: [], artists: [] } });
+    if (p === 'search') return json({ groups: [{ kind: 'track', title: 'Songs', items: [song] }, { kind: 'playlist', title: 'Playlists', items: [pl] }] });
+    if (p === 'detail') return json({ ...pl, groups: [{ kind: 'track', title: 'Tracks', items: [song] }] });
+    if (p === 'player') return json({ active: true, playing, pos: 30000, shuffle: false, repeat: 'off', room: 'kitchen', device: 'Kitchen', item: { ...song, dur: 60000 } });
+    return json({});
+  });
+  await page.goto(`http://127.0.0.1:${port}/mobile`, { waitUntil: 'domcontentloaded' });
+  // Home's card
+  await page.waitForSelector('.hm-play [data-music="pause"]');
+  assert.match(await page.locator('.hm-play').first().innerText(), /Kitchen\s+A Song\s+A Singer · Spotify/);
+  await page.click('.hm-play [data-music="pause"]');
+  await page.waitForSelector('.hm-play [data-music="resume"]');
+  playing = true;
+  await page.evaluate(() => window.__shMobile.go('media', 'music'));
+  await page.waitForSelector('.mu-card');
+  assert.match(await page.locator('[data-mu-home]').innerText(), /Jump Back In\s+My List[\s\S]*Your Playlists\s+Liked Songs[\s\S]*My List/);
+  await page.locator('.mu-card').first().click();
+  await page.locator('[data-play-track]').click();
+  await page.locator('[data-play-ctx][data-shuf]').click();
+  await page.waitForFunction(() => /^Playing on/.test(document.getElementById('mToast').textContent));
+  await page.evaluate(() => window.__shMobile.ctx.closeSheet());
+  await page.click('[data-mu-now]');
+  await page.waitForSelector('[data-mc]');
+  assert.equal(await page.evaluate(() => document.querySelector('.m-sheet .p3-prog-bar i').style.width), '50%');
+  for (const b of ['shuffle', 'repeat', 'next', 'previous', 'play_pause']) { const n = sent.length; await page.click(`[data-mc="${b}"]`); for (let i = 0; i < 50 && sent.length === n; i++) await page.waitForTimeout(20); }
+  await page.evaluate(() => window.__shMobile.ctx.closeSheet());
+  await page.fill('[data-mu-q]', 'song');
+  await page.waitForSelector('[data-mu-search-out] .mu-row');
+  assert.match(await page.locator('[data-mu-search-out]').innerText(), /Songs\s+A Song\s+A Singer\s+Playlists\s+My List/);
+  assert.deepEqual(sent, [['control', { cmd: 'pause' }], ['play', { room: 'kitchen', uri: song.uri, ctx: pl.uri }], ['play', { room: 'kitchen', uri: pl.uri, shuffle: true }],
+    ['control', { cmd: 'shuffle', value: true }], ['control', { cmd: 'repeat', value: 'context' }], ['control', { cmd: 'next' }], ['control', { cmd: 'previous' }], ['control', { cmd: 'pause' }]]);
+  await ctx.close();
 });

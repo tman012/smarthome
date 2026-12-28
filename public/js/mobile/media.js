@@ -11,6 +11,7 @@ import { openLumaDetailSheet, prefetchTitle, fetchDetail, fetchColors, primeColo
 import { getJ, postJ, openSourcesSheet, openQualitySheet, openAddShowSheet, monitorLabel } from './get-media.js';
 import { paintReviews, openPersonSheet, personRowHtml, wheelQuery, wheelFiltered, clearWheel, wheelFilterHtml, pickWheelFilter } from './discover.js';
 import { openFileInfoSheet, openFixMatchSheet } from './title-tools.js';
+import { showRails } from './rails.js';
 import { renderActivity, renderPlaying, renderTvCalendar, renderLibraries, renderLibrary } from './luma-pages.js';
 
 const SUBS = [
@@ -33,7 +34,6 @@ const API_LUMA = '/api/luma';
 const API_TV = '/api/tv';
 
 let cleanupFns = [];
-let hubData = null;
 let musicHome = null;
 let musicPlayer = null;
 let musicTarget = (() => { try { return localStorage.getItem('sh.music.room') || 'kitchen'; } catch { return 'kitchen'; } })();
@@ -283,13 +283,13 @@ async function openPlayRoomSheet({ title, postPlay, roomsUrl = `${API_LUMA}/room
     if (!sheet.body.isConnected) return;
     if (res && res.ok) {
       sheet.body.innerHTML = `<div class="lpb-status">
-        <div class="lpb-ok"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>
+        <div class="lpb-ok"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#72d4a1" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>
         <p class="lpb-st-t ok">Playing in ${esc(roomName)}</p>
       </div>`;
       setTimeout(() => { dismiss(); ctx.refreshNowPlaying(); }, 850);
     } else {
       sheet.body.innerHTML = `<div class="lpb-status">
-        <div class="lpb-err"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#f87171" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></div>
+        <div class="lpb-err"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#f0737c" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></div>
         <p class="lpb-st-t err">Couldn’t start playback</p>
         <button type="button" class="lpb-retry" data-lpb-retry>Try Again</button>
       </div>`;
@@ -510,59 +510,12 @@ export function openLumaSearch(ctx, initialQuery = '') {
 }
 
 // ---------- 1. MEDIA OVERVIEW ----------
-async function paintOverview(stage, ctx) {
-  let loaded = !!hubData;
-  const CATS = [
-    { key: 'music', label: 'Music', sub: 'Spotify & Speakers', img: '/img/media/music.jpg' },
-    { key: 'movies', label: 'Movies', sub: 'Plex Library', img: '/img/media/movies.jpg' },
-    { key: 'shows', label: 'TV Shows', sub: 'Series & Episodes', img: '/img/media/shows.jpg' },
-    { key: 'livetv', label: 'Live TV', sub: 'Watch here or TV', img: '/img/media/livetv.jpg' },
-    { key: 'sports', label: 'Sports', sub: 'Scores & Live', img: '/img/media/sports.jpg' },
-    { key: 'wheel', label: 'Movie Wheel', sub: 'Spin tonight’s pick', img: '/img/more/christmas.jpg' },
-  ];
-  const draw = (d) => {
-    const cw = (d && d.continue) || [];
-    const movies = (d && ((d.released && d.released.length) ? d.released : d.movies)) || [];
-    const shows = (d && d.shows) || [];
-    cw.forEach((it) => rememberSeed(it.kind === 'episode' ? 'show' : 'movie', it));
-    movies.forEach((m) => rememberSeed('movie', m));
-    shows.forEach((s) => rememberSeed('show', s));
-    stage.innerHTML = `<div class="m-wrap" data-md-root>
-      ${subNavHtml('overview')}
-      <div class="sh-rooms" style="margin-bottom:14px">
-        ${CATS.map((c) => `<button type="button" class="sh-room" style="height:106px" data-m-sub="${c.key}">
-          <span class="sh-room-bg" style="background-image:url('${esc(c.img)}')"></span>
-          <div class="sh-room-foot"><span class="sh-room-name">${esc(c.label)}</span><span class="sh-room-meta">${esc(c.sub)}</span></div>
-        </button>`).join('')}
-      </div>
-      ${cw.length ? `<div class="m-sec-h"><h2>Continue Watching</h2></div>
-        <div class="m-rail">${cw.slice(0, 10).map((it) => {
-          const art = okPlexImg(it.art, 480) || okPlexImg(it.still, 480) || okPlexImg(it.poster, 342);
-          const pct = it.progress > 0.01 ? Math.max(4, Math.round(it.progress * 100)) : 0;
-          const attr = it.kind === 'episode' ? `data-open-show="${esc(it.show)}"` : `data-open-movie="${esc(it.rk)}"`;
-          return `<button type="button" class="m-wide" ${attr}><span class="m-wide-art">${art ? `<img src="${esc(art)}" alt="" loading="lazy">` : ''}${pct ? `<span class="m-wide-prog"><i style="width:${pct}%"></i></span>` : ''}</span><b>${esc(it.title)}</b><small>${esc(it.sub || '')}</small></button>`;
-        }).join('')}</div>` : ''}
-      ${movies.length ? `<div class="m-sec-h"><h2>New Movies</h2><button type="button" data-m-sub="movies">See all${IC.chev(15)}</button></div>
-        <div class="m-rail">${movies.slice(0, 12).map((m) => `<button type="button" class="m-poster" data-open-movie="${esc(m.rk)}"><span class="m-poster-art">${okPlexImg(m.poster) ? `<img src="${esc(okPlexImg(m.poster, 300))}" alt="" loading="lazy">` : ''}</span><b>${esc(m.title)}</b><small>${esc(m.sub || m.year || '')}</small></button>`).join('')}</div>` : ''}
-      ${shows.length ? `<div class="m-sec-h"><h2>New on TV</h2><button type="button" data-m-sub="shows">See all${IC.chev(15)}</button></div>
-        <div class="m-rail">${shows.slice(0, 12).map((s) => `<button type="button" class="m-poster" data-open-show="${esc(s.rk)}"><span class="m-poster-art">${okPlexImg(s.poster) ? `<img src="${esc(okPlexImg(s.poster, 300))}" alt="" loading="lazy">` : ''}</span><b>${esc(s.title)}</b><small>${esc(s.sub || '')}</small></button>`).join('')}</div>` : ''}
-      ${!loaded ? '<div class="m-empty" style="padding:14px">Loading Continue Watching &amp; New Releases…</div>' : ''}
-    </div>`;
+function paintOverview(stage, ctx) {
+  if (!stage.querySelector('[data-lh-rails]')) {
+    stage.innerHTML = `<div class="m-wrap" data-md-root>${subNavHtml('overview')}<div class="lh-rails-host" data-lh-rails></div></div>`;
     wireNav(stage, ctx);
-    const mdRoot = stage.querySelector('[data-md-root]');
-    wirePointerPrefetch(mdRoot);
-    mdRoot.addEventListener('click', (e) => {
-      const mv = e.target.closest('[data-open-movie]');
-      if (mv) { ctx.haptic(6); openMovieDetail(mv.dataset.openMovie, ctx); return; }
-      const sh = e.target.closest('[data-open-show]');
-      if (sh) { ctx.haptic(6); openShowDetail(sh.dataset.openShow, ctx); }
-    });
-  };
-  draw(hubData);
-  const fresh = await getJ(`${API_LUMA}/hub`);
-  loaded = true;
-  if (fresh) hubData = fresh;
-  if (ctx.route.tab === 'media' && (!ctx.route.sub || ctx.route.sub === 'overview')) draw(hubData);
+  }
+  showRails(stage.querySelector('[data-lh-rails]'), ctx);
 }
 
 // ---------- 2. MUSIC (Spotify + Multi-room Speakers + Now Playing Sheet) ----------
@@ -632,14 +585,14 @@ async function openMusicNowSheet(ctx) {
       return;
     }
     const rmName = (MUSIC_ROOMS.find((r) => r.id === (p.room || musicTarget)) || {}).name || 'Speaker';
-    const pct = item.durationMs ? Math.round((Number(p.progressMs || 0) / item.durationMs) * 100) : 0;
+    const pct = item.dur ? Math.round((Number(p.pos || 0) / item.dur) * 100) : 0;
     sheet.body.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;gap:16px;padding:8px 6px 20px">
       <div style="width:min(280px,76vw);aspect-ratio:1;border-radius:22px;overflow:hidden;box-shadow:0 16px 40px rgba(0,0,0,0.55);background:rgba(255,255,255,0.08)">
         ${item.art ? `<img src="${esc(item.art)}" alt="" style="width:100%;height:100%;object-fit:cover">` : ''}
       </div>
       <div style="text-align:center;width:100%">
         <b style="display:block;font-size:21px;line-height:1.2">${esc(item.title)}</b>
-        <small style="display:block;font-size:14.5px;color:var(--app-muted);margin-top:4px">${esc(item.artist || '')}</small>
+        <small style="display:block;font-size:14.5px;color:var(--app-muted);margin-top:4px">${esc(item.sub || '')}</small>
       </div>
       <div style="width:100%"><div class="p3-prog-bar"><i style="width:${Math.min(100, Math.max(0, pct))}%"></i></div></div>
       <div style="display:flex;align-items:center;justify-content:center;gap:18px;margin:4px 0">
@@ -658,16 +611,37 @@ async function openMusicNowSheet(ctx) {
     const b = e.target.closest('[data-mc]');
     if (!b) return;
     ctx.haptic(8);
-    await postJ('/api/music/control', { action: b.dataset.mc });
+    const p = musicPlayer || {};
+    const mc = b.dataset.mc;
+    const body = mc === 'play_pause' ? { cmd: p.playing ? 'pause' : 'resume' }
+      : mc === 'shuffle' ? { cmd: mc, value: !p.shuffle }
+        : mc === 'repeat' ? { cmd: mc, value: { off: 'context', context: 'track' }[p.repeat || 'off'] || 'off' } : { cmd: mc };
+    const r = await postJ('/api/music/control', body).catch(() => null);
+    if (!r || !r.ok) { ctx.toast((r && r.error) || 'That didn’t work. Try again.'); return; }
     setTimeout(() => { draw(true); ctx.refreshNowPlaying(); }, 450);
   });
 }
+
+// Starts something on the chosen speaker. A sleeping one takes a few seconds to wake, so it says so first and then how it went.
+async function playMusic(req, ctx) {
+  const name = (MUSIC_ROOMS.find((r) => r.id === musicTarget) || {}).name || 'the speaker';
+  ctx.toast(`Starting on ${name}…`, 15000);
+  const r = await postJ('/api/music/play', { ...req, room: musicTarget }).catch(() => null);
+  if (r && r.error === 'Superseded') return; // something else was picked meanwhile
+  ctx.toast(r && r.ok ? `Playing on ${name}` : (r && r.error) || 'Couldn’t start the music. Try again.');
+}
+
+const muCard = (it) => `<button type="button" class="mu-card" data-mu-uri="${esc(it.uri)}" data-mu-kind="${esc(it.kind || '')}" data-mu-title="${esc(it.title)}" data-mu-art="${esc(it.art || '')}">
+  <span class="mu-art${it.kind === 'artist' ? ' round' : ''}">${it.art ? `<img src="${esc(it.art)}" alt="" loading="lazy">` : ''}</span>
+  <b>${esc(it.title)}</b><small>${esc(it.sub || '')}</small>
+</button>`;
 
 async function openMusicDetail(uri, title, art, ctx) {
   const sheet = ctx.openSheet({ title: title || 'Playlist', full: true, html: '<div class="m-empty">Loading tracks…</div>' });
   const d = await getJ(`/api/music/detail?uri=${encodeURIComponent(uri)}`);
   if (!sheet.body.isConnected) return;
-  const tracks = (d && d.tracks) || [];
+  const tracks = ((d && d.groups) || []).filter((g) => g.kind === 'track' || g.kind === 'episode').flatMap((g) => g.items);
+  const more = ((d && d.groups) || []).filter((g) => g.kind !== 'track' && g.kind !== 'episode' && g.items.length); // an artist's albums
   sheet.body.innerHTML = `<div style="display:flex;gap:14px;align-items:center;margin-bottom:14px">
     <div style="width:84px;height:84px;border-radius:14px;overflow:hidden;flex:none;background:rgba(255,255,255,0.08)">${art ? `<img src="${esc(art)}" alt="" style="width:100%;height:100%;object-fit:cover">` : ''}</div>
     <div style="flex:1;min-width:0">
@@ -680,38 +654,33 @@ async function openMusicDetail(uri, title, art, ctx) {
     </div>
   </div>
   <div class="m-list">${tracks.slice(0, 50).map((t) => `<button type="button" class="mu-row" data-play-track="${esc(t.uri)}" data-ctx="${esc(uri)}">
-    <div class="mu-row-tx"><b>${esc(t.title)}</b><small>${esc(t.artist || '')}</small></div>
+    <div class="mu-row-tx"><b>${esc(t.title)}</b><small>${esc(t.sub || '')}</small></div>
     <span style="opacity:.7">${IC.play(16)}</span>
-  </button>`).join('')}</div>`;
+  </button>`).join('')}</div>${more.map((g) => `<div class="m-sec-h"><h2>${esc(g.title)}</h2></div><div class="m-rail">${g.items.map(muCard).join('')}</div>`).join('')}`;
   sheet.body.addEventListener('click', async (e) => {
     const p = e.target.closest('[data-play-ctx]');
     if (p) {
       ctx.haptic(8);
-      await postJ('/api/music/play', { uri: p.dataset.playCtx, room: musicTarget, shuffle: p.dataset.shuf === '1' });
-      ctx.toast(`Playing on ${(MUSIC_ROOMS.find((r) => r.id === musicTarget) || {}).name || 'Speaker'}`);
-      ctx.refreshNowPlaying();
+      playMusic({ uri: p.dataset.playCtx, shuffle: p.dataset.shuf === '1' }, ctx);
       return;
     }
     const tr = e.target.closest('[data-play-track]');
     if (tr) {
       ctx.haptic(8);
-      await postJ('/api/music/play', { uri: tr.dataset.playTrack, contextUri: tr.dataset.ctx, room: musicTarget });
-      ctx.toast('Starting track…');
-      ctx.refreshNowPlaying();
+      playMusic({ uri: tr.dataset.playTrack, ...(/^spotify:(album|playlist):|^liked$/.test(tr.dataset.ctx) ? { ctx: tr.dataset.ctx } : {}) }, ctx);
+      return;
     }
+    const c = e.target.closest('[data-mu-uri]');
+    if (c) { ctx.haptic(8); openMusicDetail(c.dataset.muUri, c.dataset.muTitle, c.dataset.muArt, ctx); }
   });
 }
 
 async function paintMusic(stage, ctx, params = {}) {
   const draw = (d) => {
     const rmName = (MUSIC_ROOMS.find((r) => r.id === musicTarget) || {}).name || 'Speaker';
-    const recent = (d && d.recent) || [];
-    const playlists = (d && d.playlists) || [];
-    const albums = (d && d.albums) || [];
-    const card = (it) => `<button type="button" class="mu-card" data-mu-uri="${esc(it.uri)}" data-mu-kind="${esc(it.kind || '')}" data-mu-title="${esc(it.title)}" data-mu-art="${esc(it.art || '')}">
-      <span class="mu-art${it.kind === 'artist' ? ' round' : ''}">${it.art ? `<img src="${esc(it.art)}" alt="" loading="lazy">` : ''}</span>
-      <b>${esc(it.title)}</b><small>${esc(it.sub || it.artist || '')}</small>
-    </button>`;
+    const sec = (d && d.sections) || {};
+    const lib = [['Jump Back In', sec.recent], ['Your Playlists', [...((sec.liked || []).length ? [{ uri: 'liked', kind: 'playlist', title: 'Liked Songs', sub: '', art: sec.liked[0].art }] : []), ...(sec.playlists || [])]],
+      ['Saved Albums', sec.albums], ['Artists', sec.artists]].filter(([, l]) => l && l.length);
     stage.innerHTML = `<div class="m-wrap" data-md-root>
       ${subNavHtml('music')}
       <div style="display:flex;gap:8px;margin-bottom:12px">
@@ -723,10 +692,8 @@ async function paintMusic(stage, ctx, params = {}) {
       <div class="m-searchbar">${IC.search(18)}<input type="search" placeholder="Search songs, artists, playlists…" data-mu-q></div>
       <div data-mu-search-out hidden></div>
       <div data-mu-home>
-        ${recent.length ? `<div class="m-sec-h"><h2>Jump Back In</h2></div><div class="m-rail">${recent.slice(0, 12).map(card).join('')}</div>` : ''}
-        ${playlists.length ? `<div class="m-sec-h"><h2>Your Playlists</h2></div><div class="m-rail">${playlists.slice(0, 15).map(card).join('')}</div>` : ''}
-        ${albums.length ? `<div class="m-sec-h"><h2>Saved Albums</h2></div><div class="m-rail">${albums.slice(0, 15).map(card).join('')}</div>` : ''}
-        ${!d ? '<div class="m-empty">Loading Spotify library…</div>' : (!recent.length && !playlists.length && !albums.length ? '<div class="m-empty">Connect Spotify in Settings to browse your library.</div>' : '')}
+        ${lib.map(([t, l]) => `<div class="m-sec-h"><h2>${t}</h2></div><div class="m-rail">${l.slice(0, 20).map(muCard).join('')}</div>`).join('')}
+        ${!d ? '<div class="m-empty">Loading Spotify library…</div>' : (lib.length ? '' : `<div class="m-empty">${d.connected ? 'Nothing here yet. Search for something to play.' : 'Connect Spotify in Settings to browse your library.'}</div>`)}
       </div>
     </div>`;
     wireNav(stage, ctx);
@@ -744,14 +711,16 @@ async function paintMusic(stage, ctx, params = {}) {
       st = setTimeout(async () => {
         const res = await getJ(`/api/music/search?q=${encodeURIComponent(q)}`);
         if (!sOut.isConnected) return;
-        const tracks = (res && res.tracks) || [];
-        const pls = [...((res && res.albums) || []), ...((res && res.playlists) || [])];
-        if (!tracks.length && !pls.length) { sOut.innerHTML = '<div class="m-empty">No results.</div>'; return; }
+        if (qIn.value.trim() !== q) return;
+        const groups = ((res && res.groups) || []).filter((g) => g.items && g.items.length);
+        const tracks = groups.filter((g) => g.kind === 'track').flatMap((g) => g.items);
+        const rest = groups.filter((g) => g.kind !== 'track');
+        if (!groups.length) { sOut.innerHTML = '<div class="m-empty">No results.</div>'; return; }
         sOut.innerHTML = `
           ${tracks.length ? `<div class="m-sec-h"><h2>Songs</h2></div><div class="m-list">${tracks.slice(0, 10).map((t) => `<button type="button" class="mu-row" data-mu-uri="${esc(t.uri)}" data-mu-kind="track" data-mu-title="${esc(t.title)}">
             <span class="mu-row-art">${t.art ? `<img src="${esc(t.art)}" alt="">` : IC.music(18)}</span>
-            <span class="mu-row-tx"><b>${esc(t.title)}</b><small>${esc(t.artist || '')}</small></span>${IC.play(16)}</button>`).join('')}</div>` : ''}
-          ${pls.length ? `<div class="m-sec-h"><h2>Albums &amp; Playlists</h2></div><div class="m-rail">${pls.slice(0, 10).map(card).join('')}</div>` : ''}`;
+            <span class="mu-row-tx"><b>${esc(t.title)}</b><small>${esc(t.sub || '')}</small></span>${IC.play(16)}</button>`).join('')}</div>` : ''}
+          ${rest.map((g) => `<div class="m-sec-h"><h2>${esc(g.title)}</h2></div><div class="m-rail">${g.items.map(muCard).join('')}</div>`).join('')}`;
       }, 280);
     });
     root.addEventListener('click', async (e) => {
@@ -762,9 +731,7 @@ async function paintMusic(stage, ctx, params = {}) {
       ctx.haptic(8);
       const { muUri: uri, muKind: kind, muTitle: title, muArt: art } = item.dataset;
       if (kind === 'track' || kind === 'episode') {
-        await postJ('/api/music/play', { uri, room: musicTarget });
-        ctx.toast(`Playing ${title}`);
-        ctx.refreshNowPlaying();
+        playMusic({ uri }, ctx);
       } else {
         openMusicDetail(uri, title, art, ctx);
       }
@@ -1248,7 +1215,7 @@ function openFrameSheet({ ctx, title, src, kind, down, onMessage = null }) {
     card.style.transition = 'transform 360ms cubic-bezier(0.4, 0, 0.2, 1)';
     card.style.transform = 'translate3d(0, 100%, 0)';
     portal.style.transition = 'background 300ms ease';
-    portal.style.background = 'rgba(8, 5, 20, 0)';
+    portal.style.background = 'rgba(6, 9, 16, 0)';
     setTimeout(() => ctx.closeSheet(), 360);
   };
 
@@ -1266,7 +1233,7 @@ function openFrameSheet({ ctx, title, src, kind, down, onMessage = null }) {
     card.style.transform = `translate3d(0, ${clamped}px, 0)`;
     const alpha = Math.max(0, 0.52 - (clamped / 520) * 0.52);
     portal.style.transition = 'none';
-    portal.style.background = `rgba(8, 5, 20, ${alpha.toFixed(3)})`;
+    portal.style.background = `rgba(6, 9, 16, ${alpha.toFixed(3)})`;
   };
 
   const applyDragEnd = (dy, vy) => {
@@ -1359,11 +1326,11 @@ async function paintWheel(stage, ctx) {
         ${wheelFilterHtml(deal && deal.library, spinning)}
         <p class="wf-n">${!deal ? '&nbsp;' : !deal.ok ? 'Couldn’t reach Plex.' : slices.length ? `${deal.total.toLocaleString('en-US')} ${deal.total === 1 ? 'movie matches' : 'movies match'}` : 'No movies match these choices.'}${wheelFiltered() ? ` <button type="button" data-wf-clear${spinning ? ' disabled' : ''}>Clear</button>` : ''}</p>
         <div style="position:relative;display:inline-block">
-          <div style="position:absolute;top:-4px;left:50%;transform:translateX(-50%);z-index:3;width:0;height:0;border-left:10px solid transparent;border-right:10px solid transparent;border-top:18px solid #F6D27A"></div>
+          <div style="position:absolute;top:-4px;left:50%;transform:translateX(-50%);z-index:3;width:0;height:0;border-left:10px solid transparent;border-right:10px solid transparent;border-top:18px solid #efbd8c"></div>
           <svg class="m-wheel-svg" viewBox="-150 -150 300 300">
-            <circle r="146" fill="none" stroke="#F6D27A" stroke-width="5"/>
+            <circle r="146" fill="none" stroke="#efbd8c" stroke-width="5"/>
             <g data-wheel-g style="transform:rotate(${angle}deg);transition:transform 3.4s cubic-bezier(0.12,0.85,0.22,1)">${paths}</g>
-            <circle r="24" fill="#F6D27A" stroke="#FFF6D8" stroke-width="3"/>
+            <circle r="24" fill="#efbd8c" stroke="#FFF6D8" stroke-width="3"/>
           </svg>
         </div>
         <div style="display:flex;gap:10px;justify-content:center;margin-top:6px">

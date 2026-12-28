@@ -363,8 +363,9 @@ test('Activity says qBittorrent is not answering instead of "nothing downloading
   } finally { lumaUp.qbit = true; }
 });
 
-test('the Home TV Calendar pill opens the calendar: New York days, episodes together, and what is missing', { skip }, async () => {
+test('the TV Calendar pill on Media opens the calendar: New York days, episodes together, and what is missing', { skip }, async () => {
   await goTo('home');
+  await goTo('media');
   await tap('[data-lh-pill="tv-calendar"]');
   await page.waitForSelector('.cal-day.today');
   assert.equal(await page.locator('.cal-day').count(), 7);
@@ -387,8 +388,9 @@ test('the Home TV Calendar pill opens the calendar: New York days, episodes toge
   assert.equal((await fetch(`${base}/api/luma/tvcalendar?week=nope`)).status, 400);
 });
 
-test('Libraries: the Home pill lists them; a library loads on scroll, jumps to a letter, filters by genre, and Back returns', { skip }, async () => {
+test('Libraries: the pill on Media lists them; a library loads on scroll, jumps to a letter, filters by genre, and Back returns', { skip }, async () => {
   await goTo('home');
+  await goTo('media');
   await tap('[data-lh-pill="libraries"]');
   await page.waitForSelector('[data-lib="Movies"]');
   assert.deepEqual(await page.locator('[data-lib]').allInnerTexts(), ['Movies', 'TV Shows']);
@@ -410,11 +412,11 @@ test('Libraries: the Home pill lists them; a library loads on scroll, jumps to a
   assert.equal(await page.locator('[data-lib-az]').isVisible(), false);
   const shut = () => page.evaluate(() => [...document.querySelectorAll('.m-page > .m-notch')].pop().click());
   await shut();
-  await page.waitForFunction(() => location.hash === '#media/library' && document.querySelectorAll('.m-page').length === 1);
+  await page.waitForFunction(() => location.hash === '#media/library' && document.querySelectorAll('.m-page').length === 2);
   assert.deepEqual(await page.locator('[data-lib]').allInnerTexts(), ['Movies', 'TV Shows']);
   await tap('[data-lib="Movies"]');
   await page.goBack(); // the phone's own Back does the same
-  await page.waitForFunction(() => location.hash === '#media/library' && document.querySelectorAll('.m-page').length === 1);
+  await page.waitForFunction(() => location.hash === '#media/library' && document.querySelectorAll('.m-page').length === 2);
   await tap('[data-lib="Movies"]');
   await page.waitForSelector('[data-lib-grid] .m-poster');
   await page.reload();
@@ -508,9 +510,9 @@ const hold = async (sel, ms = 600, dx = 0) => {
   await page.waitForTimeout(ms);
   await page.mouse.up();
 };
-test('Home: holding a missing movie hides it, holding one on the watchlist removes it; a tap or a swipe does neither', { skip }, async () => {
-  await goTo('media', 'wheel');
-  await tap('.m-page > .m-notch');
+test('Media: holding a missing movie hides it, holding one on the watchlist removes it; a tap or a swipe does neither', { skip }, async () => {
+  await goTo('home');
+  await goTo('media');
   const missing = '[data-rail="what_youre_missing"] [data-luma-card$=":604"]';
   await page.waitForSelector(missing);
   posts.length = 0;
@@ -585,6 +587,7 @@ unmatched: [{ userName: 'Pat', playerName: 'Den', ratingKey: '101', type: 'movie
 test('Now Playing: each room, then friends; a title in the library opens; a failure never reads as nothing playing', { skip }, async () => {
   lumaUp.playing = null;
   await goTo('home');
+  await goTo('media');
   await tap('[data-lh-pill="rooms"]');
   await page.waitForSelector('[data-lp-retry]');
   lumaUp.playing = PLAYING;
@@ -674,20 +677,20 @@ test('the Sources sheet: a centered heading under the grabber, no close button; 
   }
 });
 
-test('Home: the four buttons stay on screen while the rails scroll, and nothing starts behind them', { skip }, async () => {
-  await goTo('more');
+test('Home: the bar stays put while it scrolls, changes in the house do not rebuild it, and nothing playing offers what was being watched', { skip }, async () => {
   await goTo('home');
-  await page.waitForSelector('[data-rail]');
-  const at = () => page.evaluate(() => ({ bar: document.querySelector('[data-mh-topbar]').getBoundingClientRect().bottom, quick: document.querySelector('.mh-quick-bar').getBoundingClientRect().y, rails: document.querySelector('[data-lh-rails]').getBoundingClientRect().y, y: scrollY }));
-  const a = await at();
-  assert.ok(a.rails >= a.bar - 1 && a.rails - a.bar < 22, JSON.stringify(a));
-  await page.evaluate(() => { document.querySelector('.m-stage').style.minHeight = '3000px'; window.scrollTo(0, 700); });
+  await page.waitForSelector('.hm-room');
+  await page.evaluate(() => { document.querySelector('.hm-nav').mark = 1; document.querySelector('.hm-room').mark = 1; document.querySelector('.m-stage').style.minHeight = '3000px'; });
+  const bar = () => page.evaluate(() => document.querySelector('.hm-nav').getBoundingClientRect().y);
+  const a = await bar();
+  await page.evaluate(() => window.scrollTo(0, 700));
   await page.waitForTimeout(100);
-  const b = await at();
+  assert.equal(await bar(), a);
+  assert.ok(await page.evaluate(() => scrollY) > 500);
+  await page.evaluate(() => { for (let i = 0; i < 3; i++) window.__shMobile.go('home'); });
+  assert.deepEqual(await page.evaluate(() => [document.querySelector('.hm-nav').mark, document.querySelector('.hm-room').mark, scrollY > 500]), [1, 1, true], 'nothing that reads the same is drawn again');
   await page.evaluate(() => { document.querySelector('.m-stage').style.minHeight = ''; window.scrollTo(0, 0); });
-  assert.ok(b.y > 500);
-  assert.equal(b.quick, a.quick);
-  await tap('.mh-quick-bar [data-sub="cameras"]');
+  await tap('.hm-nav [data-sub="cameras"]');
   assert.equal(await page.evaluate(() => location.hash), '#smarthome/cameras');
   assert.deepEqual(errors, []);
 });

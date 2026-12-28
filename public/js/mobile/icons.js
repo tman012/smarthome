@@ -2,6 +2,14 @@
 const sv = (d, { w = 22, fill = false, cls = '' } = {}) => `<svg class="mi${cls ? ` ${cls}` : ''}" width="${w}" height="${w}" viewBox="0 0 24 24" ${fill ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"'} aria-hidden="true">${d}</svg>`;
 
 export const IC = {
+  layers: (w = 20) => sv('<path d="m12 3.5 9 4.6-9 4.6-9-4.6z"/><path d="m3.5 12.4 8.5 4.3 8.5-4.3M3.5 16.4l8.5 4.3 8.5-4.3"/>', { w }),
+  expand: (w = 16) => sv('<path d="M14 4h6v6M20 4l-6.5 6.5M10 20H4v-6M4 20l6.5-6.5"/>', { w }),
+  sofa: (w = 22) => sv('<path d="M5 11V7.5A2.5 2.5 0 0 1 7.5 5h9A2.5 2.5 0 0 1 19 7.5V11"/><path d="M3 12.5a2 2 0 0 1 4 0V14h10v-1.5a2 2 0 0 1 4 0V18H3zM5.5 18v2M18.5 18v2"/>', { w }),
+  pot: (w = 22) => sv('<path d="M5 11h14v6.5a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 17.5zM2.5 13H5M19 13h2.5M4 8l15.5-2.6M10.5 6.9 10.2 5l3-.5.3 1.9"/>', { w }),
+  bed: (w = 22) => sv('<path d="M3 5v15M3 16.5h18V20M21 16.5V13a3 3 0 0 0-3-3h-7v6.5"/><circle cx="7" cy="12" r="1.9"/>', { w }),
+  desk: (w = 22) => sv('<rect x="4" y="4" width="16" height="10.5" rx="1.8"/><path d="M12 14.5V18M8 20h8M2.5 18h19"/>', { w }),
+  door: (w = 22) => sv('<path d="M6 21V4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21M3.5 21h17M14.5 12v.5"/>', { w }),
+  book: (w = 22) => sv('<path d="M12 6.5C10 5 7 4.6 3.5 5v13.5c3.500-.4 6.500 0 8.500 1.500 2-1.500 5-1.900 8.500-1.500V5C17 4.600 14 5 12 6.500zM12 6.500V20"/>', { w }),
   home: (w = 22) => sv('<path d="M3.5 10.8 12 4l8.5 6.8V19.5a1.5 1.5 0 0 1-1.5 1.5h-4.5v-5.5h-5V21H5a1.5 1.5 0 0 1-1.5-1.5z"/>', { w }),
   control: (w = 22) => sv('<path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="17" r="2"/>', { w }),
   media: (w = 22) => sv('<circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l5.8-3.5z" fill="currentColor" stroke="none"/>', { w }),

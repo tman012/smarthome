@@ -92,28 +92,28 @@ export function applyAmbientGradient(el, colors) {
   const br = hexToRgb(colors && colors.bottomRight);
   const bl = hexToRgb(colors && colors.bottomLeft);
   if (!(tl || tr || br || bl)) {
-    el.style.backgroundColor = '#12131c';
+    el.style.backgroundColor = '#10141e';
     el.style.backgroundImage = [
-      'radial-gradient(ellipse 85% 65% at 15% 12%, rgba(56, 46, 98, 0.58) 0%, transparent 70%)',
+      'radial-gradient(ellipse 85% 65% at 15% 12%, rgba(38, 58, 88, 0.58) 0%, transparent 70%)',
       'radial-gradient(ellipse 80% 60% at 88% 18%, rgba(36, 52, 86, 0.52) 0%, transparent 68%)',
-      'radial-gradient(ellipse 90% 70% at 78% 85%, rgba(28, 34, 62, 0.55) 0%, transparent 72%)',
-      'radial-gradient(ellipse 85% 65% at 18% 88%, rgba(40, 30, 68, 0.5) 0%, transparent 72%)',
-      'linear-gradient(180deg, #161426 0%, #111318 100%)',
+      'radial-gradient(ellipse 90% 70% at 78% 85%, rgba(24, 34, 54, 0.55) 0%, transparent 72%)',
+      'radial-gradient(ellipse 85% 65% at 18% 88%, rgba(28, 40, 62, 0.5) 0%, transparent 72%)',
+      'linear-gradient(180deg, #141a27 0%, #10141e 100%)',
     ].join(', ');
     return;
   }
-  const cTL = rgba(tl || tr || bl, 0.72, 'rgba(42, 36, 72, 0.6)');
+  const cTL = rgba(tl || tr || bl, 0.72, 'rgba(30, 44, 66, 0.6)');
   const cTR = rgba(tr || tl || br, 0.64, 'rgba(30, 42, 68, 0.55)');
   const cBR = rgba(br || bl || tr, 0.68, 'rgba(24, 28, 48, 0.6)');
-  const cBL = rgba(bl || br || tl, 0.68, 'rgba(32, 26, 54, 0.6)');
-  const baseMix = rgba(bl || br || tl, 0.34, '#13141f');
-  el.style.backgroundColor = '#12131a';
+  const cBL = rgba(bl || br || tl, 0.68, 'rgba(24, 33, 50, 0.6)');
+  const baseMix = rgba(bl || br || tl, 0.34, '#121722');
+  el.style.backgroundColor = '#10141e';
   el.style.backgroundImage = [
     `radial-gradient(ellipse 90% 68% at 12% 10%, ${cTL} 0%, transparent 72%)`,
     `radial-gradient(ellipse 85% 65% at 88% 14%, ${cTR} 0%, transparent 70%)`,
     `radial-gradient(ellipse 95% 75% at 84% 86%, ${cBR} 0%, transparent 74%)`,
     `radial-gradient(ellipse 90% 72% at 14% 88%, ${cBL} 0%, transparent 74%)`,
-    `linear-gradient(180deg, ${baseMix} 0%, #111318 100%)`,
+    `linear-gradient(180deg, ${baseMix} 0%, #10141e 100%)`,
   ].join(', ');
 }
 

@@ -1,10 +1,10 @@
 'use strict';
 // Caches the app shell, and (v2.9.246) the room photos and room asset pictures, whose URLs carry their version (?v=) so a copy never goes
 // stale: those are answered from the cache first, so opening a room is instant. Other API, SSE, camera and media responses are never touched.
-const VERSION = 'smarthome-shell-v349';
+const VERSION = 'smarthome-shell-v350';
 const SHELL = [
   '/', '/index.html', '/mobile', '/manifest.webmanifest', '/manifest-mobile.webmanifest', '/css/app-bg.css', '/css/app.css', '/css/mobile.css',
-  '/js/mobile/app.js', '/js/mobile/icons.js', '/js/mobile/home.js', '/js/mobile/smarthome.js', '/js/mobile/media.js', '/js/mobile/get-media.js', '/js/mobile/luma-pages.js', '/js/mobile/discover.js', '/js/mobile/title-tools.js', '/js/mobile/push.js', '/js/mobile/printer.js', '/js/mobile/cameras.js', '/js/mobile/p1s.js', '/js/mobile/luma-sheet.js', '/js/mobile/voice.js', '/js/mobile/daily.js',
+  '/js/mobile/app.js', '/js/mobile/icons.js', '/js/mobile/home.js', '/js/mobile/rails.js', '/js/mobile/smarthome.js', '/js/mobile/media.js', '/js/mobile/get-media.js', '/js/mobile/luma-pages.js', '/js/mobile/discover.js', '/js/mobile/title-tools.js', '/js/mobile/push.js', '/js/mobile/printer.js', '/js/mobile/cameras.js', '/js/mobile/p1s.js', '/js/mobile/luma-sheet.js', '/js/mobile/voice.js', '/js/mobile/daily.js',
   '/js/app.js', '/js/idle.js',
   '/js/idle-cards.js', '/js/store.js', '/js/actions.js', '/js/layout.js', '/js/wx.js', '/js/forecast.js', '/js/avail.js', '/js/games.js', '/js/header.js', '/js/cameras.js', '/js/camstream.js', '/js/sidebar.js', '/js/sheet.js', '/js/sheets.js', '/js/nest.js', '/js/dial.js', '/js/controls.js', '/js/levels.js', '/js/rooms.js', '/js/alllights-model.js', '/js/alllights.js',
   '/js/lightshub.js', '/js/tvs.js', '/js/tvremote.js', '/js/roomtv.js', '/js/roomstyle.js', '/js/home.js', '/js/paddle.js', '/js/mode.js', '/js/summary.js', '/js/lists.js', '/js/security.js', '/js/music.js', '/js/art.js', '/js/playing.js', '/js/nowplaying.js',
@@ -14,7 +14,7 @@ const SHELL = [
   '/fonts/MSR.woff2', '/fonts/AmazonEmber-Light.woff2', '/fonts/AmazonEmber-Regular.woff2', '/fonts/AmazonEmber-Medium.woff2', '/fonts/AmazonEmber-SemiBold.woff2', '/fonts/AmazonEmber-Bold.woff2', '/fonts/AmazonEmber-Italic.woff2', '/fonts/AmazonEmber-SemiBoldItalic.woff2', '/fonts/AmazonEmber-BoldItalic.woff2', '/fonts/AmazonEmberDisplay-Light.woff2', '/fonts/Cinzel-Regular.woff2',
   '/css/control-panel.css', '/css/music.css', '/css/idle-stack.css', '/css/movies.css', '/js/movies.js', '/js/movies-send.js', '/js/media-landing.js', '/css/media-landing.css', '/js/sports.js', '/js/sports-data.js', '/js/sports-player.js', '/css/sports.css', '/css/movies-details-ref.css', '/js/movies-details-ref.js', '/css/movies-trailer.css', '/js/movies-trailer.js', '/js/movies-sources.js', '/css/media-hub.css', '/js/mediahub.js', '/css/xmas-wheel.css', '/js/xmas-wheel.js', '/css/calendar.css', '/js/calendar.js', '/js/tvshows.js', '/js/luma-pages.js',
   '/js/control-panel.js', '/js/room-rows.js', '/js/room-media.js', '/js/panel-prefs.js', '/js/fully-hooks.js', '/js/room-photos.js', '/css/assist.css', '/js/assist.js', '/js/assist-orb.js', '/js/assist-worklet.js',
-  '/img/luma_text.webp', '/img/wallpaper-blur.jpg',
+  '/img/wallpaper-blur.jpg',
   '/img/weather/current-sky-bg.jpg',
   '/img/weather/clear-day.png', '/img/weather/clear-night.png',
   '/img/weather/cloudy.png', '/img/weather/cloudy-night.png',

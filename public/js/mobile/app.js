@@ -383,7 +383,7 @@ async function refreshNotifs() {
     const j = await r.json();
     unreadNotifs = Number(j && j.unread) || 0;
     const b = document.querySelector('[data-home-notif-badge]');
-    if (b) { b.textContent = unreadNotifs > 9 ? '9+' : String(unreadNotifs); b.hidden = unreadNotifs <= 0; }
+    if (b) { b.hidden = unreadNotifs <= 0; b.parentNode.setAttribute('aria-label', unreadNotifs ? `Notifications, ${unreadNotifs} new` : 'Notifications'); }
     return j;
   } catch { return null; }
 }
@@ -509,10 +509,9 @@ function setRoute({ tab, sub, params }) { route.tab = tab; route.sub = sub; rout
 function renderCurrent({ preserveScroll = false, back = false } = {}) {
   const top = pages[pages.length - 1];
   if (!top) {
-    const y = preserveScroll ? window.scrollY : 0;
     stage.classList.add('home-flush');
     renderHome(stage, ctx, { back });
-    if (preserveScroll) window.scrollTo(0, y);
+    if (!preserveScroll) window.scrollTo(0, 0);
     return;
   }
   const y = top.body.scrollTop;

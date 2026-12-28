@@ -1,6 +1,6 @@
 {
   "name": "smarthome",
-  "version": "2.9.281",
+  "version": "2.9.282",
   "private": true,
   "description": "Self-hosted Home Assistant kiosk dashboard (PWA), Apple Home on iPad style",
   "main": "server.js",

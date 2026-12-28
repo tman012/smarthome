@@ -314,6 +314,8 @@ export function renderMore(stage, ctx, sub = '') {
 
     <div class="m-sec-h"><h2>Home Devices</h2></div>
     <div class="mh-quick">
+      <button type="button" class="mh-qtile" data-m-go="smarthome" data-m-sub="rooms"><span class="mh-qico">${IC.bulb(19)}</span><span class="mh-qtx"><b>Rooms</b><small>Every room’s lights</small></span></button>
+      <button type="button" class="mh-qtile" data-m-go="smarthome" data-m-sub="climate"><span class="mh-qico">${IC.climate(19)}</span><span class="mh-qtx"><b>Climate</b><small>Both thermostats</small></span></button>
       <button type="button" class="mh-qtile" data-m-go="smarthome" data-m-sub="tvs"><span class="mh-qico">${IC.remote(19)}</span><span class="mh-qtx"><b>TV Remote</b><small>Control room TVs</small></span></button>
       <button type="button" class="mh-qtile" data-m-go="smarthome" data-m-sub="printer"><span class="mh-qico">${IC.printer(19)}</span><span class="mh-qtx"><b>3D Printer</b><small>Bambu Lab P1S</small></span></button>
       <button type="button" class="mh-qtile" data-m-go="smarthome" data-m-sub="xmas"><span class="mh-qico">${IC.xmas(19)}</span><span class="mh-qtx"><b>Holiday Lights</b><small>WLED &amp; switches</small></span></button>

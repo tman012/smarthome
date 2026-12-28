@@ -123,7 +123,7 @@ button {
   position: relative;
   padding: calc(var(--m-safe-t) + 12px) 16px calc(var(--luma-end-pad) + 64px);
 }
-.m-stage.home-flush { padding: 0 16px calc(var(--hm-nav-b) + 92px); }
+.m-stage.home-flush { padding: 0 16px calc(var(--hm-nav-b) + 108px); }
 .m-stage.no-pad {
   padding: 0;
   height: max(calc(100dvh + var(--luma-screen-gap, 0px)), var(--full-h, 0px));
@@ -2860,74 +2860,113 @@ button.ld-lib-row small { font-size: 12.5px; color: rgba(255, 255, 255, 0.55); }
   40%, 80% { transform: translateX(8px); }
 }
 
-/* ---------- Home (v2.9.280) ---------- */
-.hm { max-width: 560px; margin: 0 auto; }
+/* ---------- Home (v2.9.282): the sky, a sentence, and the rooms as windows that light up ---------- */
+.hm { --lamp: #ffc987; max-width: 560px; margin: 0 auto; }
 .hm button { font: inherit; color: inherit; text-align: left; border: 0; background: none; padding: 0; min-width: 0; }
-.hm-glow { position: absolute; z-index: 0; top: 0; right: 0; width: 100%; height: 420px; pointer-events: none; background: radial-gradient(120% 90% at 100% 0%, rgba(44, 78, 120, 0.75) 0%, rgba(32, 51, 77, 0.4) 38%, rgba(16, 20, 30, 0) 72%); }
-.hm > :not(.hm-glow, .hm-top-fade, .hm-nav) { position: relative; z-index: 1; }
-.hm-top-fade { position: fixed; z-index: 20; top: 0; left: 0; right: 0; height: calc(var(--m-safe-t) + 6px); pointer-events: none; background: linear-gradient(180deg, rgba(20, 29, 43, 0.92) 55%, rgba(20, 29, 43, 0)); }
-.hm-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: calc(var(--m-safe-t) + 14px) 2px 16px; }
-.hm-date { display: block; font-size: 14px; color: var(--app-muted); }
-.hm-hi { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; }
-.hm-hi h1 { margin: 0; font-size: 29px; line-height: 1.2; font-weight: 700; letter-spacing: -0.025em; }
-.hm-dot { display: inline-block; flex: none; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--m-green); }
+.hm button:focus-visible, .hm a:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.hm > :not(.hm-sky, .hm-top-fade, .hm-nav) { position: relative; z-index: 1; }
+.hm-sky { position: absolute; z-index: 0; top: 0; left: 0; right: 0; height: calc(var(--m-safe-t) + 430px); pointer-events: none; background: center 20% / cover no-repeat; }
+.hm-sky::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(16, 20, 30, 0.34) 0%, rgba(16, 20, 30, 0.5) 45%, rgba(16, 20, 30, 0.86) 76%, #10141e 100%); }
+.hm-top-fade { position: fixed; z-index: 20; top: 0; left: 0; right: 0; height: var(--m-safe-t); pointer-events: none; background: linear-gradient(180deg, rgba(16, 20, 30, 0.8), rgba(16, 20, 30, 0)); }
+.hm h2 { margin: 30px 4px 12px; font-size: 20px; line-height: 1.2; font-weight: 650; letter-spacing: -0.015em; }
 
-.hm-wx { position: relative; border-radius: 24px; overflow: hidden; border: 1px solid rgba(143, 184, 230, 0.24); background: #2c4561 center 35% / cover no-repeat; box-shadow: var(--glass-shadow); text-shadow: 0 1px 8px rgba(8, 14, 26, 0.55); }
-.hm-wx::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(16, 26, 42, 0.4) 0%, rgba(16, 26, 42, 0.44) 50%, rgba(14, 22, 36, 0.74) 100%); }
-.hm button.hm-wx-now { position: relative; width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 16px 18px 14px; }
-.hm-wx-now small { display: block; font-size: 14px; color: rgba(255, 255, 255, 0.86); }
-.hm-wx-t { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 10px; }
-.hm-wx-t b { font-size: 46px; line-height: 1.1; font-weight: 600; letter-spacing: -0.04em; }
-.hm-wx-t em { font-style: normal; font-size: 16px; font-weight: 500; }
-.hm-wx-now img { flex: none; width: 74px; height: 66px; object-fit: contain; filter: drop-shadow(0 4px 10px rgba(8, 14, 26, 0.4)); }
-.hm button.hm-wx-say { position: relative; display: block; width: calc(100% - 28px); margin: 0 14px 12px; padding: 10px 13px; border-radius: 14px; background: rgba(8, 18, 34, 0.48); font-size: 14px; line-height: 1.4; }
-.hm button.hm-wx-in { position: relative; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 14px; width: calc(100% - 36px); min-height: 48px; margin: 0 18px; border-top: 1px solid rgba(255, 255, 255, 0.2); align-items: center; font-size: 14.5px; }
-.hm-wx-in span { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
-.hm-wx-in b { font-weight: 600; font-size: 16px; }
+.hm-head { padding: calc(var(--m-safe-t) + 18px) 4px 22px; }
+.hm-hi { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 15px; color: rgba(255, 255, 255, 0.8); }
+.hm-hi h1 { margin: 0; font-size: inherit; font-weight: 600; color: #fff; }
+.hm-say { margin: 30px 0 20px; font-size: 27px; line-height: 1.3; font-weight: 500; letter-spacing: -0.022em; color: rgba(228, 236, 250, 0.78); text-wrap: pretty; }
+.hm-say a { font-weight: 600; color: #fff; text-decoration: none; -webkit-touch-callout: none; }
+.hm-say a:active { opacity: 0.65; }
+.hm-say a.now { color: var(--lamp); }
+.hm-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.hm .hm-acts button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 17px 0 14px; border-radius: 22px; background: rgba(190, 212, 245, 0.16); font-size: 15px; font-weight: 550; }
+.hm .hm-acts button.armed { background: var(--lamp); color: #23170a; }
 
-.hm button.hm-room { display: flex; flex-direction: column; border-radius: 19px; background: linear-gradient(180deg, #1d283a, #1a2231); border: 1px solid var(--glass-border); }
-.hm-room svg { color: #a9c1e2; margin-bottom: 11px; }
-.hm-room b { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hm-room small { font-size: 12.5px; color: var(--app-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hm button:active { transform: scale(0.97); }
-.hm button.hm-wx-now:active, .hm button.hm-wx-say:active, .hm button.hm-wx-in:active, .hm button.hm-play-open:active { transform: none; opacity: 0.8; }
+.hm-plays { display: flex; gap: 10px; margin: 0 -16px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x mandatory; scroll-padding: 0 16px; }
+.hm-plays::-webkit-scrollbar, .hm-cams::-webkit-scrollbar { display: none; }
+.hm-plays:empty { display: none; }
+.hm-play { position: relative; flex: 0 0 100%; height: 136px; border-radius: 26px; overflow: hidden; background: #1b2536; scroll-snap-align: start; }
+.hm-play:not(:only-child) { flex-basis: 92%; }
+.hm-play.small { height: 96px; }
+.hm-plays:has(.hm-play:not(.small)) .hm-play { height: 136px; }
+.hm-art { position: absolute; top: 0; right: 0; bottom: 0; width: 72%; background: center 25% / cover no-repeat; -webkit-mask-image: linear-gradient(90deg, transparent, #000 62%); mask-image: linear-gradient(90deg, transparent, #000 62%); }
+.hm-play.small .hm-pp { bottom: 24px; }
+.hm-plays:has(.hm-play:not(.small)) .hm-play.small .hm-pp { bottom: 18px; }
+.hm-play.small .hm-art { width: 46%; background-position: center; }
+.hm button.hm-play-open { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 0 40% 0 20px; }
+.hm-play-open small, .hm-play-open b { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-play-open small { font-size: 14px; color: #bccae0; }
+.hm-play-open b { font-size: 21px; line-height: 1.2; font-weight: 650; letter-spacing: -0.02em; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.hm-dot { display: inline-block; width: 7px; height: 7px; margin: 0 7px 1px 0; border-radius: 50%; background: var(--m-green); }
+.hm button.hm-pp { position: absolute; right: 14px; bottom: 18px; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; background: #fff; color: #131a28; }
+.hm-pp:disabled { opacity: 0.5; }
+.hm-play-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(255, 255, 255, 0.18); }
+.hm-play-bar i { display: block; height: 100%; background: #fff; }
 
-.hm-h { display: flex; align-items: center; justify-content: space-between; margin: 20px 2px 10px; }
-.hm-h h2 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -0.015em; }
-.hm .hm-h button { display: inline-flex; align-items: center; gap: 3px; min-height: 36px; margin: -8px 0; font-size: 14px; font-weight: 500; color: var(--m-accent-hi); }
-.hm button.hm-cam { position: relative; flex: 0 0 calc((min(100vw, 592px) - 58px) / 2); scroll-snap-align: start; aspect-ratio: 1.42; border-radius: 19px; overflow: hidden; background: #141a27; border: 1px solid var(--glass-border); }
+/* One facade: the windows share an outline, with thin mullions between them */
+.hm-rooms { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; border-radius: 26px; overflow: hidden; }
+.hm-plays:not(:empty) + .hm-rooms { margin-top: 12px; }
+.hm-win { position: relative; aspect-ratio: 1.3; overflow: hidden; background: #182132; touch-action: pan-y; -webkit-touch-callout: none; }
+.hm-win.wide { grid-column: 1 / -1; aspect-ratio: 2.05; }
+.hm-off, .hm-on { position: absolute; inset: 0; background: center 42% / cover no-repeat; }
+.hm-off { background-blend-mode: multiply; }
+.hm-on { opacity: 0; transition: opacity 650ms cubic-bezier(0.3, 0, 0.2, 1); }
+.hm-rooms.dusk .hm-on { transition: opacity 900ms ease-out calc(var(--i) * 70ms); }
+.hm-win.dimming .hm-on { transition: none; }
+.hm-win::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, transparent 42%, rgba(9, 13, 24, 0.8) 100%); }
+.hm button.hm-room { position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 14px 12px; }
+.hm button.hm-room:focus-visible { outline-offset: -4px; }
+.hm-room b { font-size: 16px; line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; }
+.hm-room sup { margin-left: 5px; font-size: 11.5px; line-height: 0; font-weight: 550; color: rgba(255, 255, 255, 0.76); vertical-align: 4px; }
+.hm-room small { font-size: 13.5px; line-height: 1.35; color: #b3c0d6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-win.on .hm-room small { color: var(--lamp); }
+.hm-win.tv .hm-room small { color: #fff; }
+.hm button.hm-lamp { position: absolute; z-index: 2; top: 4px; right: 4px; width: 48px; height: 48px; display: grid; place-items: center; }
+.hm-lamp::before { content: ''; position: absolute; inset: 5px; border-radius: 50%; background: rgba(12, 18, 32, 0.62); transition: background-color 250ms; }
+.hm-lamp svg { position: relative; color: #c6d3e8; }
+.hm-win.on .hm-lamp::before { background: var(--lamp); }
+.hm-win.on .hm-lamp svg { color: #2b1c0b; }
+.hm button.hm-lamp[hidden] { display: none; }
+.hm-dim { position: absolute; z-index: 3; inset: 0; padding-top: 8px; text-align: center; font-size: 34px; line-height: 1.2; font-weight: 650; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; opacity: 0; pointer-events: none; text-shadow: 0 1px 8px rgba(8, 14, 26, 0.7); }
+.hm-dim::after { content: ''; position: absolute; left: 0; bottom: 0; height: 5px; width: var(--pct, 0%); background: var(--lamp); }
+.hm-win.dimming .hm-dim { opacity: 1; }
+.hm .hm-win.dimming button.hm-room, .hm .hm-win.dimming button.hm-lamp { opacity: 0; }
+
+.hm-cams { display: flex; gap: 10px; margin: 0 -16px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding: 0 16px; }
+.hm button.hm-cam { position: relative; flex: 0 0 min(66vw, 300px); scroll-snap-align: start; aspect-ratio: 1.6; border-radius: 22px; overflow: hidden; background: #151c2a; }
 .hm-cam .cam-media { position: absolute; inset: 0; }
 .hm-cam .cam-media img, .hm-cam .cam-media video { object-fit: cover; }
-.hm-cam::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(10, 14, 22, 0.25), transparent 35%, transparent 55%, rgba(10, 14, 22, 0.75)); }
+.hm-cam::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 55%, rgba(9, 13, 24, 0.78)); }
 .hm-cam > b, .hm-cam > svg, .hm-cam > .cam-live { position: absolute; z-index: 1; }
-.hm-cam > b { left: 12px; right: 36px; bottom: 9px; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hm-cam > svg { right: 11px; bottom: 11px; }
-.hm-cam > .cam-live { top: 9px; left: 9px; }
+.hm-cam > b { left: 14px; right: 40px; bottom: 11px; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-cam > svg { right: 14px; bottom: 13px; }
+.hm-cam > .cam-live { top: 10px; left: 10px; }
 
-.hm-rooms, .hm-cams { display: flex; gap: 9px; margin: 0 -16px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding: 0 16px; }
-.hm-rooms::-webkit-scrollbar, .hm-cams::-webkit-scrollbar { display: none; }
-.hm button.hm-room { flex: 0 0 calc((min(100vw, 592px) - 50px) / 3); padding: 13px 12px 12px; scroll-snap-align: start; }
+.hm button.hm-next { width: 100%; min-height: 64px; display: flex; align-items: center; gap: 14px; padding: 8px 4px; }
+.hm-next + .hm-next { border-top: 1px solid rgba(150, 185, 235, 0.13); }
+.hm-next-ic { flex: none; width: 40px; height: 40px; display: grid; place-items: center; color: var(--c, #a9c1e2); }
+.hm-next-ic img, .hm-opp img { width: 40px; height: 40px; object-fit: contain; }
+.hm-next-tx { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.hm-next-tx b, .hm-next-tx small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-next-tx b { font-size: 16px; font-weight: 600; }
+.hm-next-tx small { font-size: 14px; color: var(--app-muted); }
+.hm-ring { flex: none; width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; background: radial-gradient(closest-side, #10141e 86%, transparent 88%), conic-gradient(var(--m-green) calc(var(--p) * 1%), rgba(150, 185, 235, 0.18) 0); }
+.hm-score { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
 
-.hm-plays { display: grid; gap: 9px; }
-.hm-play { position: relative; display: flex; align-items: center; border-radius: 19px; overflow: hidden; background: linear-gradient(180deg, #1d283a, #1a2231); border: 1px solid var(--glass-border); }
-.hm button.hm-play-open { flex: 1; display: flex; align-items: center; gap: 13px; padding: 10px; }
-.hm-art { flex: none; width: 58px; height: 64px; display: grid; place-items: center; border-radius: 12px; overflow: hidden; background: #263346; color: #a9c1e2; }
-.hm-art img { width: 100%; height: 100%; object-fit: cover; }
-.hm-play-tx { min-width: 0; display: grid; gap: 2px; }
-.hm-play-tx small, .hm-play-tx b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hm-play-tx small { font-size: 12.5px; color: var(--app-muted); }
-.hm-play-tx b { font-size: 16px; font-weight: 600; }
-.hm button.hm-pp { flex: none; width: 46px; height: 46px; margin-right: 13px; display: grid; place-items: center; border-radius: 50%; background: #2c3a50; border: 1px solid #3b4c66; }
-.hm-pp:disabled { opacity: 0.45; }
-.hm-play-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(150, 185, 235, 0.12); }
-.hm-play-bar i { display: block; height: 100%; background: var(--m-accent); }
-.hm-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
-.hm .hm-chips button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; border-radius: 14px; background: #192231; border: 1px solid var(--glass-border); font-size: 13px; font-weight: 500; white-space: nowrap; }
-.hm-chips svg { flex: none; color: #a9c1e2; }
+.hm-watch { display: grid; grid-template-columns: repeat(5, 1fr); }
+.hm-plays:not(:empty) + .hm-watch { margin-top: 12px; }
+.hm .hm-watch button { min-height: 72px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; font-size: 13px; font-weight: 500; color: #d5dfef; white-space: nowrap; }
+.hm-watch svg { color: #a9c1e2; }
+.hm button:active { transform: scale(0.97); }
+.hm button.hm-room:active, .hm button.hm-next:active, .hm button.hm-play-open:active { transform: none; opacity: 0.65; }
 
-.hm-nav { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; padding: 0 8px var(--hm-nav-b); background: #171f2c; border-top: 1px solid var(--glass-border); }
-.hm-nav::after { content: ''; position: absolute; top: 100%; left: 0; right: 0; height: 100px; background: inherit; } /* an iPhone's fixed layer can stop short of the screen's edge */
-.hm-nav > div { display: grid; grid-template-columns: 1fr 1fr 78px 1fr 1fr; max-width: 560px; margin: 0 auto; }
-.hm button.hm-tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 58px; font-size: 11.5px; font-weight: 500; color: var(--app-muted); }
-.hm button.hm-tab.on { color: var(--m-accent-hi); }
+.hm-nav { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; padding: 26px 14px calc(var(--hm-nav-b) + 4px); background: linear-gradient(180deg, rgba(16, 20, 30, 0), rgba(16, 20, 30, 0.94) 62%); pointer-events: none; }
+.hm-nav::after { content: ''; position: absolute; top: 100%; left: 0; right: 0; height: 100px; background: rgba(16, 20, 30, 0.94); } /* an iPhone's fixed layer can stop short of the screen's edge */
+.hm-nav > div { display: grid; grid-template-columns: 1fr 1fr 84px 1fr 1fr; max-width: 440px; margin: 0 auto; border-radius: 32px; background: #212c3f; pointer-events: auto; }
+.hm button.hm-tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 62px; font-size: 12px; font-weight: 500; color: #a3b1c8; }
+.hm button.hm-tab.on { color: #fff; }
+@media (max-width: 374px) {
+  .hm-say { margin-top: 22px; font-size: 24px; }
+  .hm .hm-acts button { padding: 0 13px 0 11px; gap: 6px; font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .hm-on, .hm-rooms.dusk .hm-on, .hm-lamp::before { transition: none; } }
 [data-nid].m-ctrl.on { border-color: rgba(143, 192, 248, 0.42); }

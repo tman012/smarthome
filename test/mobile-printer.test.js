@@ -246,6 +246,8 @@ test('/api/p1s/push takes only a real sign-up from this site', { skip }, async (
 
 test('Home: every camera is in the row, and one off to the side loads when it is scrolled to', { skip }, async () => {
   await go('home');
+  assert.equal(await page.evaluate(() => document.querySelectorAll('.hm-cam img[src]').length), 0, 'none is asked for before the row is on screen');
+  await page.locator('.hm-cams').scrollIntoViewIfNeeded();
   await page.waitForFunction(() => document.querySelector('.hm-cam img').naturalWidth > 0);
   const row = () => page.evaluate(() => [...document.querySelectorAll('.hm-cam')].map((c) => !!c.querySelector('img').src || c.querySelector('.cam-media').classList.contains('vid')));
   const a = await row();

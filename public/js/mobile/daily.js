@@ -57,7 +57,7 @@ export async function renderWeather(stage, ctx) {
     stage.innerHTML = `<div class="m-wrap" data-wx-root>
       <div class="m-top">
         <div class="m-top-c">
-          <div><h1 class="m-top-title">Weather</h1>${fc && fc.location && fc.location.label ? `<div class="m-sub-title">${esc(fc.location.label)}</div>` : ''}</div>
+          <div><h1 class="m-top-title">Weather</h1>${fc && typeof fc.location === 'string' && fc.location ? `<div class="m-sub-title">${esc(fc.location)}</div>` : ''}</div>
         </div>
         <button type="button" class="m-icon-btn" data-wx-refresh aria-label="Refresh weather">${IC.refresh(19)}</button>
       </div>
@@ -314,8 +314,6 @@ export function renderMore(stage, ctx, sub = '') {
 
     <div class="m-sec-h"><h2>Home Devices</h2></div>
     <div class="mh-quick">
-      <button type="button" class="mh-qtile" data-m-go="smarthome" data-m-sub="rooms"><span class="mh-qico">${IC.bulb(19)}</span><span class="mh-qtx"><b>Rooms</b><small>Every room’s lights</small></span></button>
-      <button type="button" class="mh-qtile" data-m-go="smarthome" data-m-sub="climate"><span class="mh-qico">${IC.climate(19)}</span><span class="mh-qtx"><b>Climate</b><small>Both thermostats</small></span></button>
       <button type="button" class="mh-qtile" data-m-go="smarthome" data-m-sub="tvs"><span class="mh-qico">${IC.remote(19)}</span><span class="mh-qtx"><b>TV Remote</b><small>Control room TVs</small></span></button>
       <button type="button" class="mh-qtile" data-m-go="smarthome" data-m-sub="printer"><span class="mh-qico">${IC.printer(19)}</span><span class="mh-qtx"><b>3D Printer</b><small>Bambu Lab P1S</small></span></button>
       <button type="button" class="mh-qtile" data-m-go="smarthome" data-m-sub="xmas"><span class="mh-qico">${IC.xmas(19)}</span><span class="mh-qtx"><b>Holiday Lights</b><small>WLED &amp; switches</small></span></button>

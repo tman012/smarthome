@@ -1,215 +1,112 @@
-// v2.9.282: the phone's Home, drawn as the house is right now. The real sky runs to the edges of the screen and the house says how it is in
-// a sentence over it (each bright phrase opens what it names). Under that: what is playing, then every room as a window that is lit when its
-// lights are on, then the cameras, what is coming up, and the ways into Media. The bar at the bottom is part of Home; every page is a sheet over it.
+// v2.9.296: the phone's Home. Dark navy, quiet surfaces with room between them, tinted only when something is happening (a floor heating or
+// cooling). Home: the weather, each floor, a card each for what is playing, printing and downloading, the cameras, and what is on now or on
+// the calendar. Then Latest Media, and Upcoming Games. The bar at the bottom is part of Home, and every page is a sheet over it.
 // Home stays mounted under those sheets. renderHome() runs on every change in the house and only touches the parts that read differently.
-import { store, call, withOverlays } from '../store.js';
+import { store, withOverlays } from '../store.js';
 import { WEATHER, CLIMATE_PILLS, SECURITY_CAMERAS, AUDIO_ROOMS, homeCameras, cameraLabel } from '../layout.js';
 import { findClimate } from '../summary.js';
-import { roomTemp } from '../room-rows.js';
-import { roomPhotoUrl, customPhotoUrl } from '../room-photos.js';
-import { setBrightness } from '../controls.js';
 import { buildWeather, clock12 } from '../weather-model.js';
+import { weatherArt } from '../wx.js';
 import { skyKey, skyUrl } from '../sky.js';
 import { esc, clamp } from '../util.js';
 import { IC } from './icons.js';
+import { appKeyFor, customLogoUrl, setAppLogos } from '../app-logos.js';
 import { getJ, postJ } from './get-media.js';
-import { openLumaCard, rememberSeed } from './media.js';
-import { roomCounts, dimmableIds } from './smarthome.js';
+import { openLumaCard, rememberSeed, wireLumaSearch } from './media.js';
 import { makeCam, TILE_MS } from './cameras.js';
-import { getStatus, view } from './p1s.js';
+import { API as P1S, getStatus, view } from './p1s.js';
+import { trimmed } from './printer.js';
 import { lastWatched } from './rails.js';
 
 const TV_MS = 15000;
 const SOON_MS = 60000;
 const WX_MS = 600000;
-const HOLD_MS = 380;
 const DAY = 86400000;
 let tvs = null; // /api/tvs rooms
 let music = null; // /api/music/player while something plays
-let forecast = null; // /api/weather: what the sentence says about the weather is worked out from it
+let forecast = null; // /api/weather: what the weather tile says is worked out from it
 let events = []; // /api/calendar/events, today and tomorrow
-let games = []; // /api/games: the next game of each team followed
+let games = []; // /api/games/upcoming: the next football game of each team followed, and the Terps' next basketball game
+let luma = null; // /api/luma/activity: what is downloading, and what arrived
+let released = null; // /api/notifications: the newest movie from Newly Released
+let seen = []; // /api/sightings: when a camera last saw a person
 let print = null; // the 3D printer's status while it prints
+let plate = { key: '', src: '' }; // the picture of what it prints
 let cams = [];
 let camSeen = null;
 let paintNow = () => {};
 
-const greeting = (h) => (h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 17 ? 'Good afternoon' : 'Good evening');
 const isOnTv = (t) => t.state === 'playing' || t.state === 'paused';
-const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
-
-function floorsNow(ents) {
-  const taken = [];
-  return CLIMATE_PILLS.map((cfg) => {
-    const id = findClimate(ents, cfg, taken);
-    if (!id) return null;
-    taken.push(id);
-    const t = (ents[id].attrs || {}).current_temperature;
-    return { name: cfg.name, temp: t == null || !Number.isFinite(Number(t)) ? null : Math.round(Number(t)) };
-  }).filter((f) => f && f.temp != null);
-}
 
 // What Spotify is playing, or null.
 function playerCard(d) {
   if (!d || !d.active || !d.item) return null;
   const where = d.room === 'everywhere' ? 'Everywhere' : (AUDIO_ROOMS.find((r) => r.id === d.room) || {}).short || d.device || 'Spotify';
-  return { playing: !!d.playing, where, title: d.item.title, sub: d.item.sub ? `${d.item.sub} · Spotify` : 'Spotify', art: d.item.art };
+  return { playing: !!d.playing, where, title: d.item.title, sub: d.item.sub || '', art: d.item.art, pct: d.item.dur > 0 ? clamp(Math.round((Number(d.pos || 0) / d.item.dur) * 100), 0, 100) : 0 };
 }
 
-// ---------- the sentence ----------
-// Links, not buttons: a button can't wrap in the middle of a line.
-const say = (text, tab, sub = '') => `<a href="#${tab}${sub && `/${sub}`}" data-go="${tab}" data-sub="${sub}">${esc(text)}</a>`;
-const lit = (ents, rooms) => rooms.map((r) => ({ r, ids: roomCounts(r, ents).ids.filter((id) => ents[id].state === 'on') })).filter((x) => x.ids.length);
-const litIds = (ents, rooms) => [...new Set(lit(ents, rooms).flatMap((x) => x.ids))];
-
+// ---------- weather and thermostats ----------
 function weatherNow(ents) {
   const prefer = store.settings && store.settings.weather && store.settings.weather.entity;
   return buildWeather({ entity: ents[prefer] || ents[WEATHER] || null, sun: ents['sun.sun'] || null, climate: null, forecast, now: Date.now() });
 }
 
-function sentenceHtml(ents, rooms, m) {
-  const out = [];
-  // someone a camera sees comes first
-  for (const id of Object.keys(ents)) {
-    const who = /^binary_sensor\.(.+)_person$/.exec(id);
-    if (!who || ents[id].state !== 'on') continue;
-    const cam = allCameras(ents).find((c) => c.startsWith(`camera.${who[1]}`));
-    if (cam) out.push(`<a href="#smarthome/security" class="now" data-see="${esc(cam)}">Someone is at the ${esc(cameraLabel(ents[cam].name || who[1]).toLowerCase())}.</a>`);
-  }
-  if (m.ok) {
-    if (m.temp != null) out.push(`${say(`${m.temp}° outside`, 'weather')}.`);
-    const then = (m.briefing && m.briefing.text) || m.label;
-    if (then) out.push(`<span data-hm-wx-say>${esc(then.replace(/ · /g, '. '))}</span>.`);
-  }
-  const floors = floorsNow(ents);
-  if (floors.length) {
-    const all = floors.map((f) => f.temp);
-    const [lo, hi] = [Math.min(...all), Math.max(...all)];
-    out.push(`${say(hi - lo < 3 ? `${lo === hi ? '' : `${lo}–`}${hi}° inside` : floors.map((f) => `${f.temp}° ${f.name}`).join(', '), 'smarthome', 'climate')}.`);
-  }
-  const on = lit(ents, rooms);
-  if (!on.length) out.push(rooms.length ? 'All lights are off.' : '');
-  else if (on.length > 2) out.push(`Lights on in ${say(`${on.length} rooms`, 'smarthome', 'rooms')}.`);
-  else out.push(`Lights on in ${on.map((x) => `<a href="#smarthome/rooms" data-room="${esc(x.r.key)}">${esc(x.r.name)}</a>`).join(' and ')}.`);
-  return out.filter(Boolean).join(' ');
+// The place, the temperature and what it is doing down the left, a large picture on the right, over a soft view of the sky outside.
+function weatherHtml(m) {
+  if (!m.ok) return '<button type="button" class="hm-card hm-wx none" data-go="weather"><b>Weather unavailable</b></button>';
+  const place = forecast && typeof forecast.location === 'string' ? forecast.location.trim() : '';
+  const temp = m.temp == null ? '—' : `${m.temp}°`;
+  return `<button type="button" class="hm-card hm-wx" data-go="weather" aria-label="${esc(['Weather', place, temp, m.label].filter(Boolean).join(', '))}"><i class="hm-sky${m.night ? ' night' : ''}" style="background-image:url('${esc(skyUrl(skyKey(m.condition, m.night)))}')"></i>
+    <span class="hm-now">${place ? `<small>${esc(place)}</small>` : ''}<span class="hm-deg"><span class="hm-num">${temp}</span><b>${esc(m.label)}</b></span></span>${weatherArt(m.condition, m.night).replace('/img/weather/', '/img/weather-trim/')}</button>`;
 }
 
-// ---------- the rooms: windows ----------
-const layers = (r) => {
-  const on = roomPhotoUrl(r);
-  const off = customPhotoUrl(`${r.key}__off`); // the room's own picture with the lights off, or the lit one in moonlight
-  return { on, off: off ? `url('${off}')` : on ? `linear-gradient(#3c4c80, #2b3a69), url('${on}')` : '' };
-};
-// How bright the picture is: the room's lights, each by its own level, over all it has.
-function glow(ids, ents) {
-  if (!ids.length) return 0;
-  const sum = ids.reduce((t, id) => { const v = ents[id]; const b = Number(v.attrs && v.attrs.brightness); return t + (v.state !== 'on' ? 0 : b > 0 ? Math.min(1, b / 255) : 1); }, 0);
-  return sum ? 0.5 + 0.5 * (sum / ids.length) : 0;
+const deg = (n) => (n == null || n === '' || !Number.isFinite(Number(n)) ? '' : `${Math.round(Number(n))}°`);
+function climateHtml(ents) {
+  const taken = [];
+  return CLIMATE_PILLS.map((cfg) => {
+    const id = findClimate(ents, cfg, taken);
+    if (!id) return null;
+    taken.push(id);
+    const a = ents[id].attrs || {};
+    const st = ents[id].state;
+    const act = a.hvac_action === 'heating' ? 'heat' : a.hvac_action === 'cooling' ? 'cool' : '';
+    const set = deg(a.temperature) || [deg(a.target_temp_low), deg(a.target_temp_high)].filter(Boolean).join('–');
+    const line = st === 'unavailable' || st === 'unknown' ? 'Offline' : st === 'off' ? 'Off' : !set ? '' : act === 'heat' ? `Heating to ${set}` : act === 'cool' ? `Cooling to ${set}` : `Set to ${set}`;
+    return `<button type="button" class="hm-card hm-floor ${act}" data-go="smarthome" data-sub="climate"><b>${esc(cfg.name)}</b>
+      <span class="hm-num">${deg(a.current_temperature) || '—'}</span><small>${esc(line)}</small></button>`;
+  }).join('');
 }
 
-function paintRooms(host, ents, all, dimming) {
-  const rooms = all.filter((r) => roomPhotoUrl(r) || roomCounts(r, ents).ids.length); // nothing to see and nothing to switch: it is on the Rooms page
-  const pics = rooms.map(layers);
-  const key = JSON.stringify(rooms.map((r, i) => [r.key, r.name, pics[i]]));
-  if (host.shown !== key) {
-    const first = host.shown == null;
-    host.shown = key;
-    // The first window is a wide one, and so is the last when that leaves a gap.
-    host.innerHTML = rooms.map((r, i) => `<div class="hm-win${i === 0 || (i === rooms.length - 1 && rooms.length % 2 === 0) ? ' wide' : ''}" data-win="${esc(r.key)}" style="--i:${i}">
-      <i class="hm-off" style="background-image:${esc(pics[i].off)}"></i><i class="hm-on" style="background-image:${pics[i].on ? `url('${esc(pics[i].on)}')` : ''}"></i>
-      <button type="button" class="hm-room" data-room="${esc(r.key)}"><b>${esc(r.name)}<sup></sup></b><small></small></button>
-      <button type="button" class="hm-lamp" data-lamp="${esc(r.key)}">${IC.bulb(19)}</button><span class="hm-dim" aria-hidden="true"></span></div>`).join('');
-    if (first) { host.classList.add('dusk'); void host.offsetWidth; setTimeout(() => host.classList.remove('dusk'), 1600); } // the house lights come up, room by room
-  }
-  rooms.forEach((r, i) => {
-    const w = host.children[i];
-    if (dimming === r.key) return; // under a finger
-    const { on, ids } = roomCounts(r, ents);
-    const t = roomTemp(r.config, ents, r.name);
-    const tv = (tvs || []).find((x) => x.room === r.key && isOnTv(x));
-    const line = tv ? tv.title || tv.app || 'TV on' : on ? `${plural(on, 'light')} on` : ids.length ? 'Off' : '';
-    const now = JSON.stringify([on, t && t.text, line, glow(ids, ents), !!tv]);
-    if (w.now === now) return;
-    w.now = now;
-    w.classList.toggle('on', on > 0);
-    w.classList.toggle('tv', !!tv);
-    w.querySelector('.hm-on').style.opacity = String(glow(ids, ents));
-    w.querySelector('sup').textContent = t ? `${t.text}°` : '';
-    w.querySelector('small').textContent = line;
-    const lamp = w.querySelector('.hm-lamp');
-    lamp.hidden = !ids.length;
-    lamp.setAttribute('aria-pressed', String(on > 0));
-    lamp.setAttribute('aria-label', `${r.name} lights`);
-  });
+// ---------- cards: what is playing, printing and downloading ----------
+// One look for all of them: what it is on (with the app, or how far along it is, at the right), the picture beside the name, and the bar.
+// shape: '' a wide still, 'sq' an album, 'tall' a poster, 'fit' a thing shown whole.
+const card = ({ attr, icon, where, end = '', art, shape = '', none = IC.movies, title, sub = '', pct = 0, btn = '', cls = '' }) => `<div class="hm-play ${cls}${btn ? ' has-pp' : ''}">
+  <button type="button" class="hm-play-open" ${attr}><span class="hm-p-head">${icon(18)}<span>${esc(where)}</span>${end && `<span class="hm-p-end">${end}</span>`}</span>
+    <span class="hm-p-body"><span class="hm-p-art ${shape}">${art ? `<img src="${esc(art)}" alt="">` : none(24)}</span><span class="hm-p-tx"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></span>
+    <span class="hm-play-bar"${pct ? '' : ' hidden'}><i style="width:${pct}%"></i></span></button>${btn}</div>`;
+const pp = (attr, playing, what) => `<button type="button" class="hm-pp" ${attr} aria-label="${playing ? 'Pause' : 'Play'} ${esc(what)}"><i>${playing ? IC.pause(13) : IC.play(13)}</i></button>`;
+// The app: Plex's name, the logo uploaded in Settings, or its name.
+function appMark(app) {
+  if (!app) return '';
+  if (app === 'Plex') return '<span class="hm-plex" role="img" aria-label="Plex">ple<svg viewBox="0 0 10 12" aria-hidden="true"><path d="M0 0h4.6L10 6l-5.4 6H0l5.2-6z"/></svg></span>';
+  const url = customLogoUrl(app === 'Live TV' ? 'tiviglass' : appKeyFor(app));
+  return url ? `<img src="${esc(url)}" alt="${esc(app)}">` : esc(app);
 }
-
-// Press a room, then slide: its lights dim, and the picture with them. The level is sent once, when the finger lifts.
-function wireDim(host, ctx, roomOf, done) {
-  let timer = 0; let from = null; let d = null;
-  const quit = () => { clearTimeout(timer); timer = 0; };
-  const eat = (e) => { e.preventDefault(); e.stopPropagation(); };
-  const show = () => { d.w.style.setProperty('--pct', `${d.pct}%`); d.w.querySelector('.hm-dim').textContent = `${d.pct}%`; d.w.querySelector('.hm-on').style.opacity = String(0.35 + 0.65 * (d.pct / 100)); };
-  host.addEventListener('pointerdown', (e) => {
-    quit();
-    const w = e.target.closest('[data-win]');
-    if (!w || e.target.closest('.hm-lamp') || !e.isPrimary || e.button || d) return;
-    from = [e.clientX, e.clientY];
-    timer = setTimeout(() => {
-      const r = roomOf(w.dataset.win);
-      const ents = withOverlays();
-      const can = r ? dimmableIds(r, ents) : [];
-      if (!can.length) return;
-      const on = can.filter((id) => ents[id].state === 'on');
-      const b = on.map((id) => Number(ents[id].attrs.brightness) || 255);
-      const pct = b.length ? Math.max(1, Math.round(b.reduce((x, y) => x + y, 0) / b.length / 2.55)) : 1;
-      d = { w, key: r.key, ids: on.length ? on : can, start: pct, pct, moved: false };
-      document.addEventListener('click', eat, true);
-      w.classList.add('dimming');
-      ctx.haptic(14);
-      show();
-    }, HOLD_MS);
-  });
-  const end = (e) => {
-    quit();
-    if (!d) return;
-    const was = d;
-    d = null;
-    was.w.classList.remove('dimming');
-    was.w.now = '';
-    if (was.moved && e.type === 'pointerup') { ctx.haptic(8); was.ids.forEach((id) => setBrightness(id, was.pct)); }
-    setTimeout(() => document.removeEventListener('click', eat, true), 80);
-    done();
-  };
-  window.addEventListener('pointermove', (e) => {
-    if (!e.isPrimary || !from) return;
-    if (!d) { if (timer && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 8) quit(); return; }
-    const dx = e.clientX - from[0];
-    if (!d.moved && Math.abs(dx) < 6) return;
-    d.moved = true;
-    d.pct = clamp(Math.round(d.start + (dx / Math.min(d.w.offsetWidth, 240)) * 100), 1, 100);
-    show();
-  });
-  window.addEventListener('pointerup', end);
-  window.addEventListener('pointercancel', end);
-  host.addEventListener('touchmove', (e) => { if (d) e.preventDefault(); }, { passive: false }); // the page doesn't scroll under a slide
-  host.addEventListener('contextmenu', (e) => e.preventDefault());
-  return () => (d ? d.key : '');
-}
-
-// ---------- what is playing ----------
-const card = ({ attr, art, wide = false, where, live = true, title, sub, pct = 0, btn = '' }) => `<div class="hm-play${wide ? '' : ' small'}">${art ? `<i class="hm-art" style="background-image:url('${esc(art)}')"></i>` : ''}
-  <button type="button" class="hm-play-open" ${attr}><small>${live ? '<i class="hm-dot"></i>' : ''}${esc(where)}</small><b>${esc(title)}</b><small>${esc(sub)}</small></button>${btn}${pct ? `<span class="hm-play-bar"><i style="width:${pct}%"></i></span>` : ''}</div>`;
-const pp = (attr, playing, what) => `<button type="button" class="hm-pp" ${attr} aria-label="${playing ? 'Pause' : 'Play'} ${esc(what)}">${playing ? IC.pause(22) : IC.play(22)}</button>`;
+const remaining = (t) => `${Math.max(1, Math.round((t.dur - t.pos) / 60))} min remaining`;
 
 function playingHtml() {
   const out = [];
   // what has a length first (a movie or episode), then the music, then live TV or an app that only says it is on
   const on = (tvs || []).filter(isOnTv);
-  const tv = (t) => card({ attr: `data-tv="${esc(t.room)}"`, art: t.art, wide: t.dur > 0, where: `${t.name} TV`, live: t.state === 'playing', title: t.title || t.app || 'On',
-    sub: [t.sub, t.app !== t.title && t.app].filter(Boolean).join(' · ') || (t.state === 'playing' ? 'Playing' : 'Paused'),
-    pct: t.dur > 0 ? Math.min(100, Math.round((t.pos / t.dur) * 100)) : 0, btn: t.dur > 0 ? pp(`data-tv-pp="${esc(t.room)}"`, t.state === 'playing', t.name) : '' });
+  const tv = (t) => {
+    const timed = t.dur > 0;
+    const code = (/^S\d+ E\d+/.exec(t.sub || '') || [''])[0];
+    return card({ attr: `data-tv="${esc(t.room)}"`, icon: IC.tvset, where: `${t.name} TV`, end: appMark(t.app), art: t.art, none: IC.tvset, title: t.title || t.app || 'On',
+      sub: timed ? [code, remaining(t)].filter(Boolean).join(' · ') : t.sub || (t.state === 'playing' ? 'Playing' : 'Paused'),
+      pct: timed ? clamp(Math.round((t.pos / t.dur) * 100), 1, 100) : 0, btn: timed ? pp(`data-tv-pp="${esc(t.room)}"`, t.state === 'playing', `${t.name} TV`) : '' });
+  };
   out.push(...on.filter((t) => t.dur > 0).map(tv));
-  if (music) out.push(card({ attr: 'data-go="media" data-sub="music"', art: music.art, where: music.where, live: music.playing, title: music.title, sub: music.sub, btn: pp(`data-music="${music.playing ? 'pause' : 'resume'}"`, music.playing, 'music') }));
+  if (music) out.push(card({ attr: 'data-go="media" data-sub="music"', icon: IC.speaker, where: music.where, end: appMark('Spotify'), art: music.art, shape: 'sq', none: IC.music, title: music.title, sub: music.sub, pct: music.pct, btn: pp(`data-music="${music.playing ? 'pause' : 'resume'}"`, music.playing, 'music') }));
   out.push(...on.filter((t) => !(t.dur > 0)).map(tv));
   return out.join('');
 }
@@ -220,41 +117,109 @@ function resumeHtml(again) {
   const c = lastWatched(again);
   if (!c) return '';
   rememberSeed(c.kind, c);
-  return card({ attr: `data-title="${esc(`${c.kind === 'show' ? 'show' : 'movie'}:${c.rk || ''}:${c.tmdb || ''}`)}"`, art: c.art || c.poster, wide: !!c.art, where: 'Continue watching', live: false, title: c.title, sub: c.subtitle || '',
+  return card({ attr: `data-title="${esc(`${c.kind === 'show' ? 'show' : 'movie'}:${c.rk || ''}:${c.tmdb || ''}`)}"`, icon: IC.tvset, art: c.art || c.poster, shape: c.art ? '' : 'tall', where: 'Continue watching', title: c.title, sub: c.subtitle || '',
     pct: c.progress > 0 ? clamp(Math.round(c.progress * 100), 3, 100) : 0 });
 }
 
-// ---------- up next: the print under way, today's and tomorrow's calendar, the next game ----------
+// The picture of the plate, once for each print.
+function loadPlate(s, done) {
+  const key = s ? [s.printName, s.subtaskId, s.plateIdx, s.previewPlate].join('|') : '';
+  if (key === plate.key) return;
+  plate = { key, src: '' };
+  if (!key) return;
+  const im = new Image();
+  im.onload = () => { if (plate.key === key) { plate.src = trimmed(im); done(); } };
+  im.src = `${P1S}/preview?k=${encodeURIComponent(key)}`;
+}
+
+// The 3D printer, only while it prints.
+function printHtml() {
+  if (!print) return '';
+  const v = view(print);
+  const left = Number(print.remainingMin);
+  const paused = v.state === 'Paused';
+  return card({ attr: 'data-go="smarthome" data-sub="printer"', cls: 'hm-print', icon: IC.printer, where: print.displayName || '3D Printer', end: `${v.pct}%`, art: plate.src, shape: 'fit', none: IC.printer, title: paused ? 'Paused' : 'Printing',
+    sub: left > 0 && !paused ? `Done around ${clock12(Date.now() + left * 60000)}` : v.label === v.state ? '' : v.label, pct: v.pct });
+}
+
+// What is downloading, a card each with how far it is.
+const DOWNLOADS = 3;
+const mbs = (b) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB/s` : b > 0 ? `${Math.round(b / 1024)} KB/s` : '');
+function downloadsHtml() {
+  const all = ((luma && luma.active) || []).filter(Boolean);
+  const attr = 'data-go="more" data-sub="activity"';
+  const out = all.slice(0, DOWNLOADS).map((x) => {
+    const known = ((luma && luma.recent) || []).find((y) => y.tmdb && y.tmdb === x.tmdb);
+    const pct = Math.floor(clamp(Number(x.progress) || 0, 0, 1) * 100);
+    const adding = x.status === 'importing';
+    const stalled = x.status === 'stalled';
+    return card({ attr, cls: 'hm-down', icon: IC.arrive, where: adding ? 'Downloaded' : 'Downloading', end: adding ? '' : `${pct}%`, art: x.poster, shape: 'tall', title: known ? known.title : String(x.title || '').replace(/\./g, ' '),
+      sub: adding ? 'Adding to your library' : stalled ? 'Waiting for seeders' : [x.eta && `${x.eta} left`, mbs(x.speed)].filter(Boolean).join(', ') || 'Starting', pct: adding ? 100 : pct });
+  });
+  if (all.length > DOWNLOADS) out.push(card({ attr, cls: 'hm-down', icon: IC.arrive, where: 'Downloading', shape: 'tall', title: `${all.length - DOWNLOADS} more`, sub: 'See them all' }));
+  return out.join('');
+}
+
+// ---------- the lists ----------
 const localDay = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 function dayName(day) {
   if (day === localDay(Date.now())) return 'Today';
   if (day === localDay(Date.now() + DAY)) return 'Tomorrow';
-  return new Date(`${day}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long' });
+  const far = day > localDay(Date.now() + 6 * DAY);
+  return new Date(`${day}T12:00:00`).toLocaleDateString('en-US', far ? { weekday: 'short', month: 'short', day: 'numeric' } : { weekday: 'long' });
 }
 
-function soonHtml() {
-  const row = (attr, icon, title, sub, end = '') => `<button type="button" class="hm-next" ${attr}><span class="hm-next-ic">${icon}</span><span class="hm-next-tx"><b>${esc(title)}</b><small>${esc(sub)}</small></span>${end}</button>`;
-  const now = Date.now();
+const ago = (t) => { const m = Math.floor((Date.now() - t) / 60000); return m < 1 ? 'Now' : m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h` : `${Math.floor(m / 1440)}d`; };
+const row = (attr, lead, title, sub, end = '', cls = '') => `<button type="button" class="hm-row ${cls}" ${attr}>${lead}<span class="hm-tx"><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${end && `<span class="hm-end">${end}</span>`}</button>`;
+const disc = (icon, tone = '') => `<span class="hm-disc ${tone}">${icon}</span>`;
+const poster = (x) => `<span class="hm-disc pic">${x.poster ? `<img src="${esc(x.poster)}" alt="" loading="lazy">` : (x.kind === 'show' ? IC.shows : IC.movies)(22)}</span>`;
+const logo = (t) => (t.logo ? `<img src="${esc(t.logo)}" alt="">` : esc(t.abbr || ''));
+const titleOf = (x) => `data-title="${x.kind === 'show' ? 'show' : 'movie'}::${Number(x.tmdb) || ''}"`;
+const EPISODES = 2;
+const WEEK = 7 * DAY;
+
+// The newest movie from Newly Released (always first), the last two episodes, and a download that failed in the past day.
+function arrivals() {
   const out = [];
-  if (print) {
-    const v = view(print);
-    const left = Number(print.remainingMin);
-    out.push(row('data-go="smarthome" data-sub="printer"', IC.printer(22), print.displayName || '3D print', left > 0 && v.state !== 'Paused' ? `Done around ${clock12(now + left * 60000)}` : v.label, `<span class="hm-ring" style="--p:${v.pct}">${v.pct}%</span>`));
+  if (released) out.push({ at: Infinity, html: row(`data-title="movie:${esc((released.action || {}).rk || '')}:"`, poster({ poster: released.art, kind: 'movie' }), released.title, released.subtitle || '', ago(released.ts)) });
+  const got = ((luma && luma.recent) || []).filter((x) => x && x.at);
+  const eps = new Map();
+  for (const x of got) {
+    const k = [x.tmdb || x.title, x.season, x.episode].join();
+    if (x.kind === 'show' && x.ok !== false && Date.now() - x.at < WEEK && eps.size < EPISODES && !eps.has(k)) eps.set(k, x);
   }
-  const today = localDay(now);
-  for (const e of events.filter((x) => (x.allDay ? x.end > today : Date.parse(x.end) > now)).slice(0, 3)) {
-    const c = /^#[0-9a-f]{6}$/i.test(e.color || '') ? e.color : '';
-    const day = e.allDay ? (e.start > today ? e.start : today) : localDay(Date.parse(e.start));
-    out.push(row(`data-go="calendar"${c ? ` style="--c:${c}"` : ''}`, IC.calendar(22), e.title, e.allDay ? `${dayName(day)}, all day` : Date.parse(e.start) <= now ? `Until ${clock12(Date.parse(e.end))}` : `${dayName(day)}, ${clock12(Date.parse(e.start))}`));
+  for (const x of eps.values()) {
+    const what = x.episode ? `Season ${Number(x.season)}, episode ${Number(x.episode)}` : x.season ? `Season ${Number(x.season)}` : x.episodeTitle || '';
+    out.push({ at: x.at, html: row(x.tmdb ? titleOf(x) : 'data-go="more" data-sub="activity"', poster(x), x.title, what, ago(x.at)) });
   }
-  for (const g of games) {
+  const bad = got.find((x) => x.ok === false && Date.now() - x.at < DAY);
+  if (bad) out.push({ at: bad.at, html: row('data-go="more" data-sub="activity"', poster(bad), bad.title, 'Download failed', ago(bad.at), 'bad') });
+  return out;
+}
+
+const mediaHtml = () => arrivals().sort((a, b) => b.at - a.at).map((x) => x.html).join('');
+
+function gamesHtml() {
+  return games.map((g) => {
     const at = Date.parse(g.kickoff);
     const live = g.state === 'in';
-    if (!live && !(g.state === 'pre' && at - now < 7 * DAY)) continue;
-    const logo = (t) => (t.logo ? `<img src="${esc(t.logo)}" alt="">` : '');
-    out.push(row('data-go="media" data-sub="sports"', logo(g.us), `${g.us.name} ${g.prep === 'at' ? 'at' : 'vs'} ${g.opp.name}`,
-      live ? [g.quarter, g.clock].filter(Boolean).join(', ') || 'Live now' : [`${dayName(localDay(at))}, ${clock12(at)}`, g.network].filter(Boolean).join(' on '),
-      live ? `<span class="hm-score">${esc(`${g.us.score || 0}–${g.opp.score || 0}`)}</span>` : `<span class="hm-opp">${logo(g.opp)}</span>`));
+    const when = [dayName(localDay(at)), g.timeValid !== false && clock12(at)].filter(Boolean).join(', ');
+    // the Sports page is football only; a basketball game is watched from Live TV
+    return row(`data-go="media" data-sub="${g.league === 'ncaam' ? 'livetv' : 'sports'}"`, `<span class="hm-disc">${logo(g.us)}</span>`, `${g.us.name} ${g.prep === 'at' ? 'at' : 'vs'} ${g.opp.name}`,
+      live ? g.clock || 'Live now' : [when, g.network].filter(Boolean).join(' on '), live ? esc(`${g.us.score || 0}–${g.opp.score || 0}`) : '', live ? 'live' : '');
+  }).join('');
+}
+
+// Someone at a camera, the vacuum, and what is on the calendar today and tomorrow. Usually nothing.
+const people = (ents) => Object.keys(ents).filter((k) => /^binary_sensor\..+_person$/.test(k)).map((id) => ({ id, cam: allCameras(ents).find((c) => c.startsWith(`camera.${id.slice(14, -7)}`)) })).filter((x) => x.cam);
+function houseHtml(ents) {
+  const now = Date.now();
+  const today = localDay(now);
+  const out = people(ents).filter((x) => ents[x.id].state === 'on').map((x) => row(`data-see="${esc(x.cam)}"`, disc(IC.user(22), 'warm'), `Person at ${cameraLabel(ents[x.cam].name || '')}`, 'Tap to see the camera', 'Now'));
+  for (const id of Object.keys(ents).filter((k) => k.startsWith('vacuum.') && ents[k].state === 'cleaning')) out.push(row('data-go="smarthome" data-sub="rooms"', disc(IC.vacuum(22), 'cool'), ents[id].name, 'Cleaning', 'Now'));
+  for (const e of events.filter((x) => (x.allDay ? x.end > today : Date.parse(x.end) > now)).slice(0, 3)) {
+    const day = e.allDay ? (e.start > today ? e.start : today) : localDay(Date.parse(e.start));
+    out.push(row('data-go="calendar"', disc(IC.calendar(22), 'cool'), e.title, e.allDay ? `${dayName(day)}, all day` : Date.parse(e.start) <= now ? `Until ${clock12(Date.parse(e.end))}` : `${dayName(day)}, ${clock12(Date.parse(e.start))}`));
   }
   return out.join('');
 }
@@ -274,12 +239,12 @@ function paintCameras(home, ents) {
   if (host.dataset.ids === ids.join()) return;
   host.dataset.ids = ids.join();
   cams.forEach((c) => c.stop());
-  host.closest('section').hidden = !ids.length;
+  host.parentElement.hidden = !ids.length;
   host.innerHTML = ids.map((id) => {
     const name = cameraLabel((ents[id] && ents[id].name) || id);
     return `<button type="button" class="hm-cam waiting" data-cam="${esc(id)}" aria-label="${esc(name)}, live and full screen">
       <div class="px-img cam-media"><img alt="" decoding="async"><video muted autoplay playsinline disablepictureinpicture tabindex="-1"></video></div>
-      <span class="cam-live" hidden><i></i><span>Live</span></span><b>${esc(name)}</b>${IC.expand(16)}</button>`;
+      <span class="cam-live" hidden><i></i><span>Live</span></span><b>${esc(name)}</b><small></small>${IC.expand(16)}</button>`;
   }).join('');
   cams = [...host.querySelectorAll('[data-cam]')].map(makeCam);
   // Only the ones on screen are asked for pictures (some give nothing but live video).
@@ -288,25 +253,38 @@ function paintCameras(home, ents) {
   cams.forEach((c) => camSeen.observe(c.tile));
 }
 
+// On a camera's picture: when it last saw a person, for a day.
+function paintSeen(home, ents) {
+  const all = people(ents);
+  home.querySelectorAll('.hm-cam').forEach((el) => {
+    const at = Math.max(0, ...all.filter((x) => x.cam === el.dataset.cam).map((x) => (ents[x.id].state === 'on' ? Date.now() : (seen.find((y) => y.id === x.id) || {}).at || 0)));
+    const say = Date.now() - at < DAY ? (ago(at) === 'Now' ? 'Person now' : `Person ${ago(at)} ago`) : '';
+    const small = el.querySelector('small');
+    if (small.textContent !== say) small.textContent = say;
+  });
+}
+
 // ---------- mount ----------
-const tab = (to, sub, icon, label, on = false) => `<button type="button" class="hm-tab${on ? ' on' : ''}" ${on ? 'data-home-top aria-current="page"' : `data-go="${to}" data-sub="${sub}"`}>${icon}<span>${label}</span></button>`;
-const WATCH = [['livetv', IC.livetv, 'Live TV'], ['movies', IC.movies, 'Movies'], ['shows', IC.shows, 'Shows'], ['music', IC.music, 'Music'], ['sports', IC.sports, 'Sports']];
+const tab = (to, sub, icon, label, on = false) => `<button type="button" class="hm-tab${on ? ' on' : ''}" ${on ? 'data-home-top aria-current="page"' : `data-go="${to}" data-sub="${sub}"`}><i>${icon}</i><span>${label}</span></button>`;
 
 function mount(stage, ctx) {
   stage.innerHTML = `<div class="hm" data-m-home>
-    <div class="hm-sky" aria-hidden="true"></div><div class="hm-top-fade" aria-hidden="true"></div>
-    <header class="hm-head"><div class="hm-hi" data-hm="hi"></div><p class="hm-say" data-hm="say"></p><div class="hm-acts" data-hm="acts"></div></header>
+    <header class="hm-head"><h1><button type="button" data-go="more" aria-haspopup="dialog" title="Menu">Home</button></h1>
+      <input type="search" class="hm-in" inputmode="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Movies, shows and people" aria-label="Search movies, shows and people">
+      <button type="button" class="hm-find" data-find aria-label="Search movies and shows">${IC.search(28)}</button></header>
+    <div class="hm-found"><div class="ls-pills">${[['all', 'All'], ['movies', 'Movies'], ['tv', 'TV'], ['people', 'People']].map(([k, n], i) => `<button type="button" class="ls-pill${i ? '' : ' on'}" data-ls-f="${k}">${n}</button>`).join('')}</div><div data-hm-out></div></div>
+    <div data-hm="wx"></div>
+    <div class="hm-floors" data-hm="clim"></div>
     <div class="hm-plays" data-hm="playing"></div>
-    <section class="hm-rooms" aria-label="Rooms" data-hm-rooms></section>
-    <section hidden><h2>Cameras</h2><div class="hm-cams" data-hm-cams></div></section>
-    <section class="hm-soon"><h2>Up next</h2><div data-hm="soon"></div></section>
-    <section><h2>Watch and listen</h2><div class="hm-plays" data-hm="resume"></div>
-      <div class="hm-watch">${WATCH.map(([k, ic, l]) => `<button type="button" data-go="media" data-sub="${k}">${ic(24)}<span>${l}</span></button>`).join('')}</div></section>
-    <nav class="hm-nav" aria-label="Main"><div>${tab('home', '', IC.home(23), 'Home', true)}${tab('smarthome', 'cameras', IC.camera(23), 'Cameras')}<span></span>${tab('media', '', IC.media(23), 'Media')}${tab('more', '', IC.menu(23), 'Menu')}</div></nav>
+    <div class="hm-plays" data-hm="print"></div>
+    <div class="hm-plays" data-hm="down"></div>
+    <div hidden><div class="hm-cams" data-hm-cams></div></div>
+    <div class="hm-list hm-house" data-hm="house"></div>
+    <section hidden><h2>Latest Media</h2><div class="hm-list" data-hm="media"></div></section>
+    <section hidden><h2>Upcoming Games</h2><div class="hm-list" data-hm="games"></div></section>
+    <nav class="hm-nav" aria-label="Main"><div>${tab('home', '', IC.home(25), 'Home', true)}${tab('smarthome', 'rooms', IC.bulb(25), 'Rooms')}<span></span>${tab('smarthome', 'cameras', IC.camera(25), 'Cameras')}${tab('media', '', IC.media(25), 'Media')}</div></nav>
   </div>`;
   const home = stage.firstElementChild;
-  const roomsEl = home.querySelector('[data-hm-rooms]');
-  const roomOf = (key) => ctx.getRooms().find((r) => r.key === key);
   const shown = {};
   const put = (part, html) => {
     if (shown[part] === html) return;
@@ -314,35 +292,27 @@ function mount(stage, ctx) {
     const el = home.querySelector(`[data-hm="${part}"]`);
     const x = el.scrollLeft;
     el.innerHTML = html;
+    if (el.parentElement.matches('section')) el.parentElement.hidden = !html;
     if (x) el.scrollLeft = x;
   };
-  let armed = false; let armTimer = 0;
-  const disarm = () => { armed = false; clearTimeout(armTimer); };
-  const paintHi = () => { const d = new Date(); put('hi', `<h1>${greeting(d.getHours())}</h1><span>${d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</span>`); };
   const paint = () => {
     if (!home.isConnected) return;
     const ents = withOverlays();
-    const rooms = ctx.getRooms();
-    const m = weatherNow(ents);
-    const sky = `url("${skyUrl(m.ok ? skyKey(m.condition, m.night) : 'partly-night')}")`;
-    const skyEl = home.querySelector('.hm-sky');
-    if (skyEl.shown !== sky) { skyEl.shown = sky; skyEl.style.backgroundImage = sky; }
-    const n = litIds(ents, rooms).length;
-    if (!n) disarm();
-    paintHi();
-    put('say', sentenceHtml(ents, rooms, m));
-    put('acts', `${n ? `<button type="button" data-lights-off class="${armed ? 'armed' : ''}">${IC.bulb(18)}${armed ? 'Tap again to turn off' : `Turn off ${plural(n, 'light')}`}</button>` : ''}<button type="button" data-leaving>${IC.leave(18)}Leaving home</button>`);
-    put('playing', playingHtml());
-    put('resume', resumeHtml(paint));
-    put('soon', soonHtml());
-    home.querySelector('.hm-soon').hidden = !shown.soon;
-    paintRooms(roomsEl, ents, rooms, dimming());
+    put('wx', weatherHtml(weatherNow(ents)));
+    put('clim', climateHtml(ents));
+    put('playing', playingHtml() || resumeHtml(paint));
+    loadPlate(print, paint);
+    put('print', printHtml());
+    put('down', downloadsHtml());
+    put('house', houseHtml(ents));
+    put('media', mediaHtml());
+    put('games', gamesHtml());
     paintCameras(home, ents);
+    paintSeen(home, ents);
   };
-  const dimming = wireDim(roomsEl, ctx, roomOf, () => paint());
   paintNow = paint;
 
-  const at = { tv: 0, wx: 0, soon: 0 };
+  const at = { tv: 0, wx: 0, soon: 0, down: 0 };
   const look = async (now = false) => {
     if (covered(home)) { cams.forEach((c) => c.see(false)); return; }
     cams.forEach((c) => c.see(!!c.near));
@@ -355,9 +325,15 @@ function mount(stage, ctx) {
     }
     if (t - at.soon >= SOON_MS) {
       at.soon = t;
+      jobs.push(getJ('/api/notifications').then((d) => { if (d && Array.isArray(d.items)) released = d.items.filter((x) => x && x.type === 'released').sort((a, b) => b.ts - a.ts)[0] || null; }));
+      jobs.push(getJ('/api/sightings').then((d) => { if (d && Array.isArray(d.seen)) seen = d.seen; }));
       jobs.push(getStatus().then((s) => { print = s && view(s).active ? s : null; }));
-      jobs.push(getJ('/api/games').then((d) => { if (d && d.ok) games = [d.game1, d.game2].filter((g) => g && g.us && g.opp); }));
+      jobs.push(getJ('/api/games/upcoming').then((d) => { if (d && Array.isArray(d.games)) games = d.games.filter((g) => g && g.us && g.opp); }));
       jobs.push(getJ(`/api/calendar/events?from=${localDay(t)}&to=${localDay(t + 2 * DAY)}`).then((d) => { if (d && Array.isArray(d.events)) events = d.events; }));
+    }
+    if (now || t - at.down >= (luma && luma.active && luma.active.length ? 0 : 30000)) { // every look while something downloads
+      at.down = t;
+      jobs.push(getJ('/api/luma/activity?detail=1').then((d) => { if (d && Array.isArray(d.recent)) luma = d; }));
     }
     if (t - at.wx >= WX_MS) { at.wx = t; jobs.push(getJ('/api/weather').then((d) => { if (d) forecast = d; else at.wx = 0; })); }
     if (!jobs.length) return;
@@ -365,33 +341,35 @@ function mount(stage, ctx) {
     await Promise.allSettled(jobs);
   };
   home.look = look;
-  setInterval(() => { look(); if (!document.hidden) paintHi(); }, TILE_MS);
+  setInterval(() => look(), TILE_MS);
   document.addEventListener('visibilitychange', () => { look(true); if (!document.hidden) paint(); });
 
-  const turn = (ids, to) => ids.forEach((id) => call(id, id.split('.')[0], `turn_${to}`, {}, { state: to }));
+  // Search happens here on Home: the heading becomes the field and what is found takes the place of the cards until it is closed.
+  const input = home.querySelector('.hm-in');
+  const finder = home.querySelector('.hm-find');
+  const search = wireLumaSearch({ input, pills: home.querySelector('.hm-found .ls-pills'), out: home.querySelector('[data-hm-out]'), ctx, stack: true });
+  const find = (on) => {
+    home.classList.toggle('finding', on);
+    finder.innerHTML = on ? IC.close(28) : IC.search(28);
+    finder.setAttribute('aria-label', on ? 'Close search' : 'Search movies and shows');
+    window.scrollTo(0, 0);
+    if (on) input.focus(); // in the tap itself: an iPhone only brings the keyboard up then
+    else { input.blur(); search.reset(); }
+  };
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); else if (e.key === 'Escape') find(false); });
+
   home.addEventListener('click', async (e) => {
     const hit = (a) => e.target.closest(`[data-${a}]`);
     let b;
-    if (e.target.closest('a')) e.preventDefault();
-    if (!e.target.closest('button, a')) return;
+    if (!e.target.closest('button')) return;
     ctx.haptic(6);
-    if (hit('home-top')) window.scrollTo({ top: 0, behavior: 'smooth' });
-    else if (hit('lights-off')) {
-      if (!armed) { armed = true; armTimer = setTimeout(() => { disarm(); paint(); }, 4000); paint(); return; }
-      disarm();
-      turn(litIds(withOverlays(), ctx.getRooms()), 'off');
-      paint();
-    } else if (hit('leaving')) ctx.openLeaving();
-    else if ((b = hit('lamp'))) {
-      const r = roomOf(b.dataset.lamp);
-      if (!r) return;
-      const { on, ids } = roomCounts(r, withOverlays());
-      turn(ids, on ? 'off' : 'on');
-    } else if ((b = hit('see')) || (b = hit('cam'))) {
+    const finding = home.classList.contains('finding');
+    if (hit('find')) find(!finding);
+    else if (hit('home-top')) { if (finding) find(false); else window.scrollTo({ top: 0, behavior: 'smooth' }); }
+    else if ((b = hit('see')) || (b = hit('cam'))) {
       const c = cams.find((x) => x.tile.dataset.cam === (b.dataset.see || b.dataset.cam));
       if (c) c.open(c.tile.querySelector('b').textContent);
-    } else if ((b = hit('room'))) ctx.go('smarthome', 'room', { key: b.dataset.room });
-    else if ((b = hit('tv-pp')) || (b = hit('music'))) {
+    } else if ((b = hit('tv-pp')) || (b = hit('music'))) {
       b.disabled = true;
       const r = b.dataset.tvPp ? await postJ('/api/tvs/control', { room: b.dataset.tvPp, action: 'play_pause' }).catch(() => null) : await postJ('/api/music/control', { cmd: b.dataset.music }).catch(() => null);
       if (!r || r.ok === false) { ctx.toast('Couldn’t do that. Try again.'); b.disabled = false; return; }
@@ -400,6 +378,7 @@ function mount(stage, ctx) {
     else if ((b = hit('title'))) openLumaCard(...b.dataset.title.split(':'), ctx);
     else if ((b = hit('go'))) ctx.go(b.dataset.go, b.dataset.sub || '');
   });
+  getJ('/api/app-logos').then((d) => { if (d && d.logos && setAppLogos(d.logos)) paint(); }, () => {});
   look(true);
 }
 

@@ -115,19 +115,18 @@ test('Mobile PWA real browser (390x844): Home intent hub, Smart Home, Room contr
   await page.waitForSelector('[data-m-home]');
   await page.waitForTimeout(500);
 
-  // Home (v2.9.282): the sky, the sentence, the rooms as windows, cameras, media, and the bar with the orb in its middle
-  await page.waitForFunction(() => document.querySelectorAll('.hm-room').length > 0);
+  // Home (v2.9.283): weather, thermostats, what is playing, up next, cameras, and the bar with the orb in its middle
+  await page.waitForFunction(() => document.querySelectorAll('.hm-floor').length > 0);
   const homeCheck = await page.evaluate(() => {
     const box = (q) => document.querySelector(q).getBoundingClientRect();
     const nav = box('.hm-nav'); const fab = box('#mVoiceFab');
     return {
       overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
-      hi: document.querySelector('.hm-hi h1').textContent, say: document.querySelector('.hm-say').innerText, hour: new Date().getHours(),
-      weather: document.querySelector('.hm-sky').style.backgroundImage,
-      extras: document.querySelectorAll('.hm-tile, .hm-bell').length,
+      hi: document.querySelector('.hm h1').textContent, floors: document.querySelector('.hm-floors').innerText,
+      weather: document.querySelector('.hm-wx .hm-num').textContent,
+      extras: document.querySelectorAll('.hm-room, .hm-win, .hm-bell, .hm-menu').length,
       cams: [document.querySelectorAll('.hm-cam').length, document.querySelector('.hm-cams').scrollWidth > document.querySelector('.hm-cams').clientWidth],
-      heads: [...document.querySelectorAll('.hm section:not([hidden]):not(.hm-soon) > h2')].map((h) => h.textContent),
-      chips: [...document.querySelectorAll('.hm-watch button')].map((b) => b.textContent),
+      heads: [...document.querySelectorAll('.hm section:not([hidden]) > h2')].map((h) => h.textContent),
       tabs: [...document.querySelectorAll('.hm-tab span')].map((b) => b.textContent),
       navAtBottom: Math.abs(nav.bottom - innerHeight) < 1,
       orbOff: Math.abs(fab.x + fab.width / 2 - innerWidth / 2), orbInBar: fab.y + fab.height / 2 > nav.y && fab.y + fab.height / 2 < nav.bottom, orbW: Math.round(fab.width),
@@ -137,29 +136,27 @@ test('Mobile PWA real browser (390x844): Home intent hub, Smart Home, Room contr
     };
   });
   assert.equal(homeCheck.overflow, false, 'Home should not horizontally overflow');
-  assert.equal(homeCheck.hi, homeCheck.hour >= 5 && homeCheck.hour < 12 ? 'Good morning' : homeCheck.hour >= 12 && homeCheck.hour < 17 ? 'Good afternoon' : 'Good evening');
-  assert.match(homeCheck.say, /° outside\..*° inside\.|° outside\./);
-  assert.match(homeCheck.weather, /\/img\/sky\/[a-z]+-(day|night)\.jpg|\/api\/weather-backgrounds\//, 'a picture of the sky outside');
-  assert.equal(homeCheck.extras, 0, 'no tiles or bell');
+  assert.equal(homeCheck.hi, 'Home');
+  assert.match(homeCheck.floors, /\d+°/);
+  assert.match(homeCheck.weather, /^-?\d+°$/, 'the temperature outside');
+  assert.equal(homeCheck.extras, 0, 'no room cards, no bell');
   assert.ok(homeCheck.cams[0] > 2 && homeCheck.cams[1], `every camera, in a row that scrolls: ${homeCheck.cams}`);
-  assert.deepEqual(homeCheck.heads, ['Cameras', 'Watch and listen']);
-  assert.deepEqual(homeCheck.chips, ['Live TV', 'Movies', 'Shows', 'Music', 'Sports']);
-  assert.deepEqual(homeCheck.tabs, ['Home', 'Cameras', 'Media', 'Menu']);
+  assert.deepEqual(homeCheck.heads, []);
+  assert.deepEqual(homeCheck.tabs, ['Home', 'Rooms', 'Cameras', 'Media']);
   assert.equal(homeCheck.navAtBottom, true);
   assert.ok(homeCheck.orb && homeCheck.orbOff < 1 && homeCheck.orbInBar && homeCheck.orbW === 100, JSON.stringify(homeCheck));
   assert.equal(homeCheck.bodyOverflowY, 'auto', 'Body must use document scroll for iOS lower safe-area bleed');
   assert.equal(homeCheck.shellPos, 'relative', 'Shell must be in-flow (not fixed inset:0) for iOS safe-area bleed');
 
-  // The sentence says what the Weather page says; the bar's Menu opens the menu
+  // The weather card opens the Weather page, with its line about the hours ahead; the heading opens the menu
   const wet = [0, 1, 2, 3].map((h) => ({ datetime: new Date(Date.now() + h * 3600e3).toISOString(), condition: h > 1 ? 'rainy' : 'cloudy', temperature: 50 }));
   await page.route('**/api/weather', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, hourly: wet, daily: [] }) }));
   await page.reload();
-  await page.waitForFunction(() => /^(Rain|Storms|Snow|Heavy rain|Wintry mix) /.test(document.querySelector('[data-hm-wx-say]')?.textContent || ''));
-  const say = await page.locator('[data-hm-wx-say]').innerText();
-  await page.click('.hm-say [data-go="weather"]');
-  await page.waitForFunction((t) => (document.querySelector('.wx-hero-card')?.innerText || '').includes(t), say);
+  await page.waitForSelector('.hm-wx .hm-num');
+  await page.click('.hm-wx');
+  await page.waitForFunction(() => /(Rain|Storms|Snow|Heavy rain|Wintry mix) /.test(document.querySelector('.wx-hero-card')?.innerText || ''));
   await page.evaluate(() => window.__shMobile.go('home'));
-  await page.click('.hm-nav [data-go="more"]');
+  await page.click('.hm h1 button');
   await page.waitForSelector('[data-more-root]');
 
   // Search is on Media
@@ -170,12 +167,11 @@ test('Mobile PWA real browser (390x844): Home intent hub, Smart Home, Room contr
   await page.waitForFunction(() => !document.querySelector('.ls-shelf'));
   await page.evaluate(() => window.__shMobile.go('home'));
 
-  // A room's window opens that room; the menu has the list
-  await page.locator('.hm-room').first().click();
-  await page.waitForSelector('[data-rd-root]');
+  // The bar's Rooms opens the list; the thermostats open Climate
+  await page.locator('.hm-floor').first().click();
+  await page.waitForSelector('.cl-card');
   await page.evaluate(() => window.__shMobile.go('home'));
-  await page.click('.hm-nav [data-go="more"]');
-  await page.click('[data-more-root] [data-m-sub="rooms"]');
+  await page.click('.hm-nav [data-sub="rooms"]');
   await page.waitForSelector('.sh-rooms .sh-room');
   const roomCount = await page.locator('.sh-rooms .sh-room').count();
   assert.ok(roomCount > 0, 'Rooms grid should list rooms');
@@ -193,7 +189,8 @@ test('Mobile PWA real browser (390x844): Home intent hub, Smart Home, Room contr
   await page.evaluate(() => window.__shMobile.go('smarthome', 'cameras'));
   await page.waitForSelector('[data-cam-pick]');
 
-  // Voice Overlay via floating Synth Pill (exact tablet 3D Jarvis orb overlay — stays over page, no separate page)
+  // Voice Overlay via floating Synth Pill (exact tablet 3D Jarvis orb overlay over Home, no separate page)
+  await page.evaluate(() => window.__shMobile.go('home'));
   await page.click('#mVoiceFab');
   await page.waitForSelector('#vaOverlay.open');
   const voiceReady = await page.evaluate(() => ({
@@ -426,8 +423,8 @@ test('Phone Music speaks the server\'s language: the library, search, tracks, pl
   });
   await page.goto(`http://127.0.0.1:${port}/mobile`, { waitUntil: 'domcontentloaded' });
   // Home's card
-  await page.waitForSelector('.hm-play [data-music="pause"]');
-  assert.match(await page.locator('.hm-play').first().innerText(), /Kitchen\s+A Song\s+A Singer · Spotify/);
+  await page.waitForSelector('.hm-play');
+  assert.match(await page.locator('.hm-play').first().innerText(), /Kitchen\s+(Spotify\s+)?A Song\s+A Singer/);
   await page.click('.hm-play [data-music="pause"]');
   await page.waitForSelector('.hm-play [data-music="resume"]');
   playing = true;

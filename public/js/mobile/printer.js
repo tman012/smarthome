@@ -36,7 +36,7 @@ export function doneAt(min, now = Date.now()) {
 }
 
 // The plate picture without its wide clear margins, so the model fills the viewer.
-function trimmed(im) {
+export function trimmed(im) {
   try {
     const w = im.naturalWidth; const h = im.naturalHeight;
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h;

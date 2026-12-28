@@ -7,8 +7,8 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#10141e",
-  "theme_color": "#10141e",
+  "background_color": "#070b15",
+  "theme_color": "#070b15",
   "shortcuts": [
     {
       "name": "Voice Assistant",

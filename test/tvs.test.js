@@ -115,8 +115,8 @@ test('/api/tvs: the rooms with their TV, what is playing, in order; the Settings
     assert.equal(r.json.playing, 3, 'the Foyer SHIELD (the holiday projector\u2019s) is on its card now');
     const states = r.json.rooms.map((c) => c.state);
     assert.deepEqual(states, [...states].sort((a, b) => ({ playing: 0, paused: 1, off: 2 }[a] - { playing: 0, paused: 1, off: 2 }[b])), 'playing, then paused, then off');
-    assert.equal(by.master_bedroom.title, 'The Grim Barbarity of Optics and Design');
-    assert.equal(by.master_bedroom.sub, 'S01E11  \u00b7  Severance');
+    assert.equal(by.master_bedroom.title, 'Severance', 'an episode reads as its show');
+    assert.equal(by.master_bedroom.sub, 'S1 E11 \u00b7 The Grim Barbarity of Optics and Design');
     assert.equal(by.master_bedroom.app, 'Plex');
     assert.match(by.master_bedroom.art, /^\/api\/luma\/img\/plex\?/);
     assert.equal(by.family_room.state, 'playing');

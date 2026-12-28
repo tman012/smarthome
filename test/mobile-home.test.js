@@ -1,7 +1,7 @@
 'use strict';
-// The phone's Home (v2.9.282) in a real browser over a mock Home Assistant: the windows follow the lights, the lamp button and the slide
-// send what they say, Turn off needs a second tap and touches only the rooms' lights, and what is coming up is listed.
-const { test, before, after, beforeEach } = require('node:test');
+// The phone's Home (v2.9.296) in a real browser over a mock Home Assistant: each floor's tile, and Activity (now, coming, lately).
+// Home sends nothing to the house by itself. GET /api/sightings remembers a real off to on, and nothing else.
+const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const { createApp } = require('../lib/app');
@@ -29,12 +29,15 @@ before(async () => {
   browser = await pw.chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] });
   page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', timezoneId: 'America/New_York' })).newPage();
   page.on('pageerror', (e) => errors.push(e.message));
-  // What Home sends is kept here and goes no further, so each test reads exactly its own.
-  await page.route('**/api/service', (r) => { sent.push(r.request().postDataJSON()); return r.fulfill(json({ ok: true })); });
-  await page.route('**/api/off', (r) => { sent.push('bulk'); return r.fulfill(json({ ok: true })); });
+  await page.route('**/*', (r) => { if (r.request().method() !== 'GET') sent.push(r.request().url()); return r.fallback(); });
   await page.route('**/api/tvs', (r) => r.fulfill(json({ ok: true, rooms: [] })));
-  await page.route('**/api/games', (r) => r.fulfill(json({ ok: true, game2: null, game1: { state: 'pre', prep: 'at', kickoff: new Date(Date.now() + 3 * 86400e3).toISOString(), network: 'Prime Video', us: { name: 'Ravens' }, opp: { name: 'Bengals' } } })));
-  await page.route('**/api/calendar/events?*', (r) => r.fulfill(json({ ok: true, events: [{ title: 'Dentist <b>', allDay: false, start: new Date(Date.now() - 60e3).toISOString(), end: new Date(Date.now() + 3600e3).toISOString(), color: '#42d692' }] })));
+  await page.route('**/api/games/upcoming', (r) => r.fulfill(json({ ok: true, games })));
+  await page.route('**/api/p1s/status', (r) => r.fulfill(json({ ok: true, ...print })));
+  await page.route('**/api/p1s/preview?*', (r) => r.fulfill({ status: 404, body: '' }));
+  await page.route('**/api/luma/activity?*', (r) => r.fulfill(json(luma)));
+  await page.route('**/api/notifications', (r) => r.fulfill(json({ ok: true, unread: 0, items })));
+  await page.route('**/api/sightings', (r) => r.fulfill(json({ ok: true, seen })));
+  await page.route('**/api/calendar/events?*', (r) => r.fulfill(json({ ok: true, events })));
 });
 after(async () => {
   if (browser) await browser.close();
@@ -42,84 +45,173 @@ after(async () => {
   if (mockHa) await mockHa.close();
 });
 
-// Every light off but the first room's, which are at half.
-let key; let ids;
-beforeEach(async () => {
-  if (skip) return;
-  await page.goto(`${base}/mobile`);
-  await page.waitForSelector('.hm-win');
-  [key, ids] = await page.evaluate(async () => {
-    const { roomCounts, dimmableIds } = await import(performance.getEntriesByType('resource').map((x) => x.name).find((n) => n.endsWith('/js/mobile/smarthome.js')));
-    const { store, ctx } = window.__shMobile;
-    const room = ctx.getRooms().find((r) => dimmableIds(r, store.entities).length > 1);
-    const mine = roomCounts(room, store.entities).ids;
-    for (const id in store.entities) if (/^(light|switch)\./.test(id)) store.entities[id] = { ...store.entities[id], state: mine.includes(id) ? 'on' : 'off', attrs: { ...store.entities[id].attrs, brightness: mine.includes(id) ? 128 : null } };
-    ctx.go('home');
-    return [room.key, mine];
-  });
-  sent = [];
-});
-const win = () => page.locator(`[data-win="${key}"]`);
-const sentIds = () => sent.map((s) => JSON.stringify(s)).join();
+const inDays = (n) => new Date(Date.now() + n * 86400e3).toISOString();
+const PRINT = { reachable: true, connected: true, active: true, state: 'Printing', stage: 'Printing', percent: 48, remainingMin: 60, layerNum: 120, totalLayers: 450, printName: 'x', displayName: 'Bracket' };
+const NEXT = { state: 'pre', prep: 'at', kickoff: inDays(3), network: 'Prime Video', us: { name: 'Ravens', abbr: 'BAL', color: '#29126f' }, opp: { name: 'Bengals', abbr: 'CIN', color: 'red;x' } };
+let games = []; let print = {}; let events = []; let luma = { active: [], recent: [] }; let seen = []; let items = [];
+const open = async () => { await page.goto(`${base}/mobile`); await page.waitForSelector('.hm-floor'); };
+const change = (id, v) => page.evaluate(([k, x]) => { const { store, go } = window.__shMobile; const e = store.entities[k] || { id: k, domain: k.split('.')[0], attrs: {} }; store.entities[k] = { ...e, ...x, attrs: { ...e.attrs, ...(x.attrs || {}) } }; go('home'); }, [id, v]);
+const rows = () => page.locator('.hm-row').allInnerTexts();
+const count = (n) => page.waitForFunction((k) => document.querySelectorAll('.hm-row').length === k, n);
 
-test('a room with lights on is lit, by how bright they are; the others are dark', { skip }, async () => {
-  const s = await page.evaluate((k) => [...document.querySelectorAll('.hm-win')].map((w) => [w.dataset.win === k, w.classList.contains('on'), Number(w.querySelector('.hm-on').style.opacity)]), key);
-  for (const [mine, on, o] of s) { assert.equal(on, mine); assert.ok(mine ? o > 0.5 && o < 1 : o === 0, String(o)); }
-  assert.match(await page.locator('.hm-say').innerText(), /Lights on in .+\.$/);
-  const box = await page.evaluate(() => { const g = document.querySelector('.hm-rooms').getBoundingClientRect(); return [...document.querySelectorAll('.hm-win')].reduce((t, w) => { const b = w.getBoundingClientRect(); return t + (b.width > 200 ? 2 : 1); }, 0) % 2 + (g.right > innerWidth ? 1 : 0); });
-  assert.equal(box, 0, 'the windows fill the facade, with no gap');
+test('each floor: now, what it is set to, and a tint only while it heats or cools', { skip }, async () => {
+  await open();
+  const id = await page.evaluate(() => Object.keys(window.__shMobile.store.entities).find((k) => k.startsWith('climate.main')));
+  const first = page.locator('.hm-floor').first();
+  const is = async (cls, re) => { assert.match(await first.innerText(), re); assert.equal(await first.evaluate((x) => x.className.replace('hm-card hm-floor', '').trim()), cls); };
+  await change(id, { state: 'heat', attrs: { hvac_action: 'heating', current_temperature: 66, temperature: 70 } });
+  await is('heat', /66°\s+Heating to 70°/);
+  await change(id, { state: 'cool', attrs: { hvac_action: 'cooling' } });
+  await is('cool', /Cooling to 70°/);
+  await change(id, { state: 'heat_cool', attrs: { hvac_action: 'idle', temperature: null, target_temp_low: 68, target_temp_high: 74 } });
+  await is('', /Set to 68°–74°/);
+  await change(id, { state: 'off' });
+  await is('', /Off/);
 });
 
-test('the lamp turns off that room, and says so at once', { skip }, async () => {
-  await win().locator('.hm-lamp').tap();
-  await page.waitForFunction((k) => !document.querySelector(`[data-win="${k}"]`).classList.contains('on'), key);
-  await page.waitForTimeout(200);
-  assert.equal(sent.length, ids.length);
-  assert.ok(sent.every((s) => s.service === 'turn_off') && ids.every((id) => sentIds().includes(id)), sentIds());
-  assert.equal(await page.evaluate(() => location.hash.replace(/^#home$/, '')), '', 'the room is not opened');
-  assert.match(await page.locator('.hm-say').innerText(), /All lights are off\.$/);
-  assert.equal(await page.locator('[data-lights-off]').count(), 0);
+test('nothing going on: no lists at all. A person at a camera is on top, opens it, and is gone when they are', { skip }, async () => {
+  await open();
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('.hm-list:visible, .hm h2:visible').count(), 0);
+  await change('binary_sensor.front_door_person', { state: 'on' });
+  assert.match((await rows())[0], /^Person at Front Door/);
+  await page.click('.hm-row');
+  await page.waitForSelector('.px-full');
+  await page.click('.px-full-x');
+  await change('binary_sensor.front_door_person', { state: 'off' });
+  assert.equal(await page.locator('.hm-row').count(), 0);
 });
 
-test('Turn off asks for a second tap, then turns off only the lights it counted', { skip }, async () => {
-  const b = page.locator('[data-lights-off]');
-  assert.equal(await b.innerText(), `Turn off ${ids.length} light${ids.length === 1 ? '' : 's'}`);
-  await b.tap();
-  assert.equal(await b.innerText(), 'Tap again to turn off');
-  assert.equal(sent.length, 0);
-  await b.tap();
-  await page.waitForTimeout(200);
-  assert.equal(sent.length, ids.length);
-  assert.ok(!sent.includes('bulk') && ids.every((id) => sentIds().includes(id)), sentIds());
-});
-
-test('press and slide dims: one level per light when the finger lifts; a press alone, or a quick swipe, changes nothing', { skip }, async () => {
-  await win().scrollIntoViewIfNeeded();
-  const at = async () => { const b = await win().boundingBox(); return [b.x + 60, b.y + b.height / 2]; };
-  let [x, y] = await at();
-  await page.mouse.move(x, y); await page.mouse.down(); await page.waitForTimeout(500);
-  assert.equal(await page.locator('.hm-win.dimming').count(), 1);
-  await page.mouse.up(); await page.waitForTimeout(150);
-  assert.equal(sent.length, 0);
-  assert.equal(await page.locator('.m-page').count(), 0, 'letting go does not open the room');
-  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 60, y, { steps: 4 }); await page.waitForTimeout(450); await page.mouse.up();
-  await page.evaluate(() => window.__shMobile.go('home'));
-  assert.equal(sent.length, 0);
-  [x, y] = await at();
-  await page.mouse.move(x, y); await page.mouse.down(); await page.waitForTimeout(500);
-  await page.mouse.move(x + 50, y, { steps: 5 });
-  const pct = parseInt(await win().locator('.hm-dim').innerText(), 10);
-  assert.ok(pct > 55 && pct < 90, String(pct));
-  assert.equal(sent.length, 0, 'nothing is sent while the finger moves');
-  await page.mouse.up(); await page.waitForTimeout(250);
-  assert.ok(sent.length > 1 && sent.every((s) => s.service === 'turn_on' && JSON.stringify(s).includes(`"brightness_pct":${pct}`)), sentIds());
-  assert.equal(new Set(sent.map((s) => JSON.stringify(s))).size, sent.length);
-});
-
-test('Up next lists the event under way and the next game', { skip }, async () => {
-  await page.waitForFunction(() => document.querySelectorAll('.hm-next').length === 2);
-  const [a, b] = await page.locator('.hm-next').allInnerTexts();
-  assert.match(a, /^Dentist <b>\s+Until /);
-  assert.match(b, /^Ravens at Bengals\s+\w+, .+ on Prime Video/);
+test('the house, Latest Media (the newest released movie, then two episodes, no other movies) and Upcoming Games', { skip }, async () => {
+  const at = (h) => Date.now() - h * 3600e3;
+  const ep = (n, h) => ({ title: 'The Show', kind: 'show', tmdb: 5, season: 2, episode: n, at: at(h), ok: true });
+  print = PRINT;
+  games = [{ league: 'ncaam', state: 'pre', prep: 'vs', kickoff: inDays(1), timeValid: true, network: 'BTN', us: { name: 'Terps', abbr: 'MD' }, opp: { name: 'Radford', abbr: 'RAD' } }, NEXT, { ...NEXT, kickoff: inDays(9), timeValid: false }];
+  events = [{ title: 'Dentist <b>', allDay: false, start: inDays(-0.01), end: inDays(0.04) }];
+  items = [{ type: 'released', title: 'Older Movie', ts: at(30), action: { kind: 'movie', rk: '1' } }, { type: 'released', title: 'Newest Movie', subtitle: '2026', ts: at(5), action: { kind: 'movie', rk: '2' } }];
+  luma = { active: [{ title: 'Some.Film.2026', kind: 'movie', tmdb: 9, progress: 0.429, eta: '12m', speed: 5242880, status: 'downloading' }, { title: 'B', kind: 'movie', progress: 1, status: 'importing' }],
+    recent: [ep(4, 1), ep(4, 2), ep(3, 3), { title: 'Roulette', kind: 'movie', tmdb: 8, at: at(1), ok: true }, { title: 'Broken', kind: 'movie', tmdb: 6, at: at(4), ok: false }, ep(2, 50), ep(1, 60)] };
+  await open();
+  await count(8);
+  const t = await rows();
+  const cards = await page.locator('.hm-print, .hm-down').allInnerTexts();
+  assert.equal(cards.length, 3);
+  assert.match(cards[0], /^\s*Bracket\s+48%\s+Printing\s+Done around [\d:]+ [AP]M\s*$/);
+  assert.match(cards[1], /Downloading\s+42%\s+Some Film 2026\s+12m left, 5\.0 MB\/s/);
+  assert.equal(await page.locator('.hm-down .hm-play-bar i').first().evaluate((x) => x.style.width), '42%');
+  assert.match(cards[2], /Downloaded\s+B\s+Adding to your library/);
+  assert.match(t[0], /Dentist <b>\s+Until /);
+  const list = (k) => page.locator(`[data-hm="${k}"] .hm-row`).allInnerTexts();
+  assert.deepEqual(await page.locator('.hm h2:visible').allInnerTexts(), ['Latest Media', 'Upcoming Games']);
+  assert.equal((await list('house')).length, 1);
+  const m = await list('media');
+  assert.match(m[0], /^Newest Movie\s+2026\s+5h$/);
+  assert.match(m[1], /The Show\s+Season 2, episode 4\s+1h/);
+  assert.match(m[2], /episode 3\s+3h/);
+  assert.match(m[3], /Broken\s+Download failed\s+4h/);
+  const g = await list('games');
+  assert.match(g[0], /Terps vs Radford\s+Tomorrow, [\d:]+ [AP]M on BTN/);
+  assert.match(g[1], /Ravens at Bengals\s+\w+day, .+ on Prime Video/);
+  assert.match(g[2], /Ravens at Bengals\s+\w{3}, \w{3} \d+ on Prime Video/);
+  // a download moves on, without the page being opened again
+  luma = { ...luma, active: [{ ...luma.active[0], progress: 0.8 }] };
+  await page.waitForFunction(() => /80%/.test(document.querySelector('.hm-down').innerText), null, { timeout: 12000 });
+  // finished: the print and the download are gone
+  items = [];
+  games = [{ ...NEXT, state: 'in', quarter: 3, clock: '8:42 - 3rd', us: { ...NEXT.us, score: '21' }, opp: { ...NEXT.opp, score: '17' } }];
+  events = []; luma = { active: [], recent: [] }; print = {};
+  seen = [{ id: 'binary_sensor.front_door_person', at: at(2) }];
+  await open();
+  await change('binary_sensor.front_door_person', { state: 'off' });
+  await count(1);
+  const u = await rows();
+  assert.match(u[0], /Bengals\s+8:42 - 3rd\s+21–17/);
+  assert.match(await page.locator('.hm-cam').filter({ hasText: 'Front Door' }).first().innerText(), /Person 2h ago/);
+  assert.equal(await page.locator('.hm-print, .hm-down').count(), 0);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  assert.deepEqual(sent.filter((x) => /\/api\/(service|lights|off|leaving|tvs|music)/.test(x)), []);
   assert.deepEqual(errors, []);
+});
+
+test('headings alike, the cameras are under Home; the search is on Home itself; the orb is on Home, not over a page or a sheet', { skip }, async () => {
+  items = [{ type: 'released', title: 'A Movie', ts: Date.now(), action: { kind: 'movie', rk: '2' } }];
+  await open();
+  await count(2);
+  const orb = () => page.locator('#mVoiceFab').isVisible();
+  const heads = await page.evaluate(() => [document.querySelector('.hm h1 button'), document.querySelector('.hm h2')].map((x) => { const c = getComputedStyle(x); const g = document.createRange(); g.selectNodeContents(x); return [c.fontSize, c.fontWeight, c.letterSpacing, c.color, Math.round(g.getBoundingClientRect().x)].join(); }));
+  assert.equal(heads[0], heads[1]);
+  const order = await page.evaluate(() => [...document.querySelector('.hm').children].map((x) => x.dataset.hm || (x.querySelector('.hm-cams') ? 'cams' : x.className || x.tagName)));
+  assert.deepEqual(order, ['hm-head', 'hm-found', 'wx', 'clim', 'playing', 'print', 'down', 'cams', 'house', 'SECTION', 'SECTION', 'hm-nav']);
+  assert.equal(await orb(), true);
+  await page.click('.hm-find');
+  assert.equal(await page.evaluate(() => document.activeElement.className), 'hm-in', 'ready to type at once');
+  assert.deepEqual(await page.evaluate(() => [document.querySelector('.ls-shelf'), document.documentElement.dataset.lumaSheet === undefined]), [null, true], 'no sheet');
+  await page.route('**/api/luma/people?*', (r) => r.fulfill(json({ ok: true, people: [] })));
+  await page.route('**/api/luma/search?*', (r) => r.fulfill(json({ ok: true, results: [{ kind: 'movie', rk: '7', title: 'Found It', year: 2020 }] })));
+  await page.keyboard.type('found');
+  await page.waitForSelector('.hm-found .ls-row');
+  assert.match(await page.locator('.hm-found .ls-row').innerText(), /Found It/);
+  assert.equal(await page.locator('.hm-wx').isVisible(), false);
+  await page.click('.hm-find');
+  assert.equal(await page.locator('.hm-wx').isVisible(), true);
+  assert.deepEqual(await page.evaluate(() => [document.querySelector('.hm-in').value, document.querySelectorAll('.hm-found .ls-row').length]), ['', 0]);
+  await page.click('.hm h1 button');
+  await page.waitForSelector('[data-more-root]');
+  assert.equal(await orb(), false);
+  await page.evaluate(() => window.__shMobile.go('home'));
+  assert.equal(await orb(), true);
+  await page.evaluate(() => window.__shMobile.ctx.openNotifications());
+  assert.equal(await orb(), false);
+  await page.evaluate(() => window.__shMobile.ctx.closeSheet());
+  assert.equal(await orb(), true);
+});
+
+test('the weather card: the place, the temperature and the condition down the left, a large picture on the right, over the sky; the Weather page says where too', { skip }, async () => {
+  await page.route('**/api/weather', (r) => r.fulfill(json({ ok: true, hourly: [], daily: [], location: 'Manchester, MD' })));
+  await open();
+  await page.waitForFunction(() => document.querySelector('.hm-wx small')?.textContent);
+  assert.match(await page.locator('.hm-wx').innerText(), /^Manchester, MD\s+-?\d+°\s+[A-Z][A-Za-z ]+$/);
+  const at = await page.evaluate(() => {
+    const box = (q) => document.querySelector(q).getBoundingClientRect();
+    const c = box('.hm-wx'); const place = box('.hm-wx small'); const t = box('.hm-wx .hm-num'); const say = box('.hm-wx b'); const im = box('.hm-wx img');
+    return { ok: [place.x - c.x >= 36, t.x - place.x < 12, Math.abs(t.x + t.width / 2 - (say.x + say.width / 2)) < 2, place.y - c.y < 26, place.bottom <= t.y, t.bottom <= say.y, im.x > c.x + c.width / 2, im.width >= 110, Math.abs(im.y + im.height / 2 - (c.y + c.height / 2)) < 2], sky: document.querySelector('.hm-sky').style.backgroundImage };
+  });
+  assert.ok(at.ok.every(Boolean), JSON.stringify(at));
+  assert.match(at.sky, /\/img\/sky\/[a-z]+-(day|night)\.jpg|\/api\/weather-backgrounds\//);
+  assert.equal(await page.locator('.hm-floor svg, .hm-search').count(), 0);
+  await page.click('.hm-wx');
+  await page.waitForFunction(() => /Manchester, MD/.test(document.querySelector('[data-wx-root]')?.innerText || ''));
+});
+
+test('what is playing: the TV and the app, a still beside the show, the episode and the minutes left, a bar, and a pause button that pauses', { skip }, async () => {
+  let state = 'playing';
+  const posts = [];
+  await page.route('**/api/tvs', (r) => r.fulfill(json({ ok: true, rooms: [{ room: 'family_room', name: 'Family Room', state, app: 'Plex', title: 'The <Show>', sub: 'S1 E2 \u00b7 Pilot', pos: 1366, dur: 3369, art: '/x.png' }] })));
+  await page.route('**/api/tvs/control', (r) => { posts.push(r.request().postDataJSON()); state = 'paused'; return r.fulfill(json({ ok: true })); });
+  await open();
+  await page.waitForSelector('.hm-plex');
+  assert.match(await page.locator('.hm-play').first().innerText(), /^Family Room TV\s+ple\s+The <Show>\s+S1 E2 · 33 min remaining\s*$/);
+  assert.equal(await page.locator('.hm-play-bar i').first().evaluate((x) => x.style.width), '41%');
+  await page.click('[aria-label="Pause Family Room TV"]');
+  await page.waitForSelector('[aria-label="Play Family Room TV"]');
+  assert.deepEqual(posts, [{ room: 'family_room', action: 'play_pause' }]);
+  await page.click('.hm-play-open');
+  await page.waitForFunction(() => document.documentElement.dataset.lumaSheet !== undefined);
+  await page.route('**/api/tvs', (r) => r.fulfill(json({ ok: true, rooms: [] })));
+});
+
+test('GET /api/sightings: off to on is a person; anything else (Home Assistant restarting) is not', { skip }, async () => {
+  const get = async () => (await (await fetch(`${base}/api/sightings`)).json()).seen;
+  const until = async (id, state) => { for (let i = 0; i < 100; i++) { const e = app.model.built.entities[id]; if (e && e.state === state) return; await new Promise((r) => { setTimeout(r, 30); }); } assert.fail(`${id} never became ${state}`); };
+  const ids = ['binary_sensor.porch_person', 'binary_sensor.porch_motion'];
+  for (const id of ids) { mockHa.addEntity({ entity_id: id, state: 'unavailable', attributes: { friendly_name: 'Porch' } }); await until(id, 'unavailable'); }
+  const say = async (id, state) => { mockHa.setState(id, { state }); await until(id, state); };
+  await say(ids[0], 'on'); await say(ids[0], 'off');
+  await say(ids[1], 'off'); await say(ids[1], 'on');
+  assert.deepEqual(await get(), []);
+  await say(ids[0], 'on');
+  const [s, ...rest] = await get();
+  assert.equal(s.id, ids[0]);
+  assert.equal(rest.length, 0);
+  assert.ok(Date.now() - s.at < 5000);
 });

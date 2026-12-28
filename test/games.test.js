@@ -295,3 +295,26 @@ test('GET /api/games and the games SSE event carry the live card', async () => {
     assert.ok(!JSON.stringify(g.data).includes(s.token));
   } finally { await s.close(); }
 });
+
+test('upcoming: only the next Maryland basketball game: the live one with its score, else the next, never a finished one', async () => {
+  const at = (h) => new Date(Date.now() + h * 3600e3).toISOString();
+  const side = (id, name, homeAway, score) => ({ id, homeAway, score, team: { id, nickname: name, abbreviation: name.slice(0, 3).toUpperCase(), logos: [{ href: `https://a.espncdn.com/i/teamlogos/ncaa/500-dark/${id}.png`, rel: ['full', 'dark'] }] } });
+  const game = (id, h, state, opp, home = true) => ({ id, date: at(h), timeValid: true, competitions: [{ status: { type: { state } }, broadcasts: [{ media: { shortName: 'BTN' } }], competitors: [side('120', 'Maryland', home ? 'home' : 'away'), side(`9${id}`, opp, home ? 'away' : 'home')] }] });
+  const events = [game('1', -40, 'post', 'Old'), game('2', -3, 'pre', 'Ended'), game('3', -1, 'pre', 'Playing'), game('4', 24, 'pre', 'Radford'), game('5', 120, 'pre', 'Iowa', false), game('6', 200, 'pre', 'Later')];
+  const page = (id, state, us, opp) => ({ header: { competitions: [{ status: { type: { state, shortDetail: '8:42 - 2nd' } }, competitors: [{ id: '120', score: us }, { id: `9${id}`, score: opp }] }] } });
+  let down = false;
+  const fetchImpl = async (u) => {
+    if (down || !/mens-college-basketball/.test(u)) return { ok: false };
+    const body = /schedule$/.test(u) ? { events } : /event=2$/.test(u) ? page('2', 'post', '70', '60') : page('3', 'in', '41', '38');
+    return { ok: true, json: async () => body };
+  };
+  const g = await createGames({ fetchImpl }).upcoming({});
+  assert.deepEqual(g.map((x) => [x.state, x.us.name, x.prep, x.opp.name]), [['in', 'Terps', 'vs', 'Playing']]);
+  assert.deepEqual([g[0].us.score, g[0].opp.score, g[0].clock], ['41', '38', '8:42 - 2nd']);
+  events.splice(2, 1);
+  const n = await createGames({ fetchImpl }).upcoming({});
+  assert.deepEqual(n.map((x) => [x.state, x.us.name, x.prep, x.opp.name, x.us.score, x.network]), [['pre', 'Terps', 'vs', 'Radford', '', 'BTN']]);
+  assert.match(n[0].us.logo, /^\/api\/games\/logo\?u=.*120\.png$/);
+  down = true;
+  assert.deepEqual(await createGames({ fetchImpl }).upcoming({}), []);
+});

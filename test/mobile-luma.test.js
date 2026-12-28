@@ -468,9 +468,9 @@ test('Search finds people; the server says so when a person is unknown', { skip 
   await page.evaluate(() => { const { ctx: c } = window.__shMobile; c.closeSheet(true); c.openSearch(); });
   await page.locator('[data-ls-in]').fill('jane');
   await page.waitForSelector('[data-person="70"]');
-  await tap('[data-ls-f="movies"]');
+  await tap('.ls-shelf [data-ls-f="movies"]');
   assert.equal(await page.locator('[data-person]').count(), 0);
-  await tap('[data-ls-f="people"]');
+  await tap('.ls-shelf [data-ls-f="people"]');
   assert.match(await page.locator('[data-person]').innerText(), /Jane Star\s+Acting · Half Watched/);
   await tap('[data-person]');
   await page.waitForSelector('[data-pp-open]');
@@ -679,8 +679,8 @@ test('the Sources sheet: a centered heading under the grabber, no close button; 
 
 test('Home: the bar stays put while it scrolls, changes in the house do not rebuild it, and nothing playing offers what was being watched', { skip }, async () => {
   await goTo('home');
-  await page.waitForSelector('.hm-room');
-  await page.evaluate(() => { document.querySelector('.hm-nav').mark = 1; document.querySelector('.hm-room').mark = 1; document.querySelector('.m-stage').style.minHeight = '3000px'; });
+  await page.waitForSelector('.hm-wx');
+  await page.evaluate(() => { document.querySelector('.hm-nav').mark = 1; document.querySelector('.hm-wx').mark = 1; document.querySelector('.m-stage').style.minHeight = '3000px'; });
   const bar = () => page.evaluate(() => document.querySelector('.hm-nav').getBoundingClientRect().y);
   const a = await bar();
   await page.evaluate(() => window.scrollTo(0, 700));
@@ -688,7 +688,7 @@ test('Home: the bar stays put while it scrolls, changes in the house do not rebu
   assert.equal(await bar(), a);
   assert.ok(await page.evaluate(() => scrollY) > 500);
   await page.evaluate(() => { for (let i = 0; i < 3; i++) window.__shMobile.go('home'); });
-  assert.deepEqual(await page.evaluate(() => [document.querySelector('.hm-nav').mark, document.querySelector('.hm-room').mark, scrollY > 500]), [1, 1, true], 'nothing that reads the same is drawn again');
+  assert.deepEqual(await page.evaluate(() => [document.querySelector('.hm-nav').mark, document.querySelector('.hm-wx').mark, scrollY > 500]), [1, 1, true], 'nothing that reads the same is drawn again');
   await page.evaluate(() => { document.querySelector('.m-stage').style.minHeight = ''; window.scrollTo(0, 0); });
   await tap('.hm-nav [data-sub="cameras"]');
   assert.equal(await page.evaluate(() => location.hash), '#smarthome/cameras');

@@ -28,6 +28,8 @@ export const IC = {
   lock: (w = 20) => sv('<rect x="5" y="11" width="14" height="9.5" rx="2.2"/><path d="M8 11V7.5a4 4 0 1 1 8 0V11"/>', { w }),
   unlock: (w = 20) => sv('<rect x="5" y="11" width="14" height="9.5" rx="2.2"/><path d="M8 11V7.5a4 4 0 0 1 7.6-1.6"/>', { w }),
   tv: (w = 22) => sv('<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4"/>', { w }),
+  tvset: (w = 22) => sv('<rect x="2.5" y="7" width="19" height="13.5" rx="2.4"/><path d="M8 2.8 12 7l4-4.2"/>', { w }),
+  arrive: (w = 22) => sv('<path d="M12 3.5v11.5M7.2 10.6 12 15.4l4.8-4.8M4.5 20h15"/>', { w }),
   remote: (w = 22) => sv('<rect x="7" y="2.5" width="10" height="19" rx="3"/><circle cx="12" cy="8.5" r="2.2"/><path d="M12 14v.1M9.5 17h.1M14.5 17h.1"/>', { w }),
   printer: (w = 22) => sv('<path d="M7 8V4h10v4"/><rect x="4" y="8" width="16" height="8" rx="1.8"/><path d="M7 16h10v4H7z"/>', { w }),
   xmas: (w = 22) => sv('<path d="M12 3 17.5 10h-2l3.8 5.8h-2.8L20 20.5H4l3.5-4.7H4.7L8.5 10h-2z"/><path d="M10.5 20.5h3"/>', { w }),

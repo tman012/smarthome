@@ -1,6 +1,6 @@
 // Mobile Home Screen:
 // - Sticky Luma TopBar: Luma logo top-left, Luma search icon + bare profile icon top-right.
-// - Clean 4-icon Smart Home & Media quick bar (Live TV · Sports · Home · Cameras) right above Continue Watching.
+// - 4-icon quick bar (Live TV · Sports · Home · Cameras) in the same bar, so it stays on screen while the rails scroll (v2.9.276).
 // - Continue Watching rail + Luma HomePills + all remaining Luma Home rails scrolling behind the floating purple 3D orb.
 import { esc } from '../util.js';
 import { IC } from './icons.js';
@@ -172,11 +172,10 @@ export function renderHome(stage, ctx) {
           ${IC.user(24)}
         </button>
       </div>
+      <div class="mh-topbar-quick">${quickBarHtml()}</div>
     </header>
 
     <div class="mh-home-body" data-mh-cards>
-      ${quickBarHtml()}
-
       <div class="lh-rails-host" data-lh-rails>
         ${lumaRailsHtml(lumaHomeCache)}
       </div>

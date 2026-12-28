@@ -194,7 +194,37 @@ function closeSheet(all = false) {
   }
 }
 
-function openSheet({ title = '', html = '', full = false, luma = false, search = false, tvg = false, lumaPlay = false, stack = false, onClose = null } = {}) {
+// A sheet with no close button (plain) is pulled down to close, by its top or by its list when that is at the top.
+function wireSwipeClose({ el, body }) {
+  let from = null;
+  let dy = 0;
+  el.addEventListener('touchstart', (e) => {
+    from = e.touches.length === 1 && (!body.contains(e.target) || body.scrollTop <= 0) ? e.touches[0].clientY : null;
+    dy = 0;
+  }, { passive: true });
+  el.addEventListener('touchmove', (e) => {
+    if (from == null) return;
+    dy = e.touches[0].clientY - from;
+    if (dy < -6 || (body.contains(e.target) && body.scrollTop > 0)) { from = null; dy = 0; }
+    el.style.transform = dy > 6 ? `translate3d(0, ${Math.round(dy)}px, 0)` : '';
+  }, { passive: true });
+  const end = () => {
+    if (from == null) return;
+    from = null;
+    const at = el.style.transform;
+    if (!at) return;
+    const shut = dy > 90;
+    const mine = () => { if (sheetStack.length && sheetStack[sheetStack.length - 1].el === el) closeSheet(); };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { el.style.transform = ''; if (shut) mine(); return; }
+    if (!shut) el.style.transform = '';
+    const a = el.animate([{ transform: at }, { transform: shut ? 'translate3d(0, 100%, 0)' : 'none' }], { duration: 200, easing: 'ease-out', fill: shut ? 'forwards' : 'none' });
+    if (shut) a.finished.then(mine, mine);
+  };
+  el.addEventListener('touchend', end, { passive: true });
+  el.addEventListener('touchcancel', end, { passive: true });
+}
+
+function openSheet({ title = '', html = '', full = false, luma = false, search = false, tvg = false, lumaPlay = false, stack = false, plain = false, onClose = null } = {}) {
   if (!stack) closeSheet(true);
   acquireIosScrollLock();
   const bg = document.createElement('div');
@@ -268,7 +298,7 @@ function openSheet({ title = '', html = '', full = false, luma = false, search =
   }
   bg.innerHTML = `<div class="m-sheet${full ? ' full' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title || 'Panel')}">
     ${full ? '' : '<div class="m-sheet-grab" aria-hidden="true"></div>'}
-    <div class="m-sheet-h"><h3>${esc(title)}</h3><button type="button" class="m-icon-btn" data-sheet-close aria-label="Close">${IC.close(18)}</button></div>
+    <div class="m-sheet-h${plain ? ' plain' : ''}"><h3>${esc(title)}</h3>${plain ? '' : `<button type="button" class="m-icon-btn" data-sheet-close aria-label="Close">${IC.close(18)}</button>`}</div>
     <div class="m-sheet-body">${html}</div>
   </div>`;
   bg.addEventListener('click', (e) => {
@@ -277,6 +307,7 @@ function openSheet({ title = '', html = '', full = false, luma = false, search =
   sheetHost.appendChild(bg);
   const entry = { bg, el: bg.querySelector('.m-sheet'), body: bg.querySelector('.m-sheet-body'), onClose };
   sheetStack.push(entry);
+  if (plain) wireSwipeClose(entry);
   return entry;
 }
 

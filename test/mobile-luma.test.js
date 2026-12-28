@@ -89,7 +89,7 @@ async function lumaFetch(url, o = {}) {
   if (p === '/api/plex/resume_info/101') return json({ has_resume_point: true, offset_ms: SPOT, time_string: '1:57:37' });
   if (p.startsWith('/api/plex/resume_info/')) return json({ has_resume_point: false, offset_ms: 0, time_string: '0:00' });
   if (p === '/api/settings/rooms') return json({ rooms: [{ id: 'den', name: 'Den', devices: [{ id: 'shield', host: '10.0.0.9', services: [{ id: 'plex', type: 'plex' }] }] }] });
-  if (p === '/api/sources/all-results') return lumaUp.sources ? json({ releases: u.searchParams.get('media_type') === 'tv' ? packs : releases, trackers: [{ name: 'TrackerA', status: 'ok' }, { name: 'TrackerDown', status: 'error' }] }) : json({ error: 'down' }, 500);
+  if (p === '/api/sources/all-results') return lumaUp.sources ? json({ releases: u.searchParams.get('media_type') === 'tv' ? packs : releases, trackers: [{ name: 'TrackerA', status: 'ok' }, { name: 'TrackerDown', status: 'error' }, { name: 'TrackerBusy', status: 'rate' }] }) : json({ error: 'down' }, 500);
   if (!lumaUp.choices && /profiles$|add-options$/.test(p)) return json({ error: 'Sign in first' }, 401);
   if (p === '/api/movies/watchlist/profiles') return json([{ id: 1, name: 'Any' }, { id: 9, name: '4K Remux' }]);
   if (p === '/api/settings/tv/add-options') return json({ profiles: [{ id: 3, name: 'HD', default: true }, { id: 7, name: '4K', default: false }], libraries: [{ id: 'p_tv', name: 'TV' }, { id: 'p_kids', name: 'Kids' }] });
@@ -176,7 +176,8 @@ test('Sources for a movie: resolution, then the releases with the recommended on
   await tap('[data-mv-sources]');
   await page.waitForSelector('[data-gm-pick]');
   assert.deepEqual((await page.locator('.gm-row b').allInnerTexts()), ['4K', '1080p']);
-  assert.match(await sheetText(), /Not searched: TrackerDown/);
+  assert.match(await sheetText(), /TrackerBusy reached its search limit\. Try again in a few minutes\.\s+Not searched: TrackerDown$/);
+  assert.doesNotMatch(await sheetText(), /Half Watched/, 'the title is not repeated');
   await step('4K'); // one type only: that step is skipped
   assert.match(await sheetText(), /4K · Remux[\s\S]*Recommended[\s\S]*2160p\.REMUX[\s\S]*52\.9 GB · 583 seeders · TrackerA[\s\S]*Download/);
   await tap('[data-gm-back]');
@@ -636,5 +637,48 @@ test('Notifications: on signs the phone up with Luma, a test reaches it, off for
   await p2.waitForTimeout(300);
   assert.equal(await p2.evaluate(() => location.hash), '#home', 'an old one is dropped');
   await p2.close();
+  assert.deepEqual(errors, []);
+});
+
+test('the Sources sheet: a centered heading under the grabber, no close button; pulling it down or a tap outside closes only it', { skip }, async () => {
+  await open('movie', '101');
+  const pull = (sel, by) => page.evaluate(([q, dy]) => {
+    const el = document.querySelector(q); const r = el.getBoundingClientRect(); const x = r.x + r.width / 2; const y = r.y + 10;
+    const fire = (type, cy) => { const t = new Touch({ identifier: 1, target: el, clientX: x, clientY: cy }); el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [t], changedTouches: [t] })); };
+    fire('touchstart', y); fire('touchmove', y + dy / 2); fire('touchmove', y + dy); fire('touchend', y + dy);
+  }, [sel, by]);
+  for (const shut of ['.m-sheet-grab', '.m-sheet-body', '']) {
+    await tap('[data-mv-sources]');
+    await page.waitForSelector('[data-gm-pick]');
+    await page.waitForTimeout(260);
+    const at = await page.evaluate(() => { const b = (q) => document.querySelector(q).getBoundingClientRect(); const h = b('.m-sheet h3'); const g = b('.m-sheet-grab'); return { x: document.querySelectorAll('.m-sheet [data-sheet-close]').length, off: Math.abs(h.x + h.width / 2 - (g.x + g.width / 2)), under: h.y >= g.bottom }; });
+    assert.equal(at.x, 0);
+    assert.ok(at.off < 1.5 && at.under, JSON.stringify(at));
+    if (shut) {
+      await pull(shut, 40);
+      await page.waitForTimeout(260);
+      assert.equal(await page.locator('.m-sheet').count(), 1, 'a small pull springs back');
+      await pull(shut, 160);
+    } else await page.mouse.click(195, 30);
+    await page.waitForFunction(() => !document.querySelector('.m-sheet'));
+    assert.equal(await page.locator('.ld-portal').count(), 1, 'the title stays open');
+  }
+});
+
+test('Home: the four buttons stay on screen while the rails scroll, and nothing starts behind them', { skip }, async () => {
+  await goTo('more');
+  await goTo('home');
+  await page.waitForSelector('[data-rail]');
+  const at = () => page.evaluate(() => ({ bar: document.querySelector('[data-mh-topbar]').getBoundingClientRect().bottom, quick: document.querySelector('.mh-quick-bar').getBoundingClientRect().y, rails: document.querySelector('[data-lh-rails]').getBoundingClientRect().y, y: scrollY }));
+  const a = await at();
+  assert.ok(a.rails >= a.bar - 1 && a.rails - a.bar < 22, JSON.stringify(a));
+  await page.evaluate(() => { document.querySelector('.m-stage').style.minHeight = '3000px'; window.scrollTo(0, 700); });
+  await page.waitForTimeout(100);
+  const b = await at();
+  await page.evaluate(() => { document.querySelector('.m-stage').style.minHeight = ''; window.scrollTo(0, 0); });
+  assert.ok(b.y > 500);
+  assert.equal(b.quick, a.quick);
+  await tap('.mh-quick-bar [data-sub="cameras"]');
+  assert.equal(await page.evaluate(() => location.hash), '#smarthome/cameras');
   assert.deepEqual(errors, []);
 });

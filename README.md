@@ -667,6 +667,8 @@ v2.9.274: phone (`public/js/mobile/title-tools.js`). Hold a card on Home: a miss
 
 v2.9.275: phone. **Now Playing** (Menu, and Home's Rooms pill): what each of Luma's rooms is playing, then friends and family streaming from this Plex server (`/playing`, Luma's `/api/plex/sessions/active`). **Notifications** (`public/js/mobile/push.js`, `public/sw.js`): Luma still sends them; the phone signs up under Menu, Notifications, and a tap opens the title in SmartHome. Needs the https address, and on an iPhone the app on the Home Screen. `POST /push/subscribe|unsubscribe|test`, `GET /push/key`.
 
+v2.9.276: phone. Home's four buttons (Live TV, Sports, Home, Cameras) stay on screen with the top bar while the rails scroll. The Sources sheet has a centered heading, no close button (pull it down or tap outside) and no title name, and says when a tracker reached its search limit instead of only "Not searched" (`resting` beside `down` in the Sources answer).
+
 The server proxies an allowlist of the Live TV app's routes at `/api/tv/*` (`lib/livetv.js`): JSON (`groups`, `now`, `guide`, `search`, `home`, `program/<n>`, `alts/<id>`, `play/<id>`, `rooms`, POST `prewarm/<id>`, `keep/<id>`, `rooms/<room>/watch`) and media (`stream/<id>/index.m3u8|seg_N.ts`, `logo/<id>`, `art/...`). The Live TV app treats LAN requests as its owner, so this app's own PIN gate protects the proxy; no cookies or forwarded headers go upstream. `LIVE_TV_URL` overrides the upstream (default `http://192.168.1.62:5095`). The CSP gains `media-src 'self' blob:` for hls.js.
 
 ## v2.9.0: the new Home screen

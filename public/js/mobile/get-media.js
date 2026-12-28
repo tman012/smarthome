@@ -50,11 +50,12 @@ const ORDER = ['scope', 'res', 'type'];
 // type 'tv': season is where it opens (null: ask first); ownedSeasons marks the ones already in the library.
 export async function openSourcesSheet({ tmdb, title, year, type = 'movie', season = null, ownedSeasons = null, ctx }) {
   const tv = type === 'tv';
-  const sheet = ctx.openSheet({ title: 'Sources', stack: true, html: '' });
+  const sheet = ctx.openSheet({ title: 'Sources', stack: true, plain: true, html: '' });
   const { body } = sheet;
   let seasons = [];
   let list = [];
   let down = [];
+  let resting = []; // trackers Luma is keeping under their search limit
   let sid = '';
   let search = 0; // the newest search: an older answer is dropped
   let picked = {}; // step -> value
@@ -87,9 +88,12 @@ export async function openSourcesSheet({ tmdb, title, year, type = 'movie', seas
   };
   // the releases open on the recommended one, ready to download
   const openBest = () => { const r = settle() === ORDER.length ? recommended(matching(ORDER.length)) : null; open = r ? r.id : null; };
-  const top = (back, label) => `<div class="gm-top">${back == null ? '<span class="gm-back"></span>' : `<button type="button" class="gm-back" data-gm-back="${back}" aria-label="Back">${IC.back(19)}</button>`}<span class="gm-crumb">${esc(label)}</span></div>`;
-  const trail = (upTo) => [title, tv && season != null ? `Season ${season}` : '', ...ORDER.slice(0, upTo).map((k) => (picked[k] == null || (!tv && k === 'scope') ? '' : STEPS[k].label(picked[k])))].filter(Boolean).join(' · ');
-  const missed = () => (down.length ? `<p class="gm-note">Not searched: ${esc(down.join(', '))}</p>` : '');
+  const top = (back, label) => (back == null && !label ? '' : `<div class="gm-top">${back == null ? '<span class="gm-back"></span>' : `<button type="button" class="gm-back" data-gm-back="${back}" aria-label="Back">${IC.back(19)}</button>`}<span class="gm-crumb">${esc(label)}</span></div>`);
+  const trail = (upTo) => [tv && season != null ? `Season ${season}` : '', ...ORDER.slice(0, upTo).map((k) => (picked[k] == null || (!tv && k === 'scope') ? '' : STEPS[k].label(picked[k])))].filter(Boolean).join(' · ');
+  const missed = () => {
+    const off = down.filter((n) => !resting.includes(n));
+    return `${resting.length ? `<p class="gm-note">${esc(resting.join(' and '))} reached ${resting.length > 1 ? 'their' : 'its'} search limit. Try again in a few minutes.</p>` : ''}${off.length ? `<p class="gm-note">Not searched: ${esc(off.join(', '))}</p>` : ''}`;
+  };
 
   const release = (x, rec) => {
     const facts = [fileSize(x.size), plural(x.seeders, 'seeder'), x.indexer, x.age == null ? '' : x.age < 1 ? 'Today' : `${x.age}d old`].filter(Boolean).join(' · ');
@@ -103,7 +107,7 @@ export async function openSourcesSheet({ tmdb, title, year, type = 'movie', seas
   };
 
   const paintSeasons = () => {
-    body.innerHTML = `${top(null, title)}<h4 class="gm-h">Which season?</h4><div class="gm-list">${seasons.map((s) => row(`data-gm-season="${s.n}"`, s.title,
+    body.innerHTML = `<h4 class="gm-h">Which season?</h4><div class="gm-list">${seasons.map((s) => row(`data-gm-season="${s.n}"`, s.title,
       [s.count ? plural(s.count, 'episode') : '', ownedSeasons ? (ownedSeasons.has(s.n) ? '' : 'Not in your library') : ''].filter(Boolean).join(' · '))).join('')}</div>`;
     body.scrollTop = 0;
   };
@@ -130,7 +134,7 @@ export async function openSourcesSheet({ tmdb, title, year, type = 'movie', seas
 
   const run = async () => {
     const mine = ++search;
-    list = []; down = []; picked = {}; open = null; sent = new Set();
+    list = []; down = []; resting = []; picked = {}; open = null; sent = new Set();
     body.innerHTML = `${top(tv && seasons.length > 1 ? -1 : null, trail(0))}<div class="gm-wait"><div class="lpb-spin lg"></div><p>Searching your trackers…</p></div>`;
     const qs = new URLSearchParams({ tmdb: String(tmdb || ''), title: title || '' });
     if (tv) { qs.set('type', 'tv'); qs.set('season', String(season)); qs.set('episodes', '1'); } else if (year) qs.set('year', String(year));
@@ -142,6 +146,7 @@ export async function openSourcesSheet({ tmdb, title, year, type = 'movie', seas
     }
     list = d.releases;
     down = Array.isArray(d.down) ? d.down : [];
+    resting = Array.isArray(d.resting) ? d.resting : [];
     sid = d.sid;
     openBest();
     paint();

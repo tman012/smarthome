@@ -39,7 +39,7 @@ async function startFakeP1s({ state = 'printing', preview, snapshot, frameMs = 2
     preview: preview || fs.readFileSync(path.join(PUB, 'icons', 'icon-192.png')),
     snap: snapshot || fs.readFileSync(path.join(PUB, 'img', 'wallpaper-blur.jpg')),
   };
-  const fake = { status: STATES[state](), commands: [], streamsOpen: 0, streamsTotal: 0, statusHits: 0, down: false, camDown: false };
+  const fake = { status: STATES[state](), commands: [], streamsOpen: 0, streamsTotal: 0, statusHits: 0, down: false, camDown: false, subs: [], snaps: 0 };
   fake.set = (name, over = {}) => { fake.status = { ...STATES[name](), ...over }; };
   const B = 'fakeboundary';
   const server = http.createServer((req, res) => {
@@ -51,7 +51,21 @@ async function startFakeP1s({ state = 'printing', preview, snapshot, frameMs = 2
       res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(body); return;
     }
     if (u.pathname === '/api/preview') { res.writeHead(200, { 'Content-Type': 'image/png' }); res.end(pic.preview); return; }
-    if (u.pathname === '/webcam/snapshot') { res.writeHead(200, { 'Content-Type': 'image/jpeg' }); res.end(pic.snap); return; }
+    if (u.pathname === '/printer-info/printer.json') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ name: 'Test Printer', modelName: 'P1S' })); return; }
+    if (u.pathname === '/api/push/public-key') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ publicKey: 'B'.repeat(87) })); return; }
+    if (u.pathname === '/api/push/status') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ enabled: true, count: fake.subs.length, subscribed: fake.subs.some((s) => s.endpoint === u.searchParams.get('endpoint')) })); return; }
+    if (/^\/api\/push\/(un)?subscribe$/.test(u.pathname) && req.method === 'POST') {
+      let raw = '';
+      req.on('data', (c) => { raw += c; });
+      req.on('end', () => {
+        const b = JSON.parse(raw);
+        fake.subs = fake.subs.filter((s) => s.endpoint !== b.endpoint);
+        if (u.pathname.endsWith('/subscribe')) fake.subs.push(b);
+        res.writeHead(200, { 'Content-Type': 'application/json' }); res.end('{"ok":true}');
+      });
+      return;
+    }
+    if (u.pathname === '/webcam/snapshot') { fake.snaps++; res.writeHead(200, { 'Content-Type': 'image/jpeg' }); res.end(pic.snap); return; }
     if (u.pathname === '/webcam/stream') {
       if (fake.camDown) { res.writeHead(503); res.end(); return; }
       fake.streamsOpen++; fake.streamsTotal++;

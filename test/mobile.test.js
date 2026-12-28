@@ -182,7 +182,7 @@ test('Mobile PWA real browser (390x844): Home intent hub, Smart Home, Room contr
 
   // Cameras
   await page.evaluate(() => window.__shMobile.go('smarthome', 'cameras'));
-  await page.waitForSelector('[data-sh-root]');
+  await page.waitForSelector('[data-cam-pick]');
 
   // Voice Overlay via floating Synth Pill (exact tablet 3D Jarvis orb overlay — stays over page, no separate page)
   await page.click('#mVoiceFab');

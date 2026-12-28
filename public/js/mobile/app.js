@@ -559,7 +559,7 @@ if ('serviceWorker' in navigator) {
 }
 renewPush().catch(() => {});
 onPushTap((l) => {
-  if (l.tmdb) { closeSheet(true); openLumaCard(l.kind, '', l.tmdb, ctx); } else if (l.page === 'activity') go('more', 'activity');
+  if (l.tmdb) { closeSheet(true); openLumaCard(l.kind, '', l.tmdb, ctx); } else if (l.page === 'activity') go('more', 'activity'); else if (l.page === 'printer') go('smarthome', 'printer');
 });
 
 window.__shMobile = { go, route, store, ctx };

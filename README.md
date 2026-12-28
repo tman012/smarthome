@@ -669,6 +669,8 @@ v2.9.275: phone. **Now Playing** (Menu, and Home's Rooms pill): what each of Lum
 
 v2.9.276: phone. Home's four buttons (Live TV, Sports, Home, Cameras) stay on screen with the top bar while the rails scroll. The Sources sheet has a centered heading, no close button (pull it down or tap outside) and no title name, and says when a tracker reached its search limit instead of only "Not searched" (`resting` beside `down` in the Sources answer).
 
+v2.9.277: phone. Cameras opens a page to pick Security or 3D Printer. 3D Printer is the whole P1S app: live camera with full-screen zoom (stills when the stream fails), the print with its plate picture, Pause/Resume/Stop, temperatures, speed, light, AMS and filament, and its notifications (`printer-push.js`, a worker of their own as the P1S monitor signs them with its own key). Security: cameras without stills (Nest) play live in their tile, full screen is live video with zoom, and locks and the alarm work (a second tap, or a code). New `/api/p1s/name`, `/api/p1s/push/key|status|subscribe|unsubscribe`.
+
 The server proxies an allowlist of the Live TV app's routes at `/api/tv/*` (`lib/livetv.js`): JSON (`groups`, `now`, `guide`, `search`, `home`, `program/<n>`, `alts/<id>`, `play/<id>`, `rooms`, POST `prewarm/<id>`, `keep/<id>`, `rooms/<room>/watch`) and media (`stream/<id>/index.m3u8|seg_N.ts`, `logo/<id>`, `art/...`). The Live TV app treats LAN requests as its owner, so this app's own PIN gate protects the proxy; no cookies or forwarded headers go upstream. `LIVE_TV_URL` overrides the upstream (default `http://192.168.1.62:5095`). The CSP gains `media-src 'self' blob:` for hls.js.
 
 ## v2.9.0: the new Home screen

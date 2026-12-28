@@ -5,12 +5,12 @@ import { getJ, postJ } from './get-media.js';
 const API = '/api/luma/push';
 const LINKS = 'smarthome-link-v1'; // sw.js has the same name
 const RENEWED = 'sh.push.renewed';
-const b64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(s.length / 4) * 4, '=')), (c) => c.charCodeAt(0));
+export const b64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(s.length / 4) * 4, '=')), (c) => c.charCodeAt(0));
 const store = (v) => { try { if (v === undefined) return Number(localStorage.getItem(RENEWED)) || 0; localStorage.setItem(RENEWED, String(v)); } catch { /* private mode */ } return 0; };
-const canPush = () => window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+export const canPush = () => window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const ready = () => Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error('no service worker')), 10000))]);
 const current = async () => (await ready()).pushManager.getSubscription();
-const sameKey = (sub, key) => { const k = sub.options && sub.options.applicationServerKey; return !k || String(new Uint8Array(k)) === String(key); };
+export const sameKey = (sub, key) => { const k = sub.options && sub.options.applicationServerKey; return !k || String(new Uint8Array(k)) === String(key); };
 const save = (sub) => { const j = sub.toJSON(); return postJ(`${API}/subscribe`, { endpoint: j.endpoint, keys: j.keys }); };
 
 // 'on' | 'off' | 'denied' | 'none' (this browser can't)

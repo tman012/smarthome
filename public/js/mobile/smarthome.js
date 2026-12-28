@@ -2,35 +2,36 @@
 // - Rooms (photo grid with live temp, lights-on count, quick toggle) + Room Detail (lights + RGB/CT swatches,
 //   fans, vacuums, covers, switches, Denon AVR receiver controls, sensors)
 // - Climate (mobile thermal glass cards with stepper, range support, Heat/Cool/Auto/Off/Eco/Fan)
-// - Cameras & Security (live stills + fullscreen WebRTC/HLS live stream viewer + Locks & Alarm PIN)
+// - Security (live stills + fullscreen WebRTC/HLS live stream viewer + Locks & Alarm PIN)
 // - TVs & Mobile TV Remote (room list + one-handed D-Pad, volume, media, app launcher)
-// - 3D Printer (Bambu P1S live camera, progress, temps, Pause/Resume/Stop/Light)
+// - Cameras picks Security or 3D Printer (printer.js: the whole P1S app)
 // - Christmas Lights (Indoor/Outdoor masters, WLED presets, individual switches)
-import { store, withOverlays, call, servicePost, securityPost } from '../store.js';
+import { store, withOverlays, call, servicePost } from '../store.js';
 import { toggle } from '../actions.js';
 import { lightState, setBrightness, setColor, setColorTemp, COLOR_SWATCHES, temperatureSwatches, kelvinCss, hsCss, fanState, setFanPercentage } from '../controls.js';
 import { pickerKind } from '../alllights-model.js';
 import { stripRoom } from '../rooms.js';
 import { roomPhotoUrl } from '../room-photos.js';
 import { rowKind, vacuumView, VACUUM_SERVICES, VACUUM_OPTIMISTIC, valueText, climateText as climateRowText, mediaText, coverText, roomTemp } from '../room-rows.js';
-import { CLIMATE_PILLS, homeCameras, cameraLabel } from '../layout.js';
-import { findClimate, locksOf, alarmsOf, lockText, alarmText } from '../summary.js';
+import { CLIMATE_PILLS } from '../layout.js';
+import { findClimate } from '../summary.js';
 import * as D from '../dial.js';
-import { createPlayer } from '../camstream.js';
 import { CANDIDATES, PRESET_ENTITY, PRIMARY, isProjectorSwitch, projectorAction, masterAction } from '../xmas-model.js';
 import { esc, clamp } from '../util.js';
 import { IC } from './icons.js';
+import { mountCameraPicker, mountSecurity } from './cameras.js';
+import { mountPrinter } from './printer.js';
 
 const SUBS = [
   { key: 'rooms', label: 'Rooms', icon: () => IC.bulb(15) },
   { key: 'climate', label: 'Climate', icon: () => IC.climate(15) },
   { key: 'cameras', label: 'Cameras', icon: () => IC.camera(15) },
   { key: 'tvs', label: 'TV Remote', icon: () => IC.remote(15) },
-  { key: 'printer', label: '3D Printer', icon: () => IC.printer(15) },
   { key: 'xmas', label: 'Holiday', icon: () => IC.xmas(15) },
 ];
 
 let cleanupFns = [];
+let live = null; // the page that stays mounted while the home's state changes: { sub, root, update, stop }
 let allOffArmed = false;
 let allOffTimer = 0;
 let activeRoomKey = '';
@@ -42,6 +43,8 @@ let tvCtrlState = null;
 export function unmountSmartHome() {
   for (const fn of cleanupFns) { try { fn(); } catch { /* ignore */ } }
   cleanupFns = [];
+  if (live) live.stop();
+  live = null;
   allOffArmed = false;
   clearTimeout(allOffTimer);
 }
@@ -553,123 +556,6 @@ function paintClimate(stage, ctx) {
   });
 }
 
-// ---------- CAMERAS & SECURITY ----------
-function openCameraFullscreen(id, name, ctx) {
-  let player = null;
-  let stillTimer = 0;
-  const sheet = ctx.openSheet({
-    title: name,
-    full: true,
-    html: `<div style="display:flex;flex-direction:column;height:100%;justify-content:center;gap:14px">
-      <div class="m-video-box" style="aspect-ratio:16/9;background:#000" data-cam-box>
-        <img data-cam-img alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain">
-        <video data-cam-vid muted autoplay playsinline style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0"></video>
-      </div>
-      <div style="text-align:center;font-size:13px;color:var(--app-muted)" data-cam-st>Connecting live stream…</div>
-    </div>`,
-    onClose: () => {
-      clearInterval(stillTimer);
-      if (player) { try { player.stop(); } catch { /* ignore */ } player = null; }
-    },
-  });
-  const img = sheet.body.querySelector('[data-cam-img]');
-  const vid = sheet.body.querySelector('[data-cam-vid]');
-  const st = sheet.body.querySelector('[data-cam-st]');
-  const refreshStill = () => { if (img.isConnected) img.src = `/api/camera/${encodeURIComponent(id)}?t=${Date.now()}`; };
-  refreshStill();
-  try {
-    player = createPlayer(id, vid, {
-      onState: (state, mode) => {
-        if (!st.isConnected) return;
-        if (state === 'live' && mode !== 'still') {
-          vid.style.opacity = '1';
-          st.textContent = `Live (${mode === 'webrtc' ? 'WebRTC' : 'HLS'})`;
-          clearInterval(stillTimer);
-        } else if (state === 'still' || mode === 'still' || state === 'none') {
-          vid.style.opacity = '0';
-          st.textContent = 'Live snapshots (refreshing every 3s)';
-          if (!stillTimer) stillTimer = setInterval(refreshStill, 3000);
-        }
-      },
-    });
-    player.start();
-  } catch {
-    st.textContent = 'Live snapshots';
-    stillTimer = setInterval(refreshStill, 3000);
-  }
-}
-
-function paintCameras(stage, ctx) {
-  const ents = withOverlays();
-  const camIds = homeCameras(ents, store.settings);
-  const locks = locksOf(ents);
-  const alarms = alarmsOf(ents);
-
-  stage.innerHTML = `<div class="m-wrap" data-sh-root>
-    ${subNavHtml('cameras')}
-    ${(locks.length || alarms.length) ? `<div class="m-sec-h" style="margin-top:6px"><h2>Locks &amp; Alarm</h2></div>
-      <div class="m-list" style="margin-bottom:14px">
-        ${locks.map((v) => {
-          const locked = v.state === 'locked';
-          return `<div class="m-ctrl${locked ? '' : ' on'}"><div class="m-ctrl-top">
-            <div class="m-ctrl-info"><span class="m-ctrl-ico">${locked ? IC.lock(19) : IC.unlock(19)}</span><div class="m-ctrl-tx"><b>${esc(v.name)}</b><small>${esc(lockText(v))}</small></div></div>
-            <button type="button" class="m-act-btn${locked ? '' : ' pri'}" data-sec-act="${esc(v.id)}|${locked ? 'unlock' : 'lock'}">${locked ? 'Unlock' : 'Lock'}</button>
-          </div></div>`;
-        }).join('')}
-        ${alarms.map((v) => {
-          const dis = v.state === 'disarmed';
-          return `<div class="m-ctrl${dis ? '' : ' on'}"><div class="m-ctrl-top">
-            <div class="m-ctrl-info"><span class="m-ctrl-ico">${IC.shield(19)}</span><div class="m-ctrl-tx"><b>${esc(v.name)}</b><small>${esc(alarmText(v))}</small></div></div>
-            <button type="button" class="m-act-btn${dis ? ' pri' : ' danger'}" data-sec-act="${esc(v.id)}|${dis ? 'arm_away' : 'disarm'}">${dis ? 'Arm' : 'Disarm'}</button>
-          </div></div>`;
-        }).join('')}
-      </div>` : ''}
-    ${camIds.length ? `<div class="m-list">${camIds.map((id) => {
-      const v = ents[id];
-      const name = cameraLabel((v && v.name) || id);
-      const live = v && v.state !== 'unavailable';
-      return `<button type="button" class="cam-card" data-open-cam="${esc(id)}" data-cam-name="${esc(name)}">
-        <img src="/api/camera/${encodeURIComponent(id)}?t=${Date.now()}" alt="${esc(name)}" loading="lazy" decoding="async" data-cam-thumb>
-        <div class="cam-cap"><b>${esc(name)}</b><span class="cam-live${live ? '' : ' off'}"><i></i>${live ? 'Live' : 'Offline'}</span></div>
-      </button>`;
-    }).join('')}</div>` : '<div class="m-empty">No cameras configured.</div>'}
-  </div>`;
-
-  stage.querySelectorAll('[data-cam-thumb]').forEach((im) => {
-    im.addEventListener('error', () => { im.style.opacity = '0'; });
-    im.addEventListener('load', () => { im.style.opacity = '1'; });
-  });
-
-  // Periodically refresh camera thumbnails while on Cameras tab
-  const t = setInterval(() => {
-    stage.querySelectorAll('.cam-card img').forEach((im) => {
-      const base = im.src.split('?')[0];
-      if (base) im.src = `${base}?t=${Date.now()}`;
-    });
-  }, 8000);
-  cleanupFns.push(() => clearInterval(t));
-
-  wireShell(stage, ctx);
-  stage.querySelector('[data-sh-root]').addEventListener('click', async (e) => {
-    const cam = e.target.closest('[data-open-cam]');
-    if (cam) { ctx.haptic(6); openCameraFullscreen(cam.dataset.openCam, cam.dataset.camName, ctx); return; }
-    const sec = e.target.closest('[data-sec-act]');
-    if (sec) {
-      ctx.haptic(10);
-      const [entity_id, action] = sec.dataset.secAct.split('|');
-      const v = withOverlays()[entity_id];
-      if (v && v.attrs && v.attrs.code_format) {
-        const code = window.prompt(`Enter code for ${v.name || 'Security'}:`);
-        if (!code) return;
-        await securityPost({ entity_id, action, code });
-      } else {
-        await securityPost({ entity_id, action });
-      }
-      ctx.toast('Security command sent');
-    }
-  });
-}
-
 // ---------- TVs & MOBILE TV REMOTE ----------
 async function loadTvs(stage, ctx, forceRoom = '') {
   try {
@@ -757,77 +643,6 @@ function paintTvs(stage, ctx) {
       await fetch('/api/tvs/control', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ room: selectedTvRoom, action: 'app', value: app.dataset.tvApp }), credentials: 'same-origin' }).catch(() => {});
       ctx.toast('Launching app on TV');
     }
-  });
-}
-
-// ---------- 3D PRINTER (Bambu P1S) ----------
-function paintPrinter(stage, ctx, s = null) {
-  const on = !!(s && s.reachable !== false && s.connected);
-  const pct = Math.max(0, Math.min(100, Math.round(Number(s && s.progress) || 0)));
-  const state = on ? (s.state || 'Idle') : (s ? 'Offline' : 'Loading…');
-  const active = on && !!s.active;
-  const paused = on && state === 'Paused';
-  const remMin = Number(s && s.remainingMinutes);
-  const remTxt = Number.isFinite(remMin) && remMin > 0 ? (remMin >= 60 ? `${Math.floor(remMin / 60)}h ${Math.round(remMin % 60)}m left` : `${Math.round(remMin)}m left`) : '';
-
-  stage.innerHTML = `<div class="m-wrap" data-sh-root>
-    ${subNavHtml('printer')}
-    <div class="p3-cam">
-      ${on ? `<img src="/api/p1s/stream?t=${Date.now()}" alt="P1S Camera" data-p3-img>` : '<div class="m-empty" style="padding-top:60px">Camera offline</div>'}
-    </div>
-    <div class="m-card m-card-pad">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
-        <div>
-          <b style="font-size:18px;display:block">${esc((s && s.subtaskName) || 'Bambu Lab P1S')}</b>
-          <small style="color:var(--app-muted);font-size:13px">${esc([state, remTxt].filter(Boolean).join(' · '))}</small>
-        </div>
-        <span style="font-size:24px;font-weight:700;color:var(--m-accent)">${active || paused ? `${pct}%` : '—'}</span>
-      </div>
-      ${(active || paused) ? `<div class="p3-prog-bar"><i style="width:${pct}%"></i></div>` : ''}
-      <div class="p3-stats">
-        <div class="p3-stat"><small>Nozzle</small><b>${s && s.nozzleTemp != null ? `${Math.round(s.nozzleTemp)}°` : '—'}</b></div>
-        <div class="p3-stat"><small>Bed</small><b>${s && s.bedTemp != null ? `${Math.round(s.bedTemp)}°` : '—'}</b></div>
-        <div class="p3-stat"><small>Layer</small><b>${s && s.layerNum != null && s.totalLayers ? `${s.layerNum}/${s.totalLayers}` : '—'}</b></div>
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        ${active ? `<button type="button" class="m-act-btn pri" style="flex:1" data-p3-cmd="pause">${IC.pause(16)}Pause</button>` : ''}
-        ${paused ? `<button type="button" class="m-act-btn pri" style="flex:1" data-p3-cmd="resume">${IC.play(16)}Resume</button>` : ''}
-        ${(active || paused) ? `<button type="button" class="m-act-btn danger" data-p3-cmd="stop">Stop</button>` : ''}
-        <button type="button" class="m-act-btn${s && s.chamberLight ? ' on' : ''}" style="flex:1" data-p3-cmd="${s && s.chamberLight ? 'light_off' : 'light_on'}"${on ? '' : ' disabled'}>${IC.bulb(16)}Chamber Light</button>
-      </div>
-    </div>
-  </div>`;
-
-  wireShell(stage, ctx);
-  stage.querySelector('[data-sh-root]').addEventListener('click', async (e) => {
-    const b = e.target.closest('[data-p3-cmd]');
-    if (!b) return;
-    const action = b.dataset.p3Cmd;
-    if (action === 'stop' && !window.confirm('Stop the current 3D print?')) return;
-    ctx.haptic(10);
-    await fetch('/api/p1s/command', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }), credentials: 'same-origin' }).catch(() => {});
-    ctx.toast('Sent command to P1S');
-  });
-}
-
-function startPrinterPoll(stage, ctx) {
-  let stopped = false;
-  const pull = async () => {
-    try {
-      const r = await fetch('/api/p1s/status', { credentials: 'same-origin', cache: 'no-store' });
-      const j = r.ok ? await r.json() : null;
-      if (!stopped && ctx.route.tab === 'smarthome' && ctx.route.sub === 'printer') paintPrinter(stage, ctx, j);
-    } catch { /* ignore */ }
-  };
-  paintPrinter(stage, ctx, null);
-  pull();
-  const iv = setInterval(pull, 5000);
-  cleanupFns.push(() => {
-    stopped = true;
-    clearInterval(iv);
-    // Cut MJPEG stream immediately on leave
-    const im = stage.querySelector('[data-p3-img]');
-    if (im) im.src = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
   });
 }
 
@@ -925,19 +740,22 @@ function wireShell(stage, ctx) {
 }
 
 export function renderSmartHome(stage, ctx, sub = '', params = {}) {
-  unmountSmartHome();
   const s = sub || 'rooms';
+  if (live && live.sub === s && live.root.isConnected) { live.update(); return; }
+  unmountSmartHome();
   if (s === 'room') {
     paintRoomDetail(stage, ctx, params.key || activeRoomKey);
   } else if (s === 'climate') {
     paintClimate(stage, ctx);
   } else if (s === 'cameras') {
-    paintCameras(stage, ctx);
+    live = { sub: s, ...mountCameraPicker(stage, ctx) };
+  } else if (s === 'security') {
+    live = { sub: s, ...mountSecurity(stage, ctx) };
   } else if (s === 'tvs') {
     paintTvs(stage, ctx);
     loadTvs(stage, ctx, params.room || '');
   } else if (s === 'printer') {
-    startPrinterPoll(stage, ctx);
+    live = { sub: s, ...mountPrinter(stage, ctx) };
   } else if (s === 'xmas') {
     paintXmas(stage, ctx);
   } else {

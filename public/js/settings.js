@@ -1,6 +1,7 @@
 // Desktop Settings: Rooms (Main and each room's list), Cameras, Climate, Idle, Weather, Media, Favorites, Buttons, and Reconnect Spotify.
 // Rooms and cameras come from Home Assistant; Settings only arranges them. Auto-saves to the server.
 import { FLOORS } from './room-rows.js';
+import { isMainId, setMainLight } from './rooms.js';
 import { roomMediaIds } from './room-media.js';
 import { setOverlay, voiceEnabled, setVoiceEnabled, voiceAlwaysOn, setVoiceAlwaysOn, voicePauseIdle, setVoicePauseIdle } from './panel-prefs.js';
 import { customPhotoUrl, defaultPhotoUrl, setRoomImages } from './room-photos.js';
@@ -98,7 +99,9 @@ const viewCfg = (r) => (state && state.rooms && state.rooms.config && state.room
 function renderRoomCfg(r) {
   const c = viewCfg(r);
   const k = esc(r.key);
-  const lights = (c.main.lights || []).map((id) => `<div class="row ent${ent(id) ? '' : ' missing'}" data-main-light="${esc(id)}"><span class="lab">${esc(entName(id))}<span class="sub">${esc(entSub(id))}</span></span><button type="button" class="icon-btn rm" data-remove="${k}" data-list="main" data-eid="${esc(id)}" aria-label="Remove ${esc(entName(id))}">${RM}</button></div>`).join('');
+  const mainSw = (id, on) => sw(on, ` data-main-on="${k}" data-eid="${esc(id)}" aria-label="${esc(entName(id))} on ${WHOLE_LABEL}"`);
+  const lights = (c.main.lights || []).map((id) => `<div class="row ent${ent(id) ? '' : ' missing'}" data-main-light="${esc(id)}"><span class="lab">${esc(entName(id))}<span class="sub">${esc(entSub(id))}</span></span>${mainSw(id, true)}<button type="button" class="icon-btn rm" data-remove="${k}" data-list="main" data-eid="${esc(id)}" aria-label="Remove ${esc(entName(id))}">${RM}</button></div>`).join('');
+  const offMain = (c.items || []).filter((x) => isMainId(x.id)).map((x) => `<div class="row ent${ent(x.id) ? '' : ' missing'}" data-off-main="${esc(x.id)}"><span class="lab">${esc(x.name || entName(x.id))}<span class="sub">Has its own switch in the room</span></span>${mainSw(x.id, false)}</div>`).join('');
   const items = (c.items || []).map((it, i) => `<div class="row ent${ent(it.id) ? '' : ' missing'}" data-item="${esc(it.id)}"><span class="lab"><input class="txt iname" type="text" maxlength="40" value="${esc(it.name || '')}" placeholder="${esc(entName(it.id))}" data-item-name="${k}" data-eid="${esc(it.id)}" aria-label="${esc(entName(it.id))} name"><span class="sub">${esc(entSub(it.id))}</span></span>${moves('item', `${r.key}:${it.id}`, i, c.items.length)}<button type="button" class="icon-btn rm" data-remove="${k}" data-list="items" data-eid="${esc(it.id)}" aria-label="Remove ${esc(entName(it.id))}">${RM}</button></div>`).join('');
   const mediaIds = roomMediaIds(r.key, c.media);
   const media = mediaIds.map((id, i) => `<div class="row ent${ent(id) ? '' : ' missing'}" data-media-item="${esc(id)}"><span class="lab">${esc(entName(id))}<span class="sub">${esc(entSub(id))}</span></span>${moves('media', `${r.key}:${id}`, i, mediaIds.length)}<button type="button" class="icon-btn rm" data-remove="${k}" data-list="media" data-eid="${esc(id)}" aria-label="Remove ${esc(entName(id))}">${RM}</button></div>`).join('');
@@ -112,7 +115,7 @@ function renderRoomCfg(r) {
   return `<div class="rcfg">
     <div class="grp floor-grp"><div class="row grp-head"><span class="glabel-static">Floor</span><select class="floor-sel" data-room-floor="${k}" aria-label="${esc(r.name)} floor">${floorOpts}</select></div></div>
     <div class="grp temp-grp"><div class="row grp-head"><span class="glabel-static">Temperature</span><button type="button" class="pill add" data-pick-open="${k}" data-list="temp">${PLUS}<span>${c.temp ? 'Change' : 'Add sensor'}</span></button></div>${tempRow}</div>
-    <div class="grp main-grp"><div class="row grp-head"><input class="txt glabel" type="text" maxlength="40" value="${esc(c.main.label || '')}" placeholder="${WHOLE_LABEL}" data-main-label="${k}" aria-label="${esc(r.name)} ${WHOLE_LABEL} name"><button type="button" class="pill add" data-pick-open="${k}" data-list="main">${PLUS}<span>Add light</span></button></div>${lights}</div>
+    <div class="grp main-grp"><div class="row grp-head"><input class="txt glabel" type="text" maxlength="40" value="${esc(c.main.label || '')}" placeholder="${WHOLE_LABEL}" data-main-label="${k}" aria-label="${esc(r.name)} ${WHOLE_LABEL} name"><button type="button" class="pill add" data-pick-open="${k}" data-list="main">${PLUS}<span>Add light</span></button></div><div class="row"><span class="lab"><span class="sub">The room’s main switch and slider control the lights turned on here. The others stay in the room with their own switch.</span></span></div>${lights}${offMain}</div>
     <div class="grp media-grp"><div class="row grp-head"><span class="glabel-static">Now Playing</span><button type="button" class="pill add" data-pick-open="${k}" data-list="media">${PLUS}<span>Add</span></button></div>${media}</div>
     <div class="grp items-grp"><div class="row grp-head"><span class="glabel-static">Devices</span><button type="button" class="pill add" data-pick-open="${k}" data-list="items">${PLUS}<span>Add</span></button></div>${items}</div>
   </div>`;
@@ -1094,6 +1097,14 @@ function applyDomChange(t) {
     const card = floor.closest('.rcfg');
     const hint = card && !c.temp && card.querySelector('.temp-grp .row:not(.grp-head) .sub');
     if (hint) { const f = FLOORS.find((x) => x.key === c.floor); hint.textContent = f ? `Using the ${f.label} temperature` : 'No sensor, and no floor chosen'; }
+    return true;
+  }
+  const mainOn = t.closest && t.closest('[data-main-on]');
+  if (mainOn) {
+    const c = cfgOf(mainOn.dataset.mainOn);
+    if (!c) return false;
+    setMainLight(c, mainOn.dataset.eid, mainOn.checked);
+    paint();
     return true;
   }
   const mainLabel = t.closest && t.closest('[data-main-label]');

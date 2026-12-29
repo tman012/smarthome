@@ -1,6 +1,5 @@
 // Smart Home Mobile Module:
-// - Rooms (photo grid with live temp, lights-on count, quick toggle) + Room Detail (lights + RGB/CT swatches,
-//   fans, vacuums, covers, switches, Denon AVR receiver controls, sensors)
+// - Rooms and one room (rooms.js)
 // - Climate (mobile thermal glass cards with stepper, range support, Heat/Cool/Auto/Off/Eco/Fan)
 // - Security (live stills + fullscreen WebRTC/HLS live stream viewer + Locks & Alarm PIN)
 // - TVs & Mobile TV Remote (room list + one-handed D-Pad, volume, media, app launcher)
@@ -8,11 +7,6 @@
 // - Christmas Lights (Indoor/Outdoor masters, WLED presets, individual switches)
 import { store, withOverlays, call, servicePost } from '../store.js';
 import { toggle } from '../actions.js';
-import { lightState, setBrightness, setColor, setColorTemp, COLOR_SWATCHES, temperatureSwatches, kelvinCss, hsCss, fanState, setFanPercentage } from '../controls.js';
-import { pickerKind } from '../alllights-model.js';
-import { stripRoom } from '../rooms.js';
-import { roomPhotoUrl } from '../room-photos.js';
-import { rowKind, vacuumView, VACUUM_SERVICES, VACUUM_OPTIMISTIC, valueText, climateText as climateRowText, mediaText, coverText, roomTemp } from '../room-rows.js';
 import { CLIMATE_PILLS } from '../layout.js';
 import { findClimate } from '../summary.js';
 import * as D from '../dial.js';
@@ -21,6 +15,7 @@ import { esc, clamp } from '../util.js';
 import { IC } from './icons.js';
 import { mountCameraPicker, mountSecurity } from './cameras.js';
 import { mountPrinter } from './printer.js';
+import { isOn, mountRoom, mountRooms } from './rooms.js';
 
 const SUBS = [
   { key: 'rooms', label: 'Rooms', icon: () => IC.bulb(15) },
@@ -32,9 +27,7 @@ const SUBS = [
 
 let cleanupFns = [];
 let live = null; // the page that stays mounted while the home's state changes: { sub, root, update, stop }
-let allOffArmed = false;
-let allOffTimer = 0;
-let activeRoomKey = '';
+let roomKey = ''; // the room last opened
 let climateDraft = new Map(); // id -> { target, low, high, timer }
 let tvListCache = null;
 let selectedTvRoom = '';
@@ -45,41 +38,6 @@ export function unmountSmartHome() {
   cleanupFns = [];
   if (live) live.stop();
   live = null;
-  allOffArmed = false;
-  clearTimeout(allOffTimer);
-}
-
-const isLightId = (id) => /^(light|switch)\./.test(String(id || ''));
-const isOn = (id, ents) => !!(ents && ents[id] && ents[id].state === 'on');
-
-function prettyName(id, ents, room, fallback = '') {
-  const v = ents && ents[id];
-  const raw = fallback || (v && (v.full || v.fname || v.name)) || String(id || '').replace(/^[a-z_]+\./, '').replace(/_/g, ' ').replace(/\b\w/g, (m) => m.toUpperCase());
-  return stripRoom(raw, room && room.name, room && room.area);
-}
-
-function roomMembers(room, ents) {
-  const m = room && room.whole && Array.isArray(room.whole.members) && room.whole.members.length
-    ? room.whole.members
-    : ((room && room.switches) || []).map((s) => s.entity || s.id);
-  return m.filter((id) => isLightId(id) && ents[id]);
-}
-
-export function roomCounts(room, ents) {
-  const ids = roomMembers(room, ents);
-  return { on: ids.filter((id) => isOn(id, ents)).length, all: ids.length, ids };
-}
-
-// Lights on in the whole house, each counted once.
-const lightsOn = (rooms, ents) => new Set(rooms.flatMap((r) => roomCounts(r, ents).ids.filter((id) => isOn(id, ents)))).size;
-
-function dimmableIds(room, ents) {
-  return roomMembers(room, ents).filter((id) => {
-    const v = ents[id];
-    if (!v || v.domain !== 'light') return false;
-    const k = pickerKind(v);
-    return k === 'bri' || k === 'full' || lightState(v).dim;
-  });
 }
 
 function subNavHtml(sub) {
@@ -87,367 +45,6 @@ function subNavHtml(sub) {
     <h1 class="m-top-title">Smart Home</h1>
   </div>
   <div class="m-chips" role="tablist">${SUBS.map((s) => `<button type="button" class="m-chip${sub === s.key ? ' on' : ''}" data-sh-sub="${s.key}" role="tab" aria-selected="${sub === s.key}">${s.icon()}<span>${s.label}</span></button>`).join('')}</div>`;
-}
-
-// ---------- ROOMS LIST ----------
-function paintRoomsList(stage, ctx) {
-  const ents = withOverlays();
-  const rooms = ctx.getRooms();
-  const totalOn = lightsOn(rooms, ents);
-
-  stage.innerHTML = `<div class="m-wrap" data-sh-root>
-    ${subNavHtml('rooms')}
-    <div class="sh-summary">
-      <div class="sh-summary-l">
-        ${IC.bulb(22)}
-        <div>
-          <b>${totalOn ? `${totalOn} ${totalOn === 1 ? 'light' : 'lights'} on` : 'All lights are off'}</b>
-          <small>${rooms.length} rooms configured</small>
-        </div>
-      </div>
-      ${totalOn ? `<button type="button" class="sh-alloff${allOffArmed ? ' confirm' : ''}" data-all-off>${allOffArmed ? 'Tap to Confirm' : 'All Off'}</button>` : ''}
-    </div>
-    <div class="sh-rooms">
-      ${rooms.map((r) => {
-        const c = roomCounts(r, ents);
-        const on = c.on > 0;
-        const photo = roomPhotoUrl(r);
-        const rt = roomTemp(r.config, ents, r.name);
-        return `<div class="sh-room${on ? ' on' : ''}" data-open-room="${esc(r.key)}" role="button" tabindex="0">
-          ${photo ? `<span class="sh-room-bg" style="background-image:url('${esc(photo)}')"></span>` : ''}
-          <div class="sh-room-top">
-            ${rt ? `<span class="sh-room-temp">${esc(rt.text)}°</span>` : '<span></span>'}
-            ${c.all ? `<button type="button" class="sh-room-pwr${on ? ' on' : ''}" data-room-pwr="${esc(r.key)}" aria-label="Toggle ${esc(r.name)} lights">${IC.power(15)}</button>` : ''}
-          </div>
-          <div class="sh-room-foot">
-            <span class="sh-room-name">${esc(r.name)}</span>
-            <span class="sh-room-meta${on ? ' lit' : ''}">${on ? `${c.on} of ${c.all} on` : c.all ? 'Off' : 'Tap to view'}</span>
-          </div>
-        </div>`;
-      }).join('')}
-    </div>
-  </div>`;
-
-  wireShell(stage, ctx);
-  stage.querySelector('[data-sh-root]').addEventListener('click', async (e) => {
-    const ao = e.target.closest('[data-all-off]');
-    if (ao) {
-      ctx.haptic(10);
-      if (!allOffArmed) {
-        allOffArmed = true;
-        clearTimeout(allOffTimer);
-        allOffTimer = setTimeout(() => { allOffArmed = false; if (ctx.route.tab === 'smarthome') paintRoomsList(stage, ctx); }, 4000);
-        paintRoomsList(stage, ctx);
-        return;
-      }
-      allOffArmed = false;
-      clearTimeout(allOffTimer);
-      await fetch('/api/off', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scope: 'lights' }), credentials: 'same-origin' }).catch(() => {});
-      ctx.toast('Turning off all lights');
-      return;
-    }
-    const pwr = e.target.closest('[data-room-pwr]');
-    if (pwr) {
-      e.stopPropagation();
-      ctx.haptic(8);
-      const r = rooms.find((x) => x.key === pwr.dataset.roomPwr);
-      if (!r) return;
-      const c = roomCounts(r, ents);
-      const wantOn = c.on === 0;
-      const svc = wantOn ? 'turn_on' : 'turn_off';
-      for (const id of c.ids) call(id, id.split('.')[0], svc, {}, { state: wantOn ? 'on' : 'off' });
-      return;
-    }
-    const card = e.target.closest('[data-open-room]');
-    if (card) {
-      ctx.haptic(6);
-      activeRoomKey = card.dataset.openRoom;
-      ctx.go('smarthome', 'room', { key: activeRoomKey });
-    }
-  });
-}
-
-// ---------- ROOM DETAIL (Mobile-native replacement for tablet photo hotspots + drawer) ----------
-function lightControlHtml(id, label, ents) {
-  const v = ents[id];
-  const st = v && v.domain === 'light' ? lightState(v) : { on: isOn(id, ents), dim: false, color: false, ct: false, pct: 0 };
-  const lit = !!st.on;
-  const kind = pickerKind(v);
-  const dim = !!v && v.domain === 'light' && (kind === 'bri' || kind === 'full' || st.dim);
-  const pct = lit ? Math.max(1, st.pct || 100) : 0;
-  const status = !v ? 'Unavailable' : !lit ? 'Off' : dim ? `${pct}%` : 'On';
-  const hasColor = !!v && v.domain === 'light' && (st.color || st.ct);
-  const swatches = hasColor && lit
-    ? `<div class="m-swatches">${(st.ct ? temperatureSwatches(v.attrs || {}, 4).map((k) => `<button type="button" class="m-swatch" data-ct="${esc(id)}" data-k="${k}" style="background:${kelvinCss(k)}" aria-label="${k}K"></button>`).join('') : '')}${st.color ? COLOR_SWATCHES.map(([h, s]) => `<button type="button" class="m-swatch" data-hs="${esc(id)}" data-h="${h}" data-s="${s}" style="background:${hsCss(h, s)}" aria-label="Color ${h}"></button>`).join('') : ''}</div>`
-    : '';
-  return `<div class="m-ctrl${lit ? ' on' : ''}" data-eid="${esc(id)}">
-    <div class="m-ctrl-top">
-      <div class="m-ctrl-info">
-        <span class="m-ctrl-ico">${IC.bulb(20)}</span>
-        <div class="m-ctrl-tx"><b>${esc(label)}</b><small data-val>${esc(status)}</small></div>
-      </div>
-      <button type="button" class="m-switch${lit ? ' on' : ''}" data-tog="${esc(id)}" aria-label="Toggle ${esc(label)}" aria-pressed="${lit}"${v ? '' : ' disabled'}><i></i></button>
-    </div>
-    ${dim ? `<div class="m-slider-wrap"><input type="range" class="m-range" min="1" max="100" value="${Math.max(1, pct)}" data-dim="${esc(id)}" aria-label="${esc(label)} brightness"><span class="m-range-val" data-rval>${lit ? `${pct}%` : 'Off'}</span></div>` : ''}
-    ${swatches}
-  </div>`;
-}
-
-function avrControlHtml(id, label, ents) {
-  const v = ents[id];
-  const a = (v && v.attrs) || {};
-  const on = !!v && !['off', 'standby', 'unavailable', 'unknown'].includes(v.state);
-  const denon = /denon|marantz/i.test(id) || a.device_class === 'receiver';
-  const lvl = Number(a.volume_level) || 0;
-  const pct = denon ? Math.round(Math.min(1, lvl / 0.8) * 100) : Math.round(lvl * 100);
-  const volText = denon ? `${Math.round(lvl * 100 - 80)} dB` : `${pct}%`;
-  const sources = Array.isArray(a.source_list) ? a.source_list : [];
-  const modes = Array.isArray(a.sound_mode_list) ? a.sound_mode_list : [];
-  return `<div class="m-ctrl${on ? ' on' : ''}">
-    <div class="m-ctrl-top">
-      <div class="m-ctrl-info">
-        <span class="m-ctrl-ico">${IC.speaker(20)}</span>
-        <div class="m-ctrl-tx"><b>${esc(label)}</b><small>${esc(on ? ([a.source, a.sound_mode].filter(Boolean).join(' · ') || 'On') : 'Off')}</small></div>
-      </div>
-      <button type="button" class="m-switch blue${on ? ' on' : ''}" data-avr-pwr="${esc(id)}" aria-pressed="${on}"><i></i></button>
-    </div>
-    ${on ? `<div class="m-slider-wrap">
-      <button type="button" class="m-act-btn${a.is_volume_muted ? ' on' : ''}" data-avr-mute="${esc(id)}" aria-label="Mute">${a.is_volume_muted ? IC.mute(16) : IC.vol(16)}</button>
-      <input type="range" class="m-range cool" min="0" max="100" value="${pct}" data-avr-vol="${esc(id)}" data-denon="${denon ? '1' : '0'}" aria-label="${esc(label)} volume">
-      <span class="m-range-val" data-rval>${esc(volText)}</span>
-    </div>
-    ${(sources.length || modes.length) ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:10px">
-      ${sources.length ? `<select class="m-select" data-avr-src="${esc(id)}" aria-label="Input">${sources.map((s) => `<option value="${esc(s)}"${s === a.source ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select>` : ''}
-      ${modes.length ? `<select class="m-select" data-avr-mode="${esc(id)}" aria-label="Sound mode">${modes.map((m) => `<option value="${esc(m)}"${m === a.sound_mode ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select>` : ''}
-    </div>` : ''}` : ''}
-  </div>`;
-}
-
-function itemControlHtml(id, label, ents) {
-  const v = ents[id];
-  const kind = rowKind(id);
-  if (kind === 'light') return lightControlHtml(id, label, ents);
-  if (kind === 'fan') {
-    const st = v ? fanState(v) : { on: false, speed: false, pct: 0, step: 1 };
-    const pct = st.on ? Math.max(1, st.pct || 50) : 0;
-    return `<div class="m-ctrl${st.on ? ' on' : ''}">
-      <div class="m-ctrl-top">
-        <div class="m-ctrl-info"><span class="m-ctrl-ico">${IC.fan(20)}</span><div class="m-ctrl-tx"><b>${esc(label)}</b><small>${st.on ? (st.speed ? `${pct}%` : 'On') : 'Off'}</small></div></div>
-        <button type="button" class="m-switch blue${st.on ? ' on' : ''}" data-tog="${esc(id)}" aria-pressed="${st.on}"><i></i></button>
-      </div>
-      ${st.speed ? `<div class="m-slider-wrap"><input type="range" class="m-range cool" min="1" max="100" step="${Math.max(1, Math.round(st.step || 1))}" value="${Math.max(1, pct)}" data-fan="${esc(id)}" aria-label="${esc(label)} speed"><span class="m-range-val" data-rval>${st.on ? `${pct}%` : 'Off'}</span></div>` : ''}
-    </div>`;
-  }
-  if (kind === 'vacuum') {
-    const vw = vacuumView(id, v, ents);
-    return `<div class="m-ctrl${vw.cleaning ? ' on' : ''}">
-      <div class="m-ctrl-top">
-        <div class="m-ctrl-info"><span class="m-ctrl-ico">${IC.vacuum(20)}</span><div class="m-ctrl-tx"><b>${esc(label)}</b><small>${esc(vw.status)}</small></div></div>
-        <div class="m-act-row">
-          ${vw.primary ? `<button type="button" class="m-act-btn pri" data-svc="${esc(id)}|vacuum.${VACUUM_SERVICES[vw.primary]}|${VACUUM_OPTIMISTIC[vw.primary]}"${vw.canPrimary ? '' : ' disabled'}>${vw.primary === 'pause' ? IC.pause(15) : IC.play(15)}${vw.primary === 'pause' ? 'Pause' : 'Start'}</button>` : ''}
-          <button type="button" class="m-act-btn" data-svc="${esc(id)}|vacuum.${VACUUM_SERVICES.dock}|${VACUUM_OPTIMISTIC.dock}"${vw.canDock ? '' : ' disabled'} aria-label="Dock">${IC.dock(16)}</button>
-        </div>
-      </div>
-    </div>`;
-  }
-  if (kind === 'cover') {
-    const live = !!v && v.state !== 'unavailable';
-    return `<div class="m-ctrl${v && v.state === 'open' ? ' on' : ''}">
-      <div class="m-ctrl-top">
-        <div class="m-ctrl-info"><span class="m-ctrl-ico">${IC.home(19)}</span><div class="m-ctrl-tx"><b>${esc(label)}</b><small>${esc(coverText(v))}</small></div></div>
-        <div class="m-act-row">
-          <button type="button" class="m-act-btn" data-svc="${esc(id)}|cover.open_cover|open"${live ? '' : ' disabled'}>Open</button>
-          <button type="button" class="m-act-btn" data-svc="${esc(id)}|cover.close_cover|closed"${live ? '' : ' disabled'}>Close</button>
-        </div>
-      </div>
-    </div>`;
-  }
-  if (kind === 'media') {
-    const a = (v && v.attrs) || {};
-    if (/denon|marantz|avr/i.test(id) || a.device_class === 'receiver' || (Array.isArray(a.source_list) && a.source_list.length > 2)) {
-      return avrControlHtml(id, label, ents);
-    }
-    const st = v ? v.state : '';
-    return `<div class="m-ctrl${st === 'playing' ? ' on' : ''}">
-      <div class="m-ctrl-top">
-        <div class="m-ctrl-info"><span class="m-ctrl-ico">${IC.tv(19)}</span><div class="m-ctrl-tx"><b>${esc(label)}</b><small>${esc(mediaText(v))}</small></div></div>
-        ${(st === 'playing' || st === 'paused') ? `<button type="button" class="m-act-btn pri" data-svc="${esc(id)}|media_player.media_play_pause|">${st === 'playing' ? IC.pause(15) : IC.play(15)}</button>` : ''}
-      </div>
-    </div>`;
-  }
-  if (kind === 'switch') {
-    const lit = !!v && v.state === 'on';
-    return `<div class="m-ctrl${lit ? ' on' : ''}">
-      <div class="m-ctrl-top">
-        <div class="m-ctrl-info"><span class="m-ctrl-ico">${IC.power(19)}</span><div class="m-ctrl-tx"><b>${esc(label)}</b><small>${v ? (lit ? 'On' : 'Off') : 'Unavailable'}</small></div></div>
-        <button type="button" class="m-switch${lit ? ' on' : ''}" data-tog="${esc(id)}" aria-pressed="${lit}"${v ? '' : ' disabled'}><i></i></button>
-      </div>
-    </div>`;
-  }
-  if (kind === 'run') {
-    const svc = `${id.split('.')[0]}.${/^(button|input_button)\./.test(id) ? 'press' : 'turn_on'}`;
-    return `<div class="m-ctrl"><div class="m-ctrl-top"><div class="m-ctrl-info"><span class="m-ctrl-ico">${IC.sparkle(19)}</span><div class="m-ctrl-tx"><b>${esc(label)}</b></div></div><button type="button" class="m-act-btn pri" data-svc="${esc(id)}|${esc(svc)}|">Run</button></div></div>`;
-  }
-  if (kind === 'climate') {
-    return `<div class="m-ctrl"><div class="m-ctrl-top"><div class="m-ctrl-info"><span class="m-ctrl-ico">${IC.climate(19)}</span><div class="m-ctrl-tx"><b>${esc(label)}</b><small>${esc(climateRowText(v))}</small></div></div><button type="button" class="m-act-btn" data-open-climate>Open</button></div></div>`;
-  }
-  return `<div class="m-ctrl"><div class="m-ctrl-top"><div class="m-ctrl-info"><div class="m-ctrl-tx"><b>${esc(label)}</b></div></div><span style="font-weight:600;color:var(--m-accent)">${esc(valueText(v))}</span></div></div>`;
-}
-
-function paintRoomDetail(stage, ctx, key) {
-  const ents = withOverlays();
-  const rooms = ctx.getRooms();
-  const room = rooms.find((r) => r.key === key) || rooms[0];
-  if (!room) { paintRoomsList(stage, ctx); return; }
-  const photo = roomPhotoUrl(room);
-  const rt = roomTemp(room.config, ents, room.name);
-  const c = roomCounts(room, ents);
-  const dims = dimmableIds(room, ents);
-  const avgBri = dims.length ? Math.round(dims.filter((id) => isOn(id, ents)).reduce((s, id) => s + (lightState(ents[id]).pct || 0), 0) / Math.max(1, dims.filter((id) => isOn(id, ents)).length)) : 0;
-
-  // Gather all controls cleanly: Main lights, configured room items, plus any receiver/asset devices placed on the tablet photo
-  const seen = new Set();
-  const lightRows = [];
-  for (const id of c.ids) {
-    if (seen.has(id)) continue;
-    seen.add(id);
-    lightRows.push(lightControlHtml(id, prettyName(id, ents, room), ents));
-  }
-  const extraRows = [];
-  const cfgItems = (room.config && room.config.items) || [];
-  for (const it of cfgItems) {
-    if (!it || !it.id || seen.has(it.id)) continue;
-    seen.add(it.id);
-    extraRows.push(itemControlHtml(it.id, it.name || prettyName(it.id, ents, room), ents));
-  }
-  // Surface receiver/devices placed as photo assets on the tablet (like Denon AVR or Christmas tree)
-  for (const a of (room.config && room.config.assets) || []) {
-    if (!a || !a.entity || a.show === false || seen.has(a.entity) || !ents[a.entity]) continue;
-    seen.add(a.entity);
-    extraRows.push(itemControlHtml(a.entity, a.name || prettyName(a.entity, ents, room), ents));
-  }
-  // Surface fans from room switches if not yet included
-  for (const sw of room.switches || []) {
-    const id = sw.entity || sw.id;
-    if (!id || seen.has(id) || !ents[id]) continue;
-    seen.add(id);
-    extraRows.push(itemControlHtml(id, sw.label || prettyName(id, ents, room), ents));
-  }
-
-  stage.innerHTML = `<div class="m-wrap" data-rd-root>
-    <div class="m-top"><h1 class="m-top-title">${esc(room.name)}</h1></div>
-    <div class="rd-hero">
-      ${photo ? `<div class="rd-hero-bg" style="background-image:url('${esc(photo)}')"></div>` : ''}
-      <div class="rd-hero-top">
-        <span></span>
-        ${rt ? `<button type="button" class="rd-temp-pill" data-open-climate>${esc(rt.text)}°</button>` : ''}
-      </div>
-      <div class="rd-hero-bot">
-        <div>
-          <small>${c.on ? `${c.on} of ${c.all} lights on` : c.all ? 'All lights off' : 'Room controls'}</small>
-        </div>
-        ${c.all ? `<button type="button" class="m-switch${c.on > 0 ? ' on' : ''}" data-rd-all aria-label="All ${esc(room.name)} lights" aria-pressed="${c.on > 0}"><i></i></button>` : ''}
-      </div>
-    </div>
-
-    ${dims.length > 1 ? `<div class="m-ctrl${c.on > 0 ? ' on' : ''}" style="margin-bottom:14px">
-      <div class="m-ctrl-top">
-        <div class="m-ctrl-info"><span class="m-ctrl-ico">${IC.bulb(20)}</span><div class="m-ctrl-tx"><b>All Room Lights</b><small>${c.on ? `${avgBri || 100}% brightness` : 'Off'}</small></div></div>
-      </div>
-      <div class="m-slider-wrap"><input type="range" class="m-range" min="1" max="100" value="${Math.max(1, avgBri)}" data-rd-bri aria-label="Room brightness"><span class="m-range-val" data-rval>${c.on ? `${avgBri || 100}%` : 'Off'}</span></div>
-    </div>` : ''}
-
-    ${lightRows.length ? `<div class="m-sec-h"><h2>Lights</h2></div><div class="m-list">${lightRows.join('')}</div>` : ''}
-    ${extraRows.length ? `<div class="m-sec-h"><h2>Devices</h2></div><div class="m-list">${extraRows.join('')}</div>` : ''}
-    ${(!lightRows.length && !extraRows.length) ? '<div class="m-empty">No devices configured in this room yet.</div>' : ''}
-  </div>`;
-
-  const root = stage.querySelector('[data-rd-root]');
-  root.addEventListener('click', (e) => {
-    if (e.target.closest('[data-open-climate]')) { ctx.go('smarthome', 'climate'); return; }
-    if (e.target.closest('[data-rd-all]')) {
-      ctx.haptic(8);
-      const wantOn = c.on === 0;
-      const svc = wantOn ? 'turn_on' : 'turn_off';
-      for (const id of c.ids) call(id, id.split('.')[0], svc, {}, { state: wantOn ? 'on' : 'off' });
-      return;
-    }
-    const tog = e.target.closest('[data-tog]');
-    if (tog) {
-      ctx.haptic(8);
-      const v = withOverlays()[tog.dataset.tog];
-      if (v) toggle(v);
-      return;
-    }
-    const ct = e.target.closest('[data-ct]');
-    if (ct) { ctx.haptic(6); setColorTemp(ct.dataset.ct, Number(ct.dataset.k)); return; }
-    const hs = e.target.closest('[data-hs]');
-    if (hs) { ctx.haptic(6); setColor(hs.dataset.hs, [Number(hs.dataset.h), Number(hs.dataset.s)]); return; }
-    const svcBtn = e.target.closest('[data-svc]');
-    if (svcBtn) {
-      ctx.haptic(8);
-      const [id, fullSvc, optState] = svcBtn.dataset.svc.split('|');
-      const [dom, srv] = fullSvc.split('.');
-      call(id, dom, srv, {}, optState ? { state: optState } : {});
-      return;
-    }
-    const avrPwr = e.target.closest('[data-avr-pwr]');
-    if (avrPwr) {
-      ctx.haptic(8);
-      const id = avrPwr.dataset.avrPwr;
-      const v = withOverlays()[id];
-      const on = v && !['off', 'standby', 'unavailable', 'unknown'].includes(v.state);
-      call(id, 'media_player', on ? 'turn_off' : 'turn_on', {}, { state: on ? 'off' : 'on' });
-      return;
-    }
-    const avrMute = e.target.closest('[data-avr-mute]');
-    if (avrMute) {
-      ctx.haptic(6);
-      const id = avrMute.dataset.avrMute;
-      const v = withOverlays()[id];
-      const m = !(v && v.attrs && v.attrs.is_volume_muted);
-      call(id, 'media_player', 'volume_mute', { is_volume_muted: m }, { attrs: { is_volume_muted: m } });
-    }
-  });
-
-  root.addEventListener('input', (e) => {
-    const inp = e.target;
-    if (inp.matches('input[type="range"]')) {
-      const rv = inp.closest('.m-slider-wrap')?.querySelector('[data-rval]');
-      if (rv) {
-        if (inp.dataset.avrVol) {
-          const p = Number(inp.value);
-          rv.textContent = inp.dataset.denon === '1' ? `${Math.round((p / 100) * 80 - 80)} dB` : `${p}%`;
-        } else {
-          rv.textContent = `${inp.value}%`;
-        }
-      }
-    }
-  });
-
-  root.addEventListener('change', (e) => {
-    const el = e.target;
-    if (el.dataset.dim) { setBrightness(el.dataset.dim, Number(el.value)); return; }
-    if (el.dataset.rdBri !== undefined) {
-      const p = Number(el.value);
-      for (const id of dims) setBrightness(id, p);
-      return;
-    }
-    if (el.dataset.fan) { setFanPercentage(el.dataset.fan, Number(el.value)); return; }
-    if (el.dataset.avrVol) {
-      const max = el.dataset.denon === '1' ? 0.8 : 1;
-      const lvl = Math.round(((Number(el.value) / 100) * max) * 1000) / 1000;
-      call(el.dataset.avrVol, 'media_player', 'volume_set', { volume_level: lvl }, { attrs: { volume_level: lvl } });
-      return;
-    }
-    if (el.dataset.avrSrc) {
-      call(el.dataset.avrSrc, 'media_player', 'select_source', { source: el.value }, { attrs: { source: el.value } });
-      return;
-    }
-    if (el.dataset.avrMode) {
-      call(el.dataset.avrMode, 'media_player', 'select_sound_mode', { sound_mode: el.value }, { attrs: { sound_mode: el.value } });
-    }
-  });
 }
 
 // ---------- CLIMATE (Mobile Thermal Cards) ----------
@@ -471,7 +68,7 @@ function paintClimate(stage, ctx) {
   };
 
   stage.innerHTML = `<div class="m-wrap" data-sh-root>
-    ${subNavHtml('climate')}
+    <div class="m-top"><h1 class="m-top-title">Climate</h1></div>
     ${floors.length ? `<div class="m-list">${floors.map((f) => {
       const s = D.thermoState(f.v, unit);
       const draft = climateDraft.get(f.id);
@@ -557,7 +154,26 @@ function paintClimate(stage, ctx) {
 }
 
 // ---------- TVs & MOBILE TV REMOTE ----------
+// The keys' own marks, as on a SHIELD TV remote: no words on a key (each has its name for a screen reader).
+const ri = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const SPK = '<path class="f" d="M2.5 9.4v5.2h3.4l4.6 4V5.4l-4.6 4z"/>';
+const RI = {
+  back: ri('<path class="f" d="M17.5 4.8v14.4a.9.9 0 0 1-1.4.75L5.3 12.75a.9.9 0 0 1 0-1.5L16.1 4.05a.9.9 0 0 1 1.4.75z"/>'),
+  home: ri('<circle class="f" cx="12" cy="12" r="7.5"/>'),
+  play_pause: ri('<path class="f" d="M2.5 5.9v12.2a.8.8 0 0 0 1.2.7l9.4-6.1a.8.8 0 0 0 0-1.4L3.7 5.2a.8.8 0 0 0-1.2.7z"/><rect class="f" x="15.6" y="5.2" width="2.3" height="13.6" rx=".7"/><rect class="f" x="20" y="5.2" width="2.3" height="13.6" rx=".7"/>'),
+  vol_down: ri(`${SPK}<path d="M14 9.2a4 4 0 0 1 0 5.6"/>`),
+  vol_up: ri(`${SPK}<path d="M14 9.2a4 4 0 0 1 0 5.6M17 6a8.5 8.5 0 0 1 0 12"/>`),
+  mute: ri(`${SPK}<path d="m14.5 9.2 5.6 5.6M20.1 9.2l-5.6 5.6"/>`),
+};
+const KEY_NAME = { power: 'Power', menu: 'Menu', up: 'Up', down: 'Down', left: 'Left', right: 'Right', ok: 'OK', back: 'Back', play_pause: 'Play or pause', home: 'Home', vol_down: 'Volume down', mute: 'Mute', vol_up: 'Volume up' };
+let tvSig = '';
+let tvAt = 0; // when the TVs were last asked
+let tvCardAt = 0; // when the card's position was right
+let tvParams = null; // the visit whose room was already chosen, so a TV picked after that stays picked
+let tvTimer = 0;
+
 async function loadTvs(stage, ctx, forceRoom = '') {
+  tvAt = Date.now();
   try {
     const r = await fetch('/api/tvs', { credentials: 'same-origin', cache: 'no-store' });
     const j = r.ok ? await r.json() : null;
@@ -567,82 +183,119 @@ async function loadTvs(stage, ctx, forceRoom = '') {
       const playing = tvListCache.find((x) => x.state === 'playing' || x.state === 'paused');
       selectedTvRoom = (playing || tvListCache[0] || {}).room || '';
     }
-    if (selectedTvRoom) {
-      const cr = await fetch(`/api/tvs/control?room=${encodeURIComponent(selectedTvRoom)}`, { credentials: 'same-origin', cache: 'no-store' });
-      tvCtrlState = cr.ok ? await cr.json() : null;
+    const room = selectedTvRoom;
+    if (room) {
+      const cr = await fetch(`/api/tvs/control?room=${encodeURIComponent(room)}`, { credentials: 'same-origin', cache: 'no-store' });
+      const st = cr.ok ? await cr.json() : null;
+      if (room !== selectedTvRoom) return; // another TV was picked meanwhile
+      tvCtrlState = st;
+      tvCardAt = Date.now();
     }
     if (ctx.route.tab === 'smarthome' && ctx.route.sub === 'tvs') paintTvs(stage, ctx);
   } catch { /* ignore */ }
 }
 
+async function sendTv(stage, ctx, action) {
+  const room = selectedTvRoom;
+  const r = await fetch('/api/tvs/control', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ room, action }), credentials: 'same-origin' }).catch(() => null);
+  if (!r || !r.ok) ctx.toast('The TV did not take that');
+  setTimeout(() => { if (room === selectedTvRoom && stage.querySelector('.rmt')) loadTvs(stage, ctx); }, 450);
+}
+
+function pickTv(stage, ctx) {
+  const what = (t) => (t.state === 'off' ? 'Off' : t.title || t.app || 'On');
+  const sheet = ctx.openSheet({ title: 'TVs', html: `<div class="px-opts" role="radiogroup" aria-label="TVs">${(tvListCache || []).map((t) => `<button type="button" role="radio" aria-checked="${t.room === selectedTvRoom}" data-tv-room="${esc(t.room)}"><span>${esc(t.name)}</span><small>${esc(what(t))}</small></button>`).join('')}</div>` });
+  sheet.body.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tv-room]');
+    if (!b) return;
+    ctx.haptic(6);
+    ctx.closeSheet();
+    selectedTvRoom = b.dataset.tvRoom;
+    tvCtrlState = null;
+    paintTvs(stage, ctx);
+    loadTvs(stage, ctx);
+  });
+}
+
+const tvClock = (s) => {
+  const t = Math.max(0, Math.floor(s)); const h = Math.floor(t / 3600); const two = (n) => String(n).padStart(2, '0');
+  return h ? `${h}:${two(Math.floor(t / 60) % 60)}:${two(t % 60)}` : `${Math.floor(t / 60)}:${two(t % 60)}`;
+};
+
+// The screen over the dial: the picture, the title over it, and how far along it is. It changes in place, so the keys are never redrawn for it.
+function paintTvScreen(stage) {
+  const el = stage.querySelector('.rmt-np');
+  if (!el) return;
+  const card = (tvCtrlState && tvCtrlState.card) || {};
+  const on = !!tvCtrlState && !!card.state && card.state !== 'off';
+  const put = (q, t) => { const n = el.querySelector(q); if (n.textContent !== t) n.textContent = t; };
+  const title = on ? card.title || card.app || 'On' : '';
+  put('b', title);
+  put('small', on ? [card.sub || (card.app !== title ? card.app : ''), card.state === 'paused' ? 'Paused' : ''].filter(Boolean).join(' · ') : '');
+  put('.rmt-none span', on || !tvCtrlState ? '' : tvCtrlState.caps && tvCtrlState.caps.on ? 'Nothing playing' : 'TV is off');
+  const img = el.querySelector('img');
+  const art = on && typeof card.art === 'string' && card.art.startsWith('/api/') ? card.art : '';
+  if ((img.dataset.src || '') !== art) {
+    img.dataset.src = art;
+    if (art) img.src = art; else { img.removeAttribute('src'); img.hidden = true; }
+  }
+  const dur = on ? Number(card.dur) || 0 : 0;
+  const pos = Math.min(dur, (Number(card.pos) || 0) + (card.state === 'playing' ? (Date.now() - tvCardAt) / 1000 : 0));
+  el.classList.toggle('timed', dur > 0);
+  el.classList.toggle('paused', card.state === 'paused');
+  el.querySelector('.rmt-bar i').style.transform = `scaleX(${dur ? (pos / dur).toFixed(4) : 0})`;
+  put('.rmt-time', dur ? `${tvClock(pos)} / ${tvClock(dur)}` : '');
+}
+
+// The whole page is the remote. The TV it is for is named at its top; a tap there picks another.
 function paintTvs(stage, ctx) {
   const list = tvListCache || [];
   const cur = list.find((x) => x.room === selectedTvRoom) || list[0] || null;
-  const caps = (tvCtrlState && tvCtrlState.caps) || { ok: [], apps: [] };
-  const okSet = new Set(Array.isArray(caps.ok) ? caps.ok : []);
-  const dis = (a) => (okSet.size && !okSet.has(a) ? ' disabled' : '');
-  const card = (tvCtrlState && tvCtrlState.card) || cur || { state: 'off', title: 'Off' };
+  const caps = (tvCtrlState && tvCtrlState.caps) || {};
+  const ok = Array.isArray(caps.ok) ? caps.ok : null; // what this TV can do; null until it is known
+  const sig = JSON.stringify([cur && cur.room, cur && cur.name, ok, caps.on, caps.muted]);
+  if (sig === tvSig && stage.querySelector('.rmt')) { paintTvScreen(stage); return; } // no key is redrawn under a finger
+  tvSig = sig;
+  const dis = (a) => (ok && !ok.includes(a) ? ' disabled' : '');
+  const key = (a, icon, cls = 'rmt-key') => `<button type="button" class="${cls}" data-tv-cmd="${a}" aria-label="${KEY_NAME[a]}"${dis(a)}>${icon}</button>`;
 
-  stage.innerHTML = `<div class="m-wrap" data-sh-root>
-    ${subNavHtml('tvs')}
-    ${list.length ? `
-      <div class="m-chips" style="padding-top:0">${list.map((t) => `<button type="button" class="m-chip${t.room === selectedTvRoom ? ' on' : ''}" data-tv-room="${esc(t.room)}">${IC.tv(14)}<span>${esc(t.name)}</span>${t.state === 'playing' ? '<i style="width:6px;height:6px;border-radius:50%;background:#72d4a1"></i>' : ''}</button>`).join('')}</div>
+  stage.innerHTML = `<div class="m-wrap rmt-page" data-sh-root>
+    <h1 class="rmt-sr">TV Remote</h1>
+    ${cur ? `<div class="rmt">
+      <div class="rmt-head">${key('power', IC.power(24), `rmt-key sm${caps.on ? ' lit' : ''}`)}<button type="button" class="rmt-tv" data-tv-pick aria-label="${esc(cur.name)}, choose another TV"><span>${esc(cur.name)}</span>${IC.down(14)}</button>${key('menu', IC.menu(24), 'rmt-key sm')}</div>
       <div class="rmt-np">
-        <div class="rmt-thumb">${card.art ? `<img src="${esc(card.art)}" alt="">` : IC.tv(22)}</div>
-        <div class="rmt-info">
-          <b>${esc(card.state !== 'off' ? (card.title || card.app || 'On') : 'TV is Off')}</b>
-          <small>${esc([cur && cur.name, card.sub || (card.state === 'playing' ? 'Playing' : card.state === 'paused' ? 'Paused' : 'Standby')].filter(Boolean).join(' · '))}</small>
-        </div>
+        <div class="rmt-screen"><div class="rmt-none">${IC.tv(26)}<span></span></div><img alt="" hidden><div class="rmt-cap"><b></b><small></small></div></div>
+        <div class="rmt-prog"><div class="rmt-bar"><i></i></div><span class="rmt-time"></span></div>
       </div>
-      <div class="rmt-pad">
-        <div class="rmt-top">
-          <button type="button" class="rmt-round pwr${caps.on ? ' on' : ''}" data-tv-cmd="power" aria-label="Power"${dis('power')}>${IC.power(22)}</button>
-          <span style="font-size:13px;font-weight:600;color:var(--app-muted)">${esc((cur && cur.name) || 'Remote')}</span>
-          <button type="button" class="rmt-round" data-tv-cmd="menu" aria-label="Menu"${dis('menu')}>${IC.menu(22)}</button>
-        </div>
-
-        <div class="rmt-dpad">
-          <button type="button" class="rmt-ar up" data-tv-cmd="up" aria-label="Up"${dis('up')}>${IC.up(26)}</button>
-          <button type="button" class="rmt-ar down" data-tv-cmd="down" aria-label="Down"${dis('down')}>${IC.down(26)}</button>
-          <button type="button" class="rmt-ar left" data-tv-cmd="left" aria-label="Left"${dis('left')}>${IC.left(26)}</button>
-          <button type="button" class="rmt-ar right" data-tv-cmd="right" aria-label="Right"${dis('right')}>${IC.right(26)}</button>
-          <button type="button" class="rmt-ok" data-tv-cmd="ok" aria-label="OK"${dis('ok')}>OK</button>
-        </div>
-
-        <div class="rmt-row">
-          <button type="button" class="rmt-pill-btn" data-tv-cmd="back"${dis('back')}>${IC.back(18)}Back</button>
-          <button type="button" class="rmt-pill-btn" data-tv-cmd="play_pause"${dis('play_pause')}>${card.state === 'playing' ? IC.pause(18) : IC.play(18)}</button>
-          <button type="button" class="rmt-pill-btn" data-tv-cmd="home"${dis('home')}>${IC.home(18)}Home</button>
-        </div>
-
-        <div class="rmt-row">
-          <button type="button" class="rmt-pill-btn" data-tv-cmd="vol_down"${dis('vol_down')}>${IC.minus(18)}Vol −</button>
-          <button type="button" class="rmt-pill-btn" data-tv-cmd="mute"${dis('mute')}>${caps.muted ? IC.mute(18) : IC.vol(18)}Mute</button>
-          <button type="button" class="rmt-pill-btn" data-tv-cmd="vol_up"${dis('vol_up')}>${IC.plus(18)}Vol +</button>
-        </div>
-
-        ${(caps.apps && caps.apps.length) ? `<div class="rmt-apps">${caps.apps.map((a) => `<button type="button" class="rmt-app" data-tv-app="${esc(a.k)}">${esc(a.name)}</button>`).join('')}</div>` : ''}
+      <div class="rmt-dpad">
+        ${key('up', IC.up(26), 'rmt-ar up')}${key('down', IC.down(26), 'rmt-ar down')}${key('left', IC.left(26), 'rmt-ar left')}${key('right', IC.right(26), 'rmt-ar right')}
+        ${key('ok', '', 'rmt-ok')}
       </div>
-    ` : '<div class="m-empty">Loading TVs…</div>'}
+      <div class="rmt-row">${key('back', RI.back)}${key('home', RI.home)}${key('vol_up', RI.vol_up)}</div>
+      <div class="rmt-row">${key('play_pause', RI.play_pause)}${key('mute', RI.mute, `rmt-key${caps.muted ? ' lit' : ''}`)}${key('vol_down', RI.vol_down)}</div>
+    </div>` : `<div class="m-empty">${tvListCache ? 'No TVs found.' : 'Loading TVs…'}</div>`}
   </div>`;
 
-  wireShell(stage, ctx);
-  stage.querySelector('[data-sh-root]').addEventListener('click', async (e) => {
-    const rm = e.target.closest('[data-tv-room]');
-    if (rm) { ctx.haptic(6); selectedTvRoom = rm.dataset.tvRoom; loadTvs(stage, ctx, selectedTvRoom); return; }
+  const root = stage.querySelector('[data-sh-root]');
+  const img = root.querySelector('.rmt-screen img');
+  if (img) {
+    img.addEventListener('load', () => { img.hidden = false; });
+    img.addEventListener('error', () => { img.hidden = true; });
+  }
+  paintTvScreen(stage);
+  clearInterval(tvTimer);
+  tvTimer = setInterval(() => { // the time runs by itself; what is on is asked again now and then, as it can change with no event
+    if (!root.isConnected) { clearInterval(tvTimer); return; }
+    if (document.hidden) return;
+    paintTvScreen(stage);
+    if (Date.now() - tvAt > 5000) loadTvs(stage, ctx);
+  }, 1000);
+  root.addEventListener('click', (e) => {
+    if (e.target.closest('[data-tv-pick]')) { ctx.haptic(6); pickTv(stage, ctx); return; }
     const cmd = e.target.closest('[data-tv-cmd]');
-    if (cmd && selectedTvRoom) {
-      ctx.haptic(8);
-      await fetch('/api/tvs/control', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ room: selectedTvRoom, action: cmd.dataset.tvCmd }), credentials: 'same-origin' }).catch(() => {});
-      setTimeout(() => loadTvs(stage, ctx, selectedTvRoom), 450);
-      return;
-    }
-    const app = e.target.closest('[data-tv-app]');
-    if (app && selectedTvRoom) {
-      ctx.haptic(8);
-      await fetch('/api/tvs/control', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ room: selectedTvRoom, action: 'app', value: app.dataset.tvApp }), credentials: 'same-origin' }).catch(() => {});
-      ctx.toast('Launching app on TV');
-    }
+    if (!cmd) return;
+    ctx.haptic(8);
+    sendTv(stage, ctx, cmd.dataset.tvCmd);
   });
 }
 
@@ -743,7 +396,8 @@ export function renderSmartHome(stage, ctx, sub = '', params = {}) {
   if (live && live.sub === s && live.root.isConnected) { live.update(); return; }
   unmountSmartHome();
   if (s === 'room') {
-    paintRoomDetail(stage, ctx, params.key || activeRoomKey);
+    if (params.key) roomKey = params.key;
+    live = { sub: s, ...mountRoom(stage, ctx, roomKey) };
   } else if (s === 'climate') {
     paintClimate(stage, ctx);
   } else if (s === 'cameras') {
@@ -752,12 +406,14 @@ export function renderSmartHome(stage, ctx, sub = '', params = {}) {
     live = { sub: s, ...mountSecurity(stage, ctx) };
   } else if (s === 'tvs') {
     paintTvs(stage, ctx);
-    loadTvs(stage, ctx, params.room || '');
+    const arrived = params !== tvParams;
+    tvParams = params;
+    if (arrived || Date.now() - tvAt > 1500) loadTvs(stage, ctx, arrived ? params.room || '' : ''); // every change in the house comes by here
   } else if (s === 'printer') {
     live = { sub: s, ...mountPrinter(stage, ctx) };
   } else if (s === 'xmas') {
     paintXmas(stage, ctx);
   } else {
-    paintRoomsList(stage, ctx);
+    live = { sub: s, ...mountRooms(stage, ctx) };
   }
 }

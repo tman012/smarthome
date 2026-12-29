@@ -114,6 +114,14 @@ export function wholeOf(block, switches, pool) {
 // Main over the room's Main lights of before, then its fans, then the robot vacuum in its area (the vacuum itself, never the dock).
 const MAIN_RE = /^(light|switch)\.[a-z0-9_]+$/;
 export const isMainId = (id) => MAIN_RE.test(String(id || ''));
+// Puts a light on a room's Main or takes it off. Off Main it stays in the room, in its list, with its own switch.
+export function setMainLight(c, id, on) {
+  c.main = c.main || { label: '', lights: [] };
+  c.main.lights = (c.main.lights || []).filter((x) => x !== id);
+  c.items = c.items || [];
+  if (on) { c.items = c.items.filter((x) => x.id !== id); c.main.lights.push(id); } else if (!c.items.some((x) => x.id === id)) c.items.push({ id });
+  return c;
+}
 const isMainLabel = (s) => String(s || '').trim().toLowerCase() === WHOLE_LABEL.toLowerCase();
 
 export function defaultRoomConfig(room, group, entities = {}) {

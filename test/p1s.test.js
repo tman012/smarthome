@@ -100,6 +100,27 @@ test('only the five printer actions are forwarded, as plain LAN requests with no
   } finally { await s.close(); }
 });
 
+test('settings go on only with a whole number in range, and a refusal by the printer is passed back', async () => {
+  const s = await start();
+  try {
+    const send = (b) => post(`${s.url}/api/p1s/command`, b);
+    for (const b of [{ action: 'speed', value: 4 }, { action: 'bed_temp', value: 0 }, { action: 'bed_temp', value: 100 }, { action: 'fan', fan: 'chamber', value: 50, extra: 'x' }]) {
+      const r = await send(b);
+      assert.equal(r.status, 200, JSON.stringify(b));
+      assert.deepEqual(await r.json(), { ok: true, action: b.action, confirmed: true });
+    }
+    assert.deepEqual(s.fake.commands.map(({ headers, ...c }) => c), [{ action: 'speed', value: 4 }, { action: 'bed_temp', value: 0 }, { action: 'bed_temp', value: 100 }, { action: 'fan', value: 50, fan: 'chamber' }]);
+    for (const b of [{ action: 'speed' }, { action: 'speed', value: 0 }, { action: 'speed', value: 5 }, { action: 'speed', value: '2' }, { action: 'bed_temp', value: 101 }, { action: 'bed_temp', value: 60.5 }, { action: 'bed_temp', value: -1 }, { action: 'fan', value: 50 }, { action: 'fan', fan: 'toString', value: 50 }, { action: 'constructor', value: 1 }]) {
+      assert.equal((await send(b)).status, 400, JSON.stringify(b));
+    }
+    assert.equal(s.fake.commands.length, 4);
+    s.fake.refuse = true;
+    const no = await send({ action: 'speed', value: 1 });
+    assert.equal(no.status, 409);
+    assert.deepEqual(await no.json(), { ok: false, action: 'speed', refused: true });
+  } finally { await s.close(); }
+});
+
 test('a cross-origin command is refused before it reaches the printer', async () => {
   const s = await start();
   try {
@@ -185,6 +206,7 @@ test('cleanStatus keeps plain types and drops anything unexpected', () => {
   assert.equal(c.serial, undefined);
   assert.deepEqual(c.ams, [{ tray: 0, type: 'PETG', color: 'FF0000', remain: null, active: true }]);
   assert.deepEqual(c.jobFilaments, [{ type: 'PLA', color: '', usedG: 12.5, slot: 'A2', remain: null }]);
+  assert.deepEqual(cleanStatus({ amsUnits: [{ unit: 0, level: 5, humidity: '20', sn: 'z' }] }).amsUnits, [{ unit: 0, level: 5, humidity: 20 }]);
   const off = cleanStatus(null);
   assert.equal(off.connected, false);
   assert.deepEqual(off.ams, []);

@@ -50,7 +50,7 @@ after(async () => {
   if (mockHa) await mockHa.close();
   if (fake) await fake.close();
 });
-beforeEach(() => { if (fake) { fake.set('printing'); fake.commands.length = 0; fake.camDown = false; } });
+beforeEach(() => { if (fake) { fake.set('printing'); fake.commands.length = 0; fake.camDown = false; fake.refuse = false; } });
 
 const go = (...a) => page.evaluate((x) => window.__shMobile.go(...x), a);
 const text = (q) => page.locator(q).innerText();
@@ -89,8 +89,15 @@ test('3D Printer shows everything the P1S app does', { skip }, async () => {
   await has('[data-px-name]', /Test Printer/);
   assert.match(await text('[data-px-state]'), /Printing/);
   const job = await text('[data-px-job]');
-  assert.match(job, /Blue_remote_chamfered[\s\S]*Printing\s*Plate 25[\s\S]*Smooth PEI · 0\.16mm High Quality[\s\S]*42%[\s\S]*1h 12m left · Done [\s\S]*Layer 33 \/ 78[\s\S]*Pause[\s\S]*Stop/);
-  assert.match(await text('.px-grid'), /Nozzle\s+220\s*\/220°C\s+Bed\s+55\s*\/55°C\s+Speed\s+Standard\s+Light\s+On/);
+  assert.match(job, /Blue_remote_chamfered[\s\S]*Plate 25 · 0\.16mm High Quality[\s\S]*42%\s*Printing[\s\S]*Elapsed (59m|1h 0m)\s+Layer 33 \/ 78\s+Remaining 1h 12m\s+Done /);
+  assert.equal(await page.locator('[data-px-cmd="pause"]').getAttribute('aria-label'), 'Pause');
+  assert.match(await text('[data-px-rig]'), /Hotend\s+220° \/ 220°\s+Filament\s+A1 · PLA\s+Chamber fan\s+80%\s+Heatbed\s+55° \/ 55°/);
+  await page.waitForFunction(() => document.querySelector('.px-machine img').naturalWidth === 489);
+  assert.equal(await page.locator('[data-px-lines] path').count(), 4);
+  assert.match(await text('.px-amsbar'), /AMS\s+20%/);
+  assert.match(await text('.px-tiles'), /Speed\s+Standard\s+Heatbed\s+55° \/ 55°\s+Fans\s+50% · 80%\s+Light\s+On\s+Build plate\s+Smooth PEI\s+Alerts\s+Off/);
+  for (const width of [390, 360]) for (const q of ['.px-call b', '.px-call > small', '.px-tile b', '.px-tile small', '.px-run > div']) { await page.setViewportSize({ width, height: 844 }); assert.deepEqual(await page.locator(q).evaluateAll((els) => els.filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.innerText)), [], `${q} is cut off at ${width}`); }
+  await page.setViewportSize({ width: 390, height: 844 });
   assert.match(await text('[data-px-ams]'), /A1\s+PLA 72%\s+A2\s+PLA\s+A3\s+PLA\s+A4\s+PLA/);
   assert.equal(await page.locator('.px-slot.on').count(), 1);
   assert.match(await text('[data-px-fil]'), /PLA · A1 · 43 g · 72% left/);
@@ -134,10 +141,35 @@ test('Pause, Resume, Stop (asked first) and the light reach the printer and the 
   assert.equal(fake.commands.at(-1).action, 'stop');
 });
 
+test('Speed, the heatbed and the fans are set from their sheets, and a printer that refuses says so', { skip }, async () => {
+  await openPrinter();
+  const sent = () => fake.commands.map(({ headers, ...c }) => c);
+  await page.locator('[data-px-open="speed"]').click();
+  await page.waitForSelector('.px-opts [aria-checked="true"][data-v="2"]');
+  assert.match(await text('.px-warn'), /running/);
+  await page.locator('.px-opts [data-v="3"]').click();
+  await has('[data-px-speed]', /Sport/);
+  await page.locator('[data-px-open="bed"]').click();
+  await page.locator('.px-step [data-by="5"]').click();
+  await has('[data-to]', /60°C/);
+  assert.equal(sent().length, 1, 'nothing is sent before Set');
+  await page.locator('[data-set]').click();
+  await has('[data-px-bed2]', /\/ 60°/);
+  await page.locator('[data-px-open="fans"]').click();
+  await page.locator('[data-fan="aux"]').fill('30');
+  await until(() => sent().length === 3, 'the fan was sent');
+  assert.deepEqual(sent(), [{ action: 'speed', value: 3 }, { action: 'bed_temp', value: 60 }, { action: 'fan', value: 30, fan: 'aux' }]);
+  await has('[data-px-fans]', /50% · 30% · 80%/);
+  fake.refuse = true;
+  await page.locator('[data-fan="aux"]').fill('90');
+  await page.waitForFunction(() => /Developer Mode/.test(document.body.innerText) && document.querySelector('[data-fan="aux"]').value === '30');
+  await page.evaluate(() => window.__shMobile.ctx.closeSheet());
+});
+
 test('idle, finished, failed and offline', { skip }, async () => {
   await openPrinter();
   fake.set('finished');
-  await has('[data-px-job]', /Finished[\s\S]*100%[\s\S]*Done/);
+  await has('[data-px-job]', /100%[\s\S]*Finished/);
   assert.equal(await page.locator('[data-px-cmd]').count(), 0);
   fake.set('failed');
   await has('[data-px-state]', /Failed/);
@@ -147,6 +179,7 @@ test('idle, finished, failed and offline', { skip }, async () => {
   await has('[data-px-state]', /Offline/);
   await has('[data-px-conn]', /Waiting for the printer/);
   assert.equal(await page.locator('[data-px-light]').isDisabled(), true);
+  assert.equal(await page.locator('[data-px-open]:not([disabled])').count(), 0);
 });
 
 test('full screen borrows the same stream: double-tap zooms, pulling down or the X closes; the plate picture opens the same way', { skip }, async () => {

@@ -709,6 +709,24 @@ v2.9.295: phone. On Home's weather card the condition is centered under the temp
 
 v2.9.296: phone. Home's cards have a new look, from a picture of how it should be: the TV with the app at the right, a still beside the name, the episode with the minutes remaining, a small pause button, and a bar the width of the card. The printer and the downloads have the same card, with the percent at the right.
 
+v2.9.297: phone. 3D Printer has a new look, from a picture of how it should be. Under the video: the job with the time elapsed and remaining, a picture of the P1S and its AMS with a line from each part to what it is doing (hotend, filament, heatbed, and the chamber fan, since a P1S has no chamber thermometer), the AMS's humidity and spools, and tiles for the settings. Speed, the heatbed's target (0-100 °C) and the three fans can be set (`POST /api/p1s/command` with `speed`, `bed_temp` or `fan` and a whole-number `value`; 409 when the printer refuses). These, the elapsed time and the humidity need the P1S monitor's bridge of Dec 28, 2026.
+
+v2.9.298: phone. TV Remote is only a remote: no Smart Home header, chips, TV chips or now-playing card, and a long black remote after the SHIELD TV's that fills the page. Its keys have marks and no words. The TV's name is at the foot of the remote; a tap there picks another TV. What a TV can't do is dimmed, also for a TV that can do nothing now, and a refused tap says so.
+
+v2.9.299: phone. TV Remote has the TV's name at its top, between Power and Menu (a tap picks another TV), and over the dial a screen with what is playing: its picture, title and time. A TV picked after opening the remote from Home's card stays picked.
+
+v2.9.300: phone. TV Remote without the YouTube, NostalgiaTV and Live TV keys, with a smaller dial, and with Volume up over Volume down at the right.
+
+v2.9.301: phone. Rooms and one room look like the Hue app: a card a room in the color of its lights, with a switch and a slider, and in a room a tile a light (a tap opens its brightness and color). A room's main switch and slider move only the lights on its Main; Settings, Rooms has a switch for each light to put it on Main or take it off (off Main it is in the room's Devices, with its own switch, on the tablet too), and so does the ••• in a room on the phone. Climate and Rooms have their own names at the top and no chips. The remote's dial is its earlier size.
+
+v2.9.302: phone. A room lists all its lights together, WLED ones on its photo included, and the rest by kind (Switches, A/V, Fans, Vacuums and so on). A tap on a light opens a color disc (color, or warm to cool white), its brightness and the room's lights along the bottom: tap more of them to set them together. Lit cards are the Hue app's yellow, or the light's own color.
+
+v2.9.303: phone. The color disc shows every light that is on. Lights with the same color share a pin with their number: drag it to move them all, tap it for a pin per light, drop one pin on another to join them. No name at the top of it.
+
+v2.9.305: phone. A tap on a numbered pin opens a ring in the middle of the disc with a button per light: pull one out to give it its own color, tap one to pick it, or tap elsewhere to close it. A room's lights are one row that scrolls sideways, three and a half in view.
+
+v2.9.306: phone. On the color disc a pin stays where it is put while its bulb catches up, the others keep still, and a Hue room opens as its lights instead of being a pin of its own.
+
 The server proxies an allowlist of the Live TV app's routes at `/api/tv/*` (`lib/livetv.js`): JSON (`groups`, `now`, `guide`, `search`, `home`, `program/<n>`, `alts/<id>`, `play/<id>`, `rooms`, POST `prewarm/<id>`, `keep/<id>`, `rooms/<room>/watch`) and media (`stream/<id>/index.m3u8|seg_N.ts`, `logo/<id>`, `art/...`). The Live TV app treats LAN requests as its owner, so this app's own PIN gate protects the proxy; no cookies or forwarded headers go upstream. `LIVE_TV_URL` overrides the upstream (default `http://192.168.1.62:5095`). The CSP gains `media-src 'self' blob:` for hls.js.
 
 ## v2.9.0: the new Home screen

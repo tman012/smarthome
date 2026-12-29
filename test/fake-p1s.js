@@ -20,6 +20,7 @@ function printing(over = {}) {
       { tray: 2, type: 'PLA', color: '76D9F4FF', remain: null, active: false },
       { tray: 3, type: 'PLA', color: 'D4B1DDFF', remain: null, active: false },
     ],
+    startedAt: new Date(Date.now() - 59 * 60000).toISOString(), fanPart: 50, fanAux: 0, fanChamber: 80, amsUnits: [{ unit: 0, level: 5, humidity: 20 }],
     connected: true, lastUpdate: new Date().toISOString(), access_code: 'SECRET-NOT-PASSED', serial: 'SERIAL-NOT-PASSED',
     ...over,
   };
@@ -39,7 +40,7 @@ async function startFakeP1s({ state = 'printing', preview, snapshot, frameMs = 2
     preview: preview || fs.readFileSync(path.join(PUB, 'icons', 'icon-192.png')),
     snap: snapshot || fs.readFileSync(path.join(PUB, 'img', 'wallpaper-blur.jpg')),
   };
-  const fake = { status: STATES[state](), commands: [], streamsOpen: 0, streamsTotal: 0, statusHits: 0, down: false, camDown: false, subs: [], snaps: 0 };
+  const fake = { status: STATES[state](), commands: [], streamsOpen: 0, streamsTotal: 0, statusHits: 0, down: false, camDown: false, refuse: false, subs: [], snaps: 0 };
   fake.set = (name, over = {}) => { fake.status = { ...STATES[name](), ...over }; };
   const B = 'fakeboundary';
   const server = http.createServer((req, res) => {
@@ -82,17 +83,21 @@ async function startFakeP1s({ state = 'printing', preview, snapshot, frameMs = 2
       let raw = '';
       req.on('data', (c) => { raw += c; });
       req.on('end', () => {
-        let action = '';
-        try { action = JSON.parse(raw).action; } catch { /* bad */ }
-        fake.commands.push({ action, headers: { host: req.headers.host, cookie: req.headers.cookie || '', origin: req.headers.origin || '', cf: req.headers['cf-connecting-ip'] || '' } });
+        let action = ''; let value; let fan;
+        try { ({ action, value, fan } = JSON.parse(raw)); } catch { /* bad */ }
+        fake.commands.push({ action, ...(value === undefined ? {} : { value }), ...(fan ? { fan } : {}), headers: { host: req.headers.host, cookie: req.headers.cookie || '', origin: req.headers.origin || '', cf: req.headers['cf-connecting-ip'] || '' } });
         const s = fake.status;
+        if (fake.refuse && value !== undefined) { res.writeHead(409, { 'Content-Type': 'application/json' }); res.end('{"ok":false,"error":"refused"}'); return; }
         if (action === 'pause') { s.state = 'Paused'; s.stage = 'Paused'; }
         else if (action === 'resume') { s.state = 'Printing'; s.stage = 'Printing'; }
         else if (action === 'stop') Object.assign(s, STATES.idle());
         else if (action === 'light_on') s.lightsOn = true;
         else if (action === 'light_off') s.lightsOn = false;
+        else if (action === 'speed') s.speed = value;
+        else if (action === 'bed_temp') s.bedTarget = value;
+        else if (action === 'fan') s[{ part: 'fanPart', aux: 'fanAux', chamber: 'fanChamber' }[fan]] = value;
         else { res.writeHead(400, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'Unknown action' })); return; }
-        res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, action }));
+        res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, action, ...(value === undefined ? {} : { confirmed: true }) }));
       });
       return;
     }

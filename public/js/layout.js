@@ -18,18 +18,16 @@ export function pickCameras(slots, entities) {
   return out;
 }
 
-// The Cameras popup: once Settings are seeded (v2.9.83), every camera Home Assistant has, in Settings order, minus the ones turned
-// off there; a camera new to Home Assistant shows at the end. Before that, the CAMERAS slots above.
+// The cameras the app shows: the ones added in Settings, in its order (v2.9.307: any camera entity, also one hidden in Home Assistant; a
+// new one waits there under Add). The CAMERAS slots above only fill the list the very first time.
 export function homeCameras(entities, settings) {
   const c = settings && settings.cameras;
   if (!c || c.seeded !== true) return pickCameras(CAMERAS, entities);
-  const all = Object.keys(entities || {}).filter((id) => entities[id] && entities[id].domain === 'camera' && !entities[id].hidden).sort();
-  const have = new Set(all);
-  const order = (c.order || []).filter((id) => have.has(id));
-  const known = new Set(order);
   const hide = new Set(c.hidden || []);
-  return [...order, ...all.filter((id) => !known.has(id))].filter((id) => !hide.has(id));
+  return (c.order || []).filter((id) => !hide.has(id) && isCam(entities, id));
 }
+const isCam = (entities, id) => !!(entities && entities[id] && entities[id].domain === 'camera');
+
 
 // The two cameras the Security popup shows.
 export const SECURITY_CAMERAS = [

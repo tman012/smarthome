@@ -170,11 +170,13 @@ function renderLeaving() {
 }
 
 // ---- the entity picker: search everything Home Assistant has, narrowed by kind --------------------------------------------------
+const isCamList = (list) => list === 'cam';
 const picker = { key: '', list: 'items', q: '', filter: 'all', asset: '' };
 
 function pickerMatches() {
   const all = (catalog && catalog.entities) || [];
   const leaving = picker.list === 'leaving';
+  const camList = isCamList(picker.list);
   const c = state && state.rooms && state.rooms.config && state.rooms.config[picker.key];
   const r = roomOf(picker.key);
   const cur = c || (r && r.config) || { main: { lights: [] }, items: [] };
@@ -183,9 +185,9 @@ function pickerMatches() {
   const tempList = picker.list === 'temp';
   const assetList = picker.list === 'asset';
   const asA = assetList ? assetOf(picker.key, picker.asset) : null;
-  const have = new Set(assetList ? (asA && asA.entity ? [asA.entity] : []) : tempList ? (cur.temp ? [cur.temp] : []) : leaving ? leavingList() : mediaList ? roomMediaIds(picker.key, cur.media) : picker.list === 'main' ? [...(cur.main.lights || []), ...ownRows] : [...ownRows]);
+  const have = new Set(camList ? camIds() : assetList ? (asA && asA.entity ? [asA.entity] : []) : tempList ? (cur.temp ? [cur.temp] : []) : leaving ? leavingList() : mediaList ? roomMediaIds(picker.key, cur.media) : picker.list === 'main' ? [...(cur.main.lights || []), ...ownRows] : [...ownRows]);
   const f = (leaving ? LEAVING_FILTERS : FILTERS).find((x) => x.key === picker.filter) || FILTERS[0];
-  const allowed = tempList ? new Set(['sensor', 'climate']) : leaving ? LEAVING_DOMAINS : mediaList ? new Set(['media_player']) : picker.list === 'main' ? new Set(MAIN_FILTERS) : null;
+  const allowed = camList ? new Set(['camera']) : tempList ? new Set(['sensor', 'climate']) : leaving ? LEAVING_DOMAINS : mediaList ? new Set(['media_player']) : picker.list === 'main' ? new Set(MAIN_FILTERS) : null;
   const words = picker.q.toLowerCase().split(/\s+/).filter(Boolean);
   const out = [];
   for (const e of all) {
@@ -209,12 +211,12 @@ function pickerMatches() {
 function paintPicker(listOnly) {
   const host = $('#picker');
   if (!host) return;
-  const rows = pickerMatches().map((e) => `<button type="button" class="pick-row${e.added ? ' added' : ''}" data-pick-add="${esc(e.id)}"${e.added ? ' disabled' : ''}><span class="lab">${esc(e.name)}<span class="sub">${esc(entSub(e.id))}</span></span><span class="pick-state">${e.own ? 'Own row' : e.added ? 'Added' : PLUS}</span></button>`).join('') || '<p class="empty">No matches</p>';
+  const rows = pickerMatches().map((e) => `<button type="button" class="pick-row${e.added ? ' added' : ''}" data-pick-add="${esc(e.id)}"${e.added ? ' disabled' : ''}><span class="lab">${esc(e.name)}<span class="sub">${esc(isCamList(picker.list) ? e.id : entSub(e.id))}</span></span><span class="pick-state">${e.own ? 'Own row' : e.added ? 'Added' : PLUS}</span></button>`).join('') || '<p class="empty">No matches</p>';
   if (listOnly) { const l = host.querySelector('[data-pick-list]'); if (l) { l.innerHTML = rows; return; } }
-  const filters = (picker.list === 'media' || picker.list === 'temp' ? [] : picker.list === 'leaving' ? LEAVING_FILTERS : picker.list === 'main' ? FILTERS.filter((f) => f.key === 'all' || MAIN_FILTERS.includes(f.key)) : FILTERS)
+  const filters = (picker.list === 'media' || picker.list === 'temp' || isCamList(picker.list) ? [] : picker.list === 'leaving' ? LEAVING_FILTERS : picker.list === 'main' ? FILTERS.filter((f) => f.key === 'all' || MAIN_FILTERS.includes(f.key)) : FILTERS)
     .map((f) => `<button type="button" class="chip${picker.filter === f.key ? ' on' : ''}" data-pick-filter="${f.key}">${f.label}</button>`).join('');
   const r = roomOf(picker.key);
-  const title = picker.list === 'asset' ? `${r ? r.name : ''} · ${(assetOf(picker.key, picker.asset) || {}).name || 'Asset'}` : picker.list === 'leaving' ? 'Leaving' : picker.list === 'temp' ? `${r ? r.name : ''} · Temperature` : picker.list === 'media' ? `${r ? r.name : ''} · Now Playing` : picker.list === 'main' ? `${r ? r.name : ''} · ${(viewCfg(r || { key: picker.key }).main.label) || WHOLE_LABEL}` : (r ? r.name : '');
+  const title = picker.list === 'cam' ? 'Cameras' : picker.list === 'asset' ? `${r ? r.name : ''} · ${(assetOf(picker.key, picker.asset) || {}).name || 'Asset'}` : picker.list === 'leaving' ? 'Leaving' : picker.list === 'temp' ? `${r ? r.name : ''} · Temperature` : picker.list === 'media' ? `${r ? r.name : ''} · Now Playing` : picker.list === 'main' ? `${r ? r.name : ''} · ${(viewCfg(r || { key: picker.key }).main.label) || WHOLE_LABEL}` : (r ? r.name : '');
   host.innerHTML = `<div class="picker-scrim"></div><div class="picker" role="dialog" aria-modal="true" aria-label="Add to ${esc(title)}">
     <div class="pick-head"><h2>${esc(title)}</h2><button type="button" class="icon-btn" data-pick-close aria-label="Close">${RM}</button></div>
     <div class="pick-search"><input class="txt find" type="search" autocomplete="off" spellcheck="false" maxlength="80" placeholder="Search" aria-label="Search entities" data-pick-q value="${esc(picker.q)}"></div>
@@ -225,7 +227,7 @@ function paintPicker(listOnly) {
 }
 
 function openPicker(key, list, asset = '') {
-  picker.asset = asset; picker.key = key; picker.list = list === 'main' || list === 'leaving' || list === 'media' || list === 'asset' || list === 'temp' ? list : 'items'; picker.q = ''; picker.filter = 'all';
+  picker.asset = asset; picker.key = key; picker.list = list === 'main' || list === 'leaving' || list === 'media' || list === 'asset' || list === 'temp' || isCamList(list) ? list : 'items'; picker.q = ''; picker.filter = 'all';
   let host = $('#picker');
   if (!host) { host = document.createElement('div'); host.id = 'picker'; host.className = 'picker-host'; document.body.appendChild(host); }
   paintPicker();
@@ -240,6 +242,14 @@ function closePicker() {
 }
 
 function pickAdd(id) {
+  if (isCamList(picker.list)) {
+    const ids = camIds();
+    if (!ent(id) || domainOf(id) !== 'camera' || ids.includes(id)) return false;
+    setCamIds([...ids, id]);
+    closePicker();
+    paint();
+    return true;
+  }
   if (picker.list === 'leaving') {
     const l = leavingList();
     if (!ent(id) || !LEAVING_DOMAINS.has(domainOf(id)) || l.includes(id)) return false;
@@ -279,11 +289,19 @@ function pickAdd(id) {
   return true;
 }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && picker.key) closePicker(); });
+// The app's cameras, picked from every camera entity Home Assistant has.
+const CAMS_KEY = '_cameras';
+const camIds = () => (catalog.cameras || []).filter((c) => c.on).map((c) => c.id);
+function setCamIds(ids) {
+  const all = new Map((catalog.cameras || []).map((c) => [c.id, c]));
+  const on = ids.map((id) => ({ ...(all.get(id) || { id, name: entName(id) }), on: true }));
+  catalog.cameras = [...on, ...[...all.values()].filter((c) => !ids.includes(c.id)).map((c) => ({ ...c, on: false }))];
+  syncCamerasFromCatalog();
+}
 function renderCameras() {
-  const cams = catalog.cameras || [];
-  if (!cams.length) return `<section class="card"><p class="empty">No cameras</p></section>`;
-  const rows = cams.map((c, i) => `<div class="row"><span class="lab">${esc(c.name)}</span>${moves('cam', c.id, i, cams.length)}${sw(!!c.on, ` data-cam-on="${esc(c.id)}"`)}</div>`).join('');
-  return `<section class="card">${rows}</section>`;
+  const ids = camIds();
+  const rows = ids.map((id, i) => `<div class="row ent${ent(id) ? '' : ' missing'}" data-cam-item="${esc(id)}"><span class="lab">${esc(entName(id))}<span class="sub">${esc(id)}</span></span>${moves('cam', id, i, ids.length)}<button type="button" class="icon-btn rm" data-remove="${CAMS_KEY}" data-list="cam" data-eid="${esc(id)}" aria-label="Remove ${esc(entName(id))}">${RM}</button></div>`).join('') || '<p class="empty">No cameras</p>';
+  return `<section class="card"><div class="rcfg"><div class="grp"><div class="row grp-head"><span class="glabel-static">Shown on the tablet and phone</span><button type="button" class="pill add" data-pick-open="${CAMS_KEY}" data-list="cam">${PLUS}<span>Add camera</span></button></div>${rows}</div></div></section>`;
 }
 
 // Christmas Lights: each candidate light or plug with Indoor/Outdoor and a switch, then every live Outdoor preset with a switch.
@@ -1123,13 +1141,6 @@ function applyDomChange(t) {
     if (v) it.name = v; else delete it.name;
     return true;
   }
-  const camOn = t.closest && t.closest('[data-cam-on]');
-  if (camOn) {
-    const c = (catalog.cameras || []).find((x) => x.id === camOn.dataset.camOn);
-    if (c) c.on = camOn.checked;
-    syncCamerasFromCatalog();
-    return true;
-  }
   const tvName = t.closest && t.closest('[data-tv-name]');
   if (tvName) {
     const g = tvGroupOf(tvName.dataset.tvName);
@@ -1254,8 +1265,7 @@ function applyMove(btn) {
     return true;
   }
   if (kind === 'cam') {
-    catalog.cameras = moveItem(catalog.cameras || [], id, 'id', dir);
-    syncCamerasFromCatalog();
+    setCamIds(moveItem(camIds().map((x) => ({ id: x })), id, 'id', dir).map((x) => x.id));
     paint();
     return true;
   }
@@ -1284,6 +1294,7 @@ function applyMove(btn) {
 }
 
 function removeFrom(key, id, list) {
+  if (isCamList(list)) { setCamIds(camIds().filter((x) => x !== id)); paint(); return true; }
   if (list === 'leaving') { state.leaving.entities = leavingList().filter((x) => x !== id); paint(); return true; }
   const c = cfgOf(key);
   if (!c) return false;

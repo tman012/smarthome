@@ -727,6 +727,16 @@ v2.9.305: phone. A tap on a numbered pin opens a ring in the middle of the disc 
 
 v2.9.306: phone. On the color disc a pin stays where it is put while its bulb catches up, the others keep still, and a Hue room opens as its lights instead of being a pin of its own.
 
+v2.9.307: Settings, Cameras is a list you add to: any camera entity in Home Assistant, also a hidden one, with its order and a remove button. The phone's Home follows that order. A camera new to Home Assistant shows once it is added.
+
+v2.9.308: phone. A room, and everything opened from it, is a full screen with a back arrow, and its color goes up behind the clock; the list of Rooms stays a sheet. A light opens like in the Hue app: the disc comes down and the row of lights glides to the bottom. It opens on its own, a tap on another picks that one, and lights that share its color are a dot under its pin (a tap there picks them all).
+
+v2.9.309: phone. The strip behind the clock has the color of the room or light page under it. iOS 26 and later paint that strip themselves, from the background-color of a fixed element at the top (`syncCap` in `public/js/mobile/app.js`); a page can no longer draw there, and `black-translucent` is gone. Each launch logs the phone's window and screen size (`docker logs smarthome | grep '\[voice\] screen'`). The light boxes are wider and shorter, without the percentage.
+
+v2.9.310: phone. The bar iOS paints over the clock area took its color from `body`, which stayed Home's: `body` now has the color of the page on top too. The page also asks for that area by name (`viewport-fit-top=cover`, new in WebKit in November 2026), and a room's color is even as far down as the bar goes.
+
+v2.9.311: phone. A room's color fades evenly from under the clock to the foot of its header, and the clock area dims with the room (iOS's bar there can only be one flat color).
+
 The server proxies an allowlist of the Live TV app's routes at `/api/tv/*` (`lib/livetv.js`): JSON (`groups`, `now`, `guide`, `search`, `home`, `program/<n>`, `alts/<id>`, `play/<id>`, `rooms`, POST `prewarm/<id>`, `keep/<id>`, `rooms/<room>/watch`) and media (`stream/<id>/index.m3u8|seg_N.ts`, `logo/<id>`, `art/...`). The Live TV app treats LAN requests as its owner, so this app's own PIN gate protects the proxy; no cookies or forwarded headers go upstream. `LIVE_TV_URL` overrides the upstream (default `http://192.168.1.62:5095`). The CSP gains `media-src 'self' blob:` for hls.js.
 
 ## v2.9.0: the new Home screen

@@ -3,7 +3,7 @@
 // the calendar. Then Latest Media, and Upcoming Games. The bar at the bottom is part of Home, and every page is a sheet over it.
 // Home stays mounted under those sheets. renderHome() runs on every change in the house and only touches the parts that read differently.
 import { store, withOverlays } from '../store.js';
-import { WEATHER, CLIMATE_PILLS, SECURITY_CAMERAS, AUDIO_ROOMS, homeCameras, cameraLabel } from '../layout.js';
+import { WEATHER, CLIMATE_PILLS, AUDIO_ROOMS, homeCameras, cameraLabel } from '../layout.js';
 import { findClimate } from '../summary.js';
 import { buildWeather, clock12 } from '../weather-model.js';
 import { weatherArt } from '../wx.js';
@@ -224,12 +224,8 @@ function houseHtml(ents) {
   return out.join('');
 }
 
-// ---------- cameras: every one shown in Settings, the front door and the driveway first ----------
-function allCameras(ents) {
-  const all = homeCameras(ents, store.settings);
-  const first = SECURITY_CAMERAS.map((ids) => [...ids].reverse().find((id) => all.includes(id))).filter(Boolean); // the lighter stream of each
-  return [...new Set([...first, ...all])];
-}
+// ---------- cameras: the ones added in Settings, in its order ----------
+const allCameras = (ents) => homeCameras(ents, store.settings);
 // Nothing is asked for while the phone is asleep or a sheet covers Home.
 const covered = (home) => document.hidden || !!home.closest('[inert]') || document.documentElement.dataset.lumaSheet !== undefined;
 

@@ -80,6 +80,56 @@ test('a room card: the switch turns its main lights on and off, the slider dims 
   assert.equal(await page.innerText('.rm-name h1'), 'Family Room');
 });
 
+test('a room, and what opens from it, is a full screen with a back arrow; its color goes behind the clock; Rooms stays a sheet', { skip }, async () => {
+  const at = () => page.evaluate(() => ({ pages: document.querySelectorAll('.m-page').length, hash: location.hash, screens: document.querySelectorAll('.m-screen').length }));
+  const box = (q) => page.$eval(q, (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width]; });
+  await page.evaluate(() => document.documentElement.style.setProperty('--m-safe-t', '59px'));
+  await page.waitForTimeout(450);
+  assert.deepEqual(await box('.m-page.screen'), [0, 0, 390]);
+  assert.deepEqual(await box('.rm-head'), [0, 0, 390]);
+  assert.ok((await box('.rm-bar .rm-btn'))[1] >= 59, 'its buttons are under the clock');
+  assert.equal(await page.locator('.m-page.screen .m-notch').count(), 0);
+  // what iOS reads for the strip behind the clock: a full-width fixed element over 10px tall, on top at the middle, with a plain color
+  const strip = () => page.evaluate(() => {
+    const c = document.querySelectorAll('.m-cap'); const s = getComputedStyle(c[0]); const r = c[0].getBoundingClientRect();
+    return { n: c.length, ok: s.position === 'fixed' && r.top === 0 && r.width === innerWidth && r.height > 10, color: s.backgroundColor, same: [document.body, document.documentElement].every((e) => getComputedStyle(e).backgroundColor === s.backgroundColor) && getComputedStyle(document.getElementById('mShell')).backgroundColor === 'rgb(7, 11, 21)' };
+  });
+  const lit = await page.$eval('.rm-head', (e) => e.dataset.cap);
+  assert.deepEqual(await strip(), { n: 1, ok: true, color: lit, same: true });
+  assert.ok(lit.match(/\d+/g).map(Number)[0] > 180, `the color of the lights: ${lit}`);
+  // the main switch's list: an arrow back to the room
+  await page.click('[data-rm-main]');
+  await page.waitForTimeout(450);
+  assert.deepEqual(await box('.m-screen'), [0, 0, 390]);
+  assert.equal(await page.locator('.m-sheet, .m-screen .m-notch').count(), 0);
+  assert.equal((await strip()).color, 'rgb(16, 20, 30)');
+  await page.click('.m-screen .m-back');
+  await page.waitForFunction(() => !document.querySelector('.m-screen'));
+  // the phone's own Back closes what is over the room first, then the room, then Rooms
+  await page.click('[data-rm-main]');
+  await page.waitForTimeout(450);
+  await page.evaluate(() => history.back());
+  await page.waitForFunction(() => !document.querySelector('.m-screen') && location.hash === '#smarthome/room');
+  assert.deepEqual(await at(), { pages: 2, hash: '#smarthome/room', screens: 0 });
+  await page.evaluate(() => history.back());
+  await page.waitForFunction(() => location.hash === '#smarthome/rooms' && document.querySelectorAll('.m-page').length === 1);
+  assert.equal(await page.locator('.m-page:not(.screen) > .m-notch').count(), 1, 'Rooms is a sheet');
+  assert.equal((await strip()).color, 'rgb(7, 11, 21)');
+  // a page opened from a room is a screen too, and each arrow goes back one
+  await page.click(`${CARD} .sh-room-name`);
+  await page.waitForSelector('.rm-head');
+  await page.evaluate(() => window.__shMobile.go('smarthome', 'climate'));
+  await page.waitForTimeout(450);
+  assert.equal(await page.locator('.m-page.screen').count(), 2);
+  await page.locator('.m-page.screen > .m-back').last().click();
+  await page.waitForFunction(() => location.hash === '#smarthome/room' && document.querySelectorAll('.m-page').length === 2);
+  await page.click('.rm-bar [data-sheet-close]');
+  await page.waitForFunction(() => location.hash === '#smarthome/rooms' && document.querySelectorAll('.m-page').length === 1);
+  await page.click(`${CARD} .sh-room-name`);
+  await page.waitForSelector('.rm-head');
+  await page.waitForTimeout(450);
+});
+
 test('••• takes a light off the main switch: it stays in the room on its own, and the main switch leaves it alone', { skip }, async () => {
   const was = await config();
   await page.click('[data-rm-main]');
@@ -115,12 +165,14 @@ test('a tap on a light opens its brightness, and it works', { skip }, async () =
   if (!(await tile.evaluate((e) => e.classList.contains('on')))) await tile.locator('.hu-sw').click();
   await page.waitForSelector(`[data-light="${id}"].on`);
   await tile.locator('.hu-light-tx').click();
-  await page.waitForTimeout(400);
+  await page.waitForSelector('.m-screen:not(.fly) .cp');
   const n = mock.calls.length;
-  await drag('.m-sheet .hu-sl', 0.3);
+  await drag('.m-screen .hu-sl', 0.3);
   await page.mouse.up();
   await until(() => lights(n).some((c) => c[1] === id && c[2] === 30), 'dimmed');
-  await page.waitForFunction((x) => document.querySelector(`[data-light="${x}"] small`).textContent === '30%', id);
+  await page.waitForFunction(() => document.querySelector('.cp [data-pct]').textContent === '30%');
+  const box = await page.$eval(`.hu-lights [data-light="${id}"]`, (e) => { const r = e.getBoundingClientRect(); return { shape: r.height / r.width, text: e.textContent }; });
+  assert.ok(!/%/.test(box.text) && box.shape > 1.45 && box.shape < 1.65, JSON.stringify(box));
   await page.evaluate(() => window.__shMobile.ctx.closeSheet());
 });
 
@@ -130,22 +182,35 @@ test('the color disc: a place on it is a color, white is warm at the top, and pi
   const both = [...new Set([LAMP, ...c.main.lights])].filter((id) => id.startsWith('light.') && modes(id).includes('color_temp') && modes(id).some((m) => /^(hs|xy|rgb)/.test(m)));
   assert.ok(both.length > 1, `two color lights to try: ${both}`);
   await page.locator(`[data-light="${both[0]}"] .hu-light-tx`).click();
-  await page.waitForSelector('.cp [data-stage]');
-  await page.waitForTimeout(400);
+  await page.waitForSelector('.m-screen:not(.fly) .cp [data-stage]');
+  await page.waitForTimeout(300);
   const sent = (n) => mock.calls.slice(n).filter((x) => x.service === 'turn_on');
   const tap = async (x, y) => { const b = await page.locator('.cp-disc').boundingBox(); await page.mouse.move(b.x + b.width * x, b.y + b.height * y); await page.mouse.down(); await page.mouse.up(); };
-  assert.equal(await page.locator('.m-sheet-h').isVisible(), false, 'no name at the top');
   const pick = (id) => page.locator(`.cp-row [data-light="${id}"] .hu-light-tx`).click();
   const picks = () => page.$$eval('.cp-row .picked', (x) => x.map((y) => y.dataset.light).sort());
   const [a, b] = both;
   const changed = (n) => [...new Set(sent(n).map((x) => [].concat(x.data.entity_id)[0]))].sort();
   const pin = (id) => page.evaluate((x) => { const p = [...document.querySelectorAll('.cp-pin')].find((q) => q.dataset.pin.split(' ').includes(x)); const r = p.querySelector('b').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, n: p.textContent.trim(), ids: p.dataset.pin.split(' ').sort() }; }, id);
   const pull = async (from, dx, dy) => { await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(from.x + dx / 2, from.y + dy / 2); await page.mouse.move(from.x + dx, from.y + dy); await page.mouse.up(); };
-  // only these two, together, on a free place of the wheel
+  const tip = (id) => page.evaluate((x) => { const q = [...document.querySelectorAll('.cp-pin')].find((k) => k.dataset.pin.split(' ').includes(x)); const d = document.querySelector('.cp-disc').getBoundingClientRect(); return [d.width * parseFloat(q.style.left) / 100, d.height * parseFloat(q.style.top) / 100]; }, id);
+  // it opens on its own, and a tap on another picks that one instead
   await page.click('[data-cp-mode="color"]');
-  for (const id of await picks()) if (id !== a) await pick(id);
+  assert.deepEqual(await picks(), [a]);
+  await tap(0.3, 0.75);
   await pick(b);
+  assert.deepEqual(await picks(), [b]);
+  await tap(0.7, 0.75);
+  await page.waitForTimeout(300);
+  // dropped on the other they are one; one of them picked alone has the other as a dot under its pin, and a tap there picks both
+  const [pa, pb] = [await tip(a), await tip(b)];
+  await pull(await pin(b), pa[0] - pb[0], pa[1] - pb[1]);
   assert.deepEqual(await picks(), [a, b].sort());
+  await pick(b);
+  assert.deepEqual([await picks(), (await pin(b)).ids, await page.locator(`[data-dot~="${a}"]`).count()], [[b], [b], 1]);
+  const dot = await page.locator('.cp-dot').boundingBox();
+  await page.mouse.click(dot.x + 8, dot.y + 8);
+  assert.deepEqual([await picks(), await page.locator('.cp-dot').count()], [[a, b].sort(), 0]);
+  await page.waitForTimeout(500);
   let n = mock.calls.length;
   await tap(0.15, 0.6);
   await until(() => changed(n).length === 2, 'both lights');
@@ -176,7 +241,6 @@ test('the color disc: a place on it is a color, white is warm at the top, and pi
   assert.deepEqual(await picks(), [b]);
   assert.ok(!(await pin(a)).ids.includes(b), 'it has its own pin now');
   // dropped on the other it joins it, and a tap on one in the ring picks that one
-  const tip = (id) => page.evaluate((x) => { const q = [...document.querySelectorAll('.cp-pin')].find((k) => k.dataset.pin.split(' ').includes(x)); const d = document.querySelector('.cp-disc').getBoundingClientRect(); return [d.width * parseFloat(q.style.left) / 100, d.height * parseFloat(q.style.top) / 100]; }, id);
   const [ta, tb] = [await tip(a), await tip(b)];
   await pull(await pin(b), ta[0] - tb[0], ta[1] - tb[1]);
   const joined = await pin(b);
@@ -193,7 +257,7 @@ test('the color disc: a place on it is a color, white is warm at the top, and pi
   await tap(0.7, 0.1);
   await until(() => sent(n).some((x) => x.data.color_temp_kelvin && x.data.color_temp_kelvin < 2800), 'warm white');
   assert.deepEqual(changed(n), [b]);
-  assert.deepEqual(await page.$$eval('.cp-pin', (x) => x.filter((q) => { const r = q.getBoundingClientRect(); const s = document.querySelector('.m-sheet:has(.cp) .m-sheet-body').getBoundingClientRect(); return r.top < s.top || r.left < s.left || r.right > s.right; }).length), 0, 'no pin is cut off');
+  assert.deepEqual(await page.$$eval('.cp-pin', (x) => x.filter((q) => { const r = q.getBoundingClientRect(); const s = document.querySelector('.m-screen').getBoundingClientRect(); return r.top < s.top || r.left < s.left || r.right > s.right; }).length), 0, 'no pin is cut off');
   // the bulb answers late, first with a color from on the way, then a little off: the pin stays; a change made elsewhere moves it
   const place = async (id) => (await tip(id)).map(Math.round);
   await page.waitForTimeout(900);

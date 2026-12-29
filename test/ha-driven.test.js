@@ -91,17 +91,22 @@ test('rooms can be renamed and can add an entity from anywhere in Home Assistant
   assert.ok(S.plateCandidates(b.entities, b.groups).some((e) => e.id === other));
 });
 
-test('cameras: a camera new to Home Assistant shows; one turned off in Settings does not', () => {
+test('cameras: a camera new to Home Assistant waits in Settings until it is added, also one hidden there', () => {
   const b = model();
   const s = seed(b);
   const b2 = model((fx) => {
     fx.states.push({ entity_id: 'camera.garage_cam', state: 'idle', attributes: { friendly_name: 'Garage Cam', supported_features: 2 } });
   });
-  assert.deepEqual(L.homeCameras(b2.entities, s), [...L.pickCameras(L.CAMERAS, b.entities), 'camera.garage_cam']);
-  s.cameras.order.push('camera.garage_cam'); s.cameras.hidden.push('camera.garage_cam');
+  const before = L.pickCameras(L.CAMERAS, b.entities);
+  const on = () => S.cameraCatalog(b2.entities, S.clean(s)).find((x) => x.id === 'camera.garage_cam').on;
+  assert.deepEqual(L.homeCameras(b2.entities, s), before);
+  assert.equal(on(), false);
+  b2.entities['camera.garage_cam'].hidden = true;
+  s.cameras.order.push('camera.garage_cam');
+  assert.deepEqual(L.homeCameras(b2.entities, S.clean(s)), [...before, 'camera.garage_cam']);
+  assert.equal(on(), true);
+  s.cameras.hidden.push('camera.garage_cam');
   assert.ok(!L.homeCameras(b2.entities, S.clean(s)).includes('camera.garage_cam'));
-  const cat = S.cameraCatalog(b2.entities, S.clean(s));
-  assert.equal(cat.find((x) => x.id === 'camera.garage_cam').on, false);
 });
 
 test('climate pills can be renamed and pinned to a thermostat; empty values keep the defaults', () => {

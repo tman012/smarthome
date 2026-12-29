@@ -28,6 +28,13 @@
     var gap = sh - ih;
     if (!(gap > 0 && gap <= 140)) gap = 0;
     if (Math.abs(window.innerWidth - sw) > 2) gap = 0;
+    if (gap && root.classList.contains('sh-mobile') && window.navigator.standalone === true) { // the phone app under the phone's status bar: the window is all there is
+      var p = document.createElement('div');
+      p.style.cssText = 'position:fixed;top:0;visibility:hidden;pointer-events:none;height:env(safe-area-inset-top, 0px)';
+      root.appendChild(p);
+      if (!p.offsetHeight) gap = 0;
+      root.removeChild(p);
+    }
     root.style.setProperty('--sa-gap', gap + 'px');
     root.style.setProperty('--full-h', (ih + gap) + 'px');
   }

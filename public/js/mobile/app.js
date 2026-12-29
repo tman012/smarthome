@@ -6,6 +6,7 @@ import { setRoomImages } from '../room-photos.js';
 import { initWeatherBackgrounds } from '../weather-backgrounds.js';
 import { mountOrb } from '../assist-orb.js';
 import { esc } from '../util.js';
+import { BACK } from './rooms.js';
 import { IC } from './icons.js';
 import { renderHome } from './home.js';
 import { renderSmartHome, unmountSmartHome } from './smarthome.js';
@@ -41,6 +42,17 @@ function screenGapPx(edgeH, unitH) {
   return gap > 1 && gap <= MAX_SAFE_BAND ? gap : 0;
 }
 
+// Since iOS 26 a Home Screen app may start under the phone's status bar: the top inset is 0 and the window is shorter than the screen by the
+// bar's height, though 100lvh and screen.height still count it. The window is then all there is, so nothing is made taller than it.
+function insetTop() {
+  const p = document.createElement('div');
+  p.style.cssText = 'position:fixed;top:0;visibility:hidden;pointer-events:none;height:env(safe-area-inset-top, 0px)';
+  document.documentElement.appendChild(p);
+  const h = p.offsetHeight;
+  p.remove();
+  return h;
+}
+
 function applyScreenGaps() {
   const root = document.documentElement;
   const hold = document.createElement('div');
@@ -60,6 +72,7 @@ function applyScreenGaps() {
 
   // Combine Luma's viewportGap probe with iOS standalone screen.height probe (standalone.js)
   let saGap = 0;
+  let below = false;
   const standalone = window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
   if (standalone) {
     const ih = window.innerHeight;
@@ -67,7 +80,16 @@ function applyScreenGaps() {
     const sh = portrait ? Math.max(screen.width, screen.height) : Math.min(screen.width, screen.height);
     const sw = portrait ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
     if (Math.abs(window.innerWidth - sw) <= 2) saGap = screenGapPx(sh, ih);
+    below = saGap > 0 && window.navigator.standalone === true && insetTop() === 0;
   }
+  if (below) {
+    root.style.setProperty('--luma-screen-h', `${window.innerHeight}px`);
+    root.style.setProperty('--luma-screen-gap', '0px');
+    root.style.setProperty('--luma-fixed-gap', '0px');
+    root.style.setProperty('--full-h', `${window.innerHeight}px`);
+    return;
+  }
+  root.style.removeProperty('--luma-screen-h');
   const fullEdge = Math.max(edgeH, window.innerHeight + saGap);
   const flowGap = Math.max(screenGapPx(fullEdge, flowH), saGap);
   const fixedGap = Math.max(screenGapPx(fullEdge, fixedH), saGap);
@@ -150,6 +172,31 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+// ---------- The strip behind the phone's clock ----------
+// iOS may paint a bar of its own over it. Its color comes from the page: the background of body (which covers html's), or the background-color
+// (never a gradient) of a full-width fixed element at the top. So both carry the color of what is on top; Home has a background of its own
+// (.m-shell) and never shows them. A new element each time: iOS keeps the old one's color otherwise.
+let cap = null;
+function syncCap() {
+  const over = sheetStack[sheetStack.length - 1];
+  const page = pages[pages.length - 1];
+  const at = (over && over.screen && over.bg) || (page && page.screen && page.bg);
+  const own = at && at.querySelector('[data-cap]');
+  const color = own ? own.dataset.cap : at ? '#10141e' : '#070b15';
+  if (cap && cap.dataset.color === color) return;
+  const next = document.createElement('div');
+  next.className = 'm-cap';
+  next.setAttribute('aria-hidden', 'true');
+  next.dataset.color = color;
+  next.style.backgroundColor = color;
+  document.body.append(next);
+  if (cap) cap.remove();
+  cap = next;
+  document.documentElement.style.backgroundColor = color;
+  document.body.style.backgroundColor = color;
+  document.querySelector('meta[name="theme-color"]').content = color;
+}
+
 function haptic(ms = 8) {
   try { if (navigator.vibrate) navigator.vibrate(ms); } catch { /* unavailable */ }
 }
@@ -192,6 +239,7 @@ function closeSheet(all = false) {
     if (cur.bg && cur.bg.isConnected) cur.bg.remove();
     releaseIosScrollLock();
   }
+  syncCap();
 }
 
 // ---------- Sheets: a notch at the top, the title centered under it, no close button ----------
@@ -244,9 +292,41 @@ function wireSheet(entry, scroller = entry.body) {
   entry.bg.addEventListener('click', (e) => { if (e.target === entry.bg || e.target.closest('[data-sheet-close]')) shut(); });
 }
 
-function openSheet({ title = '', html = '', full = false, luma = false, search = false, tvg = false, lumaPlay = false, stack = false, onClose = null } = {}) {
+// A full screen in place of a sheet (one room, and what opens from it): it comes in from the right, and its back arrow sends it back there.
+const PUSH = { duration: 380, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' };
+const backHtml = `<button type="button" class="rm-btn m-back" data-sheet-close aria-label="Back">${BACK}</button>`;
+function slideAside(el, under, out) {
+  if (still()) return Promise.resolve();
+  const run = (x, frames, fill) => x.animate(out ? frames.reverse() : frames, { ...PUSH, fill }).finished.catch(() => {});
+  if (under) run(under, [{ transform: 'none' }, { transform: 'translate3d(-25%, 0, 0)' }], 'none');
+  return run(el, [{ transform: 'translate3d(100%, 0, 0)' }, { transform: 'none' }], out ? 'forwards' : 'none');
+}
+
+// leave(): the screen's own way out, a promise; without it, it slides off to the right.
+function openScreen({ title, html, bare = false, leave = null, onClose }) {
+  const bg = document.createElement('div');
+  bg.className = 'm-screen-bg';
+  bg.style.zIndex = String(80 + sheetStack.length * 4);
+  bg.innerHTML = `<div class="m-screen${bare ? ' bare' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+    ${bare ? '' : `<div class="m-top">${backHtml}<h1 class="m-top-title">${esc(title)}</h1></div>`}
+    <div class="m-screen-body">${html}</div></div>`;
+  sheetHost.appendChild(bg);
+  const entry = { bg, el: bg.firstElementChild, body: bg.querySelector('.m-screen-body'), onClose, screen: true };
+  sheetStack.push(entry);
+  syncCap();
+  if (!leave) slideAside(entry.el, null, false);
+  bg.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-sheet-close]') || bg.inert) return;
+    bg.inert = true;
+    (leave ? leave() : slideAside(entry.el, null, true)).then(() => { if (sheetStack[sheetStack.length - 1] === entry) closeSheet(); });
+  });
+  return entry;
+}
+
+function openSheet({ title = '', html = '', full = false, screen = null, luma = false, search = false, tvg = false, lumaPlay = false, stack = false, onClose = null } = {}) {
   if (!stack) closeSheet(true);
   acquireIosScrollLock();
+  if (screen) return openScreen({ title, html, onClose, ...screen });
   const bg = document.createElement('div');
   bg.className = luma ? 'ld-portal' : search ? 'ls-bg' : tvg ? 'm-tvg-portal' : lumaPlay ? 'lpb-bg' : 'm-sheet-bg';
   bg.style.zIndex = String(80 + sheetStack.length * 4);
@@ -452,6 +532,7 @@ const ctx = {
   haptic,
   openSheet,
   closeSheet,
+  syncCap,
   openSearch: () => openLumaSearch(ctx),
   openLeaving,
   openNotifications,
@@ -468,7 +549,7 @@ function unmountCurrent() {
 }
 
 // Home is the base. Every other page is a sheet over it, and a page opened from a page is a sheet over that one; pulling one down shows
-// the page underneath where it was left. Pages that share a row of chips (Media's, Smart Home's) change inside their sheet.
+// the page underneath where it was left. One room, and a page opened from it, is a full screen with a back arrow instead. Pages that share a row of chips (Media's, Smart Home's) change inside their sheet.
 const pages = []; // { bg, el, body, stage, tab, sub, params }
 const shell = document.getElementById('mShell');
 const pagesHost = document.createElement('div');
@@ -479,17 +560,22 @@ const hubOf = (p) => (HUBS[p.tab] && HUBS[p.tab].includes(p.sub) ? p.tab : '');
 const samePage = (a, b) => a.tab === b.tab && a.sub === b.sub && JSON.stringify(a.params) === JSON.stringify(b.params);
 const keyOf = (p) => (p.sub ? `${p.tab}/${p.sub}` : p.tab);
 
-function addPage() {
+const isRoom = (p) => p.tab === 'smarthome' && p.sub === 'room';
+
+function addPage(screen) {
   const bg = document.createElement('div');
   bg.className = 'm-page-bg';
-  bg.innerHTML = `<div class="m-page" role="dialog" aria-modal="true">${NOTCH}<div class="m-page-body"><div class="m-stage"></div></div></div>`;
+  bg.innerHTML = `<div class="m-page${screen ? ' screen' : ''}" role="dialog" aria-modal="true">${screen ? backHtml : NOTCH}<div class="m-page-body"><div class="m-stage"></div></div></div>`;
   const el = bg.firstElementChild;
-  const page = { bg, el, body: el.querySelector('.m-page-body'), stage: el.querySelector('.m-stage'), tab: '', sub: '', params: {} };
-  const shut = () => slideShut(el, () => { if (pages[pages.length - 1] === page) closeTopPage(); });
-  wirePull(el, page.body, shut);
-  bg.addEventListener('click', (e) => { if (e.target === bg || e.target.closest('[data-sheet-close]')) shut(); });
-  if (pages.length) pages[pages.length - 1].bg.inert = true;
+  const page = { bg, el, body: el.querySelector('.m-page-body'), stage: el.querySelector('.m-stage'), screen, tab: '', sub: '', params: {} };
+  const top = () => pages[pages.length - 1] === page;
+  const shut = screen ? () => { if (top()) closeTopPage(); } : () => slideShut(el, () => { if (top()) closeTopPage(); });
+  if (!screen) wirePull(el, page.body, shut);
+  bg.addEventListener('click', (e) => { if ((!screen && e.target === bg) || e.target.closest('[data-sheet-close]')) shut(); });
+  const under = pages[pages.length - 1];
+  if (under) under.bg.inert = true;
   pagesHost.append(bg);
+  if (screen) slideAside(el, under && under.el, false);
   pages.push(page);
   acquireIosScrollLock();
   shell.inert = true;
@@ -510,6 +596,7 @@ function renderCurrent({ preserveScroll = false, back = false } = {}) {
     stage.classList.add('home-flush');
     renderHome(stage, ctx, { back });
     if (!preserveScroll) window.scrollTo(0, 0);
+    syncCap();
     return;
   }
   const y = top.body.scrollTop;
@@ -521,15 +608,24 @@ function renderCurrent({ preserveScroll = false, back = false } = {}) {
   const h = top.stage.querySelector('h1');
   if (h) top.el.setAttribute('aria-label', h.textContent);
   top.body.scrollTop = preserveScroll ? y : 0;
+  syncCap();
 }
 
-// The sheet on top was pulled down: the page under it, as it was left.
+// The sheet on top was pulled down, or a screen's back arrow tapped: the page under it, as it was left.
 let backing = false;
 function closeTopPage() {
   const was = history.state;
+  const gone = pages[pages.length - 1];
   closeSheet(true);
   unmountCurrent();
   dropPages(pages.length - 1);
+  if (gone.screen && !still()) { // it slides off over the page under it, which is already up to date
+    const under = pages[pages.length - 1];
+    gone.bg.inert = true;
+    gone.bg.classList.add('leaving');
+    pagesHost.append(gone.bg);
+    slideAside(gone.el, under && under.el, true).then(() => gone.bg.remove());
+  }
   setRoute(pages[pages.length - 1] || { tab: 'home', sub: '', params: {} });
   renderCurrent({ preserveScroll: true, back: true });
   if (was && was.from === keyOf(route)) { backing = true; history.back(); } // the address goes back too, so the phone's own Back doesn't reopen it
@@ -561,7 +657,7 @@ function go(tab = 'home', sub = '', params = {}, { pushHash = true } = {}) {
   else {
     let top = pages[pages.length - 1];
     swap = !!top && !!hubOf(to) && hubOf(top) === hubOf(to);
-    if (!swap) top = addPage();
+    if (!swap) top = addPage(isRoom(to) || !!(top && top.screen));
     Object.assign(top, to);
   }
   setRoute(to);
@@ -582,8 +678,12 @@ if (voiceFab) {
 
 window.addEventListener('popstate', (e) => {
   if (backing) { backing = false; return; }
-  if (sheetStack.length) { closeSheet(); return; }
   const st = e.state;
+  if (sheetStack.length) { // Back closes what is open over the page; the page keeps its place in the history
+    closeSheet();
+    if (st && st.tab) history.pushState({ tab: route.tab, sub: route.sub, params: route.params, from: keyOf(st) }, '', `#${keyOf(route)}`);
+    return;
+  }
   if (st && st.tab) { go(st.tab, st.sub || '', st.params || {}, { pushHash: false }); return; }
   parseHashAndGo();
 });
@@ -634,6 +734,11 @@ const BUILD = document.documentElement.dataset.build || '';
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register(BUILD ? `/sw.js?b=${encodeURIComponent(BUILD)}` : '/sw.js').catch(() => {});
 }
+// How this phone lays the app out, once a launch, in docker logs ("[voice] screen"): no browser here behaves like its Home Screen apps.
+if (window.navigator.standalone === true) setTimeout(() => { // once it has settled: the window can start one bar short
+  const s = getComputedStyle(document.documentElement);
+  fetch('/api/assist/diag', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ event: 'screen', name: BUILD, message: `inset=${insetTop()} window=${innerWidth}x${innerHeight} screen=${screen.width}x${screen.height} full=${s.getPropertyValue('--full-h')} body=${getComputedStyle(document.body).backgroundColor}` }) }).catch(() => {});
+}, 3000);
 renewPush().catch(() => {});
 onPushTap((l) => {
   if (l.tmdb) { closeSheet(true); openLumaCard(l.kind, '', l.tmdb, ctx); } else if (l.page === 'activity') go('more', 'activity'); else if (l.page === 'printer') go('smarthome', 'printer');

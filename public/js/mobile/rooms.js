@@ -142,7 +142,7 @@ const LIGHT_ICONS = [
   [/ceiling|chandelier|island|table|fan/, '<path d="M11 2.5h2V8a8 8 0 0 1 7.5 7.5h-17A8 8 0 0 1 11 8zM9 17h6a3 3 0 0 1-6 0z"/>'],
 ];
 const lightIcon = (id, name) => fi(id.startsWith('switch.') ? '<path d="M8 2.5h2V7h4V2.5h2V7h2v5a6 6 0 0 1-5 5.9v3.6h-2v-3.6A6 6 0 0 1 6 12V7h2z"/>' : (LIGHT_ICONS.find(([re]) => re.test(name.toLowerCase())) || ['', BULB])[1]);
-const BACK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5.5M11 6l-6 6 6 6"/></svg>';
+export const BACK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5.5M11 6l-6 6 6 6"/></svg>';
 const DOTS = fi('<circle cx="5.5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18.5" cy="12" r="2"/>');
 
 // ---------- a room as it is now ----------
@@ -183,6 +183,11 @@ function hueRgb([h, sat]) {
   const f = (n) => { const k = (n + h / 60) % 6; return 1 - (sat / 100) * Math.max(0, Math.min(k, 4 - k, 1)); };
   return [f(5), f(3), f(1)].map((x) => x * 0.88 + 0.12);
 }
+const mix = (list) => { // one color for the strip behind the clock
+  const all = list.map((c) => (c[0] === '#' ? [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) : c.match(/\d+/g).map(Number)));
+  return `rgb(${[0, 1, 2].map((i) => Math.round(all.reduce((n, c) => n + c[i], 0) / all.length)).join(', ')})`;
+};
+const shade = (rgb, pct) => `rgb(${rgb.match(/\d+/g).map((x) => Math.round(x * (0.62 + pct * 0.0036))).join(', ')})`; // as the top of .rm-head.on
 const rgbCss = (c) => `rgb(${c.map((x) => Math.round(x * 255)).join(',')})`;
 const isDeep = ([r, g, b]) => 0.299 * r + 0.587 * g + 0.114 * b < 0.52;
 function tint(v) {
@@ -192,11 +197,11 @@ function tint(v) {
 }
 // -> the class and style of a card in the colors its lights are showing, side by side
 function glow(ids, ents, pct) {
-  if (!ids.length) return { hue: '', cls: '', style: '--p:0' };
+  if (!ids.length) return { hue: '', cls: '', style: '--p:0', cap: '#2b303b' };
   const all = ids.map((id) => tint(ents[id]));
   const css = [...new Set(all.map((t) => t.css))].slice(0, 3);
   const deep = all.filter((t) => t.deep).length * 2 > all.length;
-  return { hue: deep ? 'deep' : '', cls: ` on${deep || pct < DIM ? ' deep' : ''}`, style: `--p:${pct};--lit:${(css.length > 1 ? css : [css[0], css[0]]).join(',')}` };
+  return { cap: mix(css), hue: deep ? 'deep' : '', cls: ` on${deep || pct < DIM ? ' deep' : ''}`, style: `--p:${pct};--lit:${(css.length > 1 ? css : [css[0], css[0]]).join(',')}` };
 }
 
 const swHtml = (attrs, on, name, off = false) => `<button type="button" class="hu-sw${on ? ' on' : ''}" role="switch" aria-checked="${on}" aria-label="${esc(name)}" ${attrs}${off ? ' disabled' : ''}><i></i></button>`;
@@ -235,10 +240,10 @@ function dimRoom(room, pct) {
 }
 
 // The room slider: a sideways drag or a tap anywhere on it; a drag up or down still scrolls the page. The lights follow when it is let go.
-function wireSlide(root, set) {
+function wireSlide(root, set, moved = () => {}) {
   let d = null;
   const at = (e) => { const b = d.el.getBoundingClientRect(); return Math.max(0, Math.min(100, Math.round(((e.clientX - b.left - 8) / (b.width - 16)) * 100))); };
-  const show = (pct) => { d.pct = pct; d.el.classList.toggle('off', !pct); const g = d.el.closest('[data-glow]'); g.style.setProperty('--p', pct); g.classList.toggle('deep', pct < DIM || g.dataset.glow === 'deep'); const t = g.querySelector('[data-pct]'); if (t) t.textContent = `${pct}%`; d.el.querySelector('input').value = pct; };
+  const show = (pct) => { d.pct = pct; d.el.classList.toggle('off', !pct); const g = d.el.closest('[data-glow]'); g.style.setProperty('--p', pct); g.classList.toggle('deep', pct < DIM || g.dataset.glow === 'deep'); const t = g.querySelector('[data-pct]'); if (t) t.textContent = `${pct}%`; d.el.querySelector('input').value = pct; if (g.dataset.lit) g.dataset.cap = shade(g.dataset.lit, pct); moved(); };
   const end = () => { if (d) delete d.el.dataset.hold; d = null; };
   root.addEventListener('pointerdown', (e) => {
     const el = e.target.closest('[data-slide]');
@@ -358,7 +363,7 @@ export function mountRoom(stage, ctx, key) {
     const pct = on && canDim(id, ents) ? Math.max(1, lightState(v).pct || 100) : 100;
     const g = glow(on ? [id] : [], ents, pct);
     return `<div class="hu-light${g.cls}${picked ? ' picked' : ''}" data-k="${esc(id)}" data-light="${esc(id)}" style="${g.style}">
-      <button type="button" class="hu-light-tx"${picked === undefined ? '' : ` aria-pressed="${picked}"`}${dead(v) ? ' disabled' : ''}>${lightIcon(id, name)}<b>${esc(name)}</b><small>${dead(v) ? 'Unreachable' : on ? (canDim(id, ents) ? `${pct}%` : 'On') : 'Off'}</small></button>
+      <button type="button" class="hu-light-tx"${picked === undefined ? '' : ` aria-pressed="${picked}"`}${dead(v) ? ' disabled' : ''}>${lightIcon(id, name)}<b>${esc(name)}</b>${dead(v) ? '<small>Unreachable</small>' : ''}</button>
       <div class="hu-light-sw">${swHtml(`data-tog="${esc(id)}"`, on, name, dead(v))}</div></div>`;
   };
   const lightIds = (room, ents) => [...mainIds(room, ents), ...ownIds(room, ents)];
@@ -380,7 +385,7 @@ export function mountRoom(stage, ctx, key) {
     for (const s of room.switches || []) if (ents[s.entity]) add(s.entity);
     const rest = [...groups].filter(([, rows]) => rows.length);
     const g = glow(v.lit, ents, v.pct);
-    return `<div class="rm-head${g.cls}" data-glow="${g.hue}" style="${g.style}">
+    return `<div class="rm-head${g.cls}" data-glow="${g.hue}" data-lit="${v.on ? g.cap : ''}" data-cap="${v.on ? shade(g.cap, v.pct) : g.cap}" style="${g.style};--cap:${g.cap}">
         <div class="rm-bar"><button type="button" class="rm-btn" data-sheet-close aria-label="Back">${BACK}</button>
           <div class="rm-name"><h1>${esc(room.name)}</h1>${rt ? `<small>${esc(rt.text)}°</small>` : ''}</div>
           ${lights.length ? `<button type="button" class="rm-btn" data-rm-main aria-label="Choose the lights on the main switch">${DOTS}</button>` : ''}
@@ -394,18 +399,20 @@ export function mountRoom(stage, ctx, key) {
 
   stage.innerHTML = '<div class="m-wrap rm" data-rd-root></div>';
   const root = stage.firstElementChild;
-  const update = () => { if (sheet && sheet.el.querySelector('[data-hold]')) return; repaint(root, html()); if (sheet) repaint(sheet.el, sheet.html()); };
-  wireSlide(root, (key, pct) => dimRoom(theRoom(), pct));
+  const update = () => { if (sheet && sheet.el.querySelector('[data-hold]')) return; repaint(root, html()); if (sheet) repaint(sheet.el, sheet.html()); ctx.syncCap(); };
+  wireSlide(root, (key, pct) => dimRoom(theRoom(), pct), ctx.syncCap);
   root.addEventListener('hu-undo', update);
 
-  const open = (title, body) => {
-    const s = ctx.openSheet({ title, html: '<div></div>', onClose: () => { sheet = null; } });
+  const open = (title, body, screen = {}) => { // a full screen over the room
+    const s = ctx.openSheet({ title, html: '<div></div>', screen, onClose: () => { sheet = null; root.classList.remove('lifted'); } });
     sheet = { el: s.body.firstElementChild, html: body };
     repaint(sheet.el, body());
+    ctx.syncCap();
     return sheet.el;
   };
   // The room's lights on the Hue app's disc. Every light that is on has a pin; lights with the same color share one, with their number on it.
-  // Dragging a pin moves all of its lights, a tap on a numbered one opens a ring with a button per light, to pull one out or tap to pick it
+  // A light opens on its own, and a tap on another below picks that one instead. Those that share the picked one's color are a dot under its
+  // pin; a tap there picks them all. Dragging a pin moves all of its lights, a tap on a numbered one opens a ring with a button per light, to pull one out or tap to pick it
   // (a tap anywhere else closes the ring), and a pin dropped on another joins it. What is outlined below is what moves, and what the brightness slider sets.
   const openLight = (tapped) => {
     // A Hue room or zone is a light of its own that stands for others here: it is opened as those, and has no pin or tile beside them
@@ -456,30 +463,15 @@ export function mountRoom(stage, ctx, key) {
         const at = spot(id, ents);
         const sel = picked.has(id);
         const with_ = out.find((p) => p.sel === sel && close(p, at, SAME));
-        if (with_) with_.ids.push(id); else out.push({ ...at, ids: [id], sel, turn: 0, gap: 0, size: sel ? 1 : 0.8 });
+        if (with_) with_.ids.push(id); else out.push({ ...at, ids: [id], sel, dot: false, size: sel ? 1 : 0.8 });
       }
-      const W = discW();
       const held = (p) => drag && drag.on && p.sel;
-      // Pins at one place open like a fan around it, toward the middle when there is no room all the way round
-      const left = out.filter((p) => !held(p));
-      const fans = [];
-      while (left.length) { const p = left.shift(); const fan = [p, ...left.filter((q) => close(p, q, SAME))]; for (const q of fan.slice(1)) left.splice(left.indexOf(q), 1); fans.push(fan); }
-      for (const fan of fans) {
-        const n = fan.length;
-        if (n < 2) continue;
-        const reach = (step) => Math.min(W * 0.4, Math.max(37, 26 / Math.sin((step * Math.PI) / 360)));
-        let step = 360 / n; let from = 0;
-        if (Math.hypot(fan[0].x - 0.5, fan[0].y - 0.5) * W + reach(step) + 25 > W / 2 + 12) {
-          const span = Math.min(180, 60 * (n - 1));
-          step = span / (n - 1);
-          from = (Math.atan2(0.5 - fan[0].x, fan[0].y - 0.5) * 180) / Math.PI - span / 2;
-        }
-        fan.forEach((p, i) => { p.turn = Math.round(from + step * i); p.gap = Math.round(reach(step) - 37 * p.size); });
-      }
+      const top = out.find((p) => p.sel && !held(p));
+      if (top) for (const p of out) p.dot = !p.sel && close(p, top, SAME);
       // On the white disc only up and down counts, so pins that would cover each other stand side by side
       if (mode === 'white') {
         const done = [];
-        for (const p of fans.filter((f) => f.length === 1).map((f) => f[0]).concat(out.filter(held))) {
+        for (const p of out.filter((p) => !p.dot && !held(p)).concat(out.filter(held))) {
           const free = (x) => !done.some((q) => Math.abs(q.x - x) < 0.15 && Math.abs(q.y - p.y) < 0.18);
           const wide = Math.sqrt(Math.max(0, 0.25 - (p.y - 0.5) ** 2)) + 0.02;
           const put = side.get(p.ids[0]);
@@ -495,7 +487,8 @@ export function mountRoom(stage, ctx, key) {
       const c = mode === 'color' ? hueRgb(p.hs) : null;
       const fill = fillOf(p, c);
       const names = p.ids.map((id) => nameIn(room, id, ents));
-      return `<div class="cp-pin${p.sel ? ' sel' : ''}${c && isDeep(c) ? ' deep' : ''}" data-k="${esc(p.ids[0])}" data-pin="${esc(p.ids.join(' '))}" role="img" aria-label="${esc(names.join(', '))}" style="left:${(p.x * 100).toFixed(2)}%;top:${(p.y * 100).toFixed(2)}%;transform:rotate(${p.turn}deg) translateY(${-p.gap}px) scale(${p.size})"><svg viewBox="0 0 50 62" aria-hidden="true"><path d="M25 1a24 24 0 0 1 24 24c0 14-16 26-24 36C17 51 1 39 1 25A24 24 0 0 1 25 1z" fill="${fill}"/></svg><b style="transform:rotate(${-p.turn}deg)">${p.ids.length > 1 ? p.ids.length : lightIcon(p.ids[0], names[0])}</b></div>`;
+      if (p.dot) return `<div class="cp-dot" data-k="dot" data-dot="${esc(p.ids.join(' '))}" role="img" aria-label="${esc(names.join(', '))}" style="left:${(p.x * 100).toFixed(2)}%;top:${(p.y * 100).toFixed(2)}%;background:${fill}"></div>`;
+      return `<div class="cp-pin${p.sel ? ' sel' : ''}${c && isDeep(c) ? ' deep' : ''}" data-k="${esc(p.ids[0])}" data-pin="${esc(p.ids.join(' '))}" role="img" aria-label="${esc(names.join(', '))}" style="left:${(p.x * 100).toFixed(2)}%;top:${(p.y * 100).toFixed(2)}%;transform:scale(${p.size})"><svg viewBox="0 0 50 62" aria-hidden="true"><path d="M25 1a24 24 0 0 1 24 24c0 14-16 26-24 36C17 51 1 39 1 25A24 24 0 0 1 25 1z" fill="${fill}"/></svg><b>${p.ids.length > 1 ? p.ids.length : lightIcon(p.ids[0], names[0])}</b></div>`;
     };
     // The open ring: from the top clockwise, an eighth of a turn apart, closer when there are more than eight
     const RING = 0.2475; // its radius, of the disc's width
@@ -520,24 +513,40 @@ export function mountRoom(stage, ctx, key) {
       if (ring && !ring.every((id) => can(id, mode))) ring = null;
       const lit = [...picked].filter((id) => isOn(id, ents) && canDim(id, ents));
       const pct = lit.length ? Math.max(1, Math.round(lit.reduce((n, id) => n + (lightState(ents[id]).pct || 0), 0) / lit.length)) : 0;
-      return `<div class="cp"><button type="button" class="cp-done" data-sheet-close>Done</button>
+      return `<div class="cp" data-cap="${white && mode === 'white' ? '#2e2926' : '#10141e'}"><div class="cp-bg cp-bg-${color || white ? mode : 'none'}" data-k="bg"></div>
+        <div class="cp-top" data-k="top"><button type="button" class="cp-done" data-sheet-close>Done</button>
         ${color || white ? `<div class="cp-stage" data-stage data-k="stage"><div class="cp-disc cp-${mode}">${pinsHtml()}</div></div>` : '<div class="cp-gap" data-k="gap"></div>'}
         ${color && white ? `<div class="cp-modes" data-k="modes" role="group" aria-label="Color or white">${[['color', 'Color'], ['white', 'White']].map(([m, t]) => `<button type="button" class="cp-mode cp-${m}" data-cp-mode="${m}" aria-label="${t}" aria-pressed="${mode === m}"></button>`).join('')}</div>` : ''}
-        ${[...picked].some((id) => canDim(id, ents)) ? `<div class="cp-level" data-k="level" data-glow style="--p:${pct}"><div class="hu-sl${pct ? '' : ' off'}" data-slide="picked"><i></i><input type="range" min="0" max="100" value="${pct}" aria-label="Brightness"></div><div class="cp-pct" data-pct>${pct}%</div></div>` : ''}
+        ${[...picked].some((id) => canDim(id, ents)) ? `<div class="cp-level" data-k="level" data-glow style="--p:${pct}"><div class="hu-sl${pct ? '' : ' off'}" data-slide="picked"><i></i><input type="range" min="0" max="100" value="${pct}" aria-label="Brightness"></div><div class="cp-pct" data-pct>${pct}%</div></div>` : ''}</div>
         <div class="cp-row" data-k="row">${all(ents).map((id) => tile(id, room, ents, picked.has(id))).join('')}</div></div>`;
     };
-    // The lights that share the first one's color start out picked with it
     let el = null;
-    const together = (id) => {
-      const ents = withOverlays();
-      if (!can(id, mode) || !isOn(id, ents)) return [id];
-      picked = new Set();
-      const p = pins().find((x) => x.ids.includes(id));
-      return p ? p.ids : [id];
+    picked = new Set(stands.length ? stands : [first]);
+    // In and out: the row of lights glides between its place in the room and the bottom of the screen, the disc comes down from above it
+    const fly = (out) => {
+      const from = root.querySelector('.hu-lights'); const row = el.querySelector('.cp-row'); const top = el.querySelector('.cp-top');
+      const id = out ? [...picked][0] : first;
+      const find = (r) => r && [...r.children].find((x) => x.dataset.light === id);
+      const a = find(from); const b = find(row);
+      const left = (x) => x.getBoundingClientRect().left;
+      if (!a || !b || matchMedia('(prefers-reduced-motion: reduce)').matches) return Promise.resolve();
+      if (out) from.scrollLeft += left(a) - left(b); else row.scrollLeft += left(b) - left(a);
+      const [p, q] = [a.getBoundingClientRect(), b.getBoundingClientRect()];
+      const screen = el.closest('.m-screen');
+      root.classList.add('lifted'); // the room's own row is out of sight meanwhile
+      screen.classList.add('fly');
+      const how = { duration: 420, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' };
+      const run = (x, frames) => x.animate(out ? frames.reverse() : frames, how);
+      const runs = [
+        run(el.querySelector('.cp-bg'), [{ opacity: 0 }, { opacity: 1 }]),
+        run(top, [{ transform: `translate3d(0, ${-top.offsetHeight}px, 0)` }, { transform: 'none' }]),
+        run(row, [{ transform: `translate3d(${p.left - q.left}px, ${p.top - q.top}px, 0)` }, { transform: 'none' }]),
+      ];
+      if (!out) for (const x of el.querySelectorAll('.cp-pin')) x.animate([{ scale: 0 }, { scale: 1.12, offset: 0.6 }, { scale: 1 }], { duration: 260, delay: 300, easing: 'ease-out', fill: 'backwards' });
+      return Promise.all(runs.map((r) => r.finished)).then(() => { if (!out) { screen.classList.remove('fly'); runs.forEach((r) => r.cancel()); } }, () => {});
     };
-    picked = new Set(stands.length ? stands : together(first));
-    el = open(nameIn(theRoom(), tapped, withOverlays()), body);
-    const redraw = () => repaint(el, body());
+    el = open(nameIn(theRoom(), tapped, withOverlays()), body, { bare: true, leave: () => fly(true) });
+    const redraw = () => { repaint(el, body()); ctx.syncCap(); };
     const showTile = (id) => {
       const row = el.querySelector('.cp-row'); const t = [...row.children].find((x) => x.dataset.light === id);
       if (t && (t.offsetLeft < row.scrollLeft || t.offsetLeft + t.offsetWidth > row.scrollLeft + row.clientWidth)) row.scrollTo({ left: t.offsetLeft - 16, behavior: 'smooth' });
@@ -570,11 +579,11 @@ export function mountRoom(stage, ctx, key) {
       }
       let best = null; let far = 32;
       for (const p of pins()) {
-        const r = p.gap + 37 * p.size; const t = (p.turn * Math.PI) / 180;
-        const d = Math.min(Math.hypot((p.x - x) * W + Math.sin(t) * r, (p.y - y) * W - Math.cos(t) * r), Math.hypot((p.x - x) * W, (p.y - y) * W) + 18);
+        const tip = Math.hypot((p.x - x) * W, (p.y - y) * W);
+        const d = p.dot ? tip : Math.min(Math.hypot((p.x - x) * W, (p.y - y) * W - 37 * p.size), tip + 18);
         if (d < far) { far = d; best = p; }
       }
-      return best;
+      return best && best.dot ? { ...best, ids: [...picked, ...best.ids] } : best; // the dot stands for every light there
     };
     const follow = (e) => {
       const at = point(e);
@@ -584,7 +593,7 @@ export function mountRoom(stage, ctx, key) {
       el.querySelector('.cp-disc').innerHTML = pinsHtml();
     };
     const tapPin = (p) => {
-      ring = p.ids.length > 1 ? p.ids : null;
+      ring = p.ids.length > 1 && !p.dot ? p.ids : null;
       picked = new Set(p.ids);
     };
     const drop = () => { // on another pin: they go on as one
@@ -598,7 +607,6 @@ export function mountRoom(stage, ctx, key) {
       ctx.haptic(10);
     };
 
-    el.addEventListener('touchstart', (e) => { if (e.target.closest('[data-stage]')) e.stopPropagation(); }, { passive: true }); // a drag down on the disc does not pull the sheet
     el.addEventListener('pointerdown', (e) => {
       const stage_ = e.target.closest('[data-stage]');
       if (!stage_ || drag || !e.isPrimary || e.button > 0) return;
@@ -654,13 +662,13 @@ export function mountRoom(stage, ctx, key) {
       const id = t.closest('[data-light]').dataset.light;
       ctx.haptic(6);
       ring = null;
-      if (!picked.has(id)) picked.add(id); else if (picked.size > 1) picked.delete(id);
+      picked = new Set([id]);
       redraw();
     });
-    showTile(first);
+    fly(false).then(() => showTile(first));
   };
   const openMain = () => {
-    const el = open('Main switch', () => {
+    const el = open('Main Switch', () => {
       const ents = withOverlays();
       const room = theRoom();
       const main = new Set(mainIds(room, ents));

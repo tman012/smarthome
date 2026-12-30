@@ -152,3 +152,30 @@ test('a movie that starts while a popup is open waits, and comes up when the pop
     await ctx.close();
   } finally { await s.close(); }
 });
+
+test('by touch: after a pull that goes back, one tap closes it; a quick flick closes it too', { skip }, async () => {
+  const s = await stack([movieSession()]);
+  try {
+    for (const flick of [false, true]) {
+      const ctx = await browser.newContext({ viewport: TABLET, hasTouch: true, timezoneId: 'America/New_York', locale: 'en-US' });
+      const page = await ctx.newPage();
+      const cdp = await ctx.newCDPSession(page);
+      const touch = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 640, y }] });
+      await page.goto(s.url.replace(/\/?$/, '/?room=kitchen'));
+      await up(page);
+      await sleep(400);
+      await touch('touchStart', 300);
+      const sent = [];
+      for (let i = 1; i <= 5; i++) { sent.push(touch('touchMove', 300 + i * 12)); await sleep(flick ? 14 : 40); }
+      if (!flick) { await Promise.all(sent); await sleep(200); }
+      await touch('touchEnd');
+      if (!flick) {
+        await sleep(400);
+        assert.equal(await page.evaluate(() => document.getElementById('mpo').classList.contains('in')), true, 'a short slow pull goes back');
+        await page.touchscreen.tap(640, 400);
+      }
+      await page.waitForFunction(() => { const n = document.getElementById('mpo'); return !n || n.hidden; }, null, { timeout: 2500 });
+      await ctx.close();
+    }
+  } finally { await s.close(); }
+});

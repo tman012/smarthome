@@ -6,6 +6,7 @@ import { setRoomImages } from '../room-photos.js';
 import { initWeatherBackgrounds } from '../weather-backgrounds.js';
 import { mountOrb } from '../assist-orb.js';
 import { esc } from '../util.js';
+import { slider, swipeDown, swiping, afterSwipe } from '../swipe.js';
 import { BACK } from './rooms.js';
 import { IC } from './icons.js';
 import { renderHome } from './home.js';
@@ -231,9 +232,10 @@ function getRooms() {
   return list.slice().sort((a, b) => rank(a) - rank(b) || String(a.name || '').localeCompare(String(b.name || '')));
 }
 
-function closeSheet(all = false) {
-  if (!sheetStack.length) return;
-  const targets = all ? sheetStack.splice(0, sheetStack.length).reverse() : [sheetStack.pop()];
+// which: nothing for the one on top, true for all of them, or one sheet's own entry
+function closeSheet(which = false) {
+  if (!sheetStack.length || (which && which !== true && !sheetStack.includes(which))) return;
+  const targets = which === true ? sheetStack.splice(0, sheetStack.length).reverse() : sheetStack.splice(which ? sheetStack.indexOf(which) : -1, 1);
   for (const cur of targets) {
     if (cur.onClose) { try { cur.onClose(); } catch { /* ignore */ } }
     if (cur.bg && cur.bg.isConnected) cur.bg.remove();
@@ -247,49 +249,14 @@ function closeSheet(all = false) {
 const NOTCH = '<button type="button" class="m-notch" data-sheet-close aria-label="Close"><i></i></button>';
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-function slideShut(el, done) {
-  if (el.dataset.shutting) return;
-  el.dataset.shutting = '1';
-  if (still()) { done(); return; }
-  el.animate([{ transform: el.style.transform || 'none' }, { transform: 'translate3d(0, 100%, 0)' }], { duration: 220, easing: 'cubic-bezier(0.4, 0, 0.6, 1)', fill: 'forwards' }).finished.then(done, done);
-}
+const PULL = { grip: '.m-notch, .m-top, .px-bar, .m-sheet-h, .lpb-handle', skip: 'input, textarea, select, .lib-az' };
 
-// scroller: what scrolls inside el; shut(): the sheet was pulled far enough.
-function wirePull(el, scroller, shut) {
-  let from = null; let x0 = 0; let dy = 0; let on = false; let inside = false;
-  el.addEventListener('touchstart', (e) => {
-    on = false; dy = 0;
-    inside = scroller.contains(e.target) && !e.target.closest('.m-top, .px-bar');
-    from = e.touches.length === 1 && !el.dataset.shutting && !e.target.closest('input, textarea, select, .lib-az') && (!inside || scroller.scrollTop <= 0) ? e.touches[0].clientY : null;
-    x0 = e.touches[0].clientX;
-  }, { passive: true });
-  el.addEventListener('touchmove', (e) => {
-    if (from == null) return;
-    dy = e.touches[0].clientY - from;
-    if (!on) {
-      const dx = Math.abs(e.touches[0].clientX - x0);
-      if (dy < -6 || (dx > 8 && dx > dy) || (inside && scroller.scrollTop > 0)) { from = null; return; } // a scroll, or a swipe along a row
-      if (dy <= 8) return;
-      on = true;
-    }
-    el.style.transform = `translate3d(0, ${Math.max(0, Math.round(dy - 8))}px, 0)`;
-  }, { passive: true });
-  const end = (e) => {
-    if (from == null || !on) { from = null; return; }
-    from = null; on = false;
-    if (dy > 90 && e.type === 'touchend') { shut(); return; }
-    const at = el.style.transform;
-    el.style.transform = '';
-    if (!still()) el.animate([{ transform: at }, { transform: 'none' }], { duration: 200, easing: 'ease-out' });
-  };
-  el.addEventListener('touchend', end, { passive: true });
-  el.addEventListener('touchcancel', end, { passive: true });
-}
-
-function wireSheet(entry, scroller = entry.body) {
-  const shut = () => slideShut(entry.el, () => { if (sheetStack[sheetStack.length - 1] === entry) closeSheet(); });
-  wirePull(entry.el, scroller, shut);
-  entry.bg.addEventListener('click', (e) => { if (e.target === entry.bg || e.target.closest('[data-sheet-close]')) shut(); });
+// entry.shut(): slides it away and closes it. entry.onShut: called as it starts to leave.
+function wireSheet(entry) {
+  entry.move = slider(entry.el, { dim: entry.bg, onShut: () => { if (entry.onShut) entry.onShut(); }, done: () => closeSheet(entry) });
+  entry.shut = () => entry.move.close();
+  swipeDown(entry.el, entry.move, PULL);
+  entry.bg.addEventListener('click', (e) => { if (e.target === entry.bg || e.target.closest('[data-sheet-close]')) entry.shut(); });
 }
 
 // A full screen in place of a sheet (one room, and what opens from it): it comes in from the right, and its back arrow sends it back there.
@@ -338,6 +305,7 @@ function openSheet({ title = '', html = '', full = false, screen = null, luma = 
     sheetHost.appendChild(bg);
     const entry = { bg, el: bg.querySelector('.lpb-sheet'), body: bg.querySelector('[data-lpb-body]'), onClose };
     sheetStack.push(entry);
+    wireSheet(entry);
     return entry;
   }
   if (tvg) {
@@ -345,6 +313,7 @@ function openSheet({ title = '', html = '', full = false, screen = null, luma = 
     sheetHost.appendChild(bg);
     const entry = { bg, el: bg.querySelector('.m-tvg-card'), body: bg.querySelector('.m-tvg-card'), onClose };
     sheetStack.push(entry);
+    wireSheet(entry);
     return entry;
   }
   if (search) {
@@ -353,7 +322,7 @@ function openSheet({ title = '', html = '', full = false, screen = null, luma = 
     const el = bg.firstElementChild;
     const entry = { bg, el, body: el, onClose };
     sheetStack.push(entry);
-    wireSheet(entry, el.querySelector('[data-ls-out]'));
+    wireSheet(entry);
     return entry;
   }
   if (luma) {
@@ -379,9 +348,6 @@ function openSheet({ title = '', html = '', full = false, screen = null, luma = 
         heroEl.style.opacity = String(Math.max(0, 1 - scrollY / 300));
       });
     }, { passive: true });
-    bg.addEventListener('click', (e) => {
-      if (e.target.closest('[data-sheet-close]')) closeSheet();
-    });
     sheetHost.appendChild(bg);
     const entry = {
       bg,
@@ -392,6 +358,7 @@ function openSheet({ title = '', html = '', full = false, screen = null, luma = 
       onClose,
     };
     sheetStack.push(entry);
+    wireSheet(entry);
     return entry;
   }
   bg.innerHTML = `<div class="m-sheet${full ? ' full' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title || 'Panel')}">
@@ -569,8 +536,10 @@ function addPage(screen) {
   const el = bg.firstElementChild;
   const page = { bg, el, body: el.querySelector('.m-page-body'), stage: el.querySelector('.m-stage'), screen, tab: '', sub: '', params: {} };
   const top = () => pages[pages.length - 1] === page;
-  const shut = screen ? () => { if (top()) closeTopPage(); } : () => slideShut(el, () => { if (top()) closeTopPage(); });
-  if (!screen) wirePull(el, page.body, shut);
+  const leave = () => { if (top()) closeTopPage(); };
+  const move = screen ? null : slider(el, { dim: bg, done: leave });
+  const shut = screen ? leave : () => move.close();
+  if (move) swipeDown(el, move, PULL);
   bg.addEventListener('click', (e) => { if ((!screen && e.target === bg) || e.target.closest('[data-sheet-close]')) shut(); });
   const under = pages[pages.length - 1];
   if (under) under.bg.inert = true;
@@ -709,6 +678,7 @@ function scheduleLiveUpdate() {
   if (renderRaf) return;
   renderRaf = requestAnimationFrame(() => {
     renderRaf = 0;
+    if (swiping()) { afterSwipe(scheduleLiveUpdate); return; } // a redraw would make the sheet stutter under the finger
     const ae = document.activeElement;
     if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT')) return;
     if (document.querySelector('[data-home-searching="1"]')) return;

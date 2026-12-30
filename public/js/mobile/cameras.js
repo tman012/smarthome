@@ -1,5 +1,6 @@
 // v2.9.277: the phone app's Cameras page (Security or 3D Printer), its Security page, and the full-screen picture both use. The pages stay
 // mounted while the home's state changes (smarthome.js only calls update()), so a video never restarts.
+import { speed, closes } from '../swipe.js';
 import { store, withOverlays, securityPost } from '../store.js';
 import { homeCameras, cameraLabel } from '../layout.js';
 import { locksOf, alarmsOf, lockText, alarmText } from '../summary.js';
@@ -124,6 +125,14 @@ export function openViewer(img, { cls = '', label, cap = '', size = () => [img.n
     box.remove();
   };
 
+  const fling = () => { // carries on down and fades, then it is closed
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { close(); return; }
+    box.style.pointerEvents = 'none';
+    box.animate([{ opacity: box.style.opacity || 1 }, { opacity: 0 }], { duration: 180, fill: 'forwards' });
+    const a = img.animate([{ transform: `translate3d(0, ${pull}px, 0)` }, { transform: `translate3d(0, ${pull + 260}px, 0)` }], { duration: 180, easing: 'ease-out', fill: 'forwards' });
+    setTimeout(() => { a.cancel(); close(); }, 180);
+  };
+
   on(slot, 'pointerdown', (e) => {
     if (e.pointerType === 'mouse' && e.button) return;
     e.preventDefault();
@@ -134,7 +143,7 @@ export function openViewer(img, { cls = '', label, cap = '', size = () => [img.n
       if (pull) setPull(0);
       pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, z, qx: ((a.x + b.x) / 2 - f.x - tx) / z, qy: ((a.y + b.y) / 2 - f.y - ty) / z };
       pan = null;
-    } else if (pts.size === 1) { moved = false; pan = { x: e.clientX, y: e.clientY, tx, ty, down: null }; }
+    } else if (pts.size === 1) { moved = false; pan = { x: e.clientX, y: e.clientY, tx, ty, down: null, v: speed() }; pan.v.add(e.clientY, e.timeStamp); }
   });
   on(slot, 'pointermove', (e) => {
     if (!pts.has(e.pointerId)) return;
@@ -148,6 +157,7 @@ export function openViewer(img, { cls = '', label, cap = '', size = () => [img.n
       draw();
     } else if (pan) {
       const dx = e.clientX - pan.x; const dy = e.clientY - pan.y;
+      if (pan.v) pan.v.add(e.clientY, e.timeStamp);
       if (Math.hypot(dx, dy) > 8) moved = true;
       if (z > 1) { tx = pan.tx + dx; ty = pan.ty + dy; draw(); } else {
         if (pan.down === null && moved) pan.down = dy > Math.abs(dx);
@@ -160,8 +170,9 @@ export function openViewer(img, { cls = '', label, cap = '', size = () => [img.n
     if (pts.size === 1) { const [p] = [...pts.values()]; pinch = null; pan = { x: p.x, y: p.y, tx, ty, down: false }; return; }
     if (pts.size) return;
     const pinched = !!pinch;
+    const v = pan && pan.v ? pan.v.at(e.timeStamp) : 0;
     pinch = null; pan = null;
-    if (pull) { if (pull > 110 && e.type === 'pointerup') { close(); return; } setPull(0, true); }
+    if (pull) { if (e.type === 'pointerup' && closes(pull, v, slot.offsetHeight)) { fling(); return; } setPull(0, true); }
     if (z < 1.05 && z !== 1) { z = 1; draw(true); }
     if (e.type !== 'pointerup' || pinched || moved) { tap = null; return; }
     const now = performance.now();

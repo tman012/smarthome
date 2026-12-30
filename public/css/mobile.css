@@ -554,7 +554,9 @@ html[data-luma-sheet] .m-voice-fab { visibility: hidden; }
 .m-mini-btn:active { transform: scale(0.92); background: rgba(150, 185, 235, 0.23); }
 
 /* ---------- Page sheets (app.js): Home stays under them ---------- */
-.m-notch { display: block; flex: none; width: 100%; height: 26px; padding: 0; background: none; border: 0; touch-action: none; }
+.m-notch { position: relative; display: block; flex: none; width: 100%; height: 26px; padding: 0; background: none; border: 0; touch-action: none; }
+/* easier to hit than it looks: 44px tall in the middle, clear of a header's buttons */
+.m-notch::after { content: ''; position: absolute; left: 50%; top: 0; width: 140px; height: 44px; margin-left: -70px; }
 .m-notch i { display: block; width: 40px; height: 5px; margin: 1px auto 0; border-radius: 3px; background: rgba(255, 255, 255, 0.32); }
 .m-page-bg, .ls-bg {
   position: fixed;
@@ -2197,6 +2199,7 @@ button.px-tile:disabled { opacity: 0.55; }
   box-shadow: 0 -14px 44px rgba(0, 0, 0, 0.65), 0 var(--luma-bleed) 0 0 #10141e;
   padding: 0 16px calc(var(--m-safe-b) + 22px);
   animation: m-up 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
   overflow: hidden;
 }
 .m-sheet.full {

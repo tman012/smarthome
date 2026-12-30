@@ -4,6 +4,7 @@
 // remote control from the server, so there are no transport buttons. It comes up when a movie starts (never over a popup or
 // sheet), goes down on a tap, a swipe down or Escape, comes back after 60 seconds with no input while the movie plays, and a
 // paused or stopped movie never keeps it up. The entry in Video Home opens it by hand.
+import { speed, closes } from './swipe.js';
 import { sheetOpen, svg } from './sheet.js';
 import { mountArt, artHtml } from './art.js';
 import { overlayOn as overlayPref } from './panel-prefs.js';
@@ -243,16 +244,15 @@ export function initMovieNow() {
   let dragged = false;
   panel.addEventListener('pointerdown', (ev) => {
     if (ev.button) return;
-    drag = { id: ev.pointerId, y: ev.clientY, t: ev.timeStamp, dy: 0, v: 0 };
+    drag = { id: ev.pointerId, y: ev.clientY, dy: 0, v: speed() };
+    drag.v.add(ev.clientY, ev.timeStamp);
     panel.setPointerCapture(ev.pointerId);
   });
   panel.addEventListener('pointermove', (ev) => {
     if (!drag || ev.pointerId !== drag.id) return;
     const dy = Math.max(0, ev.clientY - drag.y);
-    const dt = Math.max(1, ev.timeStamp - drag.t);
-    drag.v = (dy - drag.dy) / dt;
+    drag.v.add(ev.clientY, ev.timeStamp);
     drag.dy = dy;
-    drag.t = ev.timeStamp;
     panel.classList.add('drag');
     panel.style.setProperty('--dy', `${dy}px`);
   });
@@ -262,7 +262,7 @@ export function initMovieNow() {
     drag = null;
     dragged = dy > 8;
     panel.classList.remove('drag');
-    if (dy > 120 || (dy > 40 && v > 0.6)) dismiss(); else panel.style.removeProperty('--dy');
+    if (closes(dy, ev.type === 'pointerup' ? v.at(ev.timeStamp) : 0, panel.offsetHeight)) dismiss(); else panel.style.removeProperty('--dy');
   };
   panel.addEventListener('pointerup', release);
   panel.addEventListener('pointercancel', release);

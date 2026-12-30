@@ -737,6 +737,8 @@ v2.9.310: phone. The bar iOS paints over the clock area took its color from `bod
 
 v2.9.311: phone. A room's color fades evenly from under the clock to the foot of its header, and the clock area dims with the room (iOS's bar there can only be one flat color).
 
+v2.9.313: swiping a sheet down works the same everywhere (`public/js/swipe.js`; it replaced a separate copy in each kind of sheet). A quick flick closes it however short, a slow pull closes it past a quarter of its height (110 px at most), it can be caught while it is still sliding, the room picker can be pulled by its rows, and a live update under the finger no longer loses the swipe. `test/mobile-swipe.test.js` uses real touches.
+
 v2.9.312: the wall tablet's Voice Assistant switches (Settings, Voice) are saved on the server as `voice.tablet`, and can be changed from any browser. They lived in the tablet's own browser storage, and when Fully lost that on Dec 28 the Jarvis button went away. Phones and computers still keep their own.
 
 The server proxies an allowlist of the Live TV app's routes at `/api/tv/*` (`lib/livetv.js`): JSON (`groups`, `now`, `guide`, `search`, `home`, `program/<n>`, `alts/<id>`, `play/<id>`, `rooms`, POST `prewarm/<id>`, `keep/<id>`, `rooms/<room>/watch`) and media (`stream/<id>/index.m3u8|seg_N.ts`, `logo/<id>`, `art/...`). The Live TV app treats LAN requests as its owner, so this app's own PIN gate protects the proxy; no cookies or forwarded headers go upstream. `LIVE_TV_URL` overrides the upstream (default `http://192.168.1.62:5095`). The CSP gains `media-src 'self' blob:` for hls.js.

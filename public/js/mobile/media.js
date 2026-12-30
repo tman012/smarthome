@@ -160,7 +160,6 @@ const PHONE_ICON_SVG = '<svg width="30" height="30" viewBox="0 0 24 24" fill="no
 // resumeRk: the Plex title being played. When Plex has a saved spot for it, a room tap asks Resume or Play from beginning first;
 // postPlay then gets the offset in milliseconds (0 = from the beginning), which is what /api/luma/play takes.
 async function openPlayRoomSheet({ title, postPlay, roomsUrl = `${API_LUMA}/rooms`, onThisDevice = null, resumeRk = '', ctx }) {
-  let closing = false;
   const resumeP = resumeRk ? fetchResume(resumeRk) : null;
   const sheet = ctx.openSheet({
     title: 'Select Room',
@@ -173,53 +172,9 @@ async function openPlayRoomSheet({ title, postPlay, roomsUrl = `${API_LUMA}/room
   });
 
   const portal = sheet.bg;
-  const panel = sheet.el;
   requestAnimationFrame(() => portal.classList.add('in'));
 
-  const dismiss = () => {
-    if (closing) return;
-    closing = true;
-    panel.style.transition = 'transform 250ms cubic-bezier(0.4, 0, 0.2, 1)';
-    panel.style.transform = 'translate3d(0, 100%, 0)';
-    portal.style.transition = 'background 220ms ease';
-    portal.style.background = 'rgba(0, 0, 0, 0)';
-    setTimeout(() => { if (portal.isConnected) ctx.closeSheet(); }, 250); // closeSheet takes the top sheet: only while this one is still there
-  };
-
-  portal.addEventListener('click', (e) => {
-    if (e.target === portal) dismiss();
-  });
-
-  // Swipe-down to dismiss on sheet / grab handle (matches Luma useSheetDrag)
-  let drag = null;
-  panel.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('button')) return;
-    drag = { y0: e.clientY, lastY: e.clientY, lastT: performance.now(), vy: 0, id: e.pointerId };
-    try { panel.setPointerCapture(e.pointerId); } catch { /* noop */ }
-  });
-  panel.addEventListener('pointermove', (e) => {
-    if (!drag || e.pointerId !== drag.id) return;
-    const now = performance.now();
-    drag.vy = (e.clientY - drag.lastY) / Math.max(1, now - drag.lastT);
-    drag.lastY = e.clientY;
-    drag.lastT = now;
-    const dy = Math.max(0, e.clientY - drag.y0);
-    panel.style.transition = 'none';
-    panel.style.transform = `translate3d(0, ${dy}px, 0)`;
-  });
-  const endDrag = (e) => {
-    if (!drag || e.pointerId !== drag.id) return;
-    const d = drag;
-    drag = null;
-    const dy = Math.max(0, d.lastY - d.y0);
-    if (dy > 80 || (dy > 30 && d.vy > 0.45)) dismiss();
-    else {
-      panel.style.transition = 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)';
-      panel.style.transform = '';
-    }
-  };
-  panel.addEventListener('pointerup', endDrag);
-  panel.addEventListener('pointercancel', endDrag);
+  const dismiss = () => sheet.shut();
 
   let rooms = [];
   const renderRoomList = () => {
@@ -259,7 +214,7 @@ async function openPlayRoomSheet({ title, postPlay, roomsUrl = `${API_LUMA}/room
     if (resumeP) {
       b.disabled = true;
       const spot = await resumeP;
-      if (closing || !b.isConnected) return;
+      if (sheet.move.closing || !b.isConnected) return;
       if (spot) { renderResumeStep(roomId, roomName, spot); return; }
     }
     startIn(roomId, roomName, 0);
@@ -1179,24 +1134,16 @@ function measureSafeInset(side) {
   return px;
 }
 
-// The notch over the guide's frame: pulled like the frame's own header.
-function wireNotchDrag(notch, move, end) {
-  let y0 = 0; let dy = 0; let at = 0; let vy = 0;
-  notch.addEventListener('touchstart', (e) => { y0 = e.touches[0].screenY; dy = 0; vy = 0; at = performance.now(); }, { passive: true });
-  notch.addEventListener('touchmove', (e) => { const d = e.touches[0].screenY - y0; const t = performance.now(); vy = (d - dy) / Math.max(1, t - at); at = t; dy = d; if (dy > 4) move(dy); }, { passive: true });
-  notch.addEventListener('touchend', () => { if (dy > 4) end(dy, vy); }, { passive: true });
-}
-
 // An app of its own (TV Guide, Game Day) in a sheet: its page runs in a same-origin frame and sends `${kind}-drag` while its top is
 // pulled down.
 function openFrameSheet({ ctx, title, src, kind, down, onMessage = null }) {
-  let closing = false;
   let onMsg = null;
   const sheet = ctx.openSheet({
     title,
     tvg: true,
     html: `<iframe class="m-tvg-frame" src="${esc(src)}" title="${esc(title)}" allow="autoplay; fullscreen; picture-in-picture; airplay" allowfullscreen></iframe>`,
     onClose: () => {
+      sheet.move.release(0, 0); // closed mid-swipe: the frame is gone and cannot say the finger lifted
       if (onMsg) { window.removeEventListener('message', onMsg); onMsg = null; }
     },
   });
@@ -1207,46 +1154,8 @@ function openFrameSheet({ ctx, title, src, kind, down, onMessage = null }) {
   // Luma DetailSheet spring slide-up entrance (matching movie modal)
   requestAnimationFrame(() => portal.classList.add('in'));
 
-  const dismiss = () => {
-    if (closing) return;
-    closing = true;
-    // Back steps added by a sheet still open inside the frame go with it, or the phone's Back would do nothing that many times.
-    try { const w = iframe.contentWindow; if (w.shDepth > 0) w.history.go(-w.shDepth); } catch { /* the frame never loaded */ }
-    card.style.transition = 'transform 360ms cubic-bezier(0.4, 0, 0.2, 1)';
-    card.style.transform = 'translate3d(0, 100%, 0)';
-    portal.style.transition = 'background 300ms ease';
-    portal.style.background = 'rgba(6, 9, 16, 0)';
-    setTimeout(() => ctx.closeSheet(), 360);
-  };
-
-  const snapBack = () => {
-    card.style.transition = 'transform 380ms cubic-bezier(0.22, 1, 0.36, 1)';
-    card.style.transform = 'translate3d(0, 0, 0)';
-    portal.style.transition = 'background 260ms ease';
-    portal.style.background = '';
-  };
-
-  const applyDragMove = (dy) => {
-    if (closing) return;
-    const clamped = Math.max(0, dy);
-    card.style.transition = 'none';
-    card.style.transform = `translate3d(0, ${clamped}px, 0)`;
-    const alpha = Math.max(0, 0.52 - (clamped / 520) * 0.52);
-    portal.style.transition = 'none';
-    portal.style.background = `rgba(6, 9, 16, ${alpha.toFixed(3)})`;
-  };
-
-  const applyDragEnd = (dy, vy) => {
-    if (closing) return;
-    if (dy > 110 || (dy > 42 && vy > 0.45)) dismiss();
-    else snapBack();
-  };
-
-  // Tapping the dimmed backdrop strip above the rounded sheet also dismisses cleanly
-  portal.addEventListener('click', (e) => {
-    if (e.target === portal || e.target.closest('[data-sheet-close]')) dismiss();
-  });
-  wireNotchDrag(card.querySelector('.m-notch'), applyDragMove, applyDragEnd);
+  // Back steps added by a sheet still open inside the frame go with it, or the phone's Back would do nothing that many times.
+  sheet.onShut = () => { try { const w = iframe.contentWindow; if (w.shDepth > 0) w.history.go(-w.shDepth); } catch { /* the frame never loaded */ } };
 
   const iframe = card.querySelector('.m-tvg-frame');
   iframe.addEventListener('load', () => {
@@ -1256,10 +1165,11 @@ function openFrameSheet({ ctx, title, src, kind, down, onMessage = null }) {
   });
   onMsg = (e) => {
     if (e.origin !== location.origin || !e.data || e.source !== iframe.contentWindow) return;
-    if (e.data.type === `${kind}-close`) dismiss();
+    if (e.data.type === `${kind}-close`) sheet.shut();
     else if (e.data.type === `${kind}-drag`) {
-      if (e.data.phase === 'move') applyDragMove(Number(e.data.dy) || 0);
-      else if (e.data.phase === 'end') applyDragEnd(Number(e.data.dy) || 0, Number(e.data.vy) || 0);
+      const dy = (Number(e.data.dy) || 0) - 10; // the frame starts to send after 10 px
+      if (e.data.phase === 'move') sheet.move.drag(dy);
+      else if (e.data.phase === 'end') sheet.move.release(dy, Number(e.data.vy) || 0);
     } else if (onMessage) onMessage(e.data, iframe);
   };
   window.addEventListener('message', onMsg);

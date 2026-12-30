@@ -9,8 +9,6 @@ const API = '/api/luma';
 // ---- Motion tokens (exact Luma theme/motion.ts) ----
 const SHEET_ENTER_MS = 520;
 const SHEET_ENTER_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
-const SHEET_EXIT_MS = 360;
-const SHEET_EXIT_EASE = 'cubic-bezier(0.4, 0, 0.2, 1)';
 const REVEAL_MS = 320;
 const REVEAL_EASE = 'cubic-bezier(0.33, 0, 0.2, 1)';
 const HERO_FADE_MS = 600;
@@ -313,62 +311,6 @@ export function openLumaDetailSheet({ title = '', seed = {}, ctx, stack = false,
     markSettled();
   }
 
-  // Smooth Luma swipe-down-from-top-to-dismiss
-  let dragStartY = 0;
-  let dragging = false;
-  let dragDy = 0;
-  let free = false; // held by the notch: it can be pulled wherever the list is
-  card.addEventListener('touchstart', (e) => {
-    free = !scrollEl.contains(e.target);
-    if ((free || scrollEl.scrollTop <= 0) && e.touches.length === 1) {
-      dragStartY = e.touches[0].clientY;
-      dragging = true;
-      dragDy = 0;
-    }
-  }, { passive: true });
-  card.addEventListener('touchmove', (e) => {
-    if (!dragging || e.touches.length !== 1) return;
-    const dy = e.touches[0].clientY - dragStartY;
-    if (dy > 0 && (free || scrollEl.scrollTop <= 0)) {
-      dragDy = dy;
-      card.style.transform = `translate3d(0, ${Math.round(dy * 0.85)}px, 0)`;
-    } else if (dy < -6) {
-      dragging = false;
-      card.style.transform = '';
-    }
-  }, { passive: true });
-  const endDrag = () => {
-    if (!dragging) return;
-    dragging = false;
-    if (dragDy > 110) {
-      dismissSmooth();
-    } else {
-      animateOnce(card, [{ transform: card.style.transform || 'none' }, { transform: 'translate3d(0,0,0)' }], { duration: 240, easing: SHEET_ENTER_EASE });
-      card.style.transform = '';
-    }
-    dragDy = 0;
-  };
-  card.addEventListener('touchend', endDrag, { passive: true });
-  card.addEventListener('touchcancel', endDrag, { passive: true });
-
-  function dismissSmooth() {
-    if (closed) return;
-    if (reducedMotion()) { ctx.closeSheet(); return; }
-    const a = card.animate(
-      [{ transform: card.style.transform || 'translate3d(0,0,0)', opacity: 1 }, { transform: 'translate3d(0, 100%, 0)', opacity: 0.65 }],
-      { duration: SHEET_EXIT_MS, easing: SHEET_EXIT_EASE, fill: 'forwards' },
-    );
-    a.finished.then(() => ctx.closeSheet(), () => ctx.closeSheet());
-  }
-  const closeBtn = card.querySelector('[data-sheet-close]');
-  if (closeBtn) {
-    closeBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      dismissSmooth();
-    }, true);
-  }
-
   function markSettled() {
     if (settled || closed) return;
     settled = true;
@@ -528,6 +470,6 @@ export function openLumaDetailSheet({ title = '', seed = {}, ctx, stack = false,
     setLogo,
     setMeta,
     revealStack,
-    close: dismissSmooth,
+    close: sheet.shut,
   };
 }

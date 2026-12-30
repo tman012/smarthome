@@ -2,6 +2,7 @@
 // See All) so moving around never rebuilds the page, a mini player pinned to the foot, a full Now Playing view and a speaker panel.
 // Everything paints at once from what is kept (memory, then localStorage) and refreshes behind the screen. Playback goes through the
 // server's /api/music routes: the exact item by its Spotify uri, controls through Spotify Connect, volume through Home Assistant.
+import { slider, swipeDown } from './swipe.js';
 import { subscribe, withOverlays, spotifyConnect } from './store.js';
 import { openSheet } from './sheet.js';
 import { AUDIO_ROOMS, AUDIO_DENON, AUDIO_EVERYWHERE_ENTITIES } from './layout.js';
@@ -801,11 +802,7 @@ export function openMusic(opts = {}) {
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { clearTimeout(searchTimer); runSearch(input.value); rememberSearch(input.value); input.blur(); } });
   qx.addEventListener('click', (e) => { e.preventDefault(); input.value = ''; qx.hidden = true; runSearch(''); input.focus(); });
   // Swipe down on Now Playing closes it.
-  {
-    let y0 = null;
-    now.addEventListener('pointerdown', (e) => { if (!e.target.closest('[data-scrub], [data-slider], button')) y0 = e.clientY; }, { passive: true });
-    now.addEventListener('pointerup', (e) => { if (y0 != null && e.clientY - y0 > 70) closeNow(); y0 = null; }, { passive: true });
-  }
+  swipeDown(now, slider(now, { done: closeNow }), { skip: '[data-scrub], [data-slider]' });
 
   // ---- live updates: Home Assistant pushes the Echos' state; a change on the playing room asks Spotify again (at most every 1.5 s)
   const watched = new Set([...ROOMS.map((r) => r.entity).filter(Boolean), ...AUDIO_EVERYWHERE_ENTITIES, AUDIO_DENON]);

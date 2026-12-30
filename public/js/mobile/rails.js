@@ -24,12 +24,6 @@ function fetchLumaHome(onUpdate) {
     }).catch(() => {});
 }
 
-// What was being watched last, for Home's card when nothing is playing. Asks Luma when it isn't known yet; got() runs when it is.
-export function lastWatched(got) {
-  fetchLumaHome(got);
-  return ((lumaHomeCache && lumaHomeCache.continue_watching) || [])[0] || null;
-}
-
 const PILL_ICONS = {
   popcorn: () => IC.popcorn(16),
   libraries: () => IC.more(16),

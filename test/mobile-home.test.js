@@ -30,7 +30,8 @@ before(async () => {
   page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', timezoneId: 'America/New_York' })).newPage();
   page.on('pageerror', (e) => errors.push(e.message));
   await page.route('**/*', (r) => { if (r.request().method() !== 'GET') sent.push(r.request().url()); return r.fallback(); });
-  await page.route('**/api/tvs', (r) => r.fulfill(json({ ok: true, rooms: [] })));
+  await page.route('**/api/tvs', (r) => r.fulfill(json({ ok: true, rooms: tvRooms })));
+  await page.route('**/api/luma/continue', (r) => r.fulfill(json({ ok: true, items: deck })));
   await page.route('**/api/games/upcoming', (r) => r.fulfill(json({ ok: true, games })));
   await page.route('**/api/p1s/status', (r) => r.fulfill(json({ ok: true, ...print })));
   await page.route('**/api/p1s/preview?*', (r) => r.fulfill({ status: 404, body: '' }));
@@ -45,6 +46,7 @@ after(async () => {
   if (mockHa) await mockHa.close();
 });
 
+let tvRooms = []; let deck = [];
 const inDays = (n) => new Date(Date.now() + n * 86400e3).toISOString();
 const PRINT = { reachable: true, connected: true, active: true, state: 'Printing', stage: 'Printing', percent: 48, remainingMin: 60, layerNum: 120, totalLayers: 450, printName: 'x', displayName: 'Bracket' };
 const NEXT = { state: 'pre', prep: 'at', kickoff: inDays(3), network: 'Prime Video', us: { name: 'Ravens', abbr: 'BAL', color: '#29126f' }, opp: { name: 'Bengals', abbr: 'CIN', color: 'red;x' } };
@@ -138,10 +140,10 @@ test('headings alike, the cameras are under Home; the search is on Home itself; 
   await open();
   await count(2);
   const orb = () => page.locator('#mVoiceFab').isVisible();
-  const heads = await page.evaluate(() => [document.querySelector('.hm h1 button'), document.querySelector('.hm h2')].map((x) => { const c = getComputedStyle(x); const g = document.createRange(); g.selectNodeContents(x); return [c.fontSize, c.fontWeight, c.letterSpacing, c.color, Math.round(g.getBoundingClientRect().x)].join(); }));
+  const heads = await page.evaluate(() => [document.querySelector('.hm h1 button'), document.querySelector('.hm section:not([hidden]) h2')].map((x) => { const c = getComputedStyle(x); const g = document.createRange(); g.selectNodeContents(x); return [c.fontSize, c.fontWeight, c.letterSpacing, c.color, Math.round(g.getBoundingClientRect().x)].join(); }));
   assert.equal(heads[0], heads[1]);
   const order = await page.evaluate(() => [...document.querySelector('.hm').children].map((x) => x.dataset.hm || (x.querySelector('.hm-cams') ? 'cams' : x.className || x.tagName)));
-  assert.deepEqual(order, ['hm-head', 'hm-found', 'wx', 'clim', 'playing', 'print', 'down', 'cams', 'house', 'SECTION', 'SECTION', 'hm-nav']);
+  assert.deepEqual(order, ['hm-head', 'hm-found', 'wx', 'clim', 'playing', 'SECTION', 'print', 'down', 'cams', 'house', 'SECTION', 'SECTION', 'hm-nav']);
   assert.equal(await orb(), true);
   await page.click('.hm-find');
   assert.equal(await page.evaluate(() => document.activeElement.className), 'hm-in', 'ready to type at once');
@@ -197,7 +199,7 @@ test('what is playing: the TV and the app, a still beside the show, the episode 
   assert.deepEqual(posts, [{ room: 'family_room', action: 'play_pause' }]);
   await page.click('.hm-play-open');
   await page.waitForFunction(() => document.documentElement.dataset.lumaSheet !== undefined);
-  await page.route('**/api/tvs', (r) => r.fulfill(json({ ok: true, rooms: [] })));
+  await page.route('**/api/tvs', (r) => r.fulfill(json({ ok: true, rooms: tvRooms })));
 });
 
 test('GET /api/sightings: off to on is a person; anything else (Home Assistant restarting) is not', { skip }, async () => {
@@ -214,4 +216,66 @@ test('GET /api/sightings: off to on is a person; anything else (Home Assistant r
   assert.equal(s.id, ids[0]);
   assert.equal(rest.length, 0);
   assert.ok(Date.now() - s.at < 5000);
+});
+
+const DECK = [{ kind: 'movie', rk: '201', title: 'Dune: Part Two', sub: '2024', progress: 0.09 }, { kind: 'episode', rk: '301', show: '300', title: 'Show A', sub: 'S1 · E1 · Pilot', progress: 0.5 },
+  { kind: 'episode', rk: '401', show: '400', title: 'Show B', sub: 'S2 · E3 · Next Up', progress: 0 }, { kind: 'movie', rk: '501', title: 'Older Movie', sub: '1986', progress: 0.4 }];
+const ALL = DECK.map((x) => x.title);
+const cont = () => page.locator('[data-hm="cont"] .hm-cw b').allInnerTexts();
+const tv = (title) => ({ room: 'living_room', name: 'Living Room', state: 'playing', app: 'Plex', title, sub: '', pos: 60, dur: 600, art: '' });
+
+test('Continue Watching: everything in progress in one row that scrolls, and it stays when something else plays on a TV', { skip }, async () => {
+  deck = DECK; tvRooms = [];
+  try {
+    await open();
+    await page.waitForSelector('[data-resume]');
+    assert.deepEqual(await cont(), ALL);
+    assert.ok(await page.evaluate(() => { const x = document.querySelector('.hm-cws'); return x.scrollWidth > x.clientWidth && document.documentElement.scrollWidth === 390; }), 'the row scrolls, the page does not');
+    tvRooms = [tv('Something Else')];
+    await open();
+    await page.waitForSelector('[data-tv]');
+    await page.waitForSelector('[data-resume]');
+    assert.deepEqual(await cont(), ALL, 'another TV changes nothing');
+    tvRooms = [tv('Show A')];
+    await open();
+    await page.waitForSelector('[data-resume]');
+    assert.deepEqual(await cont(), ALL.filter((x) => x !== 'Show A'), 'what is on now has its own card');
+  } finally { deck = []; tvRooms = []; }
+});
+
+test('Continue watching: a tap asks for the room only, then plays from the saved spot; a lost spot is asked about', { skip }, async () => {
+  deck = DECK;
+  const plays = [];
+  let spot = { resume: true, offset: 910743, at: '15:10' };
+  await page.route('**/api/luma/rooms', (r) => r.fulfill(json({ rooms: [{ id: 'den', name: 'Den', devices: [] }] })));
+  await page.route('**/api/luma/resume/*', (r) => r.fulfill(json(spot)));
+  await page.route('**/api/luma/play', (r) => { plays.push(JSON.parse(r.request().postData())); return r.fulfill(json({ ok: true })); });
+  const pick = async (rk) => { await open(); await page.click(`[data-resume="${rk}"]`); await page.waitForSelector('[data-pick-tv]'); };
+  try {
+    await pick('201');
+    assert.equal(await page.locator('.ld-portal').count(), 0, 'not the movie page');
+    assert.match(await page.locator('.lpb-lbl').innerText(), /Continue Dune: Part Two/);
+    await page.click('[data-pick-tv="den"]');
+    await page.waitForSelector('.lpb-ok');
+    assert.deepEqual(plays, [{ rk: '201', room: 'den', offset: 910743 }]);
+    await pick('301');
+    await page.click('[data-pick-tv="den"]');
+    await page.waitForSelector('.lpb-ok');
+    assert.equal(plays[1].rk, '301', 'the episode, not the show');
+    spot = { resume: false, offset: 0, at: '' };
+    await pick('201');
+    await page.click('[data-pick-tv="den"]');
+    await page.waitForSelector('[data-start-at="0"]');
+    assert.equal(plays.length, 2, 'never starts over by itself');
+  } finally { deck = []; }
+});
+
+test('the TV remote is one tap from Home', { skip }, async () => {
+  await open();
+  await page.click('.hm-find');
+  assert.equal(await page.locator('.hm-rmt').isVisible(), false, 'out of the way of the search');
+  await page.click('.hm-find');
+  await page.click('.hm-rmt');
+  assert.equal(await page.evaluate(() => location.hash), '#smarthome/tvs');
+  assert.deepEqual(errors, []);
 });

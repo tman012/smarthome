@@ -741,6 +741,10 @@ v2.9.313: swiping a sheet down works the same everywhere (`public/js/swipe.js`; 
 
 v2.9.312: the wall tablet's Voice Assistant switches (Settings, Voice) are saved on the server as `voice.tablet`, and can be changed from any browser. They lived in the tablet's own browser storage, and when Fully lost that on Dec 28 the Jarvis button went away. Phones and computers still keep their own.
 
+v2.9.314: phone. Home has a Continue Watching row that scrolls sideways: every movie and show in progress, last watched first, read from Plex's On Deck (`/api/luma/continue`). It used to be one card, shown only while no TV and no music was playing anywhere. A title that is on a TV now is left out, as its card is above. A tap opens the room picker, and a room plays from the saved spot without asking. The TV remote has a button beside the search on Home.
+
+v2.9.315: phone. Every room has an A/V section with its TV, which opens the remote. A + there adds a TV: the steps of Luma's own Add room (Android TV, Roku or Kodi, then how it turns on), through `lib/tv-setup.js` to Luma's `/api/rooms`. Luma lets SmartHome's key set up a new room and nothing else (Luma's `SETUP_S`). It only works from home: the phone is on the public address even there, so `lib/house.js` compares its internet address with the house's.
+
 The server proxies an allowlist of the Live TV app's routes at `/api/tv/*` (`lib/livetv.js`): JSON (`groups`, `now`, `guide`, `search`, `home`, `program/<n>`, `alts/<id>`, `play/<id>`, `rooms`, POST `prewarm/<id>`, `keep/<id>`, `rooms/<room>/watch`) and media (`stream/<id>/index.m3u8|seg_N.ts`, `logo/<id>`, `art/...`). The Live TV app treats LAN requests as its owner, so this app's own PIN gate protects the proxy; no cookies or forwarded headers go upstream. `LIVE_TV_URL` overrides the upstream (default `http://192.168.1.62:5095`). The CSP gains `media-src 'self' blob:` for hls.js.
 
 ## v2.9.0: the new Home screen

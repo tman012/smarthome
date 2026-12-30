@@ -677,7 +677,7 @@ test('the Sources sheet: a centered heading under the grabber, no close button; 
   }
 });
 
-test('Home: the bar stays put while it scrolls, changes in the house do not rebuild it, and nothing playing offers what was being watched', { skip }, async () => {
+test('Home: the bar stays put while it scrolls and changes in the house do not rebuild it', { skip }, async () => {
   await goTo('home');
   await page.waitForSelector('.hm-wx');
   await page.evaluate(() => { document.querySelector('.hm-nav').mark = 1; document.querySelector('.hm-wx').mark = 1; document.querySelector('.m-stage').style.minHeight = '3000px'; });

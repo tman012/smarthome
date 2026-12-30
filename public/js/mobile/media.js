@@ -159,14 +159,17 @@ const PHONE_ICON_SVG = '<svg width="30" height="30" viewBox="0 0 24 24" fill="no
 
 // resumeRk: the Plex title being played. When Plex has a saved spot for it, a room tap asks Resume or Play from beginning first;
 // postPlay then gets the offset in milliseconds (0 = from the beginning), which is what /api/luma/play takes.
-async function openPlayRoomSheet({ title, postPlay, roomsUrl = `${API_LUMA}/rooms`, onThisDevice = null, resumeRk = '', ctx }) {
+// progress (Continue watching): a room tap plays from the saved spot without asking. It is how far in the title is, 0 to 1: when that
+// is past 0 and the spot can't be read, it asks before starting over.
+async function openPlayRoomSheet({ title, postPlay, roomsUrl = `${API_LUMA}/rooms`, onThisDevice = null, resumeRk = '', progress = null, ctx }) {
+  const label = progress == null ? 'Select Room' : `Continue ${title}`;
   const resumeP = resumeRk ? fetchResume(resumeRk) : null;
   const sheet = ctx.openSheet({
     title: 'Select Room',
     lumaPlay: true,
     stack: true,
     html: `<div class="lpb-pad">
-      <p class="lpb-lbl">Select Room</p>
+      <p class="lpb-lbl">${esc(label)}</p>
       <div class="lpb-spin-box"><div class="lpb-spin"></div></div>
     </div>`,
   });
@@ -183,7 +186,7 @@ async function openPlayRoomSheet({ title, postPlay, roomsUrl = `${API_LUMA}/room
       : '';
     const roomRows = rooms.map((r) => `<button type="button" class="lpb-row" data-pick-tv="${esc(r.id || r.room || r.name)}" data-pick-name="${esc(r.name)}">${lumaRoomIconSvg(r.name, 32)}<span>${esc(r.name)}</span></button>`).join('');
     sheet.body.innerHTML = `<div class="lpb-pad">
-      <p class="lpb-lbl">Select Room</p>
+      <p class="lpb-lbl">${esc(label)}</p>
       ${(devRow || roomRows) ? `<div class="lpb-list">${devRow}${roomRows}</div>` : '<p class="lpb-empty">No rooms configured</p>'}
     </div>`;
   };
@@ -215,7 +218,8 @@ async function openPlayRoomSheet({ title, postPlay, roomsUrl = `${API_LUMA}/room
       b.disabled = true;
       const spot = await resumeP;
       if (sheet.move.closing || !b.isConnected) return;
-      if (spot) { renderResumeStep(roomId, roomName, spot); return; }
+      if (spot && progress != null) { startIn(roomId, roomName, spot.offset); return; }
+      if (spot || progress > 0) { renderResumeStep(roomId, roomName, spot); return; }
     }
     startIn(roomId, roomName, 0);
   });
@@ -223,8 +227,8 @@ async function openPlayRoomSheet({ title, postPlay, roomsUrl = `${API_LUMA}/room
   const renderResumeStep = (roomId, roomName, spot) => {
     const row = (offset, icon, label) => `<button type="button" class="lpb-row" data-start-at="${offset}" data-start-room="${esc(roomId)}" data-start-name="${esc(roomName)}">${icon}<span>${label}</span></button>`;
     sheet.body.innerHTML = `<div class="lpb-pad">
-      <p class="lpb-lbl">${esc(roomName)}</p>
-      <div class="lpb-list">${row(spot.offset, IC.play(26), spot.at ? `Resume from ${esc(spot.at)}` : 'Resume')}${row(0, IC.back(26), 'Play from beginning')}</div>
+      <p class="lpb-lbl">${esc(spot ? roomName : `Couldn’t find where you left off`)}</p>
+      <div class="lpb-list">${spot ? row(spot.offset, IC.play(26), spot.at ? `Resume from ${esc(spot.at)}` : 'Resume') : ''}${row(0, IC.back(26), 'Play from beginning')}</div>
     </div>`;
   };
 
@@ -256,6 +260,9 @@ async function openPlayRoomSheet({ title, postPlay, roomsUrl = `${API_LUMA}/room
   rooms = (d && Array.isArray(d.rooms) ? d.rooms : (Array.isArray(d) ? d : []));
   renderRoomList();
 }
+
+// Continue watching on Home: straight to the rooms. it: an item of /api/luma/continue (a movie, or an episode with its show's title).
+export const continueIn = (it, ctx) => openPlayRoomSheet({ title: it.title, ctx, resumeRk: it.rk, progress: it.progress || 0, postPlay: (roomId, _name, offset) => postJ(`${API_LUMA}/play`, { rk: it.rk, room: roomId, offset }) });
 
 // The search is this person's name (or the start of its words): they come before the titles.
 const nameHit = (q, who) => !!who.length && q.length > 3 && q.toLowerCase().split(/\s+/).every((w) => who[0].name.toLowerCase().split(/\s+/).some((x) => x.startsWith(w)));

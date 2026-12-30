@@ -53,6 +53,7 @@ test('/api/luma/hub and /tv/home answer from Plex; a repeat visit is served from
   const plex = {
     configured: true,
     hub: async () => { calls += 1; return { continue: [{ kind: 'movie', rk: '1', title: `Call ${calls}` }], movies: [], shows: [], released: [] }; },
+    onDeck: async () => { calls += 1; return [{ kind: 'movie', rk: '1', title: `Deck ${calls}` }]; },
     tvHome: async () => ({ hero: null, continue: [], recent: [{ kind: 'show', rk: '5', title: 'S' }] }),
     tvSearch: async (q) => ({ results: [{ kind: 'show', rk: '7', title: q }] }),
     tvBrowse: async ({ sort, offset, limit }) => ({ items: [], total: 0, sort, offset: Number(offset), limit: Number(limit), hasMore: false }),
@@ -70,6 +71,8 @@ test('/api/luma/hub and /tv/home answer from Plex; a repeat visit is served from
   assert.strictEqual(a.json.continue[0].title, 'Call 1');
   assert.strictEqual((await call('/hub')).json.continue[0].title, 'Call 1', 'cached');
   assert.strictEqual(calls, 1);
+  assert.strictEqual((await call('/continue')).json.items[0].title, 'Deck 2');
+  assert.strictEqual((await call('/continue')).json.items[0].title, 'Deck 3', 'never an older list');
   assert.deepStrictEqual((await call('/tv/home')).json.recent.map((x) => x.rk), ['5']);
   assert.strictEqual((await call('/tv/search', '?q=Scrubs')).json.results[0].title, 'Scrubs');
   const b = (await call('/tv/browse', '?sort=added&offset=40&limit=40')).json;

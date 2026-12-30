@@ -12,17 +12,18 @@ import { esc, clamp } from '../util.js';
 import { IC } from './icons.js';
 import { appKeyFor, customLogoUrl, setAppLogos } from '../app-logos.js';
 import { getJ, postJ } from './get-media.js';
-import { openLumaCard, rememberSeed, wireLumaSearch } from './media.js';
+import { openLumaCard, continueIn, wireLumaSearch } from './media.js';
 import { makeCam, TILE_MS } from './cameras.js';
 import { API as P1S, getStatus, view } from './p1s.js';
 import { trimmed } from './printer.js';
-import { lastWatched } from './rails.js';
 
 const TV_MS = 15000;
+const DECK_MS = 30000;
 const SOON_MS = 60000;
 const WX_MS = 600000;
 const DAY = 86400000;
 let tvs = null; // /api/tvs rooms
+let deck = []; // /api/luma/continue: movies and episodes in progress, last watched first
 let music = null; // /api/music/player while something plays
 let forecast = null; // /api/weather: what the weather tile says is worked out from it
 let events = []; // /api/calendar/events, today and tomorrow
@@ -111,14 +112,16 @@ function playingHtml() {
   return out.join('');
 }
 
-// Nothing playing: what was being watched last.
-function resumeHtml(again) {
-  if (!tvs || music || tvs.some(isOnTv)) return '';
-  const c = lastWatched(again);
-  if (!c) return '';
-  rememberSeed(c.kind, c);
-  return card({ attr: `data-title="${esc(`${c.kind === 'show' ? 'show' : 'movie'}:${c.rk || ''}:${c.tmdb || ''}`)}"`, icon: IC.tvset, art: c.art || c.poster, shape: c.art ? '' : 'tall', where: 'Continue watching', title: c.title, sub: c.subtitle || '',
-    pct: c.progress > 0 ? clamp(Math.round(c.progress * 100), 3, 100) : 0 });
+// Every movie and show in progress, last watched first, whatever else is playing. One that is on a TV now has its card above instead.
+// A tap picks the room and it goes on from there.
+function continueHtml() {
+  if (!tvs) return '';
+  const on = new Set(tvs.filter(isOnTv).map((t) => String(t.title || '').toLowerCase()));
+  return deck.filter((x) => !on.has(x.title.toLowerCase())).map((x) => {
+    const pct = x.progress > 0 ? clamp(Math.round(x.progress * 100), 3, 100) : 0;
+    const art = x.art || x.poster;
+    return `<button type="button" class="hm-cw" data-resume="${esc(x.rk)}"><span class="hm-cw-art">${art ? `<img src="${esc(art)}" alt="" loading="lazy">` : IC.movies(28)}${pct ? `<i><i style="width:${pct}%"></i></i>` : ''}</span><b>${esc(x.title)}</b><small>${esc(x.sub || '')}</small></button>`;
+  }).join('');
 }
 
 // The picture of the plate, once for each print.
@@ -267,11 +270,13 @@ function mount(stage, ctx) {
   stage.innerHTML = `<div class="hm" data-m-home>
     <header class="hm-head"><h1><button type="button" data-go="more" aria-haspopup="dialog" title="Menu">Home</button></h1>
       <input type="search" class="hm-in" inputmode="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Movies, shows and people" aria-label="Search movies, shows and people">
+      <button type="button" class="hm-rmt" data-go="smarthome" data-sub="tvs" aria-label="TV remote">${IC.remote(28)}</button>
       <button type="button" class="hm-find" data-find aria-label="Search movies and shows">${IC.search(28)}</button></header>
     <div class="hm-found"><div class="ls-pills">${[['all', 'All'], ['movies', 'Movies'], ['tv', 'TV'], ['people', 'People']].map(([k, n], i) => `<button type="button" class="ls-pill${i ? '' : ' on'}" data-ls-f="${k}">${n}</button>`).join('')}</div><div data-hm-out></div></div>
     <div data-hm="wx"></div>
     <div class="hm-floors" data-hm="clim"></div>
     <div class="hm-plays" data-hm="playing"></div>
+    <section hidden><h2>Continue Watching</h2><div class="hm-cws" data-hm="cont"></div></section>
     <div class="hm-plays" data-hm="print"></div>
     <div class="hm-plays" data-hm="down"></div>
     <div hidden><div class="hm-cams" data-hm-cams></div></div>
@@ -296,7 +301,8 @@ function mount(stage, ctx) {
     const ents = withOverlays();
     put('wx', weatherHtml(weatherNow(ents)));
     put('clim', climateHtml(ents));
-    put('playing', playingHtml() || resumeHtml(paint));
+    put('playing', playingHtml());
+    put('cont', continueHtml());
     loadPlate(print, paint);
     put('print', printHtml());
     put('down', downloadsHtml());
@@ -308,7 +314,7 @@ function mount(stage, ctx) {
   };
   paintNow = paint;
 
-  const at = { tv: 0, wx: 0, soon: 0, down: 0 };
+  const at = { tv: 0, deck: 0, wx: 0, soon: 0, down: 0 };
   const look = async (now = false) => {
     if (covered(home)) { cams.forEach((c) => c.see(false)); return; }
     cams.forEach((c) => c.see(!!c.near));
@@ -318,6 +324,10 @@ function mount(stage, ctx) {
       at.tv = t;
       jobs.push(getJ('/api/tvs').then((d) => { if (d && Array.isArray(d.rooms)) tvs = d.rooms; }));
       jobs.push(getJ('/api/music/player').then((d) => { music = playerCard(d); }));
+    }
+    if (now || t - at.deck >= DECK_MS) {
+      at.deck = t;
+      jobs.push(getJ('/api/luma/continue').then((d) => { if (d && Array.isArray(d.items)) deck = d.items.filter((x) => x && x.rk && x.title); }));
     }
     if (t - at.soon >= SOON_MS) {
       at.soon = t;
@@ -371,6 +381,7 @@ function mount(stage, ctx) {
       if (!r || r.ok === false) { ctx.toast('Couldn’t do that. Try again.'); b.disabled = false; return; }
       setTimeout(() => { b.disabled = false; look(true); }, 900);
     } else if ((b = hit('tv'))) ctx.go('smarthome', 'tvs', { room: b.dataset.tv });
+    else if ((b = hit('resume'))) { const it = deck.find((x) => x.rk === b.dataset.resume); if (it) continueIn(it, ctx); }
     else if ((b = hit('title'))) openLumaCard(...b.dataset.title.split(':'), ctx);
     else if ((b = hit('go'))) ctx.go(b.dataset.go, b.dataset.sub || '');
   });

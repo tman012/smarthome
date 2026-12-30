@@ -1134,6 +1134,24 @@ html[data-luma-sheet] .m-voice-fab { visibility: hidden; }
 .rm-name { flex: 1; min-width: 0; padding-left: 4px; }
 .rm-name h1 { margin: 0; font-size: 19px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .rm-name small { font-size: 13px; opacity: 0.8; }
+.rm-av { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 2px; }
+.rm-av .hu-h { margin: 0 4px; }
+.rm-av button { width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(150, 185, 235, 0.14); color: #e6e8ec; }
+.rm-none { margin: 0 4px; font-size: 14px; color: rgba(255, 255, 255, 0.6); }
+.rm-tv { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; font: inherit; color: inherit; text-align: left; }
+.rm-tv b, .rm-tv small { display: block; }
+.rm-tv > svg { flex: none; opacity: 0.7; }
+/* Add a TV */
+.ts-say { margin: 0 4px 16px; font-size: 15px; line-height: 1.45; color: rgba(255, 255, 255, 0.75); }
+.ts-steps { margin: 0 4px 20px; padding-left: 22px; font-size: 16px; line-height: 1.5; }
+.ts-steps li { padding: 6px 0 6px 4px; }
+.ts-err { margin: 4px 4px 14px; font-size: 14px; line-height: 1.4; color: #ffb3ba; }
+.ts-err:empty { display: none; }
+.ts-go { width: 100%; height: 50px; margin-top: 4px; justify-content: center; font-size: 16px; }
+.ts-go:disabled { opacity: 0.5; }
+.ts-more { margin: 0 4px 16px; }
+.ts-more summary { padding: 10px 0; font-size: 15px; color: var(--m-accent); }
+.ts .m-input, .ts .m-select { width: 100%; font-size: 16px; }
 .hu-h { margin: 26px 4px 12px; font-size: 13px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(255, 255, 255, 0.7); }
 /* one row that scrolls sideways, edge to edge: three lights and half of the next, so it shows there are more */
 .hu-lights, .cp-row { position: relative; display: flex; gap: 12px; margin: 0 -16px; padding: 6px 12px 10px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
@@ -2834,9 +2852,10 @@ button.ld-lib-row small { font-size: 12.5px; color: rgba(255, 255, 255, 0.55); }
 .hm button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .hm h1, .hm h2 { margin: 40px 4px 16px; font-size: 28px; line-height: 1.15; font-weight: 600; letter-spacing: -0.02em; }
 .hm-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
-.hm-head h1 { margin: 0 4px; }
+.hm-head h1 { margin: 0 auto 0 4px; }
 .hm h1 button { min-height: 56px; padding-right: 24px; letter-spacing: inherit; }
-.hm button.hm-find { flex: none; width: 56px; height: 56px; display: grid; place-items: center; border-radius: 50%; background: var(--s2); color: #e6e8ec; }
+.hm button.hm-rmt { margin-right: 10px; }
+.hm button.hm-find, .hm button.hm-rmt { flex: none; width: 56px; height: 56px; display: grid; place-items: center; border-radius: 50%; background: var(--s2); color: #e6e8ec; }
 /* searching: the heading is the field, and what is found is where the cards were */
 .hm-in { display: none; flex: 1; min-width: 0; height: 56px; margin-right: 10px; padding: 0 22px; border: 0; border-radius: 28px; background: var(--s2); color: #e6e8ec; font: inherit; font-size: 17px; outline: none; -webkit-appearance: none; appearance: none; }
 .hm-in::placeholder { color: var(--soft); }
@@ -2846,7 +2865,7 @@ button.ld-lib-row small { font-size: 12.5px; color: rgba(255, 255, 255, 0.55); }
 .hm button.ls-pill { min-height: 40px; padding: 0 18px; border-radius: 20px; background: var(--s1); font-size: 14px; font-weight: 600; color: var(--soft); }
 .hm button.ls-pill.on { background: #1f3355; color: #d3e2fb; }
 .hm button.ls-row { padding: 8px 10px; }
-.hm.finding h1, .hm.finding > :not(.hm-head, .hm-found, .hm-nav) { display: none; }
+.hm.finding h1, .hm.finding .hm-rmt, .hm.finding > :not(.hm-head, .hm-found, .hm-nav) { display: none; }
 .hm-head:has(.hm-in:focus) ~ .hm-nav, html:has(.hm-in:focus) .m-voice-fab { visibility: hidden; } /* the keyboard is there */
 /* the phone's own clock stays readable while the page scrolls under it */
 .hm::before { content: ''; position: fixed; z-index: 20; top: 0; left: 0; right: 0; height: var(--m-safe-t); background: #070b15; pointer-events: none; }
@@ -2879,7 +2898,7 @@ button.ld-lib-row small { font-size: 12.5px; color: rgba(255, 255, 255, 0.55); }
 .hm-floor.cool b, .hm-floor.cool small { color: var(--blue); }
 .hm-plays:not(:empty) { margin-top: 12px; }
 .hm-plays { display: flex; gap: 12px; margin: 0 -20px; padding: 0 20px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x mandatory; scroll-padding: 0 20px; }
-.hm-plays::-webkit-scrollbar, .hm-cams::-webkit-scrollbar { display: none; }
+.hm-plays::-webkit-scrollbar, .hm-cams::-webkit-scrollbar, .hm-cws::-webkit-scrollbar { display: none; }
 .hm-plays:empty { display: none; }
 .hm-play { position: relative; flex: 0 0 100%; min-width: 0; border-radius: 28px; overflow: hidden; background: var(--s1); scroll-snap-align: start; }
 .hm-play:not(:only-child) { flex-basis: 92%; }
@@ -2909,6 +2928,16 @@ button.ld-lib-row small { font-size: 12.5px; color: rgba(255, 255, 255, 0.55); }
 .hm-play-bar[hidden] { visibility: hidden; }
 .hm-play-bar i { display: block; height: 100%; border-radius: 2px; background: var(--blue); }
 
+.hm-cws { display: flex; gap: 14px; margin: 0 -20px 28px; padding: 0 20px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding: 0 20px; }
+.hm button.hm-cw { flex: 0 0 min(56vw, 240px); display: block; scroll-snap-align: start; }
+.hm-cw-art { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; margin-bottom: 10px; border-radius: 18px; overflow: hidden; background: var(--s1); color: var(--soft); }
+.hm-cw-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.hm-cw-art > i { position: absolute; left: 12px; right: 12px; bottom: 10px; height: 4px; border-radius: 2px; overflow: hidden; background: rgba(9, 15, 30, 0.7); }
+.hm-cw-art > i > i { display: block; height: 100%; border-radius: 2px; background: var(--blue); }
+.hm-cw b, .hm-cw small { display: block; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-cw b { font-size: 15px; line-height: 1.35; font-weight: 550; }
+.hm-cw small { min-height: 18px; font-size: 13px; line-height: 1.4; color: var(--soft); }
+.hm button.hm-cw:active { transform: none; opacity: 0.7; }
 .hm-list { padding: 8px 0; border-radius: 28px; background: var(--s1); overflow: hidden; }
 .hm button.hm-row { width: 100%; min-height: 76px; display: flex; align-items: center; gap: 16px; padding: 12px 20px 12px 16px; }
 .hm-row small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

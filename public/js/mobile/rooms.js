@@ -9,6 +9,8 @@ import { stripRoom, isMainId, setMainLight } from '../rooms.js';
 import { rowKind, vacuumView, VACUUM_SERVICES, VACUUM_OPTIMISTIC, valueText, climateText as climateRowText, mediaText, coverText, roomTemp } from '../room-rows.js';
 import { esc } from '../util.js';
 import { IC } from './icons.js';
+import { getJ } from './get-media.js';
+import { addTv } from './tv-setup.js';
 
 const isLightId = (id) => /^(light|switch)\./.test(String(id || ''));
 export const isOn = (id, ents) => !!(ents && ents[id] && ents[id].state === 'on');
@@ -351,6 +353,29 @@ async function saveMain(room, id, on) {
   if (j.settings) store.settings = j.settings;
 }
 
+// ---------- a room's TV ----------
+// tvs: the TVs Home Assistant and Plex know, by room. plays: the rooms of Luma, where something can be started. null until each is known.
+const tvInfo = { tvs: null, plays: null, at: 0 };
+const roomSlug = (s) => String(s || '').toLowerCase().replace(/[\u2019']/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+async function loadTvInfo(done, now = false) {
+  if (!now && Date.now() - tvInfo.at < 10000) return;
+  tvInfo.at = Date.now();
+  const [t, p] = await Promise.all([getJ('/api/tvs').catch(() => null), getJ('/api/luma/rooms').catch(() => null)]);
+  if (t && t.ok && Array.isArray(t.rooms)) tvInfo.tvs = t.rooms;
+  if (p && Array.isArray(p.rooms)) tvInfo.plays = p.rooms;
+  done();
+}
+// { row, add }: the room's TV, which opens its remote, and whether one can still be added
+function roomTv(room) {
+  const is = (key, name) => key === room.key || roomSlug(name) === roomSlug(room.name);
+  const tv = (tvInfo.tvs || []).find((t) => is(t.room, t.name));
+  const ready = tvInfo.plays && tvInfo.plays.some((r) => is(roomSlug(r.name), r.name) && (r.devices || []).length);
+  if (!tv && !ready) return { row: '', add: !!tvInfo.plays };
+  const now = !tv ? 'Ready to play' : [tv.state === 'off' ? 'Off' : tv.title || tv.app || 'On', tvInfo.plays && !ready ? 'Not connected to Luma' : ''].filter(Boolean).join(' · ');
+  const inside = `<span class="m-ctrl-info"><span class="m-ctrl-ico">${IC.tv(19)}</span><span class="m-ctrl-tx"><b>TV</b><small>${esc(now)}</small></span></span>`;
+  return { add: !!tvInfo.plays && !ready, row: tv ? `<button type="button" class="m-ctrl rm-tv${tv.state === 'playing' ? ' on' : ''}" data-k="tv" data-room-tv="${esc(tv.room)}" aria-label="TV, ${esc(now)}, open the remote">${inside}${IC.remote(20)}</button>` : `<div class="m-ctrl rm-tv" data-k="tv">${inside}</div>` };
+}
+
 // ---------- one room ----------
 export function mountRoom(stage, ctx, key) {
   const theRoom = () => { const all = ctx.getRooms(); return all.find((r) => r.key === key) || all[0]; };
@@ -383,7 +408,11 @@ export function mountRoom(stage, ctx, key) {
     for (const it of (room.config && room.config.items) || []) if (it) add(it.id);
     for (const a of (room.config && room.config.assets) || []) if (a && a.show !== false && ents[a.entity]) add(a.entity);
     for (const s of room.switches || []) if (ents[s.entity]) add(s.entity);
-    const rest = [...groups].filter(([, rows]) => rows.length);
+    const tv = roomTv(room); // A/V is in every room, with + until the room has a TV Luma can play on
+    if (tv.row) groups.get('A/V').unshift(tv.row);
+    const rest = [...groups].filter(([name, rows]) => rows.length || name === 'A/V');
+    const head = (name) => (name === 'A/V' && tv.add ? `<div class="rm-av" data-k="h-${name}"><h2 class="hu-h">${name}</h2><button type="button" data-add-tv aria-label="Add a TV to ${esc(room.name)}">${IC.plus(20)}</button></div>` : `<h2 class="hu-h" data-k="h-${name}">${name}</h2>`);
+    const none = `<p class="rm-none" data-k="none">${tvInfo.plays ? 'No TV yet. Tap + to add one.' : 'No TV yet.'}</p>`;
     const g = glow(v.lit, ents, v.pct);
     return `<div class="rm-head${g.cls}" data-glow="${g.hue}" data-lit="${v.on ? g.cap : ''}" data-cap="${v.on ? shade(g.cap, v.pct) : g.cap}" style="${g.style};--cap:${g.cap}">
         <div class="rm-bar"><button type="button" class="rm-btn" data-sheet-close aria-label="Back">${BACK}</button>
@@ -393,8 +422,7 @@ export function mountRoom(stage, ctx, key) {
         ${slideHtml(room, v)}
       </div>
       ${lights.length ? `<h2 class="hu-h" data-k="h-lights">Lights</h2><div class="hu-lights" data-k="lights">${lights.map((id) => tile(id, room, ents)).join('')}</div>` : ''}
-      ${rest.map(([name, rows]) => `<h2 class="hu-h" data-k="h-${name}">${name}</h2><div class="m-list" data-k="${name}">${rows.join('')}</div>`).join('')}
-      ${!lights.length && !rest.length ? '<div class="m-empty">Nothing in this room yet. Add its lights and devices in Settings, Rooms.</div>' : ''}`;
+      ${rest.map(([name, rows]) => `${head(name)}<div class="m-list" data-k="${name}">${rows.join('') || none}</div>`).join('')}`;
   };
 
   stage.innerHTML = '<div class="m-wrap rm" data-rd-root></div>';
@@ -692,6 +720,9 @@ export function mountRoom(stage, ctx, key) {
 
   wireControls(root, ctx);
   root.addEventListener('click', (e) => {
+    const tv = e.target.closest('[data-room-tv]');
+    if (tv) { ctx.haptic(6); ctx.go('smarthome', 'tvs', { room: tv.dataset.roomTv }); return; }
+    if (e.target.closest('[data-add-tv]')) { ctx.haptic(6); const r = theRoom(); addTv(r, ctx, () => loadTvInfo(() => { if (root.isConnected) update(); }, true)); return; }
     if (e.target.closest('[data-rd-all]')) { ctx.haptic(8); switchRoom(theRoom()); return; }
     if (e.target.closest('[data-rm-main]')) { ctx.haptic(6); openMain(); return; }
     const l = e.target.closest('.hu-light-tx');
@@ -702,7 +733,10 @@ export function mountRoom(stage, ctx, key) {
     if (pickerKind(v) !== 'none') openLight(light); else if (v) toggle(v); // on and off is all it does
   });
   update();
-  return { root, update, stop() {} };
+  const look = () => { if (root.isConnected && !document.hidden) loadTvInfo(() => { if (root.isConnected) update(); }); };
+  look();
+  const tvT = setInterval(look, 15000);
+  return { root, update, stop() { clearInterval(tvT); } };
 }
 
 // A device's or a light's own controls, wherever they are drawn.

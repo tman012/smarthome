@@ -8,7 +8,7 @@ import { initSidebar } from './sidebar.js';
 import { initPress } from './press.js';
 import { load, prefetchPopups } from './lazy.js';
 import { initIdle, setIdleMs, setIdleMusic, setIdleLive, untouchedMs } from './idle.js';
-import { setHouseOverlays } from './panel-prefs.js';
+import { setHouseOverlays, setTabletVoice } from './panel-prefs.js';
 import { applyMode } from './mode.js';
 import { initWallpaper } from './wallpaper.js';
 import { initAppBackground } from './app-background.js';
@@ -43,6 +43,7 @@ let lastWx = null;
 function applySettings(s) {
   if (!s) return;
   applyTheme(themeFromSettings(s));
+  setTabletVoice(s.voice && s.voice.tablet);
   if (s.idle) {
     setIdleMs((Number(s.idle.timeout) || 60) * 1000);
     setIdleMusic(s.idle.music !== false);

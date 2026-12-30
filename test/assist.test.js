@@ -54,9 +54,9 @@ test('assist sanitizers and settings.voice validation', () => {
   assert.equal(cleanTtsPath('https://evil.example/a.mp3'), '');
   assert.equal(cleanPipeline('jarvis_01'), 'jarvis_01');
   assert.equal(cleanPipeline('bad/id'), '');
-  assert.deepEqual(clean({}).voice, { pipeline: '' });
-  assert.deepEqual(clean({ voice: { pipeline: 'jarvis-v1' } }).voice, { pipeline: 'jarvis-v1' });
-  assert.deepEqual(clean({ voice: { pipeline: '../oops' } }).voice, { pipeline: '' });
+  assert.deepEqual(clean({}).voice, { pipeline: '', tablet: { on: false, always: false, pauseIdle: true } });
+  assert.deepEqual(clean({ voice: { pipeline: 'jarvis-v1' } }).voice, { pipeline: 'jarvis-v1', tablet: { on: false, always: false, pauseIdle: true } });
+  assert.deepEqual(clean({ voice: { pipeline: '../oops' } }).voice, { pipeline: '', tablet: { on: false, always: false, pauseIdle: true } });
 });
 
 test('lib/assist: full wake_word -> stt -> intent -> tts lifecycle, binary PCM prefixing, end_audio, and TTS proxy', async () => {
@@ -227,10 +227,15 @@ test('app.js wires /api/assist routes, enforces sameOrigin/PIN gate on WS upgrad
   try {
     const hdr = { Origin: `http://127.0.0.1:${s.port}` };
     const get = await s.req({ path: '/api/settings' });
-    assert.deepEqual(get.json.settings.voice, { pipeline: '' });
+    assert.deepEqual(get.json.settings.voice, { pipeline: '', tablet: { on: false, always: false, pauseIdle: true } });
     const post = await s.req({ method: 'POST', path: '/api/settings', headers: hdr, body: { ...get.json.settings, voice: { pipeline: 'jarvis_pipe' } } });
     assert.equal(post.status, 200);
     assert.equal(post.json.settings.voice.pipeline, 'jarvis_pipe');
+    // the wall tablet's switches are saved with the house, and a page that does not know them leaves them alone
+    const save = (voice) => s.req({ method: 'POST', path: '/api/settings', headers: hdr, body: { ...get.json.settings, voice } }).then((r) => r.json.settings.voice);
+    const tablet = { on: true, always: true, pauseIdle: false };
+    assert.deepEqual(await save({ pipeline: '', tablet }), { pipeline: '', tablet });
+    assert.deepEqual(await save({ pipeline: 'jarvis_pipe' }), { pipeline: 'jarvis_pipe', tablet });
 
     // TTS proxy rejects invalid path
     const badTts = await s.req({ path: '/api/assist/tts?p=/api/config' });
@@ -269,6 +274,18 @@ test('panel-prefs voice toggles and assist.css Fire HD 10 rules', async () => {
   assert.equal(prefs.voiceEnabled(), true);
   assert.equal(prefs.voiceAlwaysOn(), true);
   assert.equal(prefs.voicePauseIdle(), false);
+
+  // the wall tablet follows the server even with its browser storage empty; other devices keep their own switches
+  const nav = Object.getOwnPropertyDescriptor(global, 'navigator');
+  const as = (userAgent) => Object.defineProperty(global, 'navigator', { value: { userAgent }, configurable: true });
+  try {
+    mem.clear();
+    prefs.setTabletVoice({ on: true, always: true, pauseIdle: false });
+    as('Mozilla/5.0 (Linux; Android 11; KFTUWI Build/RS8338.3358N; wv) AppleWebKit/537.36 Chrome/150.0.0.0 Safari/537.36');
+    assert.deepEqual([prefs.voiceEnabled(), prefs.voiceAlwaysOn(), prefs.voicePauseIdle()], [true, true, false]);
+    as('Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15');
+    assert.deepEqual([prefs.voiceEnabled(), prefs.voiceAlwaysOn(), prefs.voicePauseIdle()], [false, false, true]);
+  } finally { prefs.setTabletVoice(null); Object.defineProperty(global, 'navigator', nav); }
 
   const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'assist.css'), 'utf8');
   assert.doesNotMatch(css, /backdrop-filter|(^|[^-\w])filter\s*:|will-change/);

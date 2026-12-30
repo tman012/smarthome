@@ -711,9 +711,17 @@ export function initAssist() {
   window.addEventListener('storage', (e) => {
     if (!e.key || e.key.startsWith('sh.voice.')) syncPrefs();
   });
+  const prefs = () => [voiceEnabled(), voiceAlwaysOn(), voicePauseIdle()].join();
+  let prefsKey = prefs();
   document.addEventListener('sh:settings', () => {
-    // Pipeline may have changed in Settings; re-arm if currently waiting on wake word.
-    if (phase === 'wake_word' && shouldAutoArm()) {
+    // The tablet's switches come from the server; the pipeline may have changed too.
+    const key = prefs();
+    const changed = key !== prefsKey;
+    prefsKey = key;
+    if (changed) {
+      if (!voicePauseIdle()) pausedByIdle = false;
+      syncPrefs();
+    } else if (phase === 'wake_word' && shouldAutoArm()) {
       wakeUnavailable = false;
       sendJson({ type: 'stop' });
       phase = 'off';

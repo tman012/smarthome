@@ -3,7 +3,7 @@
 import { FLOORS } from './room-rows.js';
 import { isMainId, setMainLight } from './rooms.js';
 import { roomMediaIds } from './room-media.js';
-import { setOverlay, voiceEnabled, setVoiceEnabled, voiceAlwaysOn, setVoiceAlwaysOn, voicePauseIdle, setVoicePauseIdle } from './panel-prefs.js';
+import { setOverlay, isWallTablet, voiceEnabled, setVoiceEnabled, voiceAlwaysOn, setVoiceAlwaysOn, voicePauseIdle, setVoicePauseIdle } from './panel-prefs.js';
 import { customPhotoUrl, defaultPhotoUrl, setRoomImages } from './room-photos.js';
 import { logoHtml, setAppLogos } from './app-logos.js';
 import { applyAppBackground, loadAppBackground } from './app-background.js';
@@ -1850,8 +1850,8 @@ document.addEventListener('click', async (e) => {
   queueSave(); paint();
 });
 
-// Voice Assistant (Home Assistant Assist): per-panel mic/wake-word toggles live on this tablet
-// (panel-prefs.js), while the chosen Assist pipeline is saved in house settings (state.voice.pipeline).
+// Voice Assistant (Home Assistant Assist): the wall tablet's switches (state.voice.tablet) and the Assist pipeline are house settings;
+// any other browser keeps its own switches (panel-prefs.js).
 let voicePipelines = null; // { pipelines, preferred } | 'loading' | 'err'
 let voiceMicMsg = '';
 function loadVoicePipelines() {
@@ -1866,20 +1866,19 @@ function loadVoicePipelines() {
 function voiceCfg() {
   if (!state.voice || typeof state.voice !== 'object') state.voice = { pipeline: '' };
   if (typeof state.voice.pipeline !== 'string') state.voice.pipeline = '';
+  if (!state.voice.tablet) state.voice.tablet = { on: false, always: false, pauseIdle: true };
   return state.voice;
 }
 function renderVoice() {
   loadVoicePipelines();
-  const on = voiceEnabled();
-  const always = voiceAlwaysOn();
-  const pauseIdle = voicePauseIdle();
+  const onTablet = isWallTablet();
   const secure = typeof window !== 'undefined' && window.isSecureContext;
   const hasMedia = typeof navigator !== 'undefined' && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
   const micHint = !secure
     ? 'Microphone requires HTTPS. Load SmartHome over HTTPS in Fully Kiosk Browser.'
     : !hasMedia
       ? 'This browser does not expose a microphone API.'
-      : voiceMicMsg || 'Stored on this device only. Other tablets and phones stay unaffected.';
+      : voiceMicMsg || (onTablet ? 'Saved in SmartHome, so it stays on if this tablet loses its browser data.' : 'Stored on this device only. Other tablets and phones stay unaffected.');
 
   const vc = voiceCfg();
   let pipeBody = '';
@@ -1904,11 +1903,15 @@ function renderVoice() {
     }
   }
 
-  return `<section class="card"><h2>This Panel</h2>
+  const switches = (v, attr, where) => `<div class="row"><span class="lab">Voice Assistant<span class="sub">Show the Jarvis microphone button in the top right of each room on ${where}</span></span>${sw(v.on, ` ${attr}="on" aria-label="Voice Assistant"`)}</div>
+    ${v.on ? `<div class="row"><span class="lab">Always listening (wake word)<span class="sub">Continuously listen for your Home Assistant wake word on ${where}</span></span>${sw(v.always, ` ${attr}="always" aria-label="Always listening"`)}</div>` : ''}
+    ${v.on && v.always ? `<div class="row"><span class="lab">Pause during screensaver<span class="sub">Pause the microphone while the screen or Fully Kiosk screensaver is active</span></span>${sw(v.pauseIdle, ` ${attr}="pauseIdle" aria-label="Pause during screensaver"`)}</div>` : ''}`;
+  const tablet = switches(vc.tablet, 'data-voice-tablet', 'the wall tablet');
+
+  return `${onTablet ? '' : `<section class="card"><h2>Wall Tablet</h2>${tablet}</section>`}
+  <section class="card"><h2>${onTablet ? 'Wall Tablet' : 'This Device'}</h2>
     <p class="hint">${esc(micHint)}</p>
-    <div class="row"><span class="lab">Voice Assistant<span class="sub">Show the Jarvis microphone button in the top right of each room on this device</span></span>${sw(on, ' data-voice-on aria-label="Voice Assistant"')}</div>
-    ${on ? `<div class="row"><span class="lab">Always listening (wake word)<span class="sub">Continuously listen for your Home Assistant wake word on this tablet</span></span>${sw(always, ' data-voice-always aria-label="Always listening"')}</div>` : ''}
-    ${on && always ? `<div class="row"><span class="lab">Pause during screensaver<span class="sub">Pause the microphone while the screen or Fully Kiosk screensaver is active</span></span>${sw(pauseIdle, ' data-voice-pause-idle aria-label="Pause during screensaver"')}</div>` : ''}
+    ${onTablet ? tablet : switches({ on: voiceEnabled(), always: voiceAlwaysOn(), pauseIdle: voicePauseIdle() }, 'data-voice-local', 'this device')}
     <div class="row"><span class="lab">Microphone access<span class="sub">Grant permission and check mic availability on this device</span></span><button type="button" class="pill" data-voice-test${!secure || !hasMedia ? ' disabled' : ''}>Test microphone</button></div>
   </section>
   <section class="card"><h2>Home Assistant Pipeline</h2>${pipeBody}${wakeHint}</section>`;
@@ -1916,9 +1919,9 @@ function renderVoice() {
 
 document.addEventListener('change', (e) => {
   if (!e.target || !e.target.matches) return;
-  if (e.target.matches('[data-voice-on]')) { setVoiceEnabled(e.target.checked); flashSaved(); paint(); return; }
-  if (e.target.matches('[data-voice-always]')) { setVoiceAlwaysOn(e.target.checked); flashSaved(); paint(); return; }
-  if (e.target.matches('[data-voice-pause-idle]')) { setVoicePauseIdle(e.target.checked); flashSaved(); paint(); return; }
+  const { voiceTablet, voiceLocal } = e.target.dataset;
+  if (voiceTablet) { voiceCfg().tablet[voiceTablet] = e.target.checked; queueSave(); paint(); return; }
+  if (voiceLocal) { ({ on: setVoiceEnabled, always: setVoiceAlwaysOn, pauseIdle: setVoicePauseIdle })[voiceLocal](e.target.checked); flashSaved(); paint(); return; }
   if (e.target.matches('[data-voice-pipeline]')) { voiceCfg().pipeline = e.target.value || ''; queueSave(); paint(); }
 });
 document.addEventListener('click', async (e) => {

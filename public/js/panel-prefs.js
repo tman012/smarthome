@@ -29,27 +29,25 @@ export function setOverlay(kind, on) {
   } catch { return false; }
 }
 
-// Per-panel Voice Assistant preferences (stored in this tablet/browser's localStorage so each
-// device can opt in independently without turning on microphones on phones or desktops).
+// Voice Assistant switches. A phone or computer keeps its own in localStorage, so each opts in by itself. The wall tablet's are house
+// settings (v2.9.312: voice.tablet on the server): Fully can lose its browser storage, and that used to turn Jarvis off without a word.
 const VOICE_KEYS = { on: 'sh.voice.on', always: 'sh.voice.always', pauseIdle: 'sh.voice.pauseIdle' };
 
-export function voiceEnabled() {
-  try { return localStorage.getItem(VOICE_KEYS.on) === 'on'; } catch { return false; }
-}
-export function setVoiceEnabled(on) {
-  try { if (on) localStorage.setItem(VOICE_KEYS.on, 'on'); else localStorage.removeItem(VOICE_KEYS.on); return true; } catch { return false; }
+export function isWallTablet() {
+  try { return /\bKF[A-Z]{3,}\b/.test(navigator.userAgent); } catch { return false; } // Amazon's model names for Fire tablets
 }
 
-export function voiceAlwaysOn() {
-  try { return localStorage.getItem(VOICE_KEYS.always) === 'on'; } catch { return false; }
-}
-export function setVoiceAlwaysOn(on) {
-  try { if (on) localStorage.setItem(VOICE_KEYS.always, 'on'); else localStorage.removeItem(VOICE_KEYS.always); return true; } catch { return false; }
+let tabletVoice = null; // the server's voice.tablet; until it arrives the tablet's old local choice answers
+export function setTabletVoice(v) { tabletVoice = v && typeof v === 'object' ? v : null; }
+const house = (key) => (tabletVoice && isWallTablet() ? tabletVoice[key] === true : null);
+const local = (key) => { try { return localStorage.getItem(VOICE_KEYS[key]); } catch { return null; } };
+function setLocal(key, value) {
+  try { if (value) localStorage.setItem(VOICE_KEYS[key], value); else localStorage.removeItem(VOICE_KEYS[key]); return true; } catch { return false; }
 }
 
-export function voicePauseIdle() {
-  try { return localStorage.getItem(VOICE_KEYS.pauseIdle) !== 'off'; } catch { return true; }
-}
-export function setVoicePauseIdle(on) {
-  try { if (on) localStorage.removeItem(VOICE_KEYS.pauseIdle); else localStorage.setItem(VOICE_KEYS.pauseIdle, 'off'); return true; } catch { return false; }
-}
+export const voiceEnabled = () => house('on') ?? local('on') === 'on';
+export const voiceAlwaysOn = () => house('always') ?? local('always') === 'on';
+export const voicePauseIdle = () => house('pauseIdle') ?? local('pauseIdle') !== 'off';
+export const setVoiceEnabled = (on) => setLocal('on', on ? 'on' : '');
+export const setVoiceAlwaysOn = (on) => setLocal('always', on ? 'on' : '');
+export const setVoicePauseIdle = (on) => setLocal('pauseIdle', on ? '' : 'off');

@@ -1,6 +1,6 @@
 // v2.9.296: the phone's Home. Dark navy, quiet surfaces with room between them, tinted only when something is happening (a floor heating or
-// cooling). Home: the weather, each floor, a card each for what is playing, printing and downloading, the cameras, and what is on now or on
-// the calendar. Then Latest Media, and Upcoming Games. The bar at the bottom is part of Home, and every page is a sheet over it.
+// cooling). Home: the weather, each floor, a card each for what is going on now (a TV or music, a game, the 3D printer, downloads, the
+// vacuum), Continue Watching, the cameras, and who is at the door or on the calendar. Then Latest Media, and Upcoming Games. The bar at the bottom is part of Home, and every page is a sheet over it.
 // Home stays mounted under those sheets. renderHome() runs on every change in the house and only touches the parts that read differently.
 import { store, withOverlays } from '../store.js';
 import { WEATHER, CLIMATE_PILLS, AUDIO_ROOMS, homeCameras, cameraLabel } from '../layout.js';
@@ -12,7 +12,9 @@ import { esc, clamp } from '../util.js';
 import { IC } from './icons.js';
 import { appKeyFor, customLogoUrl, setAppLogos } from '../app-logos.js';
 import { getJ, postJ } from './get-media.js';
-import { openLumaCard, continueIn, wireLumaSearch } from './media.js';
+import { openLumaCard, continueIn, wireLumaSearch, openSportsSheet } from './media.js';
+import { gameCard } from './game-card.js';
+import { vacuumView } from '../room-rows.js';
 import { makeCam, TILE_MS } from './cameras.js';
 import { API as P1S, getStatus, view } from './p1s.js';
 import { trimmed } from './printer.js';
@@ -20,6 +22,7 @@ import { trimmed } from './printer.js';
 const TV_MS = 15000;
 const DECK_MS = 30000;
 const SOON_MS = 60000;
+const GAME_MS = 15000; // while one is being played
 const WX_MS = 600000;
 const DAY = 86400000;
 let tvs = null; // /api/tvs rooms
@@ -78,7 +81,7 @@ function climateHtml(ents) {
   }).join('');
 }
 
-// ---------- cards: what is playing, printing and downloading ----------
+// ---------- cards: everything going on now ----------
 // One look for all of them: what it is on (with the app, or how far along it is, at the right), the picture beside the name, and the bar.
 // shape: '' a wide still, 'sq' an album, 'tall' a poster, 'fit' a thing shown whole.
 const card = ({ attr, icon, where, end = '', art, shape = '', none = IC.movies, title, sub = '', pct = 0, btn = '', cls = '' }) => `<div class="hm-play ${cls}${btn ? ' has-pp' : ''}">
@@ -163,6 +166,20 @@ function downloadsHtml() {
   return out.join('');
 }
 
+// The vacuum, from when it leaves its dock until it is back: where it is and for how long, or that it is stuck.
+function vacuumHtml(ents) {
+  return Object.keys(ents).filter((k) => k.startsWith('vacuum.') && ['cleaning', 'returning', 'paused', 'error'].includes(ents[k].state)).map((id) => {
+    const v = vacuumView(id, ents[id], ents);
+    const say = (what) => { const s = ents[`sensor.${id.slice(7)}_${what}`]; return s && !['unknown', 'unavailable', 'none', ''].includes(String(s.state)) ? String(s.state) : ''; };
+    const min = Math.floor(Number(say('cleaning_time')) || 0);
+    const room = say('current_room');
+    const stuck = ents[id].state === 'error';
+    return card({ attr: 'data-go="smarthome" data-sub="rooms"', cls: 'hm-vac', icon: IC.vacuum, where: ents[id].name || 'Vacuum', end: v.battery == null ? '' : `${v.battery}%`, shape: 'sq', none: IC.vacuum,
+      title: stuck ? 'Needs help' : { cleaning: 'Cleaning', returning: 'Going back to its dock', paused: 'Paused' }[ents[id].state],
+      sub: stuck ? say('vacuum_error').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) : [room, min > 0 && `${min} min`].filter(Boolean).join(' · ') });
+  }).join('');
+}
+
 // ---------- the lists ----------
 const localDay = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 function dayName(day) {
@@ -203,23 +220,21 @@ function arrivals() {
 const mediaHtml = () => arrivals().sort((a, b) => b.at - a.at).map((x) => x.html).join('');
 
 function gamesHtml() {
-  return games.map((g) => {
+  return games.filter((g) => g.state !== 'in').map((g) => { // one being played has its card above
     const at = Date.parse(g.kickoff);
-    const live = g.state === 'in';
     const when = [dayName(localDay(at)), g.timeValid !== false && clock12(at)].filter(Boolean).join(', ');
     // the Sports page is football only; a basketball game is watched from Live TV
     return row(`data-go="media" data-sub="${g.league === 'ncaam' ? 'livetv' : 'sports'}"`, `<span class="hm-disc">${logo(g.us)}</span>`, `${g.us.name} ${g.prep === 'at' ? 'at' : 'vs'} ${g.opp.name}`,
-      live ? g.clock || 'Live now' : [when, g.network].filter(Boolean).join(' on '), live ? esc(`${g.us.score || 0}–${g.opp.score || 0}`) : '', live ? 'live' : '');
+      [when, g.network].filter(Boolean).join(' on '));
   }).join('');
 }
 
-// Someone at a camera, the vacuum, and what is on the calendar today and tomorrow. Usually nothing.
+// Someone at a camera, and what is on the calendar today and tomorrow. Usually nothing.
 const people = (ents) => Object.keys(ents).filter((k) => /^binary_sensor\..+_person$/.test(k)).map((id) => ({ id, cam: allCameras(ents).find((c) => c.startsWith(`camera.${id.slice(14, -7)}`)) })).filter((x) => x.cam);
 function houseHtml(ents) {
   const now = Date.now();
   const today = localDay(now);
   const out = people(ents).filter((x) => ents[x.id].state === 'on').map((x) => row(`data-see="${esc(x.cam)}"`, disc(IC.user(22), 'warm'), `Person at ${cameraLabel(ents[x.cam].name || '')}`, 'Tap to see the camera', 'Now'));
-  for (const id of Object.keys(ents).filter((k) => k.startsWith('vacuum.') && ents[k].state === 'cleaning')) out.push(row('data-go="smarthome" data-sub="rooms"', disc(IC.vacuum(22), 'cool'), ents[id].name, 'Cleaning', 'Now'));
   for (const e of events.filter((x) => (x.allDay ? x.end > today : Date.parse(x.end) > now)).slice(0, 3)) {
     const day = e.allDay ? (e.start > today ? e.start : today) : localDay(Date.parse(e.start));
     out.push(row('data-go="calendar"', disc(IC.calendar(22), 'cool'), e.title, e.allDay ? `${dayName(day)}, all day` : Date.parse(e.start) <= now ? `Until ${clock12(Date.parse(e.end))}` : `${dayName(day)}, ${clock12(Date.parse(e.start))}`));
@@ -276,9 +291,11 @@ function mount(stage, ctx) {
     <div data-hm="wx"></div>
     <div class="hm-floors" data-hm="clim"></div>
     <div class="hm-plays" data-hm="playing"></div>
-    <section hidden><h2>Continue Watching</h2><div class="hm-cws" data-hm="cont"></div></section>
+    <div class="hm-plays" data-hm="live"></div>
     <div class="hm-plays" data-hm="print"></div>
     <div class="hm-plays" data-hm="down"></div>
+    <div class="hm-plays" data-hm="vac"></div>
+    <section hidden><h2>Continue Watching</h2><div class="hm-cws" data-hm="cont"></div></section>
     <div hidden><div class="hm-cams" data-hm-cams></div></div>
     <div class="hm-list hm-house" data-hm="house"></div>
     <section hidden><h2>Latest Media</h2><div class="hm-list" data-hm="media"></div></section>
@@ -302,10 +319,12 @@ function mount(stage, ctx) {
     put('wx', weatherHtml(weatherNow(ents)));
     put('clim', climateHtml(ents));
     put('playing', playingHtml());
-    put('cont', continueHtml());
+    put('live', games.filter((g) => g.state === 'in').map(gameCard).join(''));
     loadPlate(print, paint);
     put('print', printHtml());
     put('down', downloadsHtml());
+    put('vac', vacuumHtml(ents));
+    put('cont', continueHtml());
     put('house', houseHtml(ents));
     put('media', mediaHtml());
     put('games', gamesHtml());
@@ -314,7 +333,7 @@ function mount(stage, ctx) {
   };
   paintNow = paint;
 
-  const at = { tv: 0, deck: 0, wx: 0, soon: 0, down: 0 };
+  const at = { tv: 0, deck: 0, wx: 0, soon: 0, games: 0, down: 0 };
   const look = async (now = false) => {
     if (covered(home)) { cams.forEach((c) => c.see(false)); return; }
     cams.forEach((c) => c.see(!!c.near));
@@ -334,8 +353,11 @@ function mount(stage, ctx) {
       jobs.push(getJ('/api/notifications').then((d) => { if (d && Array.isArray(d.items)) released = d.items.filter((x) => x && x.type === 'released').sort((a, b) => b.ts - a.ts)[0] || null; }));
       jobs.push(getJ('/api/sightings').then((d) => { if (d && Array.isArray(d.seen)) seen = d.seen; }));
       jobs.push(getStatus().then((s) => { print = s && view(s).active ? s : null; }));
-      jobs.push(getJ('/api/games/upcoming').then((d) => { if (d && Array.isArray(d.games)) games = d.games.filter((g) => g && g.us && g.opp); }));
       jobs.push(getJ(`/api/calendar/events?from=${localDay(t)}&to=${localDay(t + 2 * DAY)}`).then((d) => { if (d && Array.isArray(d.events)) events = d.events; }));
+    }
+    if (t - at.games >= (games.some((g) => g.state === 'in') ? GAME_MS : SOON_MS)) {
+      at.games = t;
+      jobs.push(getJ('/api/games/upcoming').then((d) => { if (d && Array.isArray(d.games)) games = d.games.filter((g) => g && g.us && g.opp); }));
     }
     if (now || t - at.down >= (luma && luma.active && luma.active.length ? 0 : 30000)) { // every look while something downloads
       at.down = t;
@@ -382,6 +404,7 @@ function mount(stage, ctx) {
       setTimeout(() => { b.disabled = false; look(true); }, 900);
     } else if ((b = hit('tv'))) ctx.go('smarthome', 'tvs', { room: b.dataset.tv });
     else if ((b = hit('resume'))) { const it = deck.find((x) => x.rk === b.dataset.resume); if (it) continueIn(it, ctx); }
+    else if ((b = hit('game'))) openSportsSheet(ctx, b.dataset.game);
     else if ((b = hit('title'))) openLumaCard(...b.dataset.title.split(':'), ctx);
     else if ((b = hit('go'))) ctx.go(b.dataset.go, b.dataset.sub || '');
   });

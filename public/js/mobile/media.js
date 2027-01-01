@@ -1202,9 +1202,10 @@ export function openLiveTvSheet(ctx) {
   });
 }
 
-// ---------- 5. SPORTS (all of Game Day, the same way) ----------
-export function openSportsSheet(ctx) {
-  return openFrameSheet({ ctx, title: 'Sports', src: `/gd/?sh=phone&sb=${measureSafeInset('bottom')}`, kind: 'sh-gd', down: 'Game Day isn’t answering right now.' });
+// ---------- 5. SPORTS (all of Game Day, the same way; game: 'nfl:<id>' opens on that game alone) ----------
+export function openSportsSheet(ctx, game = '') {
+  const on = /^(nfl|cfb|mbb):\d{1,12}$/.test(game) ? `#game=${game}` : '';
+  return openFrameSheet({ ctx, title: 'Sports', src: `/gd/?sh=phone&sb=${measureSafeInset('bottom')}${on}`, kind: 'sh-gd', down: 'Game Day isn’t answering right now.' });
 }
 
 function paintLiveTv(stage, ctx) {

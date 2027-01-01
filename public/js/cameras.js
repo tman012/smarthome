@@ -1,6 +1,7 @@
 import { store } from './store.js';
 import { ms } from './util.js';
 import { createPlayer } from './camstream.js';
+import { cameraControls } from './camctl.js';
 import { cameraLabel } from './layout.js';
 import { openSheet, closeButton, sheetHeader, backRow, bindBack } from './sheet.js';
 
@@ -86,7 +87,7 @@ function paint(cam, state, mode) {
   c.toggle('vid', showing && cam.mode !== 'still');
   if (state === 'none') releaseFrame(cam);
   if (state === 'none' || state === 'idle') clearStill(cam);
-  if (large && large.cam === cam) syncLarge();
+  if (large && large.cam === cam) { syncLarge(); large.controls.refresh(); }
 }
 
 function clearStill(cam) {
@@ -127,7 +128,7 @@ function makeCam(id, el) {
   cam.player = createPlayer({
     id,
     video: cam.video,
-    fetchStill: () => fetchStill(id),
+    fetchStill,
     showStill: (url) => { const prev = cam.url; cam.img.src = url; cam.url = url; if (prev) URL.revokeObjectURL(prev); },
     discardStill: (url) => URL.revokeObjectURL(url),
     onAuth: () => location.replace('/pin.html'),
@@ -201,6 +202,7 @@ export function openCamera(id) {
   stage.insertBefore(cam.hold, stage.querySelector('.off'));
   const fromPopup = !!document.querySelector('.sheet.cams');
   const handBack = () => {
+    large.controls.close();
     cam.el.prepend(cam.img);
     cam.el.insertBefore(cam.video, cam.el.querySelector('.off'));
     cam.el.insertBefore(cam.hold, cam.el.querySelector('.off'));
@@ -213,7 +215,7 @@ export function openCamera(id) {
   sheet.el.insertAdjacentHTML('afterbegin', backRow(name));
   bindBack(sheet);
   sheet.el.append(stage);
-  large = { id, cam, stage, sheet };
+  large = { id, cam, stage, sheet, controls: cameraControls(stage, { id, player: cam.player }) };
   syncLarge();
   const p = cam.video.play && cam.video.play();
   if (p && p.catch) p.catch(() => {});

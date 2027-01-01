@@ -6,6 +6,7 @@ import { homeCameras, cameraLabel } from '../layout.js';
 import { locksOf, alarmsOf, lockText, alarmText } from '../summary.js';
 import { actionsFor, needsCode } from '../security.js';
 import { createPlayer } from '../camstream.js';
+import { cameraControls } from '../camctl.js';
 import { stillUrl } from '../camstill.js';
 import { esc } from '../util.js';
 import { IC } from './icons.js';
@@ -188,7 +189,7 @@ export function openViewer(img, { cls = '', label, cap = '', size = () => [img.n
   on(window, 'resize', () => draw());
   on(document, 'keydown', (e) => { if (e.key === 'Escape') close(); });
   on(box.querySelector('.px-full-x'), 'click', close);
-  return { close, capEl: box.querySelector('.px-full-cap span') };
+  return { close, box, capEl: box.querySelector('.px-full-cap span') };
 }
 
 // ---------- Security: cameras, locks and the alarm ----------
@@ -200,7 +201,7 @@ export function makeCam(tile) {
   const media = tile.querySelector('.cam-media');
   const [img, video] = media.children;
   video.muted = true;
-  let wantLive = false; let full = null; let seen = false; let mode = ''; let busy = false; let gone = false;
+  let wantLive = false; let full = null; let controls = null; let seen = false; let mode = ''; let busy = false; let gone = false;
   const paint = () => {
     const live = mode === 'webrtc' || mode === 'hls';
     media.classList.toggle('vid', live);
@@ -210,10 +211,11 @@ export function makeCam(tile) {
     tag.lastChild.textContent = live ? 'Live' : 'Offline';
     tile.classList.toggle('waiting', !live && mode !== 'none' && !img.src);
     if (full && full.capEl) full.capEl.textContent = live ? 'Live' : mode === 'none' ? 'Offline' : mode === 'still' ? 'Pictures every few seconds' : 'Connecting…';
+    if (controls) controls.refresh();
   };
   const player = createPlayer({
     id, video,
-    fetchStill: () => stillImage(stillUrl(id)),
+    fetchStill: (cam) => stillImage(stillUrl(cam)),
     showStill: (url) => put(img, url),
     discardStill: (url) => URL.revokeObjectURL(url),
     onAuth: () => location.replace('/pin.html?next=/mobile'),
@@ -240,7 +242,8 @@ export function makeCam(tile) {
     open(name) {
       if (full) return;
       full = openViewer(media, { label: name, cap: name, size: () => (media.classList.contains('vid') ? [video.videoWidth, video.videoHeight] : [img.naturalWidth, img.naturalHeight]),
-        onClose() { tile.prepend(media); full = null; sync(); if (!gone && wantLive) video.play().catch(() => {}); paint(); } });
+        onClose() { controls.close(); controls = null; tile.prepend(media); full = null; sync(); if (!gone && wantLive) video.play().catch(() => {}); paint(); } });
+      controls = cameraControls(full.box, { id, player });
       if (player.running) video.play().catch(() => {}); // moving a video pauses it
       paint();
       sync();

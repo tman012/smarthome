@@ -125,9 +125,9 @@ test('the house, Latest Media (the newest released movie, then two episodes, no 
   seen = [{ id: 'binary_sensor.front_door_person', at: at(2) }];
   await open();
   await change('binary_sensor.front_door_person', { state: 'off' });
-  await count(1);
-  const u = await rows();
-  assert.match(u[0], /Bengals\s+8:42 - 3rd\s+21–17/);
+  await page.waitForSelector('.gc');
+  assert.equal(await page.locator('.hm-row').count(), 0, 'not in Upcoming Games any more');
+  assert.match(await page.locator('.gc').innerText(), /^BAL\s+21\s+8:42 - 3rd\s+Prime Video\s+17\s+CIN\s*$/, 'Game Day not answering: what the schedule knows');
   assert.match(await page.locator('.hm-cam').filter({ hasText: 'Front Door' }).first().innerText(), /Person 2h ago/);
   assert.equal(await page.locator('.hm-print, .hm-down').count(), 0);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
@@ -138,12 +138,12 @@ test('the house, Latest Media (the newest released movie, then two episodes, no 
 test('headings alike, the cameras are under Home; the search is on Home itself; the orb is on Home, not over a page or a sheet', { skip }, async () => {
   items = [{ type: 'released', title: 'A Movie', ts: Date.now(), action: { kind: 'movie', rk: '2' } }];
   await open();
-  await count(2);
+  await count(1);
   const orb = () => page.locator('#mVoiceFab').isVisible();
   const heads = await page.evaluate(() => [document.querySelector('.hm h1 button'), document.querySelector('.hm section:not([hidden]) h2')].map((x) => { const c = getComputedStyle(x); const g = document.createRange(); g.selectNodeContents(x); return [c.fontSize, c.fontWeight, c.letterSpacing, c.color, Math.round(g.getBoundingClientRect().x)].join(); }));
   assert.equal(heads[0], heads[1]);
   const order = await page.evaluate(() => [...document.querySelector('.hm').children].map((x) => x.dataset.hm || (x.querySelector('.hm-cams') ? 'cams' : x.className || x.tagName)));
-  assert.deepEqual(order, ['hm-head', 'hm-found', 'wx', 'clim', 'playing', 'SECTION', 'print', 'down', 'cams', 'house', 'SECTION', 'SECTION', 'hm-nav']);
+  assert.deepEqual(order, ['hm-head', 'hm-found', 'wx', 'clim', 'playing', 'live', 'print', 'down', 'vac', 'SECTION', 'cams', 'house', 'SECTION', 'SECTION', 'hm-nav']);
   assert.equal(await orb(), true);
   await page.click('.hm-find');
   assert.equal(await page.evaluate(() => document.activeElement.className), 'hm-in', 'ready to type at once');
@@ -200,6 +200,37 @@ test('what is playing: the TV and the app, a still beside the show, the episode 
   await page.click('.hm-play-open');
   await page.waitForFunction(() => document.documentElement.dataset.lumaSheet !== undefined);
   await page.route('**/api/tvs', (r) => r.fulfill(json({ ok: true, rooms: tvRooms })));
+});
+
+test('a game being played: Game Day’s card with the ball, the field and the timeouts; a tap opens that game', { skip }, async () => {
+  const live = { id: '401', league: 'nfl', clock: '6:33 - 1st', down: '1st & 10', spot: 'BAL 25', distance: 10, yardLine: null, redZone: false, network: 'Prime Video',
+    away: { id: '33', abbr: 'BAL', record: '5-9-1', color: '#29126f', alt: '#000000', logo: '', score: '0', rank: null, timeouts: 2, ball: true },
+    home: { id: '4', abbr: 'C<b>', record: '10-5', color: 'red;x', alt: '', logo: '', score: '7', rank: 3, timeouts: 3, ball: false } };
+  items = []; games = [{ ...NEXT, state: 'in', live }, { ...NEXT, kickoff: inDays(8) }];
+  try {
+    await open();
+    await page.waitForSelector('.gc');
+    assert.match(await page.locator('.gc').innerText(), /^BAL\s+5-9-1\s+0\s+6:33 - 1st\s+1st & 10\s+BAL 25\s+Prime Video\s+7\s+3\s*C<b>\s+10-5\s+20\s+50\s+20\s*$/);
+    assert.equal(await page.locator('[data-hm="games"] .hm-row').count(), 1);
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.gc-s')].map((s) => [!!s.querySelector('.gc-ball'), s.querySelectorAll('.gc-to .on').length])), [[true, 2], [false, 3]]);
+    assert.deepEqual(await page.evaluate(() => ['.gc-los', '.gc-fd'].map((q) => document.querySelector(q).style.left)), ['25%', '35%']);
+    await page.click('.gc');
+    await page.waitForSelector('.m-tvg-frame, .m-tvg-card .m-empty');
+    assert.match(await page.evaluate(() => performance.getEntriesByType('resource').map((x) => x.name).find((x) => /\/gd\//.test(x)) || ''), /\/gd\/\?sh=phone/);
+  } finally { games = []; await open(); }
+});
+
+test('the vacuum has a card until it is back on its dock', { skip }, async () => {
+  await open();
+  const is = async (state) => { await change('vacuum.robo', { name: 'Robo', state, attrs: {} }); return page.locator('.hm-vac').allInnerTexts(); };
+  await change('sensor.robo_current_room', { state: 'Kitchen' });
+  await change('sensor.robo_cleaning_time', { state: '12.6' });
+  await change('sensor.robo_vacuum_error', { state: 'main_brush_jammed' });
+  assert.match((await is('cleaning'))[0], /^Robo\s+Cleaning\s+Kitchen · 12 min\s*$/);
+  assert.match((await is('returning'))[0], /Going back to its dock/);
+  assert.match((await is('error'))[0], /Needs help\s+Main brush jammed/);
+  assert.deepEqual(await is('docked'), []);
+  assert.deepEqual(await is('unavailable'), []);
 });
 
 test('GET /api/sightings: off to on is a person; anything else (Home Assistant restarting) is not', { skip }, async () => {

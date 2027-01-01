@@ -14,7 +14,9 @@ before(async () => { M = await import(pathToFileURL(path.join(__dirname, '..', '
 
 class FakeStream {
   constructor() { this.tracks = []; }
-  addTrack(t) { this.tracks.push(t); }
+  addTrack(t) { if (!this.tracks.includes(t)) this.tracks.push(t); }
+  removeTrack(t) { this.tracks = this.tracks.filter((x) => x !== t); }
+  getTracks() { return [...this.tracks]; }
   getVideoTracks() { return this.tracks.filter((t) => t.kind === 'video'); }
 }
 
@@ -105,6 +107,27 @@ test('WebRTC: offer with audio+video+data channel, trickle ICE both ways, live o
     assert.equal(t.video.srcObject.getVideoTracks().length, 1);
     assert.equal(t.video.srcObject.tracks.length, 1, 'the audio track is not attached to the muted tile');
   } finally { p.stop(); await t.s.close(); }
+});
+
+test('sound: off until asked for, and a browser that refuses to play with sound keeps the picture', async () => {
+  const { s, video, make } = await setup({ stackOpts: { mockOptions: { fixtures: makeStateFixtures(), cameras: { [NEST]: { types: ['web_rtc'], still: 'placeholder', dataChannel: 'dataSendChannel' } } } } });
+  const p = make(NEST); let told = 0; p.onSound = () => { told += 1; };
+  const play = video.play;
+  p.setSound(false);
+  p.start();
+  try {
+    await waitFor(() => p.mode === 'webrtc');
+    assert.equal(video.muted, true);
+    video.play = () => (video.muted ? play() : Promise.reject(Object.assign(new Error('no'), { name: 'NotAllowedError' })));
+    p.setSound(true);
+    await waitFor(() => told === 1);
+    assert.deepEqual([video.muted, p.sound], [true, false]);
+    video.play = play;
+    p.setSound(true);
+    assert.deepEqual([video.muted, p.sound, video.srcObject.tracks.length], [false, true, 2]);
+    p.setSound(false);
+    assert.deepEqual([video.muted, video.srcObject.tracks.length], [true, 1]);
+  } finally { p.stop(); await s.close(); }
 });
 
 test('WebRTC: a new session replaces the old one before the Nest stream expires, without leaving Live', async () => {

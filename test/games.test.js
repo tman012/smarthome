@@ -318,3 +318,28 @@ test('upcoming: only the next Maryland basketball game: the live one with its sc
   down = true;
   assert.deepEqual(await createGames({ fetchImpl }).upcoming({}), []);
 });
+
+test('upcoming: a game being played carries Game Day’s word on it, which is asked only around a game and can be missing', async () => {
+  const at = (h) => new Date(Date.now() + h * 3600e3).toISOString();
+  let start = -1; let down = false; let asked = 0;
+  const team = (id, name, homeAway) => ({ id, homeAway, team: { id, nickname: name, abbreviation: name.slice(0, 3).toUpperCase() } });
+  const gd = (id, period, statusName, extra = {}) => ({ id, league: 'mbb', state: 'in', period, clock: '4:10', statusName, broadcasts: [{ name: 'Peacock', streaming: true }, { name: 'BTN' }],
+    home: { id: '120', abbr: 'MD', score: 41, record: '9-4', rank: 12, color: '#e03a3e' }, away: { id: '9', abbr: 'OPP', score: 38 }, situation: { possession: '120', homeTO: 2, awayTO: null }, ...extra });
+  let on = [gd('77', 2, 'STATUS_IN_PROGRESS')];
+  const fetchImpl = async (u) => {
+    if (/gd\.test\/api\/live$/.test(u)) { asked += 1; if (down) throw new Error('down'); return { ok: true, json: async () => ({ games: [gd('66', 1, '', { home: { id: '5' } }), ...on] }) }; }
+    if (!/mens-college-basketball.*schedule$/.test(u)) return { ok: false };
+    return { ok: true, json: async () => ({ events: [{ id: '3', date: at(start), timeValid: true, competitions: [{ status: { type: { state: 'pre' } }, competitors: [team('120', 'Maryland', 'home'), team('9', 'Other', 'away')] }] }] }) };
+  };
+  const get = async () => (await createGames({ fetchImpl, gameDayUrl: 'http://gd.test/' }).upcoming({}))[0];
+  const g = await get();
+  assert.equal(g.state, 'in', 'the schedule lags');
+  assert.deepEqual([g.live.id, g.live.league, g.live.clock, g.live.network], ['77', 'mbb', '4:10 - 2nd', 'BTN']);
+  assert.deepEqual([g.live.home.score, g.live.home.ball, g.live.home.timeouts, g.live.home.rank, g.live.away.ball, g.live.away.timeouts], ['41', true, 2, 12, false, null]);
+  for (const [period, name, clock] of [[1, 'STATUS_END_PERIOD', 'Halftime'], [2, 'STATUS_END_PERIOD', 'End of 2nd'], [3, 'STATUS_IN_PROGRESS', '4:10 - OT'], [4, 'STATUS_IN_PROGRESS', '4:10 - 2OT']]) { on = [gd('77', period, name)]; assert.equal((await get()).live.clock, clock); }
+  down = true;
+  assert.deepEqual([(await get()).state, (await get()).live], ['pre', undefined]);
+  asked = 0; start = 24;
+  await get();
+  assert.equal(asked, 0);
+});

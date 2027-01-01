@@ -2928,6 +2928,40 @@ button.ld-lib-row small { font-size: 12.5px; color: rgba(255, 255, 255, 0.55); }
 .hm-play-bar[hidden] { visibility: hidden; }
 .hm-play-bar i { display: block; height: 100%; border-radius: 2px; background: var(--blue); }
 
+/* a game being played: Game Day's card */
+.hm button.gc { display: flex; flex-direction: column; justify-content: center; gap: 10px; padding: 18px 16px 16px; background: radial-gradient(150px 110px at 0 0, rgba(var(--ga), 0.42), transparent 72%), radial-gradient(150px 110px at 100% 0, rgba(var(--gh), 0.42), transparent 72%), var(--s1); }
+.hm button.gc:active { transform: none; opacity: 0.7; }
+.gc-r { display: grid; grid-template-columns: 56px minmax(0, 1fr) minmax(84px, auto) minmax(0, 1fr) 56px; align-items: center; }
+.gc-t { display: grid; justify-items: center; min-width: 0; }
+.gc-t img { width: 44px; height: 44px; margin-bottom: 5px; object-fit: contain; }
+.gc-t b { font-size: 15px; line-height: 1.3; font-weight: 600; white-space: nowrap; }
+.gc-t b small { margin-right: 4px; font-size: 11px; }
+.gc small { font-size: 12px; line-height: 1.35; color: var(--soft); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gc-s { display: grid; justify-items: center; gap: 8px; }
+.gc-n { position: relative; font-size: 32px; line-height: 1; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.gc-ball { position: absolute; top: calc(50% - 5px); width: 14px; height: 10px; }
+.gc-s.l .gc-ball { left: calc(100% + 4px); }
+.gc-s.r .gc-ball { right: calc(100% + 4px); }
+.gc-to { display: flex; gap: 5px; }
+.gc-to i { width: 6px; height: 6px; border-radius: 50%; background: rgba(240, 150, 60, 0.22); }
+.gc-to i.on { background: #f0963c; }
+.gc-m { display: grid; justify-items: center; gap: 2px; text-align: center; }
+.gc-c { display: flex; align-items: center; gap: 7px; font-size: 15px; line-height: 1.35; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gc-c i { width: 6px; height: 6px; border-radius: 50%; background: #e5483f; box-shadow: 0 0 0 3px rgba(229, 72, 63, 0.2); }
+.gc-m em { margin-top: 5px; padding: 1px 8px; border: 1px solid rgba(255, 255, 255, 0.28); border-radius: 7px; font-size: 12px; line-height: 1.4; font-style: normal; font-weight: 600; white-space: nowrap; }
+.gc-f, .gc-yl { display: block; }
+.gc-bar { position: relative; display: block; height: 10px; border-radius: 5px; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgba(255, 255, 255, 0.16) calc(10% - 1px) 10%) rgba(255, 255, 255, 0.07); }
+.gc-bar i { position: absolute; }
+.gc-rz { top: 0; bottom: 0; width: 20%; border-radius: 5px; background: rgba(229, 72, 63, 0.24); }
+.gc-fd { top: -3px; bottom: -3px; width: 3px; margin-left: -1.5px; border-radius: 2px; background: #e8d44d; }
+.gc-los { top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: #fff; }
+.gc-ar { top: 4px; height: 2.5px; border-radius: 2px; background: #fff; }
+.gc-ar::after { content: ''; position: absolute; top: -4px; border: 5px solid transparent; }
+.gc-ar.r::after { right: -1px; border-left: 9px solid #fff; border-right: 0; }
+.gc-ar.l::after { left: -1px; border-right: 9px solid #fff; border-left: 0; }
+.gc-yl { position: relative; height: 15px; margin-top: 4px; }
+.gc-yl i { position: absolute; transform: translateX(-50%); font-size: 11px; font-style: normal; color: var(--soft); }
+
 .hm-cws { display: flex; gap: 14px; margin: 0 -20px 28px; padding: 0 20px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding: 0 20px; }
 .hm button.hm-cw { flex: 0 0 min(56vw, 240px); display: block; scroll-snap-align: start; }
 .hm-cw-art { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; margin-bottom: 10px; border-radius: 18px; overflow: hidden; background: var(--s1); color: var(--soft); }
@@ -2948,7 +2982,6 @@ button.ld-lib-row small { font-size: 12.5px; color: rgba(255, 255, 255, 0.55); }
 .hm-disc.warm { background: #46322a; color: var(--warm); }
 .hm-disc.cool { background: #1a315a; color: var(--blue); }
 .hm-end { flex: none; font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }
-.hm-row.live .hm-end { font-size: 18px; font-weight: 550; color: inherit; }
 .hm-row.bad small { color: #f0a8a4; }
 
 .hm-cams { display: flex; gap: 12px; margin: 12px -20px 0; padding: 0 20px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding: 0 20px; }

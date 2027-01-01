@@ -91,6 +91,29 @@ test('Closing Sports over an open game leaves no dead Back steps', { skip }, asy
   } finally { await c.close(); }
 });
 
+test('Opened on one game: the list is never shown, and closing the game goes back to Home', { skip }, async () => {
+  const c = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+  const p = await c.newPage();
+  try {
+    await p.route('**/api/games/upcoming', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, games: [{ league: 'nfl', state: 'in', prep: 'at', kickoff: new Date().toISOString(), us: { name: 'Ravens' }, opp: { name: 'Bengals' },
+      live: { id: '401', league: 'nfl', clock: '1:00 - 1st', away: { id: '33', abbr: 'BAL' }, home: { id: '4', abbr: 'CIN' } } }] }) }));
+    await p.goto(`${base}/mobile`);
+    await p.click('.gc');
+    await p.waitForSelector('.m-tvg-card');
+    const f = () => p.frames().find((x) => /\/gd\//.test(x.url()));
+    await p.waitForFunction(() => document.querySelector('.m-tvg-frame').contentWindow.shDepth === 0);
+    assert.match(f().url(), /#game=nfl:401$/);
+    assert.equal(await f().locator('#list').isVisible(), false);
+    // as Game Day does: a sheet for the game, one for a team over it, then both closed
+    await f().evaluate(() => { history.pushState({ sheet: 1 }, ''); history.pushState({ sheet: 2 }, ''); history.back(); });
+    await p.waitForTimeout(500);
+    assert.equal(await p.locator('.m-tvg-card').count(), 1, 'the game is still open');
+    await f().evaluate(() => history.back());
+    await p.waitForSelector('.m-tvg-card', { state: 'detached' });
+    assert.equal(await p.locator('.gc').isVisible(), true);
+  } finally { await c.close(); }
+});
+
 test('Game Day not answering says so', { skip }, async () => {
   up = false;
   const { c, p } = await openSports();

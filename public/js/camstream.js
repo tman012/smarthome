@@ -94,6 +94,7 @@ function openWebrtc(env, relay, timing, camId) {
   let deadResolve;
   const dead = new Promise((r) => { deadResolve = r; });
   const stream = new env.MediaStream();
+  const sounds = []; // kept aside: a silent tile plays the picture only
 
   const close = (reason) => {
     if (closed) return;
@@ -129,7 +130,7 @@ function openWebrtc(env, relay, timing, camId) {
     const connected = () => pc.connectionState === 'connected' || (pc.connectionState === undefined && ['connected', 'completed'].includes(pc.iceConnectionState));
     const check = () => { if (!live && !closed && stream.getVideoTracks().length && connected()) onLive(); };
     pc.oniceconnectionstatechange = () => { if (pc.connectionState === undefined) check(); };
-    pc.ontrack = (ev) => { if (ev.track && ev.track.kind === 'video') { stream.addTrack(ev.track); ev.track.onended = () => { if (live) close('ended'); }; check(); } };
+    pc.ontrack = (ev) => { if (ev.track && ev.track.kind === 'audio') sounds.push(ev.track); else if (ev.track && ev.track.kind === 'video') { stream.addTrack(ev.track); ev.track.onended = () => { if (live) close('ended'); }; check(); } };
     pc.onconnectionstatechange = () => {
       const st = pc.connectionState;
       if (st === 'connected') { env.clearTimeout(grace); check(); }
@@ -152,7 +153,7 @@ function openWebrtc(env, relay, timing, camId) {
   function onLive() {
     live = true;
     env.clearTimeout(timer);
-    settle.resolve({ stream, dead, close });
+    settle.resolve({ stream, sounds, dead, close });
   }
 
   const promise = new Promise((resolve, reject) => {
@@ -169,11 +170,12 @@ function openWebrtc(env, relay, timing, camId) {
 export function createPlayer(opts) {
   const env = { ...defaultEnv(), ...(opts.env || {}) };
   const timing = { ...TIMING, ...(opts.timing || {}) };
-  const { id, video } = opts;
+  const { video } = opts;
+  let { id } = opts;
   const relay = createRelay(env, timing);
   const wakers = new Set();
   const opening = new Set();
-  let gen = 0; let running = false; let current = null; let mode = null;
+  let gen = 0; let running = false; let current = null; let mode = null; let sound = false;
 
   const alive = (g) => running && g === gen;
   const emit = (state, m) => { mode = m || mode; if (state === 'live' && opts.release) opts.release(); if (opts.onState) opts.onState(state, m || null); };
@@ -196,7 +198,12 @@ export function createPlayer(opts) {
     video.srcObject = null;
     if (video.hasAttribute && video.hasAttribute('src')) { video.removeAttribute('src'); try { video.load(); } catch { /* noop */ } }
   }
-  const play = () => { const p = video.play && video.play(); if (p && p.catch) p.catch(() => {}); };
+  const wire = (s) => { for (const t of s.sounds) { if (sound) s.stream.addTrack(t); else if (s.stream.getTracks().includes(t)) s.stream.removeTrack(t); } };
+  // Sound is off until the large view asks for it. A browser that refuses to play with sound gets the picture without it.
+  const play = () => {
+    const p = video.play && video.play();
+    if (p && p.catch) p.catch((e) => { if (sound && e && e.name === 'NotAllowedError') { api.setSound(false); if (api.onSound) api.onSound(); play(); } });
+  };
   const playingOn = (el, ms) => new Promise((resolve) => {
     let t;
     const done = (v) => { env.clearTimeout(t); el.removeEventListener('playing', on); resolve(v); };
@@ -243,6 +250,7 @@ export function createPlayer(opts) {
     current = cur;
     if (!alive(g)) { cur.close('stopped'); return 'ended'; }
     hold();
+    wire(cur);
     video.srcObject = cur.stream; play();
     if (!(await playing(timing.playMs))) { cur.close('no_frames'); return 'failed'; }
     if (!alive(g)) { cur.close('stopped'); return 'ended'; }
@@ -264,6 +272,7 @@ export function createPlayer(opts) {
       if (!alive(g)) { next.close('stopped'); cur.close('stopped'); return 'ended'; }
       if (!flowing) { next.close('no_frames'); retryIn = timing.renewRetryMs; continue; }
       hold();
+      wire(next);
       video.srcObject = next.stream; play();
       await playing(timing.playMs);
       if (opts.release) opts.release();
@@ -296,7 +305,7 @@ export function createPlayer(opts) {
     let fails = 0; let everLive = false;
     while (alive(g)) {
       try {
-        const url = await opts.fetchStill();
+        const url = await opts.fetchStill(id);
         if (!alive(g)) { opts.discardStill(url); break; }
         opts.showStill(url);
         fails = 0; everLive = true;
@@ -340,7 +349,8 @@ export function createPlayer(opts) {
     }
   }
 
-  return {
+  const api = {
+    onSound: null,
     start() {
       if (running) return;
       running = true; gen += 1;
@@ -356,7 +366,25 @@ export function createPlayer(opts) {
       wakeAll();
       emit('idle');
     },
+    // Another camera entity in the same place (a Reolink's second lens). The last picture stays up until the new one is there.
+    use(next) {
+      if (next === id) return;
+      const was = running;
+      api.stop();
+      id = next;
+      if (was) api.start();
+    },
+    setSound(on) {
+      const turned = on && !sound;
+      sound = on;
+      video.muted = !on;
+      if (current) wire(current);
+      if (turned && running) play();
+    },
+    get sound() { return sound; },
+    get hasAudio() { return mode === 'hls' || (mode === 'webrtc' && !!current && current.sounds.length > 0); },
     get running() { return running; },
     get mode() { return mode; },
   };
+  return api;
 }

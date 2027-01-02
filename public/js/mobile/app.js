@@ -12,7 +12,8 @@ import { IC } from './icons.js';
 import { renderHome } from './home.js';
 import { renderSmartHome, unmountSmartHome } from './smarthome.js';
 import { renderMedia, unmountMedia, openLumaSearch, openLiveTvSheet, openSportsSheet, openLumaCard } from './media.js';
-import { pushState, pushOn, pushOff, pushTest, renewPush, onPushTap, whyNoPush } from './push.js';
+import { pushState, pushOn, pushOff, pushTest, renewPush, onPushTap, whyNoPush, canPush as pushSupported } from './push.js';
+import { initReminders, loadReminders, reminderItems, remindersOn, remindersSignUp, remindersSignOff, renewReminders, testReminder, dropReminder } from './remind.js';
 import { triggerMobileAssist, dismissMobileAssist, primeVoiceAudio } from './voice.js';
 import { renderMore, renderWeather, renderCalendar, unmountDaily } from './daily.js';
 
@@ -438,8 +439,8 @@ async function paintPush(host) {
   const st = await pushState().catch(() => 'none');
   if (!host.isConnected) return;
   const say = { on: 'When a movie or episode is added, or a download fails', off: 'Off', denied: 'Blocked. Allow SmartHome in your phone’s notification settings.', none: whyNoPush() }[st];
-  host.innerHTML = `<div class="m-ctrl"><div class="m-ctrl-top"><div class="m-ctrl-tx"><b>Notify this phone</b><small class="wrap">${say}</small></div>
-    <button type="button" class="m-switch${st === 'on' ? ' on' : ''}" role="switch" aria-checked="${st === 'on'}" aria-label="Notify this phone" data-push-sw ${st === 'on' || st === 'off' ? '' : 'disabled'}><i></i></button></div>
+  host.innerHTML = `<div class="m-ctrl"><div class="m-ctrl-top"><div class="m-ctrl-tx"><b>Movies and shows</b><small class="wrap">${say}</small></div>
+    <button type="button" class="m-switch${st === 'on' ? ' on' : ''}" role="switch" aria-checked="${st === 'on'}" aria-label="Movies and shows" data-push-sw ${st === 'on' || st === 'off' ? '' : 'disabled'}><i></i></button></div>
     ${st === 'on' ? '<button type="button" class="m-act-btn" data-push-test>Send a Test</button>' : ''}</div>`;
 }
 function wirePush(host) {
@@ -460,9 +461,40 @@ function wirePush(host) {
   paintPush(host);
 }
 
+// v2.9.324: Notify Me's switch for this phone, and what it will be told about
+function paintReminders(host) {
+  const can = pushSupported();
+  const on = remindersOn();
+  const day = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  const time = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' });
+  const when = (it) => `${day.format(it.start)}, ${it.tbd ? 'time to be set' : time.format(it.start)}`;
+  host.innerHTML = `<div class="m-ctrl"><div class="m-ctrl-top"><div class="m-ctrl-tx"><b>Reminders</b><small class="wrap">${can ? 'Before a game or show you tap Notify Me on, here or on the tablet' : esc(whyNoPush())}</small></div>
+    <button type="button" class="m-switch${on ? ' on' : ''}" role="switch" aria-checked="${on}" aria-label="Reminders" data-rem-sw ${can ? '' : 'disabled'}><i></i></button></div>
+    ${on ? '<button type="button" class="m-act-btn" data-rem-test>Send a Test</button>' : ''}</div>
+    ${reminderItems().map((it) => `<div class="m-ctrl"><div class="m-ctrl-top"><div class="m-ctrl-tx"><b>${esc(it.title)}</b><small>${esc([when(it), it.sub].filter(Boolean).join(' · '))}</small></div>
+      <button type="button" class="m-act-btn" data-rem-drop="${esc(it.key)}" aria-label="Remove the reminder for ${esc(it.title)}">Remove</button></div></div>`).join('')}`;
+}
+function wireReminders(host) {
+  host.addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    haptic(6);
+    b.disabled = true;
+    try {
+      if (b.matches('[data-rem-test]')) { const r = await testReminder(); toast(r && r.ok ? 'Sent. It should arrive in a moment.' : (r && r.error) || 'Couldn’t send it'); } else if (b.dataset.remDrop) await dropReminder(b.dataset.remDrop);
+      else if (b.classList.contains('on')) await remindersSignOff();
+      else await remindersSignUp();
+    } catch (err) { toast(err.message || 'Couldn’t change it. Try again.'); }
+    if (host.isConnected) paintReminders(host);
+  });
+  paintReminders(host);
+  loadReminders().then(() => { if (host.isConnected) paintReminders(host); });
+}
+
 async function openNotifications() {
-  const sheet = openSheet({ title: 'Notifications', html: '<div data-push-host></div><div data-notif-list><div class="m-empty">Loading…</div></div>' });
+  const sheet = openSheet({ title: 'Notifications', html: '<div data-push-host></div><div data-rem-host></div><div data-notif-list><div class="m-empty">Loading…</div></div>' });
   wirePush(sheet.body.querySelector('[data-push-host]'));
+  wireReminders(sheet.body.querySelector('[data-rem-host]'));
   const list = sheet.body.querySelector('[data-notif-list]');
   const j = await refreshNotifs();
   if (!list.isConnected) return;
@@ -516,13 +548,13 @@ function unmountCurrent() {
 }
 
 // Home is the base. Every other page is a sheet over it, and a page opened from a page is a sheet over that one; pulling one down shows
-// the page underneath where it was left. One room, and a page opened from it, is a full screen with a back arrow instead. Pages that share a row of chips (Media's, Smart Home's) change inside their sheet.
+// the page underneath where it was left. One room, and a page opened from it, is a full screen with a back arrow instead. Smart Home's pages that share a row of chips change inside their sheet.
 const pages = []; // { bg, el, body, stage, tab, sub, params }
 const shell = document.getElementById('mShell');
 const pagesHost = document.createElement('div');
 shell.after(pagesHost);
 if (voiceFab) pagesHost.after(voiceFab); // the orb stays over the pages
-const HUBS = { smarthome: ['', 'rooms', 'climate', 'tvs', 'xmas'], media: ['', 'overview', 'music', 'movies', 'shows', 'wheel'] };
+const HUBS = { smarthome: ['', 'rooms', 'climate', 'tvs', 'xmas'] };
 const hubOf = (p) => (HUBS[p.tab] && HUBS[p.tab].includes(p.sub) ? p.tab : '');
 const samePage = (a, b) => a.tab === b.tab && a.sub === b.sub && JSON.stringify(a.params) === JSON.stringify(b.params);
 const keyOf = (p) => (p.sub ? `${p.tab}/${p.sub}` : p.tab);
@@ -709,9 +741,15 @@ if (window.navigator.standalone === true) setTimeout(() => { // once it has sett
   const s = getComputedStyle(document.documentElement);
   fetch('/api/assist/diag', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin', body: JSON.stringify({ event: 'screen', name: BUILD, message: `inset=${insetTop()} window=${innerWidth}x${innerHeight} screen=${screen.width}x${screen.height} full=${s.getPropertyValue('--full-h')} body=${getComputedStyle(document.body).backgroundColor}` }) }).catch(() => {});
 }, 3000);
-renewPush().catch(() => {});
+initReminders(ctx);
+// At the start and on coming back: a Home Screen app can stay open for days. One at a time, as each may sign up with the same phone.
+let renewing = null;
+const renewAll = () => { renewing = renewing || renewPush().catch(() => {}).then(renewReminders).catch(() => {}).finally(() => { renewing = null; }); };
+renewAll();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) renewAll(); });
 onPushTap((l) => {
   if (l.tmdb) { closeSheet(true); openLumaCard(l.kind, '', l.tmdb, ctx); } else if (l.page === 'activity') go('more', 'activity'); else if (l.page === 'printer') go('smarthome', 'printer');
+  else if (l.page === 'game') { closeSheet(true); openSportsSheet(ctx, l.game); } else if (l.page === 'livetv') { closeSheet(true); openLiveTvSheet(ctx, l.channel); }
 });
 
 window.__shMobile = { go, route, store, ctx };

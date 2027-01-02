@@ -2,6 +2,7 @@
 // (idle, wake, leaving a room) returns here. Sidebar: live clock, weather + Main Floor temp, Rooms, Climate, Media,
 // Security, More, and Settings. There is no Home screen, house icon, or Home nav item.
 import { withOverlays, subscribe, call, store } from './store.js';
+import { awayIds, isUp } from './xmas-model.js';
 import { roomList, homeView } from './home.js';
 import { prettyLightLabel } from './lightshub.js';
 import { toggle } from './actions.js';
@@ -181,7 +182,8 @@ function counts(room, ents) {
 function statusLightIds(room, ents) {
   const main = membersOf(room, ents);
   if (main.length) return main;
-  const ok = (id) => isLightId(id) && !isFanId(id) && isUsablePaddle(id, ents) && !/christmas|xmas|holiday|holliday/i.test(id);
+  const away = awayIds(ents, (store.settings || {}).christmas || {});
+  const ok = (id) => isLightId(id) && !isFanId(id) && !away.has(id) && isUsablePaddle(id, ents) && !/christmas|xmas|holiday|holliday/i.test(id);
   const block = ((((store.settings || {}).rooms || {}).entities || {})[room && room.key]) || {};
   const listed = [...new Set([...(block.order || []), ...(block.added || []), ...(block.hidden || [])])].filter(ok);
   if (listed.length) return listed;
@@ -1004,7 +1006,7 @@ function paintHub(kind) {
   }
   // No "More" heading: a balanced grid of large artwork cards (2 + 2 + a wide Weather banner), text only, matching Media.
   main.innerHTML = `<div class="cp-col cp-more-col">
-    <div class="cp-mhub cp-morehub">${MORE_CARDS.map(hubCard).join('')}</div>
+    <div class="cp-mhub cp-morehub">${MORE_CARDS.filter((c) => c.key !== 'xmas' || isUp((store.settings || {}).christmas)).map(hubCard).join('')}</div>
   </div>`;
 }
 

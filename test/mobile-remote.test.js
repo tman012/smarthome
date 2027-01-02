@@ -116,3 +116,22 @@ test('a refused tap says so; the name at the top picks another TV, and it stays 
   assert.equal(await page.locator('.m-sheet').count(), 0);
   assert.deepEqual(errors, []);
 });
+
+test('the picture opens what is playing when it is in the library, and nothing otherwise', { skip }, async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => window.__shMobile.go('smarthome', 'tvs', { room: 'foyer' }));
+  delete CARD.media;
+  await page.waitForFunction(() => document.querySelector('.rmt-screen').disabled, null, { timeout: 9000 });
+  Object.assign(CARD, { state: 'playing', title: 'A Show', media: 'show:38501' });
+  await page.waitForSelector('.rmt-screen:enabled', { timeout: 9000 });
+  const asked = page.waitForRequest(/\/38501\b/);
+  const n = sent.length;
+  await page.click('.rmt-screen');
+  await page.waitForSelector('.ld-portal');
+  await asked;
+  assert.equal(sent.length, n, 'nothing is sent to the TV');
+  CARD.media = 'person:1';
+  await page.evaluate(() => window.__shMobile.ctx.closeSheet(true));
+  await page.waitForFunction(() => document.querySelector('.rmt-screen').disabled, null, { timeout: 9000 });
+  assert.deepEqual(errors, []);
+});

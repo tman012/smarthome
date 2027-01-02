@@ -6,7 +6,7 @@ import { IC } from './icons.js';
 import { getJ, postJ } from './get-media.js';
 import { API, num, getStatus, view } from './p1s.js';
 import { openViewer, stillImage } from './cameras.js';
-import { b64, canPush, sameKey, whyNoPush } from './push.js';
+import { b64, canPush, sameKey, sideWorker, whyNoPush } from './push.js';
 
 const STATUS_MS = 2000;
 const SNAP_MS = 400;
@@ -309,21 +309,7 @@ export function mountPrinter(stage, ctx) {
   const pushSw = $('[data-px-push]');
   const note = (t) => { const el = $('[data-px-push-note]'); el.textContent = t; el.hidden = !t; };
   const pushUi = (on, can = true) => { const t = $('[data-px-push-t]'); t.textContent = on ? 'On' : 'Off'; t.classList.toggle('green', on); pushSw.classList.toggle('on', on); pushSw.setAttribute('aria-checked', String(on)); pushSw.disabled = !can; };
-  const worker = async (make) => {
-    const all = await navigator.serviceWorker.getRegistrations();
-    let reg = all.find((r) => new URL(r.scope).pathname === '/printer-push/');
-    if (!reg && make) reg = await navigator.serviceWorker.register('/printer-push.js', { scope: '/printer-push/' });
-    if (!reg || reg.active) return reg;
-    await new Promise((ok, no) => {
-      const w = reg.installing || reg.waiting;
-      const done = () => { if (reg.active || w.state === 'activated') ok(); else if (w.state === 'redundant') no(new Error('worker')); };
-      if (!w) { no(new Error('worker')); return; }
-      w.addEventListener('statechange', done);
-      done();
-      setTimeout(() => no(new Error('worker')), 10000);
-    });
-    return reg;
-  };
+  const worker = (make) => sideWorker('/printer-push.js', '/printer-push/', make);
   const signUp = (sub) => { const j = sub.toJSON(); return postJ(`${API}/push/subscribe`, { endpoint: j.endpoint, keys: j.keys }); };
   async function initPush() {
     if (!canPush()) { note(whyNoPush()); return; }

@@ -143,7 +143,7 @@ test('headings alike, the cameras are under Home; the search is on Home itself; 
   const heads = await page.evaluate(() => [document.querySelector('.hm h1 button'), document.querySelector('.hm section:not([hidden]) h2')].map((x) => { const c = getComputedStyle(x); const g = document.createRange(); g.selectNodeContents(x); return [c.fontSize, c.fontWeight, c.letterSpacing, c.color, Math.round(g.getBoundingClientRect().x)].join(); }));
   assert.equal(heads[0], heads[1]);
   const order = await page.evaluate(() => [...document.querySelector('.hm').children].map((x) => x.dataset.hm || (x.querySelector('.hm-cams') ? 'cams' : x.className || x.tagName)));
-  assert.deepEqual(order, ['hm-head', 'hm-found', 'wx', 'clim', 'playing', 'live', 'print', 'down', 'vac', 'SECTION', 'cams', 'house', 'SECTION', 'SECTION', 'hm-nav']);
+  assert.deepEqual(order, ['hm-head', 'hm-found', 'wx', 'clim', 'playing', 'live', 'print', 'down', 'vac', 'hm-quick', 'SECTION', 'cams', 'house', 'SECTION', 'SECTION', 'hm-nav']);
   assert.equal(await orb(), true);
   await page.click('.hm-find');
   assert.equal(await page.evaluate(() => document.activeElement.className), 'hm-in', 'ready to type at once');
@@ -270,11 +270,11 @@ test('Continue Watching: everything in progress in one row that scrolls, and it 
     tvRooms = [tv('Show A')];
     await open();
     await page.waitForSelector('[data-resume]');
-    assert.deepEqual(await cont(), ALL.filter((x) => x !== 'Show A'), 'what is on now has its own card');
+    assert.deepEqual(await cont(), ALL, 'what is on now is still in it, as in Plex');
   } finally { deck = []; tvRooms = []; }
 });
 
-test('Continue watching: a tap asks for the room only, then plays from the saved spot; a lost spot is asked about', { skip }, async () => {
+test('Continue watching: a tap asks for the title’s page or the room, then plays from the saved spot; a lost spot is asked about', { skip }, async () => {
   deck = DECK;
   const plays = [];
   let spot = { resume: true, offset: 910743, at: '15:10' };
@@ -285,7 +285,9 @@ test('Continue watching: a tap asks for the room only, then plays from the saved
   try {
     await pick('201');
     assert.equal(await page.locator('.ld-portal').count(), 0, 'not the movie page');
-    assert.match(await page.locator('.lpb-lbl').innerText(), /Continue Dune: Part Two/);
+    assert.match(await page.locator('.lpb-lbl').innerText(), /Continue Dune: Part Two in/);
+    assert.match(await page.locator('[data-lpb-details]').innerText(), /Go to Movie/);
+    assert.ok(await page.evaluate(() => document.querySelector('[data-lpb-details]').getBoundingClientRect().bottom <= document.querySelector('.lpb-lbl').getBoundingClientRect().top), 'over the line that leads into the rooms');
     await page.click('[data-pick-tv="den"]');
     await page.waitForSelector('.lpb-ok');
     assert.deepEqual(plays, [{ rk: '201', room: 'den', offset: 910743 }]);
@@ -298,7 +300,43 @@ test('Continue watching: a tap asks for the room only, then plays from the saved
     await page.click('[data-pick-tv="den"]');
     await page.waitForSelector('[data-start-at="0"]');
     assert.equal(plays.length, 2, 'never starts over by itself');
+    const asked = []; page.on('request', (q) => asked.push(q.url()));
+    await pick('301');
+    await page.click('[data-lpb-details]');
+    await page.waitForSelector('.ld-portal');
+    await page.waitForFunction(() => !document.querySelector('.lpb-sheet'));
+    assert.ok(asked.some((u) => /\/(show|tv)\/300\b/.test(u)) && !asked.some((u) => /\/show\/301\b/.test(u)), 'the show’s page, not the episode’s');
+    assert.equal(plays.length, 2);
   } finally { deck = []; }
+});
+
+test('Live TV, Sports and Music are over Continue Watching, and open', { skip }, async () => {
+  deck = DECK;
+  try {
+    await open();
+    await page.waitForSelector('[data-resume]');
+    assert.deepEqual(await page.locator('.hm-quick button').allInnerTexts(), ['Live TV', 'Sports', 'Music']);
+    assert.ok(await page.evaluate(() => document.querySelector('.hm-quick').getBoundingClientRect().bottom <= document.querySelector('.hm-cws').getBoundingClientRect().top));
+    await page.click('.hm-quick [data-sub="music"]');
+    await page.waitForFunction(() => location.hash === '#media/music');
+    assert.equal((await page.locator('.m-page .m-top-title').innerText()).trim(), 'Music');
+    for (const sub of ['livetv', 'sports']) {
+      await open();
+      await page.click(`.hm-quick [data-sub="${sub}"]`);
+      await page.waitForSelector('.m-tvg-frame, .m-tvg-card .m-empty');
+    }
+  } finally { deck = []; await open(); }
+});
+
+test('Media: no name and no row of buttons over it, and a large search button', { skip }, async () => {
+  await open();
+  await page.evaluate(() => window.__shMobile.go('media'));
+  await page.waitForSelector('.md-find');
+  const got = await page.evaluate(() => { const p = document.querySelector('.m-page'); const b = p.querySelector('.md-find').getBoundingClientRect(); return [p.querySelectorAll('.m-chip').length, p.querySelectorAll('.m-top-title').length, b.width, b.height]; });
+  assert.deepEqual(got, [0, 0, 56, 56]);
+  await page.click('.md-find');
+  await page.waitForSelector('[data-ls-in]');
+  await open();
 });
 
 test('the TV remote is one tap from Home', { skip }, async () => {

@@ -286,6 +286,64 @@ export function chipLabel(name, names = []) {
 }
 
 
+// ---- v2.9.323: up for the season, or put away -------------------------------------------------------------------------------
+// One switch in Settings > Christmas Lights. Away (`up: false`): every light and plug enabled there is off, in no room, and the
+// Christmas Lights page is gone. A room's saved list keeps them, so they come back where they were.
+export const isUp = (cfg) => !(cfg && cfg.up === false);
+const enabled = (entities, cfg) => candidatesFrom(entities).filter((c) => choiceFor(c, cfg).on);
+
+// A candidate and, for a WLED controller, its Main and Segment lights.
+function partsOf(c, entities) {
+  const out = [c.id];
+  if (c.main) for (const [id, v] of Object.entries(entities)) if (id !== c.id && id.startsWith('light.') && (id === c.main || v.main === c.main)) out.push(id);
+  return out;
+}
+
+const NONE = new Set();
+export function awayIds(entities = {}, cfg = {}) {
+  return isUp(cfg) ? NONE : new Set(enabled(entities, cfg).flatMap((c) => partsOf(c, entities)));
+}
+
+// Where a candidate goes: the room of its Home Assistant area. null without an area, and for a controller with its own power plug
+// (the plug is the one in the room). -> { key, item, parts }
+export function placeOf(c, entities = {}, groups = []) {
+  if (c.kind === 'wled' && CANDIDATES.some((p) => p.power === c.id && entities[p.id])) return null;
+  const g = groups.find((x) => x && x.kind === 'area' && (x.ids || []).includes(c.id));
+  if (!g) return null;
+  const key = String(g.key).slice(5).toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  const main = c.main && entities[c.main] ? c.main : '';
+  return { key, item: main ? { id: main, name: c.name.slice(0, 40) } : { id: c.id }, parts: partsOf(c, entities) };
+}
+
+export const listedIn = (rc, parts) => [...((rc.main && rc.main.lights) || []), ...(rc.items || []).map((x) => x.id)].some((id) => parts.includes(id));
+
+// The rooms' saved lists with every enabled Christmas light in its room; one already listed there stays as it is.
+export function placeInRooms(config = {}, entities = {}, groups = [], cfg = {}) {
+  const out = { ...config };
+  for (const c of enabled(entities, cfg)) {
+    const p = placeOf(c, entities, groups);
+    const rc = p && out[p.key];
+    if (!rc || listedIn(rc, p.parts)) continue;
+    out[p.key] = { ...rc, items: [...(rc.items || []), p.item] };
+  }
+  return out;
+}
+
+// The service calls that turn every enabled Christmas light on or off. Each entry is a list run in order (the projector's show can
+// take three). `wait`: the ones Home Assistant cannot reach yet, such as a controller whose plug was just turned on.
+export function seasonJobs(entities = {}, cfg = {}, on = true) {
+  const jobs = []; const wait = [];
+  for (const c of enabled(entities, cfg)) {
+    const id = masterOf(c.id, entities);
+    const st = entities[id].state;
+    if (st === 'unavailable') { wait.push(c.id); continue; }
+    if (st === (on ? 'on' : 'off')) continue;
+    const show = on && isProjectorSwitch(id) ? projectorStartJobs(entities) : [];
+    jobs.push(show.length ? show : [{ id, domain: id.split('.')[0], service: on ? 'turn_on' : 'turn_off', data: {} }]);
+  }
+  return { jobs, wait };
+}
+
 // Settings cleaning for the `christmas` block (mirrored in lib/settings.js).
 export function cleanChristmas(raw) {
   const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
@@ -306,5 +364,5 @@ export function cleanChristmas(raw) {
     exclude.push(s);
     if (exclude.length >= 300) break;
   }
-  return { entities, presets: { exclude } };
+  return { entities, presets: { exclude }, ...(src.up === false ? { up: false } : {}) };
 }

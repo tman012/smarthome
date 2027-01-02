@@ -3,6 +3,7 @@
 // - Family Calendar (mobile 7-day week strip, person filters, agenda list, Add/Edit/Delete event sheet)
 // - More Hub (Weather, Calendar, Watchlist, Downloads/Activity, Missing Movies, Leaving Home, Settings, Tablet View)
 import { store, withOverlays } from '../store.js';
+import { isUp } from '../xmas-model.js';
 import { WEATHER, CLIMATE_PILLS } from '../layout.js';
 import { findClimate } from '../summary.js';
 import { buildWeather } from '../weather-model.js';
@@ -316,7 +317,7 @@ export function renderMore(stage, ctx, sub = '') {
     <div class="mh-quick">
       <button type="button" class="mh-qtile" data-m-go="smarthome" data-m-sub="tvs"><span class="mh-qico">${IC.remote(19)}</span><span class="mh-qtx"><b>TV Remote</b><small>Control room TVs</small></span></button>
       <button type="button" class="mh-qtile" data-m-go="smarthome" data-m-sub="printer"><span class="mh-qico">${IC.printer(19)}</span><span class="mh-qtx"><b>3D Printer</b><small>Bambu Lab P1S</small></span></button>
-      <button type="button" class="mh-qtile" data-m-go="smarthome" data-m-sub="xmas"><span class="mh-qico">${IC.xmas(19)}</span><span class="mh-qtx"><b>Holiday Lights</b><small>WLED &amp; switches</small></span></button>
+      ${isUp((store.settings || {}).christmas) ? `<button type="button" class="mh-qtile" data-m-go="smarthome" data-m-sub="xmas"><span class="mh-qico">${IC.xmas(19)}</span><span class="mh-qtx"><b>Holiday Lights</b><small>WLED &amp; switches</small></span></button>` : ''}
       <button type="button" class="mh-qtile" data-m-go="media" data-m-sub="wheel"><span class="mh-qico">${IC.wheel(19)}</span><span class="mh-qtx"><b>Movie Wheel</b><small>Spin tonight’s pick</small></span></button>
     </div>
 

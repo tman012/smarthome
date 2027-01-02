@@ -118,6 +118,7 @@ test('/api/tvs: the rooms with their TV, what is playing, in order; the Settings
     assert.equal(by.master_bedroom.title, 'Severance', 'an episode reads as its show');
     assert.equal(by.master_bedroom.sub, 'S1 E11 \u00b7 The Grim Barbarity of Optics and Design');
     assert.equal(by.master_bedroom.app, 'Plex');
+    assert.match(by.master_bedroom.media, /^show:\d+$/, 'an episode opens its show');
     assert.match(by.master_bedroom.art, /^\/api\/luma\/img\/plex\?/);
     assert.equal(by.family_room.state, 'playing');
     assert.ok(by.family_room.title, 'the Family Room shows its title');
@@ -160,7 +161,7 @@ test('/api/tvs: a title another app plays takes its library picture; a title not
   const { createPlexLib } = require('../lib/plex-lib');
   const plexSrv = await startMockPlex({ sessions: [] });
   const real = createPlexLib({ url: plexSrv.url, token: plexSrv.token });
-  const plex = { ...real, titleArt: async (t) => (t === 'Snowpiercer' ? { kind: 'movie', title: 'Snowpiercer', year: '2013', art: '/api/luma/img/plex?url=%2Flibrary%2Fmetadata%2F1%2Fart%2F2&w=780' } : null) };
+  const plex = { ...real, titleArt: async (t) => (t === 'Snowpiercer' ? { kind: 'movie', rk: '77', title: 'Snowpiercer', year: '2013', art: '/api/luma/img/plex?url=%2Flibrary%2Fmetadata%2F1%2Fart%2F2&w=780' } : null) };
   const fx = withLiveShape(makeStateFixtures());
   const add = (entity_id, state, attributes) => fx.entities.push({ entity_id, area_id: null, device_id: null, disabled_by: null, hidden_by: null, entity_category: null, name: null, original_name: null, platform: 'fixture' }) && fx.states.push({ entity_id, state, attributes, last_changed: '2026-11-20T23:54:00+00:00', last_updated: '2026-11-20T23:54:00+00:00', context: { id: entity_id } });
   add('media_player.nostalgia_test_tv', 'playing', { friendly_name: 'Office Nostalgia TV', device_class: 'tv', media_title: 'Snowpiercer', media_artist: 'Ch 1098', app_name: 'NostalgiaTV' });
@@ -180,6 +181,8 @@ test('/api/tvs: a title another app plays takes its library picture; a title not
     const r = await req(port, 'GET', '/api/tvs');
     const by = Object.fromEntries(r.json.rooms.map((c) => [c.room, c]));
     assert.equal(by.office.title, 'Snowpiercer');
+    assert.equal(by.office.media, 'movie:77', 'its page in the library');
+    assert.equal(by.living_room.media, undefined);
     assert.match(by.office.art, /^\/api\/luma\/img\/plex\?/);
     assert.match(by.office.sub, /^2013/);
     assert.match(by.office.sub, /Ch 1098/);

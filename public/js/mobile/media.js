@@ -14,16 +14,7 @@ import { openFileInfoSheet, openFixMatchSheet } from './title-tools.js';
 import { showRails } from './rails.js';
 import { renderActivity, renderPlaying, renderTvCalendar, renderLibraries, renderLibrary } from './luma-pages.js';
 
-const SUBS = [
-  { key: 'overview', label: 'Overview', icon: () => IC.media(15) },
-  { key: 'music', label: 'Music', icon: () => IC.music(15) },
-  { key: 'movies', label: 'Movies', icon: () => IC.movies(15) },
-  { key: 'shows', label: 'TV Shows', icon: () => IC.shows(15) },
-  { key: 'library', label: 'Libraries', icon: () => IC.menu(15) },
-  { key: 'livetv', label: 'Live TV', icon: () => IC.livetv(15) },
-  { key: 'sports', label: 'Sports', icon: () => IC.sports(15) },
-  { key: 'wheel', label: 'Wheel', icon: () => IC.wheel(15) },
-];
+const TITLES = { music: 'Music', movies: 'Movies', shows: 'TV Shows', wheel: 'Movie Wheel' };
 
 const MUSIC_ROOMS = [
   ...AUDIO_ROOMS.map((r) => ({ id: r.id, name: r.short, entity: r.entity, receiver: !!r.receiver })),
@@ -122,20 +113,19 @@ async function fetchResume(rk) {
   return d && d.resume && d.offset > 0 ? { offset: d.offset, at: d.at || '' } : null;
 }
 
-function subNavHtml(sub) {
-  return `<div class="m-top">
-    <h1 class="m-top-title">Media</h1>
-    <button type="button" class="m-icon-btn" data-m-search aria-label="Search Movies and TV">${IC.search(19)}</button>
-  </div>
-  <div class="m-chips" role="tablist">${SUBS.map((s) => `<button type="button" class="m-chip${sub === s.key ? ' on' : ''}" data-m-sub="${s.key}" role="tab" aria-selected="${sub === s.key}">${s.icon()}<span>${s.label}</span></button>`).join('')}</div>`;
+// Media's front has the search alone at its top, beside the first row's name; its other pages have their own names. Music has its own search.
+function topHtml(sub) {
+  const title = TITLES[sub];
+  return `<div class="m-top md-top${title ? '' : ' front'}">
+    <h1 class="${title ? 'm-top-title' : 'rmt-sr'}">${title || 'Media'}</h1>
+    ${sub === 'music' ? '' : `<button type="button" class="m-icon-btn md-find" data-m-search aria-label="Search Movies and TV">${IC.search(28)}</button>`}
+  </div>`;
 }
 
 function wireNav(stage, ctx) {
   const root = stage.querySelector('[data-md-root]');
   if (!root) return;
   root.addEventListener('click', (e) => {
-    const s = e.target.closest('[data-m-sub]');
-    if (s) { ctx.haptic(6); ctx.go('media', s.dataset.mSub); return; }
     if (e.target.closest('[data-m-search]')) { ctx.haptic(6); openLumaSearch(ctx); }
   });
 }
@@ -161,15 +151,16 @@ const PHONE_ICON_SVG = '<svg width="30" height="30" viewBox="0 0 24 24" fill="no
 // postPlay then gets the offset in milliseconds (0 = from the beginning), which is what /api/luma/play takes.
 // progress (Continue watching): a room tap plays from the saved spot without asking. It is how far in the title is, 0 to 1: when that
 // is past 0 and the spot can't be read, it asks before starting over.
-async function openPlayRoomSheet({ title, postPlay, roomsUrl = `${API_LUMA}/rooms`, onThisDevice = null, resumeRk = '', progress = null, ctx }) {
-  const label = progress == null ? 'Select Room' : `Continue ${title}`;
+async function openPlayRoomSheet({ title, postPlay, roomsUrl = `${API_LUMA}/rooms`, onThisDevice = null, resumeRk = '', progress = null, details = null, ctx }) {
+  const label = progress == null ? 'Select Room' : `Continue ${title} in`;
+  const more = details ? `<button type="button" class="lpb-more" data-lpb-details>${details.label}${IC.chev(17)}</button>` : '';
   const resumeP = resumeRk ? fetchResume(resumeRk) : null;
   const sheet = ctx.openSheet({
     title: 'Select Room',
     lumaPlay: true,
     stack: true,
     html: `<div class="lpb-pad">
-      <p class="lpb-lbl">${esc(label)}</p>
+      ${more}<p class="lpb-lbl">${esc(label)}</p>
       <div class="lpb-spin-box"><div class="lpb-spin"></div></div>
     </div>`,
   });
@@ -186,7 +177,7 @@ async function openPlayRoomSheet({ title, postPlay, roomsUrl = `${API_LUMA}/room
       : '';
     const roomRows = rooms.map((r) => `<button type="button" class="lpb-row" data-pick-tv="${esc(r.id || r.room || r.name)}" data-pick-name="${esc(r.name)}">${lumaRoomIconSvg(r.name, 32)}<span>${esc(r.name)}</span></button>`).join('');
     sheet.body.innerHTML = `<div class="lpb-pad">
-      <p class="lpb-lbl">${esc(label)}</p>
+      ${more}<p class="lpb-lbl">${esc(label)}</p>
       ${(devRow || roomRows) ? `<div class="lpb-list">${devRow}${roomRows}</div>` : '<p class="lpb-empty">No rooms configured</p>'}
     </div>`;
   };
@@ -196,6 +187,12 @@ async function openPlayRoomSheet({ title, postPlay, roomsUrl = `${API_LUMA}/room
       ctx.haptic(8);
       dismiss();
       onThisDevice();
+      return;
+    }
+    if (details && e.target.closest('[data-lpb-details]')) {
+      ctx.haptic(6);
+      dismiss();
+      details.open();
       return;
     }
     if (e.target.closest('[data-lpb-retry]')) {
@@ -261,8 +258,19 @@ async function openPlayRoomSheet({ title, postPlay, roomsUrl = `${API_LUMA}/room
   renderRoomList();
 }
 
-// Continue watching on Home: straight to the rooms. it: an item of /api/luma/continue (a movie, or an episode with its show's title).
-export const continueIn = (it, ctx) => openPlayRoomSheet({ title: it.title, ctx, resumeRk: it.rk, progress: it.progress || 0, postPlay: (roomId, _name, offset) => postJ(`${API_LUMA}/play`, { rk: it.rk, room: roomId, offset }) });
+// Continue watching on Home: its page, or the room to go on in. it: an item of /api/luma/continue (a movie, or an episode with its show's title).
+const pageOf = (it) => {
+  const kind = it.kind === 'movie' ? 'movie' : 'show';
+  const rk = String((kind === 'show' ? it.show : it.rk) || '');
+  return rk ? { kind, rk } : null;
+};
+const detailsOf = (it, ctx) => {
+  const p = pageOf(it);
+  if (!p) return null;
+  rememberSeed(p.kind, it);
+  return { label: p.kind === 'movie' ? 'Go to Movie' : 'Go to Show', open: () => openLumaCard(p.kind, p.rk, '', ctx) };
+};
+export const continueIn = (it, ctx) => openPlayRoomSheet({ title: it.title, ctx, resumeRk: it.rk, progress: it.progress || 0, details: detailsOf(it, ctx), postPlay: (roomId, _name, offset) => postJ(`${API_LUMA}/play`, { rk: it.rk, room: roomId, offset }) });
 
 // The search is this person's name (or the start of its words): they come before the titles.
 const nameHit = (q, who) => !!who.length && q.length > 3 && q.toLowerCase().split(/\s+/).every((w) => who[0].name.toLowerCase().split(/\s+/).some((x) => x.startsWith(w)));
@@ -474,7 +482,7 @@ export function openLumaSearch(ctx, initialQuery = '') {
 // ---------- 1. MEDIA OVERVIEW ----------
 function paintOverview(stage, ctx) {
   if (!stage.querySelector('[data-lh-rails]')) {
-    stage.innerHTML = `<div class="m-wrap" data-md-root>${subNavHtml('overview')}<div class="lh-rails-host" data-lh-rails></div></div>`;
+    stage.innerHTML = `<div class="m-wrap" data-md-root>${topHtml('overview')}<div class="lh-rails-host" data-lh-rails></div></div>`;
     wireNav(stage, ctx);
   }
   showRails(stage.querySelector('[data-lh-rails]'), ctx);
@@ -644,7 +652,7 @@ async function paintMusic(stage, ctx, params = {}) {
     const lib = [['Jump Back In', sec.recent], ['Your Playlists', [...((sec.liked || []).length ? [{ uri: 'liked', kind: 'playlist', title: 'Liked Songs', sub: '', art: sec.liked[0].art }] : []), ...(sec.playlists || [])]],
       ['Saved Albums', sec.albums], ['Artists', sec.artists]].filter(([, l]) => l && l.length);
     stage.innerHTML = `<div class="m-wrap" data-md-root>
-      ${subNavHtml('music')}
+      ${topHtml('music')}
       <div style="display:flex;gap:8px;margin-bottom:12px">
         <button type="button" class="m-act-btn on" style="flex:1;justify-content:space-between;height:42px" data-mu-speakers>
           <span style="display:inline-flex;align-items:center;gap:7px">${IC.speaker(17)}Speaker: <b>${esc(rmName)}</b></span>${IC.chev(16)}
@@ -1087,7 +1095,7 @@ async function paintMovies(stage, ctx) {
     rel.forEach((m) => rememberSeed('movie', m));
     add.forEach((m) => rememberSeed('movie', m));
     stage.innerHTML = `<div class="m-wrap" data-md-root>
-      ${subNavHtml('movies')}
+      ${topHtml('movies')}
       ${cw.length ? `<div class="m-sec-h"><h2>Continue Watching</h2></div><div class="m-rail">${cw.slice(0, 10).map((m) => `<button type="button" class="m-wide" data-open-movie="${esc(m.rk)}"><span class="m-wide-art">${okPlexImg(m.art || m.poster, 480) ? `<img src="${esc(okPlexImg(m.art || m.poster, 480))}" alt="" loading="lazy">` : ''}</span><b>${esc(m.title)}</b><small>${esc(m.sub || m.year || '')}</small></button>`).join('')}</div>` : ''}
       ${rel.length ? `<div class="m-sec-h"><h2>New Releases</h2></div><div class="m-poster-grid">${rel.slice(0, 12).map((m) => `<button type="button" class="m-poster" data-open-movie="${esc(m.rk)}"><span class="m-poster-art">${okPlexImg(m.poster) ? `<img src="${esc(okPlexImg(m.poster, 300))}" alt="" loading="lazy">` : ''}</span><b>${esc(m.title)}</b><small>${esc(m.sub || m.year || '')}</small></button>`).join('')}</div>` : ''}
       ${add.length ? `<div class="m-sec-h"><h2>Recently Added</h2></div><div class="m-poster-grid">${add.slice(0, 18).map((m) => `<button type="button" class="m-poster" data-open-movie="${esc(m.rk)}"><span class="m-poster-art">${okPlexImg(m.poster) ? `<img src="${esc(okPlexImg(m.poster, 300))}" alt="" loading="lazy">` : ''}</span><b>${esc(m.title)}</b><small>${esc(m.sub || m.year || '')}</small></button>`).join('')}</div>` : ''}
@@ -1113,7 +1121,7 @@ async function paintShows(stage, ctx) {
     cw.forEach((it) => rememberSeed('show', it));
     rec.forEach((s) => rememberSeed('show', s));
     stage.innerHTML = `<div class="m-wrap" data-md-root>
-      ${subNavHtml('shows')}
+      ${topHtml('shows')}
       ${cw.length ? `<div class="m-sec-h"><h2>Continue Watching</h2></div><div class="m-rail">${cw.slice(0, 10).map((it) => `<button type="button" class="m-wide" data-open-show="${esc(it.show || it.rk)}"><span class="m-wide-art">${okPlexImg(it.still || it.art, 480) ? `<img src="${esc(okPlexImg(it.still || it.art, 480))}" alt="" loading="lazy">` : ''}</span><b>${esc(it.title)}</b><small>${esc(it.sub || '')}</small></button>`).join('')}</div>` : ''}
       ${rec.length ? `<div class="m-sec-h"><h2>Recently Added</h2></div><div class="m-poster-grid">${rec.slice(0, 18).map((s) => `<button type="button" class="m-poster" data-open-show="${esc(s.rk)}"><span class="m-poster-art">${okPlexImg(s.poster) ? `<img src="${esc(okPlexImg(s.poster, 300))}" alt="" loading="lazy">` : ''}</span><b>${esc(s.title)}</b><small>${esc(s.sub || s.year || '')}</small></button>`).join('')}</div>` : ''}
       ${!d ? '<div class="m-empty">Loading TV Shows…</div>' : ''}
@@ -1183,9 +1191,11 @@ function openFrameSheet({ ctx, title, src, kind, down, onMessage = null }) {
   return sheet;
 }
 
-export function openLiveTvSheet(ctx) {
+// channel: the sheet opens on what that channel is showing (a reminder that was tapped)
+export function openLiveTvSheet(ctx, channel = '') {
+  const on = /^[a-f0-9]{10}$/.test(channel) ? `&ch=${channel}` : '';
   return openFrameSheet({
-    ctx, title: 'Live TV', src: `/tvg/?sb=${measureSafeInset('bottom')}`, kind: 'sh-tvg', down: 'Live TV isn’t answering right now.',
+    ctx, title: 'Live TV', src: `/tvg/?sb=${measureSafeInset('bottom')}${on}`, kind: 'sh-tvg', down: 'Live TV isn’t answering right now.',
     // Watch asks this app's room picker, which can also hand the channel back to the frame's own player.
     onMessage: (d, iframe) => {
       if (d.type !== 'sh-tvg-watch-prompt' || !d.channelId) return;
@@ -1237,7 +1247,7 @@ async function paintWheel(stage, ctx) {
     }).join('');
 
     stage.innerHTML = `<div class="m-wrap" data-md-root>
-      ${subNavHtml('wheel')}
+      ${topHtml('wheel')}
       <div class="m-card m-card-pad" style="text-align:center">
         <h2 style="margin:0 0 4px;font-size:20px">Movie Night Wheel</h2>
         <p style="margin:0 0 10px;color:var(--app-muted);font-size:13px">Can’t decide? Spin the wheel for tonight’s movie.</p>

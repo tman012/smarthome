@@ -10,11 +10,12 @@ import { toggle } from '../actions.js';
 import { CLIMATE_PILLS } from '../layout.js';
 import { findClimate } from '../summary.js';
 import * as D from '../dial.js';
-import { CANDIDATES, PRESET_ENTITY, PRIMARY, isProjectorSwitch, projectorAction, masterAction } from '../xmas-model.js';
+import { CANDIDATES, PRESET_ENTITY, PRIMARY, isProjectorSwitch, isUp, projectorAction, masterAction } from '../xmas-model.js';
 import { esc, clamp } from '../util.js';
 import { IC } from './icons.js';
 import { mountCameraPicker, mountSecurity } from './cameras.js';
 import { mountPrinter } from './printer.js';
+import { openLumaCard } from './media.js';
 import { isOn, mountRoom, mountRooms } from './rooms.js';
 
 const SUBS = [
@@ -44,7 +45,7 @@ function subNavHtml(sub) {
   return `<div class="m-top">
     <h1 class="m-top-title">Smart Home</h1>
   </div>
-  <div class="m-chips" role="tablist">${SUBS.map((s) => `<button type="button" class="m-chip${sub === s.key ? ' on' : ''}" data-sh-sub="${s.key}" role="tab" aria-selected="${sub === s.key}">${s.icon()}<span>${s.label}</span></button>`).join('')}</div>`;
+  <div class="m-chips" role="tablist">${SUBS.filter((s) => s.key !== 'xmas' || isUp((store.settings || {}).christmas)).map((s) => `<button type="button" class="m-chip${sub === s.key ? ' on' : ''}" data-sh-sub="${s.key}" role="tab" aria-selected="${sub === s.key}">${s.icon()}<span>${s.label}</span></button>`).join('')}</div>`;
 }
 
 // ---------- CLIMATE (Mobile Thermal Cards) ----------
@@ -233,6 +234,10 @@ function paintTvScreen(stage) {
   put('b', title);
   put('small', on ? [card.sub || (card.app !== title ? card.app : ''), card.state === 'paused' ? 'Paused' : ''].filter(Boolean).join(' · ') : '');
   put('.rmt-none span', on || !tvCtrlState ? '' : tvCtrlState.caps && tvCtrlState.caps.on ? 'Nothing playing' : 'TV is off');
+  const open = el.querySelector('[data-tv-open]'); // what is in the library opens its page
+  open.dataset.tvOpen = on && /^(movie|show):\d+$/.test(card.media || '') ? card.media : '';
+  open.disabled = !open.dataset.tvOpen;
+  open.setAttribute('aria-label', title ? `${title}${open.disabled ? '' : ', details'}` : 'Nothing playing');
   const img = el.querySelector('img');
   const art = on && typeof card.art === 'string' && card.art.startsWith('/api/') ? card.art : '';
   if ((img.dataset.src || '') !== art) {
@@ -264,7 +269,7 @@ function paintTvs(stage, ctx) {
     ${cur ? `<div class="rmt">
       <div class="rmt-head">${key('power', IC.power(24), `rmt-key sm${caps.on ? ' lit' : ''}`)}<button type="button" class="rmt-tv" data-tv-pick aria-label="${esc(cur.name)}, choose another TV"><span>${esc(cur.name)}</span>${IC.down(14)}</button>${key('menu', IC.menu(24), 'rmt-key sm')}</div>
       <div class="rmt-np">
-        <div class="rmt-screen"><div class="rmt-none">${IC.tv(26)}<span></span></div><img alt="" hidden><div class="rmt-cap"><b></b><small></small></div></div>
+        <button type="button" class="rmt-screen" data-tv-open disabled aria-label="Nothing playing"><span class="rmt-none">${IC.tv(26)}<span></span></span><img alt="" hidden><span class="rmt-cap"><b></b><small></small></span><i class="rmt-more">${IC.chev(18)}</i></button>
         <div class="rmt-prog"><div class="rmt-bar"><i></i></div><span class="rmt-time"></span></div>
       </div>
       <div class="rmt-dpad">
@@ -292,6 +297,8 @@ function paintTvs(stage, ctx) {
   }, 1000);
   root.addEventListener('click', (e) => {
     if (e.target.closest('[data-tv-pick]')) { ctx.haptic(6); pickTv(stage, ctx); return; }
+    const open = e.target.closest('[data-tv-open]');
+    if (open) { ctx.haptic(6); const [kind, rk] = open.dataset.tvOpen.split(':'); openLumaCard(kind, rk, '', ctx); return; }
     const cmd = e.target.closest('[data-tv-cmd]');
     if (!cmd) return;
     ctx.haptic(8);

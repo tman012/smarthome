@@ -1,4 +1,5 @@
 import { ROOM_DOMAINS } from './layout.js';
+import { awayIds } from './xmas-model.js';
 
 // v2.9.250: a light's place on the photo counts only while the light is in the room (Main or its own row). One taken out of the room
 // kept its place and went on lighting the photo, though Settings no longer showed it (the Living Room's WLED strip on the chandelier).
@@ -148,6 +149,7 @@ export function roomChoices({ groups = [], entities = {}, rooms = {}, settings }
   const names = st.names || {};
   const pick = seeded ? seededSwitches : legacySwitches;
   const hiddenRooms = new Set(st.hidden || []);
+  const away = awayIds(entities, (settings && settings.christmas) || {}); // v2.9.323: Christmas lights put away are in no room
   const out = []; const seen = new Set();
   const push = (key, name, area, group, cfg) => {
     const block = (st.entities && st.entities[key]) || {};
@@ -159,6 +161,15 @@ export function roomChoices({ groups = [], entities = {}, rooms = {}, settings }
     room.config = saved
       ? { main: { label: (saved.main && saved.main.label) || '', lights: ((saved.main && saved.main.lights) || []).filter(isMainId) }, items: (saved.items || []).filter((x) => x && x.id), ...(Array.isArray(saved.media) ? { media: saved.media.filter((x) => x && x.id) } : {}), ...(saved.floor ? { floor: saved.floor } : {}), ...(saved.temp ? { temp: saved.temp } : {}), ...(Array.isArray(saved.spots) ? { spots: saved.spots.filter((x) => x && x.id && inRoom(saved, x.id)) } : {}), ...(Array.isArray(saved.screen) && saved.screen.length === 4 ? { screen: saved.screen } : {}), ...(Array.isArray(saved.assets) ? { assets: saved.assets.filter((x) => x && x.id) } : {}), ...(saved.cap && typeof saved.cap === 'object' ? { cap: saved.cap } : {}) }
       : defaultRoomConfig(room, group, entities);
+    if (away.size) {
+      const c = room.config;
+      const here = (x) => !away.has(x.id);
+      room.switches = room.switches.filter((s) => !away.has(s.entity));
+      c.main.lights = c.main.lights.filter((id) => !away.has(id));
+      c.items = c.items.filter(here);
+      if (c.spots) c.spots = c.spots.filter(here);
+      if (c.assets) c.assets = c.assets.filter((a) => !away.has(a.entity));
+    }
     // A light (or switch) that has its own row in Devices is never also part of Main: Main turns on and off the rest.
     const own = new Set(room.config.items.map((x) => x.id));
     room.config.main.lights = room.config.main.lights.filter((id) => !own.has(id));

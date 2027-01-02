@@ -5,6 +5,8 @@ import { getJ, postJ } from './get-media.js';
 const API = '/api/luma/push';
 const LINKS = 'smarthome-link-v1'; // sw.js has the same name
 const RENEWED = 'sh.push.renewed';
+const OFF = 'sh.push.off'; // turned off by hand on this phone
+const off = (v) => { try { if (v === undefined) return localStorage.getItem(OFF) === '1'; if (v) localStorage.setItem(OFF, '1'); else localStorage.removeItem(OFF); } catch { /* private mode */ } return !!v; };
 export const b64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(s.length / 4) * 4, '=')), (c) => c.charCodeAt(0));
 const store = (v) => { try { if (v === undefined) return Number(localStorage.getItem(RENEWED)) || 0; localStorage.setItem(RENEWED, String(v)); } catch { /* private mode */ } return 0; };
 export const canPush = () => window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -35,10 +37,12 @@ export async function pushOn() {
   const r = await save(sub).catch(() => null);
   if (!r || !r.ok) { if (fresh) await sub.unsubscribe().catch(() => {}); throw new Error('not saved'); }
   store(Date.now());
+  off(false);
   return 'on';
 }
 
 export async function pushOff() {
+  off(true);
   const sub = await current();
   if (!sub) return;
   await postJ(`${API}/unsubscribe`, { endpoint: sub.endpoint }).catch(() => null); // Luma drops a dead one by itself
@@ -50,14 +54,36 @@ export async function pushTest() {
   return sub ? postJ(`${API}/test`, { endpoint: sub.endpoint }).catch(() => null) : null;
 }
 
-// Once a day a phone that is signed up says so again, so Luma can't quietly lose it.
+// A phone can lose its sign-up by itself, and then hears nothing though its permission still stands (v2.9.324: this only ever renewed a
+// sign-up that was still there). Unless it was turned off here, it signs up again. Once a day one that is there says so again, so Luma
+// can't quietly lose it.
 export async function renewPush() {
-  if (!canPush() || Notification.permission !== 'granted' || Date.now() - store() < 864e5) return;
-  const [sub, d] = [await current().catch(() => null), await getJ(`${API}/key`).catch(() => null)];
-  if (!sub || !d || !d.key) return;
-  if (!sameKey(sub, b64(d.key))) { await pushOn().catch(() => {}); return; }
+  if (!canPush() || Notification.permission !== 'granted' || off()) return;
+  const sub = await current(); // no answer is not "lost": it throws, and the next opening looks again
+  if (!sub) { await pushOn(); return; }
+  if (Date.now() - store() < 864e5) return;
+  const d = await getJ(`${API}/key`);
+  if (!d || !d.key) return;
+  if (!sameKey(sub, b64(d.key))) { await pushOn(); return; }
   const r = await save(sub).catch(() => null);
   if (r && r.ok) store(Date.now());
+}
+
+// A worker of its own for another sender: one worker can only be signed up to one. make: register it when it isn't there.
+export async function sideWorker(url, scope, make) {
+  const all = await navigator.serviceWorker.getRegistrations();
+  let reg = all.find((r) => new URL(r.scope).pathname === scope);
+  if (!reg && make) reg = await navigator.serviceWorker.register(url, { scope });
+  if (!reg || reg.active) return reg;
+  await new Promise((ok, no) => {
+    const w = reg.installing || reg.waiting;
+    const done = () => { if (reg.active || w.state === 'activated') ok(); else if (w.state === 'redundant') no(new Error('worker')); };
+    if (!w) { no(new Error('worker')); return; }
+    w.addEventListener('statechange', done);
+    done();
+    setTimeout(() => no(new Error('worker')), 10000);
+  });
+  return reg;
 }
 
 // open(link) for the notification that was tapped: at the start, on coming back, or when sw.js says so. Whoever takes it first removes it.

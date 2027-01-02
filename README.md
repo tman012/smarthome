@@ -749,6 +749,20 @@ v2.9.316: phone. Everything going on now is together on Home, between what is pl
 
 v2.9.317: tablet and phone. A camera's large view has sound, and a Reolink camera that turns has arrows, a home button and zoom (`public/js/camctl.js`, `public/css/camctl.css`). Sound is off until its button is tapped; each device remembers that. Tiles are always silent. A Reolink with its Record audio switch off in Home Assistant sends silence, and its sound button says the microphone is off (`soundOff` in `/api/camera/<id>/info`). Arrows turn the camera while held: `POST /api/camera/<id>/ptz` with `{action:'move', dir}`, repeated every second, then `{action:'stop'}`; `lib/ptz.js` stops a camera it has not heard about for 2.5 seconds, and when the server shuts down. The buttons are found by device in the registry. The TrackMix turns at speed 20 of 64; the E1 Pro has no speed setting. Zoom only shows on the TrackMix's second lens, so the picture changes to the telephoto camera above 1x and back at 1x.
 
+v2.9.324: phone, tablet, Settings. **Notify Me** on a game still to come (Sports) and a program still to come (Live TV). This server sends each one itself (`lib/reminders.js`, `lib/webpush.js`; `data/reminders.json` holds its push key, the phones and the reminders), not through Luma. Settings > Notifications: how long before, for Sports and for Live TV. A phone's reminders go to that phone; the wall tablet's go to every phone with Reminders on (phone app > Notifications, which also lists and removes them). Games are looked up again every 5 minutes, so a moved kickoff moves its reminder. `GET /api/reminders`, `POST /api/reminders/{add,remove,device,test}`. Also: a phone that lost its sign-up for Luma's notifications signs up again when the app is opened; before, it only renewed one that was still there.
+
+v2.9.323: Settings > Christmas Lights. One switch for all of them (`POST /api/christmas {on}`). Off turns every enabled light and plug off, takes them out of the rooms and hides the Christmas Lights page; on puts each in its room and turns it on. Lights switched off in the list are left alone.
+
+v2.9.322: Settings. A sensor in the entity picker has Home Assistant's whole name (the room's name was cut off its front: "Family Room Temp" read "Temp"), and a device that is unavailable says Offline.
+
+v2.9.321: phone. The link is above "Continue ... in", so that line leads into the rooms.
+
+v2.9.320: phone. That link says Go to Show or Go to Movie, and is larger.
+
+v2.9.319: phone. Live TV, Sports and Music on Home are Luma's narrow pills, and a Continue Watching title's page is a small link under its name, over the rooms.
+
+v2.9.318: phone. Continue Watching on Home lists what Plex lists: a title that is on a TV now is no longer left out. A tap asks for the title's page or the room to go on in. Live TV, Sports and Music are buttons above it, and the row of buttons and the name are gone from the top of Media, which keeps a larger search button (Movies and TV Shows are under Libraries). The picture on the TV remote opens what is playing when it is in the library: `/api/tvs/control` carries it as `card.media` (`show:<id>` or `movie:<id>`).
+
 The server proxies an allowlist of the Live TV app's routes at `/api/tv/*` (`lib/livetv.js`): JSON (`groups`, `now`, `guide`, `search`, `home`, `program/<n>`, `alts/<id>`, `play/<id>`, `rooms`, POST `prewarm/<id>`, `keep/<id>`, `rooms/<room>/watch`) and media (`stream/<id>/index.m3u8|seg_N.ts`, `logo/<id>`, `art/...`). The Live TV app treats LAN requests as its owner, so this app's own PIN gate protects the proxy; no cookies or forwarded headers go upstream. `LIVE_TV_URL` overrides the upstream (default `http://192.168.1.62:5095`). The CSP gains `media-src 'self' blob:` for hls.js.
 
 ## v2.9.0: the new Home screen

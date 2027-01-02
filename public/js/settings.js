@@ -13,7 +13,7 @@ import { initCalendarSettings, renderCalendarSettings } from './settings-calenda
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
-const TITLES = { calendar: 'Calendar', rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', wallpaper: 'Wallpaper', background: 'App Background', weatherbg: 'Weather Backgrounds', photos: 'Room Photos', logos: 'App Logos', theme: 'Theme', idle: 'Idle', weather: 'Weather', media: 'Media', voice: 'Voice', favorites: 'Favorites', buttons: 'Buttons', tvs: 'TVs', leaving: 'Leaving', panel: 'This Panel' };
+const TITLES = { calendar: 'Calendar', rooms: 'Rooms', cameras: 'Cameras', climate: 'Climate', christmas: 'Christmas Lights', notifications: 'Notifications', wallpaper: 'Wallpaper', background: 'App Background', weatherbg: 'Weather Backgrounds', photos: 'Room Photos', logos: 'App Logos', theme: 'Theme', idle: 'Idle', weather: 'Weather', media: 'Media', voice: 'Voice', favorites: 'Favorites', buttons: 'Buttons', tvs: 'TVs', leaving: 'Leaving', panel: 'This Panel' };
 const WHOLE_LABEL = 'Main';
 let spotify = { configured: false, connected: false, need: [] };
 const ROW_LABEL = { released: 'Recently Released', movies: 'Recently Added Movies', shows: 'Recently Added TV' };
@@ -76,7 +76,7 @@ function ent(id) {
 }
 const domainOf = (id) => String(id || '').split('.')[0];
 const entName = (id) => { const e = ent(id); return (e && e.name) || id; };
-const entSub = (id) => { const e = ent(id); const d = DOMAIN_LABEL[domainOf(id)] || domainOf(id).replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()); return e && e.area ? `${d} · ${e.area}` : d; };
+const entSub = (id) => { const e = ent(id); const d = DOMAIN_LABEL[domainOf(id)] || domainOf(id).replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()); return [d, e && e.area, ((catalog.christmas && catalog.christmas.away) || []).includes(id) ? 'Put away' : e && e.offline ? 'Offline' : ''].filter(Boolean).join(' · '); };
 
 // The room's list in state, created from what the room shows today the first time it is edited.
 function cfgOf(key) {
@@ -330,12 +330,38 @@ function renderChristmas() {
   const lights = ents.length
     ? `<section class="card">${group('Outdoor', outd, false)}${group('Indoor', ind, outd.length > 0)}</section>`
     : `<section class="card"><p class="empty">No Christmas lights</p></section>`;
+  const up = x.up !== false;
+  const say = xmasBusy ? (up ? 'Turning them off…' : 'Turning them on…') : xmasNote || (up ? 'Off turns them all off and takes them out of the rooms' : 'Put away. On puts each one back in its room and turns it on');
+  const master = ents.length ? `<section class="card"><div class="row"><span class="lab">Christmas Lights<span class="sub" role="status">${esc(say)}</span></span><label class="sw"><input type="checkbox" role="switch" data-xmas-up aria-label="All Christmas lights"${up !== xmasBusy ? ' checked' : ''}${xmasBusy ? ' disabled' : ''}></label></div></section>` : '';
   const pre = x.presets || [];
   const n = pre.filter((p) => p.on).length;
   const presets = pre.length
     ? `<section class="card"><div class="row pre-head"><span class="lab">Outdoor Presets<span class="sub">${n} of ${pre.length} included</span></span><button type="button" class="pill" data-xall="1">All</button><button type="button" class="pill" data-xall="0">None</button></div><div class="pre-list">${pre.map((p, i) => `<div class="row"><span class="lab pre-name">${esc(p.option)}</span>${sw(!!p.on, ` data-xpre="${i}" aria-label="${esc(p.option)}"`)}</div>`).join('')}</div></section>`
     : `<section class="card"><p class="empty">No presets</p></section>`;
-  return lights + presets;
+  return master + lights + presets;
+}
+
+// v2.9.323: the one switch for all of them (POST /api/christmas).
+let xmasBusy = false;
+let xmasNote = '';
+async function switchXmas(on) {
+  if (xmasBusy) return;
+  xmasBusy = true; xmasNote = '';
+  paint();
+  try {
+    clearTimeout(saveTimer);
+    await save(); // an edit made just before goes first
+    seq += 1;
+    const res = await fetch('/api/christmas', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on }) });
+    const j = await res.json().catch(() => null);
+    if (j && j.ok) {
+      state = j.settings; catalog = j.catalog;
+      if (j.failed.length) xmasNote = `No answer from ${j.failed.join(', ')}`;
+      flashSaved();
+    } else xmasNote = (j && j.error) || 'Could not reach the server';
+  } catch { xmasNote = 'Could not reach the server'; }
+  xmasBusy = false;
+  paint();
 }
 
 function setXmasEntity(id, patch) {
@@ -343,6 +369,11 @@ function setXmasEntity(id, patch) {
   if (!e) return false;
   Object.assign(e, patch);
   ensureXmas().entities[id] = { on: !!e.on, zone: e.zone === 'outdoor' ? 'outdoor' : 'indoor' };
+  // one newly turned on joins its room, like the rest
+  if (patch.on && e.place && catalog.christmas.up !== false) {
+    const c = roomOf(e.place.key) && cfgOf(e.place.key);
+    if (c && ![...c.main.lights, ...c.items.map((i) => i.id)].some((i) => e.place.parts.includes(i))) c.items.push({ ...e.place.item });
+  }
   paint();
   return true;
 }
@@ -395,6 +426,14 @@ function renderIdle() {
     .map(([k, n]) => `<option value="${esc(k)}"${(state.idle.homeRoom || '') === k ? ' selected' : ''}>${esc(n)}</option>`).join('');
   const home = `<section class="card"><h2>Home Screen</h2><div class="row"><span class="lab">Home screen<span class="sub">Shown on start, when idle, and from the clock</span></span><select data-idle-home aria-label="Home screen">${homeOpts}</select></div></section>`;
   return home + renderFullScreen() + `<section class="card"><div class="row"><span class="lab">Idle timeout</span><input class="num" type="number" min="10" max="600" step="1" value="${esc(state.idle.timeout)}" data-idle-timeout aria-label="Idle timeout in seconds"> <span class="unit">seconds</span></div><div class="row"><span class="lab">Show music when idle</span>${sw(!!state.idle.music, ' data-idle-music')}</div><div class="row"><span class="lab">Show live games when idle</span>${sw(state.idle.liveGames !== false, ' data-idle-live')}</div></section>`;
+}
+
+// v2.9.324: how long before a game or a Live TV program its Notify Me goes to the phone. Must match NOTIFY_MINUTES in lib/settings.js.
+const NOTIFY_MINUTES = [0, 5, 10, 15, 30, 60];
+function renderNotifications() {
+  const n = state.notifications || {};
+  const pick = (k, label, d) => `<div class="row"><span class="lab">${label}</span><select data-notify="${k}" aria-label="${label}">${NOTIFY_MINUTES.map((m) => `<option value="${m}"${m === (n[k] ?? d) ? ' selected' : ''}>${m === 0 ? 'When it starts' : m === 60 ? '1 hour before' : `${m} minutes before`}</option>`).join('')}</select></div>`;
+  return `<section class="card"><h2>Notify Me</h2>${pick('games', 'Sports', 15)}${pick('shows', 'Live TV', 5)}<div class="row"><span class="lab">Phones<span class="sub">Each phone turns on Reminders in its own app, under Notifications. Reminders set on the wall tablet go to all of them.</span></span></div></section>`;
 }
 
 // v2.9.226: the full-screen Now Playing switches live on the Idle page (where they are looked for). They belong to the device in your
@@ -1032,7 +1071,7 @@ async function loadSpotify() {
 
 function paint() {
   const page = $('#page');
-  const html = { rooms: renderRooms, cameras: renderCameras, christmas: renderChristmas, wallpaper: renderWallpaper, background: renderBackground, weatherbg: renderWeatherBackgrounds, photos: renderPhotos, logos: renderLogos, theme: renderTheme, climate: renderClimate, idle: renderIdle, weather: renderWeather, media: renderMedia, voice: renderVoice, calendar: renderCalendarSettings, favorites: renderFavorites, buttons: renderButtons, tvs: renderTvs, leaving: renderLeaving, panel: renderPanel }[section]();
+  const html = { rooms: renderRooms, cameras: renderCameras, christmas: renderChristmas, notifications: renderNotifications, wallpaper: renderWallpaper, background: renderBackground, weatherbg: renderWeatherBackgrounds, photos: renderPhotos, logos: renderLogos, theme: renderTheme, climate: renderClimate, idle: renderIdle, weather: renderWeather, media: renderMedia, voice: renderVoice, calendar: renderCalendarSettings, favorites: renderFavorites, buttons: renderButtons, tvs: renderTvs, leaving: renderLeaving, panel: renderPanel }[section]();
   page.innerHTML = html;
   $('#title').textContent = TITLES[section] || 'Settings';
   for (const a of $$('[data-nav]')) a.classList.toggle('on', a.dataset.nav === section);
@@ -1222,6 +1261,7 @@ function applyDomChange(t) {
   if (t.matches && t.matches('[data-idle-home]')) { state.idle.homeRoom = t.value || ''; return true; }
   const ovr = t.closest && t.closest('[data-overlay]');
   if (ovr) { state.idle[ovr.dataset.overlay === 'music' ? 'musicFull' : 'movieFull'] = !!ovr.checked; setOverlay(ovr.dataset.overlay, true); return true; } // saved for the house; this browser's old local copy is cleared
+  if (t.matches && t.matches('[data-notify]')) { state.notifications = { ...state.notifications, [t.dataset.notify]: Number(t.value) }; return true; }
   const live = t.closest && t.closest('[data-idle-live]');
   if (live) { state.idle.liveGames = live.checked; return true; }
   const idleTo = t.closest && t.closest('[data-idle-timeout]');
@@ -1498,6 +1538,7 @@ document.addEventListener('change', (e) => {
   if (e.target && e.target.matches && e.target.matches('[data-al-file]')) { const f = e.target.files && e.target.files[0]; if (f && logoKey) uploadLogo(logoKey, f); return; }
   if (e.target && e.target.matches && e.target.matches('[data-as-file]')) { const f = e.target.files && e.target.files[0]; if (f && assetUp) uploadAsset(assetUp, f); return; }
   if (e.target && e.target.matches && e.target.matches('[data-rp-file]')) { const f = e.target.files && e.target.files[0]; if (f && photoKey) uploadPhoto(photoKey, f); return; }
+  if (e.target && e.target.matches && e.target.matches('[data-xmas-up]')) { switchXmas(e.target.checked); return; }
   if (applyDomChange(e.target)) queueSave();
 });
 document.addEventListener('input', (e) => {

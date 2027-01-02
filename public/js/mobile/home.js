@@ -115,12 +115,10 @@ function playingHtml() {
   return out.join('');
 }
 
-// Every movie and show in progress, last watched first, whatever else is playing. One that is on a TV now has its card above instead.
-// A tap picks the room and it goes on from there.
+// Every movie and show in progress, last watched first, as Plex lists them, the one on a TV now included (v2.9.318).
+// A tap asks: its page, or the room it goes on in.
 function continueHtml() {
-  if (!tvs) return '';
-  const on = new Set(tvs.filter(isOnTv).map((t) => String(t.title || '').toLowerCase()));
-  return deck.filter((x) => !on.has(x.title.toLowerCase())).map((x) => {
+  return deck.map((x) => {
     const pct = x.progress > 0 ? clamp(Math.round(x.progress * 100), 3, 100) : 0;
     const art = x.art || x.poster;
     return `<button type="button" class="hm-cw" data-resume="${esc(x.rk)}"><span class="hm-cw-art">${art ? `<img src="${esc(art)}" alt="" loading="lazy">` : IC.movies(28)}${pct ? `<i><i style="width:${pct}%"></i></i>` : ''}</span><b>${esc(x.title)}</b><small>${esc(x.sub || '')}</small></button>`;
@@ -295,6 +293,7 @@ function mount(stage, ctx) {
     <div class="hm-plays" data-hm="print"></div>
     <div class="hm-plays" data-hm="down"></div>
     <div class="hm-plays" data-hm="vac"></div>
+    <div class="hm-quick">${[['livetv', IC.livetv, 'Live TV'], ['sports', IC.sports, 'Sports'], ['music', IC.music, 'Music']].map(([sub, icon, name]) => `<button type="button" class="lh-pill" data-go="media" data-sub="${sub}">${icon(16)}<span>${name}</span></button>`).join('')}</div>
     <section hidden><h2>Continue Watching</h2><div class="hm-cws" data-hm="cont"></div></section>
     <div hidden><div class="hm-cams" data-hm-cams></div></div>
     <div class="hm-list hm-house" data-hm="house"></div>

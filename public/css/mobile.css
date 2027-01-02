@@ -261,6 +261,8 @@ button {
   text-align: left;
   transition: background 140ms ease, transform 110ms ease;
 }
+.lpb-more { display: flex; align-items: center; justify-content: center; gap: 3px; min-height: 48px; margin: -8px auto 8px; padding: 0 16px; border: 0; background: none; color: #a8c4f0; font-size: 17px; font-weight: 500; }
+.lpb-more:active { opacity: 0.6; }
 .lpb-row svg { flex: none; color: rgba(255, 255, 255, 0.92); }
 .lpb-row span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lpb-row:active { background: rgba(150, 185, 235, 0.138); transform: scale(0.985); }
@@ -616,6 +618,13 @@ html[data-luma-sheet] .m-voice-fab { visibility: hidden; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Media (v2.9.318): a large search button. On its front it floats beside the first row's name. */
+.m-icon-btn.md-find { width: 56px; height: 56px; background: #1b2640; border: 0; }
+.m-top.md-top:has(.md-find) { min-height: 60px; padding: 4px 84px; align-items: center; }
+.m-top.md-top.front { margin-bottom: -60px; background: none; pointer-events: none; }
+.md-top.front .md-find { pointer-events: auto; }
+.md-top.front + .lh-rails-host .lh-rail:first-child { margin-top: 0; }
+.md-top.front + .lh-rails-host .lh-rail:first-child .lh-rail-title { display: flex; align-items: center; min-height: 56px; margin-right: 88px; }
 .m-sub-title {
   margin: 1px 0 0;
   font-size: 13px;
@@ -1584,7 +1593,7 @@ html[data-luma-sheet] .m-voice-fab { visibility: hidden; }
 .rmt-ok { position: absolute; inset: 25%; background: radial-gradient(circle at 50% 24%, #3b3e44, #25272b 74%); }
 
 .rmt-np { width: 100%; }
-.rmt-screen { position: relative; height: min(18dvh, 153px); overflow: hidden; border-radius: 14px; background: #08090b; box-shadow: 0 0 0 2px #0c0d0f, 0 1px 0 2px rgba(255, 255, 255, 0.09); }
+.rmt-screen { position: relative; display: block; width: 100%; padding: 0; border: 0; text-align: left; color: inherit; height: min(18dvh, 153px); overflow: hidden; border-radius: 14px; background: #08090b; box-shadow: 0 0 0 2px #0c0d0f, 0 1px 0 2px rgba(255, 255, 255, 0.09); }
 .rmt-screen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .rmt-none { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 13px; color: #7d828a; }
 .rmt-cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 30px 12px 9px; background: linear-gradient(transparent, rgba(0, 0, 0, 0.86)); }
@@ -1592,6 +1601,10 @@ html[data-luma-sheet] .m-voice-fab { visibility: hidden; }
 .rmt-cap b { font-size: 15px; font-weight: 600; }
 .rmt-cap small { font-size: 12px; color: rgba(255, 255, 255, 0.74); }
 .rmt-cap:has(b:empty) { display: none; }
+.rmt-more { position: absolute; right: 10px; bottom: 15px; line-height: 0; color: rgba(255, 255, 255, 0.85); }
+.rmt-screen:disabled .rmt-more { display: none; }
+.rmt-screen:enabled .rmt-cap { padding-right: 36px; }
+.rmt-screen:enabled:active { opacity: 0.8; }
 .rmt-prog { display: flex; align-items: center; gap: 10px; height: 14px; margin-top: 8px; visibility: hidden; }
 .rmt-np.timed .rmt-prog { visibility: visible; }
 .rmt-bar { flex: 1; height: 3px; overflow: hidden; border-radius: 2px; background: rgba(255, 255, 255, 0.14); }
@@ -2836,6 +2849,10 @@ button.ld-lib-row small { font-size: 12.5px; color: rgba(255, 255, 255, 0.55); }
 [data-push-host] { margin-bottom: 14px; }
 [data-push-host] .m-ctrl-tx small.wrap { white-space: normal; line-height: 1.35; }
 [data-push-host] .m-act-btn { margin-top: 12px; }
+[data-rem-host] { display: grid; gap: 8px; margin-bottom: 14px; }
+[data-rem-host] .m-ctrl { margin: 0; }
+[data-rem-host] .m-ctrl-tx small.wrap { white-space: normal; line-height: 1.35; }
+[data-rem-host] [data-rem-test] { margin-top: 12px; }
 
 @keyframes m-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes m-up { from { transform: translate3d(0, 100%, 0); } to { transform: none; } }
@@ -2962,6 +2979,9 @@ button.ld-lib-row small { font-size: 12.5px; color: rgba(255, 255, 255, 0.55); }
 .gc-yl { position: relative; height: 15px; margin-top: 4px; }
 .gc-yl i { position: absolute; transform: translateX(-50%); font-size: 11px; font-style: normal; color: var(--soft); }
 
+/* Live TV, Sports and Music, over Continue Watching: Luma's pills (.lh-pill), sharing the width */
+.hm-quick { display: flex; gap: 10px; margin-top: 16px; }
+.hm .hm-quick .lh-pill { flex: 1 1 auto; justify-content: center; padding: 10px 12px; background: rgba(150, 185, 235, 0.092); border: 1px solid rgba(150, 185, 235, 0.115); color: rgba(255, 255, 255, 0.86); font-size: 14px; font-weight: 500; white-space: nowrap; }
 .hm-cws { display: flex; gap: 14px; margin: 0 -20px 28px; padding: 0 20px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding: 0 20px; }
 .hm button.hm-cw { flex: 0 0 min(56vw, 240px); display: block; scroll-snap-align: start; }
 .hm-cw-art { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; margin-bottom: 10px; border-radius: 18px; overflow: hidden; background: var(--s1); color: var(--soft); }

@@ -8,6 +8,7 @@ import { openSheet, svg, backRow, bindBack, setBackLabel } from './sheet.js';
 import { whereHtml, paintRoomIn } from './movies.js';
 import { sendToRoom as sendWith } from './movies-send.js';
 import { roomPhotoUrl, setRoomImages } from './room-photos.js';
+import { loadReminders, paintReminders, remindBtn, toggleReminder } from './remind.js';
 
 const API = '/api/tv';
 const MIN = 60e3;
@@ -293,7 +294,7 @@ export function openLiveTv() {
     S.preT = setInterval(() => { if (++n > 12 || S.closed) return stopPrewarm(); ping(); }, 15e3);
   }
   function stopPrewarm() { clearInterval(S.preT); S.preT = 0; }
-  const acts = (c) => `<div class="tv-acts"><button type="button" class="tv-watch" data-act="watch" data-c="${c.id}">${PLAY}<span>Watch</span></button><button type="button" class="tv-btn" data-act="tv" data-c="${c.id}">${TV}<span>Watch on TV</span></button><button type="button" class="tv-btn${S.favs.has(c.id) ? ' on' : ''}" data-act="fav" data-c="${c.id}" aria-pressed="${S.favs.has(c.id)}">${STAR(S.favs.has(c.id))}<span>${S.favs.has(c.id) ? 'Favorited' : 'Favorite'}</span></button></div>`;
+  const acts = (c, p) => `<div class="tv-acts"><button type="button" class="tv-watch" data-act="watch" data-c="${c.id}">${PLAY}<span>Watch</span></button><button type="button" class="tv-btn" data-act="tv" data-c="${c.id}">${TV}<span>Watch on TV</span></button><button type="button" class="tv-btn${S.favs.has(c.id) ? ' on' : ''}" data-act="fav" data-c="${c.id}" aria-pressed="${S.favs.has(c.id)}">${STAR(S.favs.has(c.id))}<span>${S.favs.has(c.id) ? 'Favorited' : 'Favorite'}</span></button>${p && p.s > Date.now() ? remindBtn(`tv:${c.id}:${p.s}`) : ''}</div>`;
   function detailHtml(c, p, next) {
     const a = (p && p.art) || {}; const img = a.hero || a.thumb;
     const src = img ? esc(u(img)) : '';
@@ -310,9 +311,10 @@ export function openLiveTv() {
           ${next ? `<div class="tv-next">Up Next <b>${esc(next.t)}</b> <em>${fmtT(next.s)}</em></div>` : ''}
         </div>
       </div>
-      <div class="tv-dt-bar">${acts(c)}<div class="tv-alts" data-alts="${c.id}"></div></div>
+      <div class="tv-dt-bar">${acts(c, p)}<div class="tv-alts" data-alts="${c.id}"></div></div>
     </div>`;
   }
+  loadReminders().then(() => { if (!S.closed) paintReminders(detail); });
   async function openDetail(id, pid) {
     const seq = ++S.dseq;
     const c0 = S.chans.get(id) || { id, name: '' };
@@ -325,6 +327,7 @@ export function openLiveTv() {
     } catch { /* keep what we have */ }
     if (S.closed || detail.hidden || seq !== S.dseq) return;
     if (p && c0.p) { const i = c0.p.findIndex((x) => x.id === p.id); if (i >= 0 && c0.p[i + 1]) next = c0.p[i + 1]; }
+    S.prog = p; S.progCh = c;
     detail.innerHTML = detailHtml(c, p, next && (!p || next.id !== p.id) ? next : null);
     loadAlts(id);
   }
@@ -501,6 +504,8 @@ export function openLiveTv() {
     }
     const v = t.closest('[data-view]'); if (v) { if (S.q) { input.value = ''; clearBtn.hidden = true; S.q = ''; } S.view = v.dataset.view; render(); return; }
     const g = t.closest('[data-group]'); if (g) { setGroup(g.dataset.group); return; }
+    const rb = t.closest('[data-remind]');
+    if (rb) { const p = S.prog; const r = await toggleReminder({ key: rb.dataset.remind, title: p.t, sub: cname(S.progCh.name), start: p.s }); if (!S.closed) { paintReminders(detail); toast(r.text, r.err ? 'err' : ''); } return; }
     const a = t.closest('[data-act]');
     if (a) {
       const id = a.dataset.c || player.dataset.c;

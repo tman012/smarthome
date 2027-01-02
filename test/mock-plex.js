@@ -27,7 +27,7 @@ const movieSession = (o = {}) => ({
   ...o,
 });
 const episodeSession = (o = {}) => ({
-  type: 'episode', ratingKey: '5001', title: 'The Grim Barbarity of Optics and Design', grandparentTitle: 'Severance', year: 2022, duration: 2619104, viewOffset: 100000,
+  type: 'episode', ratingKey: '5001', title: 'The Grim Barbarity of Optics and Design', grandparentTitle: 'Severance', grandparentRatingKey: '5000', year: 2022, duration: 2619104, viewOffset: 100000,
   User: { title: 'tbosley02' }, Player: { title: 'SHIELD', product: 'Plezy', device: 'SHIELD Android TV', state: 'playing' },
   ...o,
 });

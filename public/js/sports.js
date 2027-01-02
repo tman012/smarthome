@@ -14,6 +14,7 @@ import { sendToRoom } from './movies-send.js';
 import { roomPhotoUrl, setRoomImages } from './room-photos.js';
 import { openLivePlayer } from './sports-player.js';
 import { backBtn } from './media-landing.js';
+import { loadReminders, paintReminders, remindBtn, toggleReminder } from './remind.js';
 import { logoUrl, rgb, dayLabel, timeOf, liveClock, isLive, isFinal, allGames, LEAGUES, keyOf, sections, chanName, orderChannels } from './sports-data.js';
 
 const API = '/gd/api';
@@ -180,14 +181,15 @@ const chanList = (g, info) => orderChannels((info && info.channels) || (g.iptv &
 // (the other channels on Live TV's Other feeds card).
 function barHtml(g, info) {
   const list = chanList(g, info);
+  const bell = g.state === 'pre' && !/postpon|cancel/i.test(g.statusName || '') ? remindBtn(`game:${keyOf(g)}`) : '';
   if (!list.length) {
     const n = net(g);
-    return `<p class="sp-none">${(g.broadcasts || []).some((b) => b.streaming) ? `Streaming only${n ? ` on ${esc(n)}` : ''}: no TV channel carries this game yet.` : `No channel found for this game yet${n ? ` (${esc(n)})` : ''}. It usually appears closer to kickoff.`}</p>`;
+    return `<p class="sp-none">${(g.broadcasts || []).some((b) => b.streaming) ? `Streaming only${n ? ` on ${esc(n)}` : ''}: no TV channel carries this game yet.` : `No channel found for this game yet${n ? ` (${esc(n)})` : ''}. It usually appears closer to kickoff.`}</p>${bell ? `<div class="tv-acts">${bell}</div>` : ''}`;
   }
   const best = list[0];
   const lastUsed = String(best.number) === String(lastFor(g));
   return `<div class="sp-best"><em class="sp-tag${lastUsed ? '' : ' best'}">${lastUsed ? 'Last used' : 'Best'}</em><span>Ch ${esc(best.number)} · ${esc(chanName(best.name))}</span></div>
-    <div class="tv-acts"><button type="button" class="tv-watch" data-watch>${ic('play')}<span>Watch</span></button><button type="button" class="tv-btn" data-ontv>${ic('tv')}<span>Watch on TV</span></button>${list.length > 1 ? '<button type="button" class="tv-btn" data-morech>More</button>' : ''}</div>`;
+    <div class="tv-acts"><button type="button" class="tv-watch" data-watch>${ic('play')}<span>Watch</span></button><button type="button" class="tv-btn" data-ontv>${ic('tv')}<span>Watch on TV</span></button>${list.length > 1 ? '<button type="button" class="tv-btn" data-morech>More</button>' : ''}${bell}</div>`;
 }
 function openMore() {
   const g = S.cur; if (!g) return;
@@ -513,6 +515,7 @@ function onClick(e) {
     if (t.matches('[data-tablet]')) return playOnTablet();
     if (t.matches('[data-ch]')) return openWhere(t.dataset.ch, t.dataset.chname || '');
     if (t.matches('[data-morech]')) return openMore();
+    if (t.matches('[data-remind]')) { toggleReminder({ key: t.dataset.remind, st: S.cur && S.cur.st, wk: S.cur && S.cur.wk }).then((r) => { if (!S) return; paintReminders(S.page); toast(r.text, r.err ? 'err' : ''); }); return undefined; }
     if (t.matches('[data-watch], [data-ontv]')) {
       const best = S.cur && chanList(S.cur, S.info)[0]; if (!best) return undefined;
       if (t.matches('[data-ontv]')) return openWhere(best.number, chanName(best.name), { tablet: false });
@@ -540,6 +543,7 @@ export async function mountSports(main, opts = {}) {
   document.documentElement.classList.add('mv-open');
   document.documentElement.classList.remove('mv-full');
   main.querySelector('.mv-root').addEventListener('click', onClick);
+  loadReminders().then(() => { if (S) paintReminders(S.page); });
   await showLanding();
   if (S) schedule();
 }

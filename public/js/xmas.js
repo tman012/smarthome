@@ -44,6 +44,7 @@ export function iconFor(id, name) {
 
 // The synthetic room for the Rooms list, or null when Settings turned every Christmas entity off.
 export function xmasRoom(entities = {}, settings = {}) {
+  if (!X.isUp(settings && settings.christmas)) return null;
   const lay = X.roomLayout(entities, (settings && settings.christmas) || {});
   const ids = [...lay.outdoor, ...lay.indoor, ...lay.outSw, ...lay.inSw].map((c) => c.id);
   if (!ids.length) return null;
